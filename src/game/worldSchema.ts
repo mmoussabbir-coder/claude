@@ -1518,6 +1518,8 @@ export function compileWorldToContinuousPlayfield(
     entities,
     isBuiltIn: world.isBuiltIn,
     updatedAt: world.updatedAt,
+    // One precision room makes the whole playfield follow precision rules.
+    precision: rooms.some((r) => r.level.precision) || undefined,
   };
 
   return {

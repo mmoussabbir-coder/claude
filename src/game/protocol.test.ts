@@ -1,0 +1,179 @@
+// Protocol campaign (recovered from the Windows demo): world data, airlocks and precision rules.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createProtocolWorld, protocolRoomLabel, PROTOCOL_WORLD_ID } from './worlds/protocolWorld';
+import { compileWorldToContinuousPlayfield } from './worldSchema';
+import { getPortalSeams } from './portalSeams';
+import { GameSimulation, InputState } from './simulation';
+import { TILE_SIZE } from './types';
+import { setLang } from './i18n';
+
+const idle: InputState = {
+  left: false,
+  right: false,
+  up: false,
+  down: false,
+  jumpHeld: false,
+  dashHeld: false,
+  magnetAttract: false,
+  magnetRepel: false,
+};
+
+function startCampaign(): GameSimulation {
+  const world = createProtocolWorld();
+  const compiled = compileWorldToContinuousPlayfield(world, null);
+  const sim = new GameSimulation(compiled.level);
+  sim.loadLevel(compiled.level, true, { worldMode: true, continuousWorld: compiled });
+  return sim;
+}
+
+test('Protocol world: 59 precision rooms in 4 chapters, 13 story scenes, no overlaps', () => {
+  setLang('fr');
+  const world = createProtocolWorld();
+  assert.equal(world.id, PROTOCOL_WORLD_ID);
+  assert.equal(world.rooms.length, 59);
+  assert.equal(world.cutscenes.length, 13);
+  assert.equal(world.startRoomId, 'pw_c1_eveil');
+  assert.equal(world.startAbilities.dash, true);
+  assert.equal(world.startAbilities.gravityFlip, false, 'Gravity is earned in chapter 3');
+
+  const zoneByPrefix: Record<string, number> = { pw_c: 0, pw_d: 1, pw_e: 3, pw_f: 4 };
+  const counts: Record<number, number> = {};
+  const ids = new Set<string>();
+  for (const { level } of world.rooms) {
+    assert.equal(level.precision, true, `${level.id} must use precision rules`);
+    assert.equal(level.zone, zoneByPrefix[level.id.slice(0, 4)], `${level.id} zone`);
+    assert.ok(!ids.has(level.id), `duplicate room ${level.id}`);
+    ids.add(level.id);
+    counts[level.zone] = (counts[level.zone] ?? 0) + 1;
+  }
+  assert.deepEqual(counts, { 0: 10, 1: 22, 3: 20, 4: 7 });
+
+  // Rooms never overlap in world space.
+  for (let i = 0; i < world.rooms.length; i++) {
+    for (let j = i + 1; j < world.rooms.length; j++) {
+      const a = world.rooms[i];
+      const b = world.rooms[j];
+      const overlap =
+        a.worldCol < b.worldCol + b.level.cols &&
+        b.worldCol < a.worldCol + a.level.cols &&
+        a.worldRow < b.worldRow + b.level.rows &&
+        b.worldRow < a.worldRow + a.level.rows;
+      assert.ok(!overlap, `${a.level.id} overlaps ${b.level.id}`);
+    }
+  }
+
+  // Each story scene has a trigger inside its room, and props only on terminals / carcasses.
+  for (const scene of world.cutscenes) {
+    const room = world.rooms.find((r) => r.level.entities.some((e) => e.kind === 'story_trigger' && e.cutsceneId === scene.id));
+    assert.ok(room, `no trigger for ${scene.id}`);
+    const trig = room.level.entities.find((e) => e.cutsceneId === scene.id)!;
+    assert.ok(trig.col >= 0 && trig.col < room.level.cols && trig.row >= 0 && trig.row < room.level.rows, `${scene.id} trigger out of room`);
+    assert.ok(scene.steps.length > 0);
+  }
+  const props = world.rooms.flatMap((r) => r.level.entities.filter((e) => e.prop).map((e) => e.prop));
+  assert.equal(props.length, 7);
+  assert.ok(props.every((p) => p === 'terminal' || p === 'nova_carcass'));
+});
+
+test('Protocol world: room names follow the language', () => {
+  assert.deepEqual(protocolRoomLabel('pw_c1_eveil', 'fr'), {
+    name: 'LA CHUTE — Éveil',
+    hint: 'Espace : SAUTER. Les pics tuent, mais tu reviens aussitôt.',
+  });
+  assert.equal(protocolRoomLabel('pw_c1_eveil', 'en')?.name, 'THE FALL — Awakening');
+  assert.equal(protocolRoomLabel('pw_f7_examen', 'en')?.name, 'ZERO POINT — The Exam');
+  assert.equal(protocolRoomLabel('room_elsewhere', 'en'), null);
+});
+
+test('Protocol world: compiled playfield keeps precision and links each chapter by an airlock', () => {
+  const sim = startCampaign();
+  assert.equal(sim.level.precision, true, 'The continuous playfield must keep precision rules');
+  assert.equal(sim.continuousRegions.length, 59);
+  const seams = getPortalSeams(sim);
+  const links = new Set(seams.map((s) => `${s.a.zone}->${s.b.zone}`));
+  for (const link of ['0->1', '1->3', '3->4']) assert.ok(links.has(link), `missing airlock ${link} (have ${[...links].join(', ')})`);
+  for (const s of seams) {
+    assert.equal(s.a.side, 'right');
+    assert.equal(s.b.side, 'left');
+    assert.ok(s.a.x <= s.b.x, 'airlocks bridge a gap left to right');
+    assert.ok(s.a.y1 > s.a.y0);
+  }
+});
+
+test('Precision rules: every hit respawns instantly, without touching the hull', () => {
+  const sim = startCampaign();
+  const hp = sim.player.hp;
+  sim.damagePlayer(false);
+  assert.ok(sim.celesteRespawn, 'A hit starts the respawn sequence');
+  assert.equal(sim.player.hp, hp, 'No hull damage in precision worlds');
+
+  sim.celesteRespawn = null;
+  sim.assist.invincible = true;
+  sim.damagePlayer(true);
+  assert.equal(sim.celesteRespawn, null, 'Assist invincibility ignores hits');
+});
+
+test('Precision rules: a gravity flip needs a charge from a violet crystal', () => {
+  const sim = startCampaign();
+  sim.level.abilities.gravityFlip = true;
+  const p = sim.player;
+  p.flipCd = 0;
+  p.gravCharge = 0;
+  const dir = p.gravDir;
+  sim.triggerFlip();
+  assert.equal(p.gravDir, dir, 'No charge, no flip');
+  assert.ok(p.flipDeniedTimer > 0, 'A refused flip is signalled');
+
+  p.gravCharge = 1;
+  p.flipCd = 0;
+  sim.triggerFlip();
+  assert.equal(p.gravDir, -dir, 'A charge pays for one flip');
+  assert.equal(p.gravCharge, 0, 'The charge is spent');
+  assert.ok(p.gravPickupLock > 0, 'Crystals cannot be re-taken in the same instant');
+  assert.equal(sim.fxEvents.at(-1)?.kind, 'flip');
+});
+
+test('Gravity crystal: grants one charge, then recharges', () => {
+  const sim = startCampaign();
+  const crystal = sim.dashCrystals.find((d) => d.kind === 'gravity');
+  assert.ok(crystal, 'The campaign has gravity crystals');
+  const p = sim.player;
+  p.gravCharge = 0;
+  p.gravPickupLock = 0;
+  p.x = crystal.x;
+  p.y = crystal.y;
+  p.vx = 0;
+  p.vy = 0;
+  sim.step(1 / 60, idle);
+  assert.equal(p.gravCharge, 1);
+  assert.equal(crystal.active, false);
+  assert.equal(sim.fxEvents.at(-1)?.kind, 'crystal');
+
+  // Held charge: touching the crystal again does nothing; it comes back after 2.4 s.
+  crystal.respawnTimer = 0.05;
+  for (let i = 0; i < 6; i++) sim.step(1 / 60, idle);
+  assert.equal(crystal.active, true, 'The crystal recharges');
+  sim.step(1 / 60, idle);
+  assert.equal(crystal.active, true, 'Already holding a charge: the crystal is left alone');
+});
+
+test('Air dash: one per jump, refilled by landing or a dash crystal', () => {
+  const sim = startCampaign();
+  const p = sim.player;
+  p.grounded = false;
+  p.y -= TILE_SIZE * 3;
+  p.dashCd = 0;
+  sim.triggerDash({ ...idle, right: true });
+  assert.ok(p.dashTimer > 0, 'First air dash fires');
+  assert.equal(p.airDashUsed, true);
+
+  p.dashTimer = 0;
+  p.dashCd = 0;
+  sim.triggerDash({ ...idle, right: true });
+  assert.equal(p.dashTimer, 0, 'A second air dash is refused');
+
+  sim.refillDash(true);
+  sim.triggerDash({ ...idle, right: true });
+  assert.ok(p.dashTimer > 0, 'Refilled dash fires again');
+});

@@ -231,6 +231,7 @@ export type EntityKind =
   | 'plat_arc'
   | 'zip_track'
   | 'dash_crystal'
+  | 'gravity_crystal'
   | 'grapple_node'
   | 'shard'
   | 'mega_shard'
@@ -262,6 +263,9 @@ export type EntityKind =
 
 export type AbilityKey = keyof LevelAbilities;
 
+/** Scenery drawn next to a story trigger: Helios terminal, or the carcass of an earlier Nova unit. */
+export type StoryProp = 'terminal' | 'nova_carcass';
+
 export interface PlacedEntity {
   id: string;
   kind: EntityKind;
@@ -273,6 +277,7 @@ export interface PlacedEntity {
   doorLabel?: string;
   abilityKey?: AbilityKey;
   cutsceneId?: string;
+  prop?: StoryProp;
   moveDist?: number;
   moveSpeed?: number;
   arcDeg?: number;
@@ -303,6 +308,12 @@ export interface LevelData {
   entities: PlacedEntity[];
   isBuiltIn?: boolean;
   updatedAt?: number;
+  /**
+   * Precision rules (the Protocol campaign): one hit = instant respawn on the last safe floor,
+   * gravity flips need a violet crystal charge, ice can't be climbed, no pogo on spikes,
+   * chapters are joined by airlocks.
+   */
+  precision?: boolean;
 }
 
 export interface ValidationIssue {
@@ -385,6 +396,8 @@ export const PALETTE_ITEMS: PaletteItem[] = [
   { id: 'ent_plat_arc', label: 'Hover Plat (Arc)', shortDesc: 'Rotatable [R] arc / orbit platform', category: 'objects', layer: 'entity', entityKind: 'plat_arc', rotatable: true, accentColor: '#38f9d7' },
   { id: 'ent_grapple_node', label: 'Ancre Grappin', shortDesc: 'Anneau magnétique — [X] ou [C] pour te propulser !', category: 'objects', layer: 'entity', entityKind: 'grapple_node', accentColor: '#f59e0b' },
   { id: 'ent_shard', label: 'Data Shard', shortDesc: 'Collectible (+100 pts)', category: 'objects', layer: 'entity', entityKind: 'shard', accentColor: '#8affc8' },
+  { id: 'ent_dash_crystal', label: 'Dash Crystal', shortDesc: 'Touch in mid-air to refill the dash', category: 'objects', layer: 'entity', entityKind: 'dash_crystal', accentColor: '#38f9d7' },
+  { id: 'ent_gravity_crystal', label: 'Gravity Crystal', shortDesc: 'Gives one gravity flip charge (precision worlds)', category: 'objects', layer: 'entity', entityKind: 'gravity_crystal', accentColor: '#c084fc' },
   { id: 'ent_mega_shard', label: 'Mega Shard', shortDesc: 'Rare collectible (+500 pts)', category: 'objects', layer: 'entity', entityKind: 'mega_shard', accentColor: '#fff275' },
   { id: 'ent_key', label: 'Security Key', shortDesc: 'Unlocks Key Doors', category: 'objects', layer: 'entity', entityKind: 'key', accentColor: '#ffd166' },
   { id: 'ent_story_trigger', label: 'Story Trigger', shortDesc: 'Launches a cutscene on first entry', category: 'objects', layer: 'entity', entityKind: 'story_trigger', accentColor: '#c08bff' },
@@ -452,6 +465,8 @@ export interface HudSnapshot {
   inZeroG: boolean;
   elapsedTime: number;
   deaths: number;
+  precision: boolean;
+  gravCharge: number;
   levelName: string;
   zoneName: string;
   hint: string;
@@ -477,7 +492,8 @@ export interface HudSnapshot {
   outcome: 'none' | 'victory' | 'defeat';
 }
 
-export type CutsceneSpeakerId = 'nova' | 'ai' | 'sentinel' | 'system';
+/** ai = Helios, perigee = the parasite voice, echo = an old recording (unit logs, Dr Varan). */
+export type CutsceneSpeakerId = 'nova' | 'ai' | 'sentinel' | 'system' | 'perigee' | 'echo';
 
 export type CutsceneMood = 'calm' | 'alert' | 'corrupted';
 
@@ -620,6 +636,8 @@ export interface MetroidvaniaSaveState {
   keysHeld: number;
   score: number;
   elapsedTime: number;
+  /** Deaths so far in this run (shown by the precision HUD). */
+  deaths?: number;
   visitedRoomIds: string[];
   activatedCheckpoints?: string[];
   playedCutscenes: string[];

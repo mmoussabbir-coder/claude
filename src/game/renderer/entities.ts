@@ -17,8 +17,13 @@ export function drawDashCrystalVisual(this: GravityRenderer,
   cy: number,
   active: boolean,
   rechargeProg: number,
-  time: number
+  time: number,
+  kind: 'dash' | 'gravity' = 'dash'
 ): void {
+  if (kind === 'gravity') {
+    this.drawGravityCrystalVisual(c, cx, cy, active, rechargeProg, time);
+    return;
+  }
   const bob = active ? Math.sin(time * 4.5 + cx * 0.03) * 4.5 : 0;
   c.save();
   c.translate(cx, cy + bob);
@@ -870,7 +875,25 @@ export function drawExitPortal(this: GravityRenderer,
   c.restore();
 }
 
-export function drawRobot7Parts(this: GravityRenderer, 
+export function drawRobot7Parts(this: GravityRenderer,
+  c: CanvasRenderingContext2D,
+  sim: GameSimulation,
+  theme: ZoneTheme,
+  x: number,
+  y: number,
+  facing: number,
+  vFlip: number,
+  tilt: number,
+  isGhost: boolean,
+  ghostAlpha: number,
+  tint?: string
+): void {
+  drawRobotBody.call(this, c, sim, theme, x, y, facing, vFlip, tilt, isGhost, ghostAlpha, tint);
+  // Precision worlds: show the held gravity charge next to Nova.
+  if (!isGhost && sim.level.precision && sim.level.abilities.gravityFlip) this.drawGravChargeCue(c, sim, x, y, vFlip);
+}
+
+function drawRobotBody(this: GravityRenderer,
   c: CanvasRenderingContext2D,
   sim: GameSimulation,
   theme: ZoneTheme,
@@ -2137,8 +2160,8 @@ export function drawStaticEntitiesRange(this: GravityRenderer,
       this.drawShardOrKeyVisual(ctx, cx, cy, e.kind, timeSec, e.col * 0.5 + e.row, theme);
     } else if (e.kind === 'key') {
       this.drawShardOrKeyVisual(ctx, cx, cy, 'key', timeSec, 0, theme);
-    } else if (e.kind === 'dash_crystal') {
-      this.drawDashCrystalVisual(ctx, cx, cy, true, 1, timeSec);
+    } else if (e.kind === 'dash_crystal' || e.kind === 'gravity_crystal') {
+      this.drawDashCrystalVisual(ctx, cx, cy, true, 1, timeSec, e.kind === 'gravity_crystal' ? 'gravity' : 'dash');
     } else if (e.kind === 'grapple_node') {
       this.drawGrappleNodeVisual(ctx, cx, cy, timeSec, false, false);
     } else if (e.kind === 'zip_track') {

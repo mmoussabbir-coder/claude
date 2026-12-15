@@ -52,6 +52,8 @@ import {
   createGrandWorld,
   getRoomEdgeNeighbors,
 } from './game/worldSchema';
+import { createProtocolWorld } from './game/worlds/protocolWorld';
+import { isDevMode } from './game/devMode';
 
 const oppositeEdge = (edge: EdgeDirection): EdgeDirection => {
   if (edge === 'left') return 'right';
@@ -99,11 +101,12 @@ export default function App() {
   const [customLevels, setCustomLevels] = useState<LevelData[]>(() => loadCustomLevels());
   const [bestScores, setBestScores] = useState<Record<string, LevelRecord>>(() => loadBestScores());
   const [savedWorlds, setSavedWorlds] = useState<WorldData[]>(() => loadWorlds());
-  const [activeWorld, setActiveWorld] = useState<WorldData>(() => getActiveWorldForPlay(loadWorlds()));
-  const [worldSave, setWorldSave] = useState<MetroidvaniaSaveState | null>(() => {
-    const w = getActiveWorldForPlay(loadWorlds());
-    return loadMetroidvaniaSave(w.id);
-  });
+  // Players get the Protocol campaign; developer mode (?dev=1) keeps the editable world library.
+  const [devMode] = useState<boolean>(() => isDevMode());
+  const [activeWorld, setActiveWorld] = useState<WorldData>(() =>
+    devMode ? getActiveWorldForPlay(loadWorlds()) : createProtocolWorld()
+  );
+  const [worldSave, setWorldSave] = useState<MetroidvaniaSaveState | null>(() => loadMetroidvaniaSave(activeWorld.id));
 
   const [mode, setMode] = useState<AppMode>(() => {
     if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('autostart') === '1') {
@@ -214,6 +217,8 @@ export default function App() {
 
     if (!simRef.current) simRef.current = new GameSimulation(activeLevel, audioEngine);
     if (!rendererRef.current) rendererRef.current = new GravityRenderer();
+    // Dev server only: lets the browser console inspect and move the running simulation.
+    if (import.meta.env.DEV) (window as unknown as { __gpSim?: GameSimulation }).__gpSim = simRef.current;
 
     let viewW = window.innerWidth;
     let viewH = window.innerHeight;
@@ -665,6 +670,7 @@ export default function App() {
             keysHeld: saveState.keysHeld,
             score: saveState.score,
             elapsedTime: saveState.elapsedTime,
+            deaths: saveState.deaths ?? 0,
           },
         });
         setHud(simRef.current.getHudSnapshot());
@@ -675,9 +681,11 @@ export default function App() {
     []
   );
 
-  const handleSelectChapter = useCallback((chapter: 'ch1' | 'ch2' | 'ch3' | 'ch4' | 'ch5') => {
+  const handleSelectChapter = useCallback((chapter: 'world' | 'ch1' | 'ch2' | 'ch3' | 'ch4' | 'ch5') => {
     const nextWorld =
-      chapter === 'ch5'
+      chapter === 'world'
+        ? createProtocolWorld()
+        : chapter === 'ch5'
         ? createChapterFiveWorld()
         : chapter === 'ch4'
           ? createChapterFourWorld()
@@ -745,6 +753,7 @@ export default function App() {
       keysHeld: sim.keysHeld,
       score: sim.score,
       elapsedTime: sim.elapsedTime,
+      deaths: sim.deaths,
       roomDeltas: sim.exportContinuousWorldDeltas(curSave.roomDeltas),
       updatedAt: Date.now(),
     };
@@ -1177,6 +1186,7 @@ export default function App() {
             keyboardLayout={keyboardLayout}
             gamepadName={gamepadName}
             onChangeKeyboardLayout={handleToggleKeyboardLayout}
+            devMode={devMode}
             onSelectChapter={handleSelectChapter}
             onStartWorld={handleStartOrContinueWorld}
             onNewWorld={handleStartNewWorld}

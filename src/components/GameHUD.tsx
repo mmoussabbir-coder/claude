@@ -4,6 +4,17 @@ import { WorldMinimap } from './WorldMapModal';
 import { KeyboardLayout } from '../game/controls';
 import { ABILITY_LABELS } from '../game/simulation';
 import { AppMode, HudSnapshot, MetroidvaniaSaveState, RenderPipelineFlags, WireType, WorldData } from '../game/types';
+import { t } from '../game/i18n';
+
+/** Play time as m:ss, or h:mm:ss past an hour. */
+function formatPlayTime(seconds: number): string {
+  const total = Math.max(0, Math.floor(seconds));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const mm = h > 0 ? String(m).padStart(2, '0') : String(m);
+  return `${h > 0 ? `${h}:` : ''}${mm}:${String(s).padStart(2, '0')}`;
+}
 
 interface GameHUDProps {
   mode: AppMode;
@@ -210,34 +221,51 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       {!cutsceneActive && (
       <div className="fixed top-4 left-4 flex flex-col items-start gap-2 pointer-events-none">
         <div className="flex items-center gap-5 px-4 py-2.5 rounded-lg bg-[#0b1024]/92 border border-[#3a4780] shadow-[0_8px_24px_rgba(3,5,14,0.72)]">
-          {/* Vitality sockets */}
-          <div className="flex flex-col gap-0.5" aria-label={`Coque ${hud.hp} sur ${hud.maxHp}`}>
-            <span className="text-[10px] font-mono-tabular uppercase tracking-widest text-[#8d9ec9]">Coque</span>
-            <div className="flex items-center gap-1">
-              {Array.from({ length: hud.maxHp }).map((_, i) => (
-                <VitalitySocket
-                  key={i}
-                  filled={i < hud.hp}
-                  dangerPulse={hud.hp === 1 && i === 0}
-                  healPop={healedIdx === i}
-                />
-              ))}
-            </div>
-          </div>
+          {hud.precision ? (
+            <>
+              {/* Precision worlds: no hull and no score, only deaths and time */}
+              <div className="flex flex-col" aria-label={t('hud.deathsAria', { n: hud.deaths })}>
+                <span className="text-[10px] font-mono-tabular uppercase tracking-widest text-[#8d9ec9]">{t('hud.deaths')}</span>
+                <span className="inline-block text-xl font-bold font-mono-tabular text-white leading-none hud-text-stroke">{hud.deaths}</span>
+              </div>
+              <div className="w-px h-8 bg-[#2a3463]" />
+              <div className="flex flex-col" aria-label={t('hud.timeAria')}>
+                <span className="text-[10px] font-mono-tabular uppercase tracking-widest text-[#8d9ec9]">{t('hud.time')}</span>
+                <span className="inline-block text-xl font-bold font-mono-tabular text-white leading-none hud-text-stroke">{formatPlayTime(hud.elapsedTime)}</span>
+              </div>
+            </>
+          ) : (
+            <>
+              {/* Vitality sockets */}
+              <div className="flex flex-col gap-0.5" aria-label={`Coque ${hud.hp} sur ${hud.maxHp}`}>
+                <span className="text-[10px] font-mono-tabular uppercase tracking-widest text-[#8d9ec9]">Coque</span>
+                <div className="flex items-center gap-1">
+                  {Array.from({ length: hud.maxHp }).map((_, i) => (
+                    <VitalitySocket
+                      key={i}
+                      filled={i < hud.hp}
+                      dangerPulse={hud.hp === 1 && i === 0}
+                      healPop={healedIdx === i}
+                    />
+                  ))}
+                </div>
+              </div>
 
-          <div className="w-px h-8 bg-[#2a3463]" />
+              <div className="w-px h-8 bg-[#2a3463]" />
 
-          {/* Score hero numeral */}
-          <div className="flex flex-col">
-            <span className="text-[10px] font-mono-tabular uppercase tracking-widest text-[#8d9ec9]">Score</span>
-            <span
-              className={`inline-block text-xl font-bold font-mono-tabular text-white leading-none hud-text-stroke ${
-                scorePop ? 'animate-gp-pop-bump text-[#8affc8]' : ''
-              }`}
-            >
-              {String(displayScore).padStart(6, '0')}
-            </span>
-          </div>
+              {/* Score hero numeral */}
+              <div className="flex flex-col">
+                <span className="text-[10px] font-mono-tabular uppercase tracking-widest text-[#8d9ec9]">Score</span>
+                <span
+                  className={`inline-block text-xl font-bold font-mono-tabular text-white leading-none hud-text-stroke ${
+                    scorePop ? 'animate-gp-pop-bump text-[#8affc8]' : ''
+                  }`}
+                >
+                  {String(displayScore).padStart(6, '0')}
+                </span>
+              </div>
+            </>
+          )}
 
           <div className="w-px h-8 bg-[#2a3463]" />
 

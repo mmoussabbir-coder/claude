@@ -14,6 +14,7 @@ import {
   RoomDeltaState,
   RoomTransitionRequest,
   Rotation,
+  StoryProp,
   TILE_SIZE,
   TileType,
   WireType,
@@ -45,6 +46,7 @@ import {
   ShooterRingState,
 } from './enemyRendererWave2';
 import { clamp } from './simulation/helpers';
+import { t, zoneLabel } from './i18n';
 import { attachMethods, type MethodsOf } from './mixin';
 import * as levelLoadingMethods from './simulation/levelLoading';
 import * as effectsMethods from './simulation/effects';
@@ -54,8 +56,12 @@ import * as tubesMethods from './simulation/tubes';
 import * as worldMechanicsMethods from './simulation/worldMechanics';
 import * as collisionMethods from './simulation/collision';
 import * as enemiesMethods from './simulation/enemies';
+import * as precisionMethods from './simulation/precision';
 
 export const MAX_PARTICLES = 400;
+
+/** Seconds left on Cryo / Slow Time at which a warning tick plays (the last two are urgent). */
+const WARN_TICK_MARKS = [1.55, 1.05, 0.6, 0.25];
 
 export interface InputState {
   left: boolean;
@@ -197,6 +203,42 @@ export interface DashCrystalEntity {
   active: boolean;
   respawnTimer: number;
   phase: number;
+  /** 'dash' refills the air dash; 'gravity' (violet) grants one gravity-flip charge in precision mode. */
+  kind: 'dash' | 'gravity';
+}
+
+/** One side of an airlock between two chapters (regions of different zones) in a precision world. */
+export interface PortalSeamSide {
+  x: number;
+  y0: number;
+  y1: number;
+  side: 'left' | 'right';
+  zone: ZoneId;
+  regionId: string;
+}
+
+export interface PortalSeamPair {
+  a: PortalSeamSide;
+  b: PortalSeamSide;
+}
+
+/** Short-lived gameplay event for screen-space juice (flip, crystal, death) and controller rumble. */
+export type FxEventKind = 'flip' | 'crystal' | 'death';
+export interface FxEvent {
+  kind: FxEventKind;
+  x: number;
+  y: number;
+  t0: number;
+  dir: number;
+  color: string;
+}
+
+export type HapticKind = FxEventKind | 'dash' | 'bounce' | 'land';
+
+export interface AssistSettings {
+  infiniteDash: boolean;
+  infiniteFlip: boolean;
+  invincible: boolean;
 }
 
 export interface ZipTrackEntity {
@@ -295,6 +337,14 @@ export interface PlayerState {
   dashTimer: number;
   dashCd: number;
   dashBuf: number;
+  /** Celeste-style: one air dash until grounded, a crystal, a bumper or a pogo refills it. */
+  airDashUsed: boolean;
+  /** Outside precision mode: one gravity flip per airtime. */
+  airFlipUsed: boolean;
+  /** Precision mode: gravity flips are borrowed from violet crystals (0 or 1). */
+  gravCharge: number;
+  flipDeniedTimer: number;
+  gravPickupLock: number;
   dashDirX: number;
   dashDirY: number;
   flipCd: number;
@@ -335,6 +385,8 @@ export interface PlayerState {
   wallCoyoteTimer: number;
   wallCoyoteDir: -1 | 0 | 1;
   wallJumpLockTimer: number;
+  /** Side of the last wall jump; the same wall can't be jumped from again until grounded. */
+  lastWallJumpDir: -1 | 0 | 1;
   inDreamBlock: boolean;
   slamming: boolean;
   pogoAnimTimer: number;
@@ -781,6 +833,7 @@ export interface StoryTriggerRuntime {
   y: number;
   cutsceneId?: string;
   triggered: boolean;
+  prop?: StoryProp;
 }
 
 export interface WorldLoadOptions {
@@ -807,6 +860,7 @@ export interface WorldLoadOptions {
     keysHeld?: number;
     score?: number;
     elapsedTime?: number;
+    deaths?: number;
     vx?: number;
     vy?: number;
     gravDir?: GravityDir;
@@ -899,6 +953,7 @@ export class GameSimulation {
   public damageVignetteDirY = 0;
   public chromaticFlash = 0;
   public slowEndFlash = 0;
+  public freezeEndFlash = 0;
   public sectorBanner: { title: string; subtitle: string; color: string; timer: number; maxTimer: number } | null = null;
   public victoryAscension: { timer: number; dur: number; startX: number; startY: number } | null = null;
   public portalWarpAnim: { x: number; y: number; color: string; timer: number; dur: number; kind: 'in' | 'out' } | null = null;
@@ -907,6 +962,7 @@ export class GameSimulation {
   fallPeakVy = 0;
   lowHpSmokeCd = 0;
   prevSlowActive = false;
+  prevFreezeActive = false;
   shardComboCount = 0;
   shardComboTimer = 0;
   gateSfxCd = 0;
@@ -916,6 +972,16 @@ export class GameSimulation {
   public player: PlayerState;
   public spawnPoint: { x: number; y: number };
   public safeRespawnPoint: { x: number; y: number; gravDir: GravityDir } = { x: 160, y: 160, gravDir: 1 };
+  /** Precision mode: after entering a new room the next safe floor becomes the respawn anchor. */
+  precisionAnchorPending = false;
+  /** Gravity charge the player had when the current respawn anchor was taken. */
+  anchorGravCharge = 0;
+  /** Airlock jump between two chapters of a precision world (see checkPortalEntry). */
+  public portalJump: { t: number; half: number; from: PortalSeamSide; to: PortalSeamSide; swapped: boolean } | null = null;
+  public portalCd = 0;
+  public fxEvents: FxEvent[] = [];
+  public haptics: HapticKind[] = [];
+  public assist: AssistSettings = { infiniteDash: false, infiniteFlip: false, invincible: false };
   public celesteRespawn: {
     phase: 'burst' | 'reform';
     timer: number;
@@ -1142,6 +1208,7 @@ export class GameSimulation {
         this.player.dashDirX = cmd.facing ?? this.player.facing;
         this.player.dashDirY = 0;
         this.audio?.dash();
+        this.haptic('dash');
       }
     } else if (focusOrOpts !== undefined) {
       this.cutsceneActorCmd = null;
@@ -1189,6 +1256,7 @@ export class GameSimulation {
   public step(rawDt: number, input: InputState, titleDemoMode = false): void {
     const dt = Math.min(rawDt || 0.016, 0.05);
     const p = this.player;
+    if (this.assist.infiniteDash) p.airDashUsed = false;
     const isSlowed = !titleDemoMode && this.outcome === 'none' && p.slowTimer > 0;
     const worldDt = isSlowed ? dt * 0.35 : dt;
     const playerDt = isSlowed ? dt * 0.88 : dt;
@@ -1234,10 +1302,18 @@ export class GameSimulation {
           p.inZeroG = false;
           p.inHorizonZeroG = false;
           p.horizonInverted = false;
-          p.dashCd = 0;
+          this.refillDash(true);
           p.dashTimer = 0;
           p.dashBuf = 0;
           p.airJumpsLeft = this.level.abilities.doubleJump ? 1 : 0;
+          if (this.level.precision) {
+            // Back to the charge held when the anchor was taken, and every crystal is ready again.
+            p.gravCharge = this.anchorGravCharge;
+            for (const dc of this.dashCrystals) {
+              dc.active = true;
+              dc.respawnTimer = 0;
+            }
+          }
           if (cr.restoreFullHp) {
             p.hp = p.maxHp;
             this.showToast(
@@ -1350,6 +1426,35 @@ export class GameSimulation {
       if (this.zoneBlendTimer === 0) this.zoneBlendFrom = null;
     }
 
+    // Airlock jump between chapters: the vortex swallows Nova, then spits her out on the far side.
+    if (this.portalJump && !titleDemoMode) {
+      const pj = this.portalJump;
+      pj.t += dt;
+      if (!pj.swapped && pj.t >= pj.half) {
+        pj.swapped = true;
+        const dir = pj.to.side === 'left' ? 1 : -1;
+        p.x = pj.to.x + dir * (TILE_SIZE * 1.1 + p.w / 2);
+        p.y += pj.to.y0 - pj.from.y0;
+        p.vy = 0;
+        p.vx = dir * Math.max(Math.abs(p.vx), 160);
+        p.facing = dir;
+        this.portalCd = 0.5;
+        this.snapCamera();
+      }
+      if (pj.t >= pj.half * 2) {
+        this.portalJump = null;
+      } else {
+        this.updateVisualFX(dt);
+        this.updateVerletAntenna(dt);
+        return;
+      }
+    }
+    if (this.portalCd > 0) {
+      this.portalCd -= dt;
+    } else if (!titleDemoMode && this.level.precision && this.outcome === 'none' && !this.cutsceneActive) {
+      this.checkPortalEntry();
+    }
+
     // In-Engine Cutscene playback: animate Nova choreography, camera pan + cinematic zoom & lighting FX
     if (this.cutsceneActive) {
       this.updateVisualFX(dt);
@@ -1450,6 +1555,7 @@ export class GameSimulation {
         if (cr.timer <= 0) {
           cr.state = 'fallen';
           cr.timer = 4.2;
+          this.audio?.crumbleFall();
           this.spawnParticles(
             (cr.col + 0.5) * TILE_SIZE,
             (cr.row + 0.5) * TILE_SIZE,
@@ -1469,6 +1575,9 @@ export class GameSimulation {
           cr.state = 'solid';
           cr.offsetY = 0;
           this.crumbleRespawnMap.set(crIdx, 0.01);
+          if (Math.hypot(this.player.x - (cr.col + 0.5) * TILE_SIZE, this.player.y - (cr.row + 0.5) * TILE_SIZE) < TILE_SIZE * 9) {
+            this.audio?.crumbleReform();
+          }
           this.spawnParticles(
             (cr.col + 0.5) * TILE_SIZE,
             (cr.row + 0.5) * TILE_SIZE,
@@ -1503,7 +1612,9 @@ export class GameSimulation {
     p.inHorizonZeroG = inHorizonZone;
     p.horizonInverted = horizonInv;
     p.inZeroG = this.tiles[pRow][pCol] === TileType.ANTIGRAV || inHorizonZone;
+    if (!p.inZeroG && prevZeroG && this.outcome === 'none') this.audio?.zeroGExit();
     if (p.inZeroG && !prevZeroG) {
+      if (this.outcome === 'none') this.audio?.zeroGEnter();
       p.gravDir = 1;
       this.addShockwave(p.x, p.y, 64, '#57d2ff', 310);
       this.spawnParticles(p.x, p.y, 12, theme.accent, 110, 0.35, 2.8, 0, 'bubble');
@@ -1526,19 +1637,54 @@ export class GameSimulation {
     // 3. Timers & Player movement
     p.dashCd = Math.max(0, p.dashCd - dt);
     p.dashBuf = Math.max(0, p.dashBuf - dt);
-    if (p.dashBuf > 0 && p.dashCd <= 0 && p.dashTimer <= 0 && this.outcome === 'none' && this.hackedEnemyId === null) {
+    if (
+      p.dashBuf > 0 &&
+      p.dashCd <= 0 &&
+      p.dashTimer <= 0 &&
+      (!p.airDashUsed || p.grounded || p.inZeroG) &&
+      this.outcome === 'none' &&
+      this.hackedEnemyId === null
+    ) {
       this.triggerDash(input);
     }
     p.flipCd = Math.max(0, p.flipCd - dt);
     p.freezeCd = Math.max(0, p.freezeCd - dt);
+    // Warning ticks in the last 1.5 s of Cryo and Slow Time, then an "end" cue and flash.
+    const prevFreeze = p.freezeTimer;
     p.freezeTimer = Math.max(0, p.freezeTimer - dt);
+    if (prevFreeze > 0 && p.freezeTimer > 0) {
+      for (const mark of WARN_TICK_MARKS) {
+        if (prevFreeze > mark && p.freezeTimer <= mark) {
+          this.audio?.freezeWarnTick(mark <= 0.65);
+          break;
+        }
+      }
+    }
+    if (this.prevFreezeActive && p.freezeTimer <= 0) {
+      this.freezeEndFlash = 0.55;
+      this.audio?.freezeEnd();
+      this.addShockwave(p.x, p.y, 170, '#7ff0ff', 440);
+    }
+    this.prevFreezeActive = p.freezeTimer > 0;
     p.slowCd = Math.max(0, p.slowCd - dt);
+    const prevSlow = p.slowTimer;
     p.slowTimer = Math.max(0, p.slowTimer - dt);
+    if (prevSlow > 0 && p.slowTimer > 0) {
+      for (const mark of WARN_TICK_MARKS) {
+        if (prevSlow > mark && p.slowTimer <= mark) {
+          this.audio?.slowTimeWarnTick(mark <= 0.65);
+          break;
+        }
+      }
+    }
     if (this.prevSlowActive && p.slowTimer <= 0) {
       this.slowEndFlash = 0.55;
+      this.audio?.slowTimeEnd();
       this.addShockwave(p.x, p.y, 160, '#a78bfa', 440);
     }
     this.prevSlowActive = p.slowTimer > 0;
+    p.flipDeniedTimer = Math.max(0, p.flipDeniedTimer - dt);
+    p.gravPickupLock = Math.max(0, p.gravPickupLock - dt);
     if (p.freezeTimer > 0 && Math.random() < 0.3) {
       this.spawnParticles(
         p.x + (Math.random() - 0.5) * 34,
@@ -1622,9 +1768,12 @@ export class GameSimulation {
     // Update Beat Blocks, Glass Blocks, Dash Crystals, Zip-Tracks, Grapple Nodes, Wind Turbines, Dream Blocks & Turbo Bumpers
     this.updateNewPlatformingBlocks(dt, worldDt, playerDt, input);
 
+    if (p.grounded) p.lastWallJumpDir = 0;
     p.wasGrounded = p.grounded;
     if (p.grounded || p.inZeroG) {
+      p.airFlipUsed = false;
       p.airJumpsLeft = this.level.abilities.doubleJump ? 1 : 0;
+      if (p.inZeroG || (p.dashTimer <= 0 && p.dashCd <= 0)) p.airDashUsed = false;
     }
 
     this.hackCooldown = Math.max(0, this.hackCooldown - dt);
@@ -1691,7 +1840,7 @@ export class GameSimulation {
         p.vy = ejectVy;
         if (Math.abs(ejectVx) > 20) p.facing = ejectVx >= 0 ? 1 : -1;
         p.jumpBuf = 0;
-        p.dashCd = 0;
+        this.refillDash(true);
         p.airJumpsLeft = this.level.abilities.doubleJump ? 1 : 0;
         p.airMomentumTimer = 0.65;
         p.bounceLockTimer = 0.25;
@@ -1762,7 +1911,7 @@ export class GameSimulation {
                 p.vy = outDy !== 0 ? outDy * 760 : -260 * p.gravDir;
               }
               if (outDx !== 0) p.facing = outDx > 0 ? 1 : -1;
-              p.dashCd = 0;
+              this.refillDash(true);
               p.airJumpsLeft = this.level.abilities.doubleJump ? 1 : 0;
               p.airMomentumTimer = 0.65;
               p.bounceLockTimer = 0.28;
@@ -1840,7 +1989,8 @@ export class GameSimulation {
         const dirSign = Math.sign(p.dashDirX) || p.facing;
         const isTrueWavedash = p.dashDirY * p.gravDir > 0.15;
         p.dashTimer = 0;
-        p.dashCd = isTrueWavedash ? 0 : Math.min(p.dashCd, 0.18);
+        if (isTrueWavedash) this.refillDash(true);
+        else p.dashCd = Math.min(p.dashCd, 0.18);
         p.vx = dirSign * 560;
         p.vy = -515 * p.gravDir;
         p.grounded = false;
@@ -2005,7 +2155,7 @@ export class GameSimulation {
           p.facing = gDir >= 0 ? 1 : -1;
           p.laserGrindTimer = 0;
           p.laserGrindAxis = null;
-          p.dashCd = 0;
+          this.refillDash(true);
           p.airJumpsLeft = this.level.abilities.doubleJump ? 1 : 0;
           p.airMomentumTimer = 0.62;
           p.grounded = false;
@@ -2047,13 +2197,15 @@ export class GameSimulation {
           this.spawnParticles(p.x, p.y + p.gravDir * 22, 10, theme.accent, 125, 0.32, 3, 140);
         } else if (input.down && this.tryPogoStrike()) {
           // Down + Jump Pogo bounce off spikes/enemies handled in tryPogoStrike()
-        } else if (p.wallCoyoteTimer > 0 && p.wallCoyoteDir !== 0) {
-          // Crisp Wall-Jump away from climbable wall (preserves Double Jump!)
+        } else if (p.wallCoyoteTimer > 0 && p.wallCoyoteDir !== 0 && p.wallCoyoteDir !== p.lastWallJumpDir) {
+          // Crisp Wall-Jump away from climbable wall (preserves Double Jump!).
+          // The same wall can't be jumped from twice in a row: climbing needs two walls.
           const kickDir = (-p.wallCoyoteDir) as 1 | -1;
           p.vx = kickDir * 395;
           p.vy = -615 * p.gravDir;
           p.facing = kickDir;
           p.wallJumpLockTimer = 0.13;
+          p.lastWallJumpDir = p.wallCoyoteDir;
           p.wallCoyoteTimer = 0;
           p.wallSlideDir = 0;
           p.jumpBuf = 0;
@@ -2147,6 +2299,7 @@ export class GameSimulation {
       }
       this.applySquash(1.32, 0.74);
       this.audio?.bounce();
+      this.haptic('bounce');
       this.addShockwave(p.x, p.y, 72, '#00d4ff', 420);
       this.spawnParticles(p.x, p.y, 16, '#00d4ff', 210, 0.38, 3.6, 80);
     }
@@ -2157,7 +2310,7 @@ export class GameSimulation {
       p.grounded = false;
       p.dashTimer = 0;
       p.bounceLockTimer = wasSlam ? 0.48 : 0.38;
-      if (wasSlam) p.dashCd = 0;
+      if (wasSlam) this.refillDash(true);
       p.airJumpsLeft = this.level.abilities.doubleJump ? 1 : 0;
       if (hitInfo.bounceCol >= 0 && hitInfo.bounceRow >= 0) {
         this.bounceAnimMap.set(hitInfo.bounceRow * this.level.cols + hitInfo.bounceCol, 0.36);
@@ -2168,6 +2321,7 @@ export class GameSimulation {
         this.addFloatingText(p.x, p.y - 26, 'SUPER BOUNCE!', '#38f9d7', 1.05);
       }
       this.audio?.bounce();
+      this.haptic('bounce');
       const sy = p.y + Math.sign(-hitInfo.bounceLaunchY) * 22;
       this.addShockwave(p.x, sy, wasSlam ? 112 : 76, '#00d4ff', 440);
       this.spawnParticles(p.x, sy, wasSlam ? 24 : 16, '#00d4ff', 220, 0.4, 3.8, 120);
@@ -2180,20 +2334,25 @@ export class GameSimulation {
 
     // Wall-Slide & Wall-Coyote detection (climbable solid walls excluding ELECTRO_WALL / hazards)
     p.wallSlideDir = 0;
-    if (!p.grounded && !p.inZeroG && p.dashTimer <= 0 && !p.slamming && !this.grappleActive) {
+    if (!p.grounded && !p.inZeroG && p.dashTimer <= 0 && !p.slamming && !this.grappleActive && p.wallJumpLockTimer <= 0) {
+      // Probe 5 px out at three heights (head, middle, feet) so a wall edge still counts.
       const midR = clamp(Math.floor(p.y / TILE_SIZE), 0, this.level.rows - 1);
-      const rCol = Math.floor((p.x + p.w * 0.5 + 3) / TILE_SIZE);
-      const lCol = Math.floor((p.x - p.w * 0.5 - 3) / TILE_SIZE);
-      if (this.isWallClimbable(rCol, midR)) {
+      const topR = clamp(Math.floor((p.y - p.h * 0.28) / TILE_SIZE), 0, this.level.rows - 1);
+      const botR = clamp(Math.floor((p.y + p.h * 0.28) / TILE_SIZE), 0, this.level.rows - 1);
+      const rCol = Math.floor((p.x + p.w * 0.5 + 5) / TILE_SIZE);
+      const lCol = Math.floor((p.x - p.w * 0.5 - 5) / TILE_SIZE);
+      const wallRight = this.isWallClimbable(rCol, midR) || this.isWallClimbable(rCol, topR) || this.isWallClimbable(rCol, botR);
+      const wallLeft = this.isWallClimbable(lCol, midR) || this.isWallClimbable(lCol, topR) || this.isWallClimbable(lCol, botR);
+      if (wallRight) {
         p.wallCoyoteDir = 1;
-        p.wallCoyoteTimer = 0.11;
+        p.wallCoyoteTimer = 0.13;
         if (ix > 0 && p.vy * p.gravDir > 0) {
           p.wallSlideDir = 1;
           if (p.vy * p.gravDir > 155) p.vy = 155 * p.gravDir;
         }
-      } else if (this.isWallClimbable(lCol, midR)) {
+      } else if (wallLeft) {
         p.wallCoyoteDir = -1;
-        p.wallCoyoteTimer = 0.11;
+        p.wallCoyoteTimer = 0.13;
         if (ix < 0 && p.vy * p.gravDir > 0) {
           p.wallSlideDir = -1;
           if (p.vy * p.gravDir > 155) p.vy = 155 * p.gravDir;
@@ -2209,6 +2368,9 @@ export class GameSimulation {
         p.bunnyHopTimer = 0.13;
         p.bunnyHopVx = p.vx;
       }
+      // Landing gives the air dash back (once the current dash has finished).
+      if (!p.wasGrounded && p.dashTimer <= 0) this.refillDash(true);
+      else if (p.dashTimer <= 0 && p.dashCd <= 0) p.airDashUsed = false;
       p.airJumpsLeft = this.level.abilities.doubleJump ? 1 : 0;
       p.airMomentumTimer = 0;
       if (p.slamming) {
@@ -2239,6 +2401,7 @@ export class GameSimulation {
         if (cr && cr.state === 'solid') {
           cr.state = 'shaking';
           cr.timer = 0.52;
+          this.audio?.crumbleShake();
         }
       } else if (hitInfo.touchedFloorTile === TileType.GLASS) {
         // Cryo Glass shatters if Nova slows down/stops, unless Dash or Cryo Freeze [E] reinforces it!
@@ -2339,6 +2502,8 @@ export class GameSimulation {
     if (standingOnDynamic) {
       p.ridingPlatVx = carriedPlatVx;
       p.ridingPlatVy = carriedPlatVy;
+      if (p.dashTimer <= 0 && !p.wasGrounded) this.refillDash(true);
+      else if (p.dashTimer <= 0 && p.dashCd <= 0) p.airDashUsed = false;
     } else if (onConveyorVx !== 0) {
       p.ridingPlatVx = onConveyorVx;
       p.ridingPlatVy = 0;
@@ -2720,6 +2885,7 @@ export class GameSimulation {
       const heavyFall = impact > 620;
       this.applySquash(heavyFall ? 1.38 : 1.22, heavyFall ? 0.68 : 0.8);
       this.audio?.land(p.underfootMaterial);
+      if (heavyFall) this.haptic('land');
       const landDustCol =
         p.underfootMaterial === 'ice' || p.underfootMaterial === 'water_ice'
           ? '#a8e6ff'
@@ -2759,10 +2925,10 @@ export class GameSimulation {
     }
 
     // 5. Hazards check — forgiving inner player hurtbox vs exact rendered hazard AABBs
-    const px0 = p.x - 11;
-    const px1 = p.x + 11;
-    const py0 = p.y - 17;
-    const py1 = p.y + 17;
+    const px0 = p.x - p.w * 0.324;
+    const px1 = p.x + p.w * 0.324;
+    const py0 = p.y - p.h * 0.37;
+    const py1 = p.y + p.h * 0.37;
     const cMin = clamp(Math.floor(px0 / TILE_SIZE), 0, this.level.cols - 1);
     const cMax = clamp(Math.floor(px1 / TILE_SIZE), 0, this.level.cols - 1);
     const rMin = clamp(Math.floor(py0 / TILE_SIZE), 0, this.level.rows - 1);
@@ -2814,7 +2980,7 @@ export class GameSimulation {
                     if (p.vy * p.gravDir >= -200) {
                       p.laserGrindTimer = 0.14;
                       p.laserGrindAxis = 'h';
-                      p.dashCd = 0;
+                      this.refillDash(true);
                       p.airJumpsLeft = this.level.abilities.doubleJump ? 1 : 0;
                       p.grounded = false;
                       const gDir = ix !== 0 ? ix : Math.abs(p.vx) > 40 ? Math.sign(p.vx) : p.facing;
@@ -2827,7 +2993,7 @@ export class GameSimulation {
                   } else {
                     p.laserGrindTimer = 0.14;
                     p.laserGrindAxis = 'v';
-                    p.dashCd = 0;
+                    this.refillDash(true);
                     p.airJumpsLeft = this.level.abilities.doubleJump ? 1 : 0;
                     p.grounded = false;
                     p.vy = -460 * p.gravDir;
@@ -2850,6 +3016,11 @@ export class GameSimulation {
         }
       }
     }
+    // Falling out of the world (a pit with no floor, either gravity) also kills.
+    if (!hazardHit && this.outcome === 'none' && !this.celesteRespawn) {
+      const worldH = this.level.rows * TILE_SIZE;
+      if (p.gravDir > 0 ? p.y > worldH + 96 : p.y < -96) hazardHit = true;
+    }
     if (hazardHit) {
       if (hitWaterY !== null) {
         this.waterSplashes.push({ x: p.x, y: hitWaterY, r: 6, maxR: 48, alpha: 0.9, color: '#7dd3fc' });
@@ -2859,6 +3030,8 @@ export class GameSimulation {
     } else if (
       this.outcome === 'none' &&
       !this.celesteRespawn &&
+      // Precision worlds take one anchor per room: the first safe floor after entering it.
+      (!this.level.precision || this.precisionAnchorPending) &&
       p.grounded &&
       !p.inZeroG &&
       !standingOnDynamic &&
@@ -2910,6 +3083,8 @@ export class GameSimulation {
         !isHazardCell(midCol, footRow)
       ) {
         this.safeRespawnPoint = { x: p.x, y: p.y, gravDir: p.gravDir };
+        if (this.precisionAnchorPending) this.anchorGravCharge = p.gravCharge;
+        this.precisionAnchorPending = false;
       }
     }
 
@@ -3202,7 +3377,7 @@ export class GameSimulation {
         this.addFloatingText(col.x, col.y - 18, `+${addPts}`, burstCol, isMega ? 1.25 : 0.95);
         if (isMega) {
           this.addShockwave(col.x, col.y, 140, '#fff275', 420);
-          this.showToast('Mega Shard collected! (+500)');
+          this.showToast(t('toast.megaShard'));
         }
       }
     };
@@ -3300,13 +3475,13 @@ export class GameSimulation {
         this.audio?.checkpoint();
         this.addShockwave(cp.x, cp.y - 36, 105, '#38f9d7', 360);
         this.spawnParticles(cp.x, cp.y - 36, 18, '#38f9d7', 160, 0.48, 3.4, -20, 'spark');
-        this.addFloatingText(cp.x, cp.y - 54, '+SOIN!', '#38f9d7', 1.12);
+        this.addFloatingText(cp.x, cp.y - 54, this.level.precision ? t('fx.saved') : t('fx.heal'), '#38f9d7', 1.12);
         this.showToast(
-          this.worldMode
-            ? newlySynced
-              ? 'Balise synchronisée — Téléportation rapide [Tab]'
-              : 'Balise activée — Vitalité restaurée'
-            : 'Balise activée — Vitalité restaurée'
+          this.worldMode && newlySynced
+            ? t('toast.beaconSynced')
+            : this.level.precision
+            ? t('toast.checkpoint')
+            : t('toast.beaconActive')
         );
       }
     }
@@ -3340,8 +3515,8 @@ export class GameSimulation {
         });
         this.addShockwave(ap.x, ap.y, 150, meta.color, 420);
         this.spawnParticles(ap.x, ap.y, 28, meta.color, 230, 0.58, 4.2, 10, 'shard');
-        this.addFloatingText(ap.x, ap.y - 30, '+500 MODULE!', meta.color, 1.25);
-        this.showToast(`MODULE ACQUIS : ${meta.title}`);
+        this.addFloatingText(ap.x, ap.y - 30, this.level.precision ? t('fx.module') : `+500 ${t('fx.module')}`, meta.color, 1.25);
+        this.showToast(t('toast.moduleAcquired', { title: meta.title }));
       }
     }
 
@@ -3426,7 +3601,7 @@ export class GameSimulation {
       this.audio?.victory();
       this.addShockwave(this.exitPoint.x, this.exitPoint.y - 52, 220, theme.accent, 520);
       this.spawnParticles(this.exitPoint.x, this.exitPoint.y - 52, 46, theme.accent, 280, 0.9, 4.5, 20, 'spark');
-      this.addFloatingText(this.exitPoint.x, this.exitPoint.y - 84, '+1000 PORTAIL!', theme.accent, 1.3);
+      this.addFloatingText(this.exitPoint.x, this.exitPoint.y - 84, this.level.precision ? t('fx.exit') : t('fx.exitScore'), theme.accent, 1.3);
     }
 
     // 9. Animation springs, antenna & continuous multi-room camera
@@ -3520,6 +3695,7 @@ export class GameSimulation {
       const reg = this.getRegionAtPixel(p.x, p.y);
       if (reg && reg.id !== this.currentRegionId) {
         const prevZone = this.level.zone;
+        if (this.level.precision) this.precisionAnchorPending = true;
         this.currentRegionId = reg.id;
         this.visitedRegionIds.add(reg.id);
         this.level.name = reg.name;
@@ -3528,7 +3704,7 @@ export class GameSimulation {
         this.pendingRoomChange = reg.id;
         this.sectorBanner = {
           title: reg.name,
-          subtitle: ZONES[reg.zone].name,
+          subtitle: zoneLabel(reg.zone) || ZONES[reg.zone].name,
           color: ZONES[reg.zone].accent,
           timer: 2.6,
           maxTimer: 2.6,
@@ -3537,6 +3713,7 @@ export class GameSimulation {
           this.zoneBlendFrom = prevZone;
           this.zoneBlendTimer = 0.55;
           this.audio?.setZone(reg.zone);
+          this.startZoneShutter(prevZone, reg.zone);
         }
       }
     }
@@ -3608,7 +3785,8 @@ export class GameSimulation {
         const rBot = (activeReg.localRow0 + activeReg.rows) * TILE_SIZE;
         const hasOpenNeighbor = (side: 'left' | 'right' | 'top' | 'bottom') =>
           this.continuousRegions.some((other) => {
-            if (other.id === activeReg.id) return false;
+            // In precision worlds the camera never looks across into another chapter.
+            if (other.id === activeReg.id || (this.level.precision && other.zone !== activeReg.zone)) return false;
             const oLeft = other.localCol0 * TILE_SIZE;
             const oRight = (other.localCol0 + other.cols) * TILE_SIZE;
             const oTop = other.localRow0 * TILE_SIZE;
@@ -3687,7 +3865,7 @@ export class GameSimulation {
       shardsCollected,
       shardsTotal,
       keys: this.keysHeld,
-      dashReady: this.player.dashCd <= 0,
+      dashReady: this.player.dashCd <= 0 && (!this.player.airDashUsed || this.player.grounded || this.player.inZeroG),
       dashCooldown: this.player.dashCd,
       freezeReady: this.player.freezeCd <= 0,
       freezeCooldown: this.player.freezeCd,
@@ -3701,8 +3879,10 @@ export class GameSimulation {
       inZeroG: this.player.inZeroG,
       elapsedTime: this.elapsedTime,
       deaths: this.deaths,
+      precision: !!this.level.precision,
+      gravCharge: this.player.gravCharge,
       levelName: this.level.name,
-      zoneName: ZONES[this.level.zone].name,
+      zoneName: zoneLabel(this.level.zone) || ZONES[this.level.zone].name,
       hint: this.level.hint,
       abilities: { ...this.level.abilities },
       carryingTube: this.player.carriedTube ? this.player.carriedTube.wireType : null,
@@ -3755,5 +3935,6 @@ export interface GameSimulation
     MethodsOf<typeof tubesMethods>,
     MethodsOf<typeof worldMechanicsMethods>,
     MethodsOf<typeof collisionMethods>,
-    MethodsOf<typeof enemiesMethods> {}
-attachMethods(GameSimulation, [levelLoadingMethods, effectsMethods, playerActionsMethods, hackMethods, tubesMethods, worldMechanicsMethods, collisionMethods, enemiesMethods]);
+    MethodsOf<typeof enemiesMethods>,
+    MethodsOf<typeof precisionMethods> {}
+attachMethods(GameSimulation, [levelLoadingMethods, effectsMethods, playerActionsMethods, hackMethods, tubesMethods, worldMechanicsMethods, collisionMethods, enemiesMethods, precisionMethods]);

@@ -1,0 +1,245 @@
+// ASCII room format used by the Protocol campaign.
+// A room is a list of equal-length strings; each character is a tile (TILE_LEGEND), an entity on an
+// empty cell (ENTITY_LEGEND), or a digit 1–9 naming an ability pickup declared in `abilities`.
+
+import { createEmptyLevel } from '../levelSchema';
+import {
+  AbilityKey,
+  CutsceneMood,
+  CutsceneSequence,
+  CutsceneSpeakerId,
+  CutsceneStep,
+  EntityKind,
+  LevelAbilities,
+  PlacedEntity,
+  StoryProp,
+  TileType,
+  WorldData,
+  WorldRoom,
+  ZoneId,
+} from '../types';
+import { pick } from '../i18n';
+
+export interface AsciiRoomBase {
+  id: string;
+  name: string;
+  hint?: string;
+  map: string[];
+  /** Ability pickups: map digit → ability. */
+  abilities?: Partial<Record<1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9, AbilityKey>>;
+  /** Extra entities that the map cannot express (moving platforms with custom paths…). */
+  extra?: Omit<PlacedEntity, 'id'>[];
+}
+
+/** A room with an absolute world position. */
+export interface AsciiRoom extends AsciiRoomBase {
+  x: number;
+  y: number;
+}
+
+/** A room placed by chaining: `entry`/`exit` are the rows of its left and right openings. */
+export interface ChainedRoom extends AsciiRoomBase {
+  entry: number;
+  exit: number;
+}
+
+export const TILE_LEGEND: Record<string, { t: TileType; rot?: number }> = {
+  '#': { t: TileType.SOLID },
+  '.': { t: TileType.AIR },
+  '-': { t: TileType.ONEWAY },
+  I: { t: TileType.ICE },
+  S: { t: TileType.STICKY },
+  B: { t: TileType.BOUNCE },
+  C: { t: TileType.CRACK },
+  F: { t: TileType.FALL },
+  A: { t: TileType.ANTIGRAV },
+  '^': { t: TileType.SPIKE, rot: 0 },
+  '>': { t: TileType.SPIKE, rot: 1 },
+  v: { t: TileType.SPIKE, rot: 2 },
+  '<': { t: TileType.SPIKE, rot: 3 },
+  P: { t: TileType.PLASMA },
+  '~': { t: TileType.WATER },
+  L: { t: TileType.LASER_GATE, rot: 0 },
+  '=': { t: TileType.LASER_GATE, rot: 1 },
+  G: { t: TileType.GLASS },
+  K: { t: TileType.CRYO_PISTON },
+  '[': { t: TileType.CONVEY_L },
+  ']': { t: TileType.CONVEY_R },
+  U: { t: TileType.BUMPER, rot: 0 },
+  N: { t: TileType.BUMPER, rot: 1 },
+  M: { t: TileType.BUMPER, rot: 2 },
+  Q: { t: TileType.BUMPER, rot: 3 },
+  '(': { t: TileType.BEAT_A },
+  ')': { t: TileType.BEAT_B },
+  W: { t: TileType.WIND, rot: 0 },
+  R: { t: TileType.WIND, rot: 1 },
+  D: { t: TileType.WIND, rot: 2 },
+  T: { t: TileType.WIND, rot: 3 },
+  X: { t: TileType.SWITCH_A },
+  Y: { t: TileType.SWITCH_B },
+  Z: { t: TileType.SWITCH_TRIG },
+};
+
+export const ENTITY_LEGEND: Record<string, { kind: EntityKind; rotation?: 0 | 1 | 2 | 3 }> = {
+  '@': { kind: 'spawn' },
+  o: { kind: 'shard' },
+  O: { kind: 'mega_shard' },
+  x: { kind: 'checkpoint' },
+  E: { kind: 'exit' },
+  '*': { kind: 'dash_crystal' },
+  '&': { kind: 'gravity_crystal' },
+  '+': { kind: 'grapple_node' },
+  s: { kind: 'sentinel' },
+  d: { kind: 'drone' },
+  t: { kind: 'turret', rotation: 0 },
+  u: { kind: 'turret', rotation: 2 },
+  j: { kind: 'jumper' },
+  h: { kind: 'shield' },
+  b: { kind: 'blinker' },
+  k: { kind: 'parasite' },
+  p: { kind: 'pendulum' },
+  m: { kind: 'manta' },
+  l: { kind: 'lens' },
+  c: { kind: 'cutter' },
+  a: { kind: 'alarm' },
+  H: { kind: 'plat_h' },
+  V: { kind: 'plat_v' },
+};
+
+export class AsciiRoomError extends Error {}
+
+const NO_ABILITIES: LevelAbilities = {
+  gravityFlip: false,
+  dash: false,
+  freeze: false,
+  doubleJump: false,
+  slowTime: false,
+  magnet: false,
+  hacking: false,
+};
+
+/** Compiles one ASCII room into a precision-mode level placed at its world position. */
+export function compileAsciiRoom(room: AsciiRoom, zone: ZoneId): WorldRoom {
+  const rows = room.map.length;
+  const cols = room.map[0].length;
+  room.map.forEach((line, r) => {
+    if (line.length !== cols) throw new AsciiRoomError(`${room.id}: row ${r} is ${line.length} wide instead of ${cols}`);
+  });
+  const level = createEmptyLevel(room.name, zone, cols, rows);
+  level.id = room.id;
+  level.isBuiltIn = true;
+  level.entities = [];
+  level.hint = room.hint ?? '';
+  level.precision = true;
+  level.abilities = { ...NO_ABILITIES };
+  level.rotations ||= Array.from({ length: rows }, () => Array(cols).fill(0));
+
+  let serial = 0;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const ch = room.map[r][c];
+      const tile = TILE_LEGEND[ch];
+      if (tile) {
+        level.tiles[r][c] = tile.t;
+        level.rotations[r][c] = tile.rot ?? 0;
+        continue;
+      }
+      level.tiles[r][c] = TileType.AIR;
+      level.rotations[r][c] = 0;
+      const ent = ENTITY_LEGEND[ch];
+      if (ent) {
+        const placed: PlacedEntity = { id: `${room.id}_${ch}${serial++}`, kind: ent.kind, col: c, row: r, rotation: ent.rotation ?? 0 };
+        if (ent.kind === 'plat_h' || ent.kind === 'plat_v') {
+          placed.moveDist = 3;
+          placed.moveSpeed = 1.6;
+        }
+        level.entities.push(placed);
+      } else if (/[1-9]/.test(ch)) {
+        const ability = room.abilities?.[Number(ch) as 1];
+        if (!ability) throw new AsciiRoomError(`${room.id}: ability ${ch} is not declared`);
+        level.entities.push({ id: `${room.id}_ab_${ability}`, kind: 'ability_pickup', col: c, row: r, rotation: 0, abilityKey: ability });
+      } else {
+        throw new AsciiRoomError(`${room.id}: unknown character "${ch}" at (${c}, ${r})`);
+      }
+    }
+  }
+  for (const extra of room.extra ?? []) level.entities.push({ ...extra, id: `${room.id}_x${serial++}` } as PlacedEntity);
+  return { level, worldCol: room.x, worldRow: room.y };
+}
+
+/**
+ * Places chained rooms left to right starting at (col, exitRow): each room's entry row lines up with the
+ * previous room's exit row.
+ */
+export function chainRooms(rooms: ChainedRoom[], startCol: number, startExitRow: number): AsciiRoom[] {
+  let col = startCol;
+  let exitRow = startExitRow;
+  return rooms.map(({ entry, exit, ...room }) => {
+    const y = exitRow - entry;
+    const placed: AsciiRoom = { ...room, x: col, y };
+    col += room.map[0].length;
+    exitRow = y + exit;
+    return placed;
+  });
+}
+
+/* ---------------------------------------------------------------- story */
+
+export type StoryBeatDef =
+  | { say: CutsceneSpeakerId; name?: readonly [string, string]; text: readonly [string, string]; mood?: CutsceneMood }
+  | { card: readonly [string, string]; title: readonly [string, string]; sub?: readonly [string, string]; zone?: ZoneId }
+  | { wait: number }
+  | { fx: 'shake' | 'shockwave' | 'flash' | 'slowmo'; color?: string };
+
+export interface StoryDef {
+  id: string;
+  title: readonly [string, string];
+  roomId: string;
+  col: number;
+  row: number;
+  prop?: StoryProp;
+  beats: StoryBeatDef[];
+}
+
+/** Builds the cutscene for a story scene in the current language. */
+export function buildStoryCutscene(story: StoryDef, speakerNames: Record<CutsceneSpeakerId, readonly [string, string]>): CutsceneSequence {
+  const steps: CutsceneStep[] = story.beats.map((beat, i) => {
+    const id = `${story.id}_${i}`;
+    if ('say' in beat) {
+      return { id, type: 'dialogue', speaker: beat.say, name: pick(beat.name ?? speakerNames[beat.say]), text: pick(beat.text), mood: beat.mood };
+    }
+    if ('card' in beat) {
+      return {
+        id,
+        type: 'title_card',
+        kicker: pick(beat.card),
+        title: pick(beat.title),
+        subtitle: beat.sub ? pick(beat.sub) : undefined,
+        zone: beat.zone,
+        durationSec: 2.6,
+      };
+    }
+    if ('wait' in beat) return { id, type: 'wait', durationSec: beat.wait };
+    return { id, type: 'fx', effect: beat.fx, color: beat.color, durationSec: 0.35 };
+  });
+  return { id: story.id, title: pick(story.title), steps };
+}
+
+/** Adds a story trigger (and its cutscene) to the room of each scene. */
+export function attachStory(world: WorldData, stories: StoryDef[], speakerNames: Record<CutsceneSpeakerId, readonly [string, string]>): WorldData {
+  for (const story of stories) {
+    const room = world.rooms.find((r) => r.level.id === story.roomId);
+    if (!room) throw new Error(`story: room ${story.roomId} not found`);
+    room.level.entities.push({
+      id: `${story.id}_trigger`,
+      kind: 'story_trigger',
+      col: story.col,
+      row: story.row,
+      rotation: 0,
+      cutsceneId: story.id,
+      prop: story.prop,
+    });
+    world.cutscenes.push(buildStoryCutscene(story, speakerNames));
+  }
+  return world;
+}

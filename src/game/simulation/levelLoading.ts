@@ -34,6 +34,11 @@ export function createInitialPlayer(this: GameSimulation): PlayerState {
     dashTimer: 0,
     dashCd: 0,
     dashBuf: 0,
+    airDashUsed: false,
+    airFlipUsed: false,
+    gravCharge: 0,
+    flipDeniedTimer: 0,
+    gravPickupLock: 0,
     dashDirX: 1,
     dashDirY: 0,
     flipCd: 0,
@@ -73,6 +78,7 @@ export function createInitialPlayer(this: GameSimulation): PlayerState {
     wallCoyoteTimer: 0,
     wallCoyoteDir: 0,
     wallJumpLockTimer: 0,
+    lastWallJumpDir: 0,
     inDreamBlock: false,
     slamming: false,
     pogoAnimTimer: 0,
@@ -137,6 +143,7 @@ export function loadLevel(this: GameSimulation, level: LevelData, fullReset = tr
   this.damageVignetteDirY = 0;
   this.chromaticFlash = 0;
   this.slowEndFlash = 0;
+  this.freezeEndFlash = 0;
   this.sectorBanner = null;
   this.victoryAscension = null;
   this.portalWarpAnim = null;
@@ -185,6 +192,8 @@ export function loadLevel(this: GameSimulation, level: LevelData, fullReset = tr
   this.pendingTransition = null;
   this.pendingAbilityUnlock = null;
   this.pendingCutsceneTrigger = null;
+  this.portalJump = null;
+  this.portalCd = 0.4;
   this.lastCheckpointSaved = null;
   this.doorTransitionCd = 0;
   this.entryEdgeSuppress = null;
@@ -196,6 +205,7 @@ export function loadLevel(this: GameSimulation, level: LevelData, fullReset = tr
   if (isSeamlessEntry && worldOpts?.prevZone !== undefined && worldOpts.prevZone !== this.level.zone) {
     this.zoneBlendFrom = worldOpts.prevZone;
     this.zoneBlendTimer = 0.55;
+    this.startZoneShutter(worldOpts.prevZone, this.level.zone);
   } else {
     this.zoneBlendFrom = null;
     this.zoneBlendTimer = 0;
@@ -382,6 +392,7 @@ export function loadLevel(this: GameSimulation, level: LevelData, fullReset = tr
           y: cy,
           cutsceneId: e.cutsceneId,
           triggered: Boolean(e.cutsceneId && this.playedCutsceneIds.has(e.cutsceneId)),
+          prop: e.prop,
         });
         break;
       case 'plate':
@@ -512,6 +523,7 @@ export function loadLevel(this: GameSimulation, level: LevelData, fullReset = tr
         break;
       }
       case 'dash_crystal':
+      case 'gravity_crystal':
         this.dashCrystals.push({
           id: e.id,
           x: cx,
@@ -519,6 +531,7 @@ export function loadLevel(this: GameSimulation, level: LevelData, fullReset = tr
           active: true,
           respawnTimer: 0,
           phase: (e.col + e.row) * 0.65,
+          kind: e.kind === 'gravity_crystal' ? 'gravity' : 'dash',
         });
         break;
       case 'grapple_node':
@@ -1207,6 +1220,7 @@ export function loadLevel(this: GameSimulation, level: LevelData, fullReset = tr
     if (co.facing !== undefined) this.player.facing = co.facing;
     if (co.score !== undefined) this.score = co.score;
     if (co.elapsedTime !== undefined) this.elapsedTime = co.elapsedTime;
+    if (co.deaths !== undefined) this.deaths = co.deaths;
     this.player.invuln = 0.12;
   } else if (fullReset) {
     this.score = 0;
@@ -1231,6 +1245,7 @@ export function loadLevel(this: GameSimulation, level: LevelData, fullReset = tr
     }
   }
   this.safeRespawnPoint = { x: this.player.x, y: this.player.y, gravDir: this.player.gravDir };
+  this.precisionAnchorPending = false;
   if (isSeamlessEntry && prevAntenna && prevAntenna.length === 4) {
     this.player.antenna = prevAntenna.map((node) => ({
       x: node.x + dxOff,
@@ -1414,6 +1429,8 @@ export function smartRespawn(this: GameSimulation): void {
   this.player.wallCoyoteTimer = 0;
   this.player.wallCoyoteDir = 0;
   this.player.wallJumpLockTimer = 0;
+  this.player.lastWallJumpDir = 0;
+  this.player.airDashUsed = false;
   this.player.pogoAnimTimer = 0;
   this.player.pogoGraceTimer = 0;
   this.player.bunnyHopTimer = 0;
@@ -1560,13 +1577,17 @@ export function triggerCelesteRespawn(this: GameSimulation, restoreFullHp: boole
   this.addShockwave(p.x, p.y, 135, theme.danger, 440);
   this.spawnParticles(p.x, p.y, 26, theme.danger, 260, 0.45, 3.8, 0);
   this.spawnParticles(p.x, p.y, 14, '#ffffff', 220, 0.35, 3.0, 0);
+  this.spawnParticles(p.x, p.y, 10, '#dfeaff', 240, 0.6, 3.6, 520 * p.gravDir, 'shard');
+  this.chromaticFlash = Math.max(this.chromaticFlash, 0.7);
+  this.pushFx('death', p.x, p.y, p.gravDir, theme.danger);
 
   const anchor = returnToCheckpoint
     ? { ...(this.lastCheckpointAnchor ?? this.spawnPoint), gravDir: 1 as GravityDir }
     : (this.safeRespawnPoint ?? { x: this.spawnPoint.x, y: this.spawnPoint.y, gravDir: 1 as GravityDir });
   this.celesteRespawn = {
     phase: 'burst',
-    timer: 0,
+    // A 50 ms freeze frame (Nova drawn white at the point of death) before the burst starts.
+    timer: -0.05,
     duration: returnToCheckpoint ? 0.36 : 0.22,
     deathX: p.x,
     deathY: p.y,

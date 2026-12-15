@@ -57,6 +57,30 @@ const SPEAKER_VOICE_PROFILES: Record<CutsceneSpeakerId, CutsceneVoiceProfile> = 
     glide: 1.0,
     durSec: 0.036,
   },
+  // Perigee: the parasite voice cutting into Helios' channel — low, buzzy, unstable.
+  perigee: {
+    baseHz: 300,
+    wave: 'sawtooth',
+    overtoneWave: 'square',
+    overtoneMult: 0.5,
+    overtoneVol: 0.035,
+    keyClickHz: 1800,
+    keyClickVol: 0.05,
+    glide: 0.9,
+    durSec: 0.06,
+  },
+  // Echo: old recordings (unit logs, Dr Varan) — high, thin and distant.
+  echo: {
+    baseHz: 628,
+    wave: 'sine',
+    overtoneWave: 'triangle',
+    overtoneMult: 2.0,
+    overtoneVol: 0.02,
+    keyClickHz: 4200,
+    keyClickVol: 0.025,
+    glide: 1.04,
+    durSec: 0.044,
+  },
 };
 
 const MOOD_VOICE_MOD: Record<CutsceneMood, { pitchMult: number; volMult: number; glitchNoise: number }> = {
@@ -1552,6 +1576,123 @@ export class GravityAudioEngine {
     } catch {
       // Ignore
     }
+  }
+
+  /** Filtered noise whose filter frequency glides from f0 to f1 (whooshes, rumbles). */
+  private sweptNoise(dur: number, vol: number, f0: number, f1: number, type: BiquadFilterType, q: number): void {
+    if (!this.ctx || !this.sfxBus || !this.noiseBuffer || this.muted) return;
+    try {
+      const now = this.ctx.currentTime;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const flt = this.ctx.createBiquadFilter();
+      flt.type = type;
+      flt.Q.value = q;
+      flt.frequency.setValueAtTime(f0, now);
+      flt.frequency.exponentialRampToValueAtTime(f1, now + dur);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0008, now);
+      g.gain.linearRampToValueAtTime(vol, now + dur * 0.3);
+      g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      src.connect(flt);
+      flt.connect(g);
+      g.connect(this.sfxBus);
+      src.start(now, Math.random() * Math.max(0.05, 1.5 - dur), dur + 0.02);
+    } catch {
+      // Ignore
+    }
+  }
+
+  /** Short band-passed noise burst starting `delay` seconds from now. */
+  private noiseAt(delay: number, dur: number, vol: number, freq: number): void {
+    if (!this.ctx || !this.sfxBus || !this.noiseBuffer || this.muted) return;
+    try {
+      const start = this.ctx.currentTime + delay;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const flt = this.ctx.createBiquadFilter();
+      flt.type = 'bandpass';
+      flt.frequency.value = freq;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0008, start);
+      g.gain.linearRampToValueAtTime(vol, start + 0.003);
+      g.gain.exponentialRampToValueAtTime(0.001, start + dur);
+      src.connect(flt);
+      flt.connect(g);
+      g.connect(this.sfxBus);
+      src.start(start, Math.random() * 1.2, dur + 0.02);
+    } catch {
+      // Ignore
+    }
+  }
+
+  /** A crumble bridge starts shaking under Nova's feet. */
+  public crumbleShake(): void {
+    for (let i = 0; i < 5; i++) this.noiseAt(i * 0.07, 0.03, 0.07 - i * 0.006, 2600 + (i % 2) * 700);
+    this.softTone(185, 150, 0.32, 'sawtooth', 0.022, 0, 0.03);
+  }
+
+  public crumbleFall(): void {
+    this.sweptNoise(0.36, 0.14, 700, 220, 'lowpass', 0.7);
+    this.noiseAt(0, 0.08, 0.08, 1800);
+    this.softTone(130, 45, 0.3, 'triangle', 0.11, 0, 0.004);
+  }
+
+  public crumbleReform(): void {
+    this.softTone(220, 440, 0.12, 'sine', 0.03, 0, 0.01);
+  }
+
+  public zeroGEnter(): void {
+    this.softTone(300, 620, 0.26, 'sine', 0.08, 0, 0.02);
+    this.softTone(450, 930, 0.22, 'triangle', 0.035, 0.03, 0.02);
+    this.sweptNoise(0.26, 0.045, 1800, 600, 'bandpass', 1.4);
+  }
+
+  public zeroGExit(): void {
+    this.softTone(560, 260, 0.2, 'sine', 0.075, 0, 0.006);
+    this.softTone(900, 480, 0.05, 'triangle', 0.045, 0.01, 0.002);
+  }
+
+  /** Cryo is about to wear off; `urgent` for the last two ticks. */
+  public freezeWarnTick(urgent = false): void {
+    this.softTone(urgent ? 1760 : 1396.91, urgent ? 1174.66 : 987.77, 0.075, 'triangle', urgent ? 0.12 : 0.09, 0, 0.002);
+    this.softTone(2349.32, 1567.98, 0.065, 'sine', urgent ? 0.08 : 0.055, urgent ? 0.055 : 0.02, 0.002);
+    if (urgent) this.noise(0.045, 0.055, 4200);
+  }
+
+  public freezeEnd(): void {
+    this.tone(1318.51, 392, 0.22, 'triangle', 0.13, 0, false);
+    this.tone(880, 293.66, 0.24, 'sine', 0.1, 0.03, false);
+    this.noise(0.14, 0.08, 3400);
+  }
+
+  /** Slow Time is about to wear off; `urgent` for the last two ticks. */
+  public slowTimeWarnTick(urgent = false): void {
+    this.softTone(urgent ? 1174.66 : 880, urgent ? 783.99 : 659.25, 0.07, 'sine', urgent ? 0.12 : 0.09, 0, 0.002);
+    this.softTone(urgent ? 1567.98 : 1318.51, urgent ? 1046.5 : 880, 0.06, 'triangle', urgent ? 0.075 : 0.05, urgent ? 0.05 : 0.015, 0.002);
+  }
+
+  public slowTimeEnd(): void {
+    this.softTone(110, 880, 0.32, 'sine', 0.1, 0, 0.004);
+    this.softTone(55, 440, 0.32, 'triangle', 0.05, 0, 0.004);
+    this.softTone(1760, 1760, 0.18, 'sine', 0.04, 0.28, 0.004);
+  }
+
+  /** Violet crystal: a gravity charge is borrowed. */
+  public gravityCrystal(): void {
+    this.softTone(880, 440, 0.15, 'sine', 0.09, 0, 0.004);
+    this.softTone(330, 990, 0.24, 'triangle', 0.075, 0.08, 0.006);
+    this.softTone(110, 220, 0.32, 'sine', 0.08, 0.02, 0.01);
+    this.sweptNoise(0.3, 0.04, 400, 2400, 'bandpass', 1.6);
+  }
+
+  /** Nova passes through a chapter airlock. */
+  public portalPass(): void {
+    if (!this.ctx || this.muted) return;
+    this.sweptNoise(0.55, 0.11, 220, 2600, 'bandpass', 1.2);
+    this.softTone(110, 440, 0.5, 'sine', 0.09, 0, 0.04);
+    this.softTone(330, 990, 0.42, 'triangle', 0.035, 0.08, 0.05);
+    this.softTone(660, 1320, 0.3, 'sine', 0.025, 0.22, 0.03);
   }
 
   /** Celeste-style dialogue typewriter keystroke + character vocal formant blip */

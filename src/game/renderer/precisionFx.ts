@@ -1,0 +1,358 @@
+// Drawing for the precision campaign: gravity crystals and charge cue, story props, the Heart of the
+// Core, and zero-G / wind fields drawn above the lightmap.
+// Methods of GravityRenderer, attached to its prototype in ../renderer.ts.
+
+import type { GameSimulation } from '../simulation';
+import { StoryProp, TILE_SIZE, TileType, ZONES } from '../types';
+import type { GravityRenderer } from '../renderer';
+import { clamp } from './helpers';
+
+/* ------------------------------------------------------------ crystals */
+
+/** Violet hexagonal crystal: one gravity charge. Inactive: dashed outline plus recharge arc. */
+export function drawGravityCrystalVisual(
+  this: GravityRenderer,
+  c: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  active: boolean,
+  rechargeProg: number,
+  time: number
+): void {
+  const bob = active ? Math.sin(time * 3.2 + cx * 0.03) * 4 : 0;
+  c.save();
+  c.translate(cx, cy + bob);
+  const hex = (r: number) => {
+    c.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = Math.PI / 6 + (i * Math.PI) / 3;
+      if (i === 0) c.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+      else c.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    c.closePath();
+  };
+  if (active) {
+    const glow = c.createRadialGradient(0, 0, 2, 0, 0, 28);
+    glow.addColorStop(0, 'rgba(192, 132, 252, 0.6)');
+    glow.addColorStop(1, 'rgba(192, 132, 252, 0)');
+    c.fillStyle = glow;
+    c.beginPath();
+    c.arc(0, 0, 28, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = '#a855f7';
+    c.strokeStyle = '#f5e8ff';
+    c.lineWidth = 2;
+    hex(15);
+    c.fill();
+    c.stroke();
+    // Double arrow (up and down): the flip this crystal pays for. Breathes slightly.
+    c.scale(1, 1 + Math.sin(time * 5) * 0.06);
+    c.strokeStyle = '#ffffff';
+    c.lineWidth = 2.4;
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(0, -8);
+    c.lineTo(0, 8);
+    c.moveTo(-4.5, -3.5);
+    c.lineTo(0, -8.5);
+    c.lineTo(4.5, -3.5);
+    c.moveTo(-4.5, 3.5);
+    c.lineTo(0, 8.5);
+    c.lineTo(4.5, 3.5);
+    c.stroke();
+  } else {
+    c.strokeStyle = 'rgba(192, 132, 252, 0.35)';
+    c.lineWidth = 1.6;
+    c.setLineDash([4, 3]);
+    hex(13);
+    c.stroke();
+    c.setLineDash([]);
+    c.strokeStyle = '#c084fc';
+    c.lineWidth = 2.4;
+    c.beginPath();
+    c.arc(0, 0, 18, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * clamp(rechargeProg, 0, 1));
+    c.stroke();
+  }
+  c.restore();
+}
+
+/** Orb orbiting Nova while she holds a gravity charge; red ring when a flip was refused. */
+export function drawGravChargeCue(this: GravityRenderer, c: CanvasRenderingContext2D, sim: GameSimulation, x: number, y: number, vFlip: number): void {
+  const p = sim.player;
+  const t = sim.worldTime;
+  c.save();
+  if (p.gravCharge > 0) {
+    const a = t * 4.2;
+    const ox = x + Math.cos(a) * 24;
+    const oy = y + Math.sin(a) * 9 - 6 * vFlip;
+    const g = c.createRadialGradient(ox, oy, 0, ox, oy, 12);
+    g.addColorStop(0, 'rgba(216, 180, 254, 0.95)');
+    g.addColorStop(0.45, 'rgba(168, 85, 247, 0.7)');
+    g.addColorStop(1, 'rgba(168, 85, 247, 0)');
+    c.fillStyle = g;
+    c.beginPath();
+    c.arc(ox, oy, 12, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = '#f5e8ff';
+    c.beginPath();
+    c.arc(ox, oy, 3, 0, Math.PI * 2);
+    c.fill();
+  }
+  if (p.flipDeniedTimer > 0) {
+    const k = p.flipDeniedTimer / 0.35;
+    c.strokeStyle = `rgba(255, 90, 120, ${0.8 * k})`;
+    c.lineWidth = 2.5;
+    c.beginPath();
+    c.arc(x, y, 30 + (1 - k) * 14, 0, Math.PI * 2);
+    c.stroke();
+  }
+  c.restore();
+}
+
+/* --------------------------------------------------------- story props */
+
+/**
+ * Scenery at a story trigger. `x, y` is the floor point under the prop.
+ * terminal: Helios' screen on a post (dims once read). nova_carcass: an earlier Nova unit lying on
+ * its side, with a blinking pink status light until its log has been heard.
+ */
+export function drawStoryProp(
+  this: GravityRenderer,
+  c: CanvasRenderingContext2D,
+  sim: GameSimulation,
+  prop: StoryProp,
+  x: number,
+  y: number,
+  read: boolean
+): void {
+  const t = sim.worldTime;
+  c.save();
+  if (prop === 'terminal') {
+    c.fillStyle = '#121a33';
+    c.fillRect(x - 5, y - 44, 10, 44);
+    c.fillRect(x - 16, y - 6, 32, 6);
+    c.save();
+    c.translate(x, y - 50);
+    c.rotate(-0.18);
+    c.fillStyle = '#0b1124';
+    c.strokeStyle = '#4b59a5';
+    c.lineWidth = 2;
+    c.beginPath();
+    c.roundRect(-22, -16, 44, 28, 4);
+    c.fill();
+    c.stroke();
+    const k = read ? 0.35 : 0.65 + 0.35 * Math.sin(t * 3);
+    c.fillStyle = `rgba(138, 255, 200, ${0.25 * k})`;
+    c.fillRect(-18, -12, 36, 20);
+    c.fillStyle = `rgba(138, 255, 200, ${0.9 * k})`;
+    for (let i = 0; i < 3; i++) c.fillRect(-14, -8 + i * 6, i === 2 ? 14 : 26, 2);
+    c.strokeStyle = `rgba(87, 210, 255, ${k})`;
+    c.lineWidth = 1.5;
+    c.beginPath();
+    c.moveTo(12, -8);
+    c.lineTo(16, -2);
+    c.lineTo(12, 4);
+    c.lineTo(8, -2);
+    c.closePath();
+    c.stroke();
+    c.restore();
+    if (!read) {
+      const g = c.createRadialGradient(x, y - 50, 2, x, y - 50, 60);
+      g.addColorStop(0, 'rgba(138,255,200,0.18)');
+      g.addColorStop(1, 'rgba(138,255,200,0)');
+      c.fillStyle = g;
+      c.fillRect(x - 60, y - 110, 120, 120);
+    }
+  } else {
+    c.translate(x, y - 12);
+    c.rotate(-Math.PI / 2 + 0.12);
+    c.scale(1.1, 1.1);
+    this.drawRobot7Parts(c, sim, ZONES[sim.level.zone], 0, 0, 1, 1, 0, true, 0.95, '#7d88a6');
+    c.restore();
+    c.save();
+    if (!read && Math.sin(t * 4) > 0) {
+      c.fillStyle = '#ff5ca8';
+      c.beginPath();
+      c.arc(x + 10, y - 18, 2.6, 0, Math.PI * 2);
+      c.fill();
+      const g = c.createRadialGradient(x + 10, y - 18, 1, x + 10, y - 18, 22);
+      g.addColorStop(0, 'rgba(255,92,168,0.4)');
+      g.addColorStop(1, 'rgba(255,92,168,0)');
+      c.fillStyle = g;
+      c.fillRect(x - 12, y - 40, 44, 44);
+    }
+  }
+  c.restore();
+}
+
+/* ------------------------------------------------------------ the Heart */
+
+/** The Heart of the Core: a double-beat sun (lub-dub every 1.4 s) inside three orbit rings. */
+export function drawHeartCore(this: GravityRenderer, c: CanvasRenderingContext2D, x: number, y: number, time: number): void {
+  const ph = time % 1.4;
+  const beat = Math.exp(-ph * 9) + (ph > 0.28 ? 0.6 * Math.exp(-Math.max(0, ph - 0.28) * 9) : 0);
+  const r = 70 * (1 + beat * 0.08);
+  c.save();
+  c.globalCompositeOperation = 'lighter';
+  const halo = c.createRadialGradient(x, y, r * 0.3, x, y, r * 4);
+  halo.addColorStop(0, `rgba(255, 179, 107, ${0.35 + beat * 0.2})`);
+  halo.addColorStop(0.4, 'rgba(255, 110, 70, 0.12)');
+  halo.addColorStop(1, 'rgba(255, 80, 60, 0)');
+  c.fillStyle = halo;
+  c.fillRect(x - r * 4, y - r * 4, r * 8, r * 8);
+  for (let i = 0; i < 3; i++) {
+    c.save();
+    c.translate(x, y);
+    c.rotate(time * (0.25 + i * 0.12) * (i % 2 ? -1 : 1) + i);
+    c.strokeStyle = i === 1 ? 'rgba(192, 132, 252, 0.55)' : 'rgba(255, 179, 107, 0.5)';
+    c.lineWidth = 4 - i;
+    c.beginPath();
+    c.ellipse(0, 0, r * (1.7 + i * 0.35), r * (0.45 + i * 0.12), 0, 0, Math.PI * 2);
+    c.stroke();
+    c.restore();
+  }
+  const core = c.createRadialGradient(x - r * 0.25, y - r * 0.25, 2, x, y, r);
+  core.addColorStop(0, '#fff6e8');
+  core.addColorStop(0.35, '#ffd29a');
+  core.addColorStop(0.75, '#ff7a45');
+  core.addColorStop(1, 'rgba(255, 90, 60, 0)');
+  c.fillStyle = core;
+  c.beginPath();
+  c.arc(x, y, r, 0, Math.PI * 2);
+  c.fill();
+  for (let i = 0; i < 10; i++) {
+    const a = time * 0.8 + (i / 10) * Math.PI * 2;
+    const d = r * (1.4 + 0.6 * Math.sin(time * 1.3 + i));
+    c.fillStyle = 'rgba(255, 230, 200, 0.7)';
+    c.beginPath();
+    c.arc(x + Math.cos(a) * d, y + Math.sin(a) * d * 0.5, 2.2, 0, Math.PI * 2);
+    c.fill();
+  }
+  c.restore();
+}
+
+/** Room holding the Heart and the Heart's cell inside it. */
+const HEART_ROOM_ID = 'pw_e8_coeur';
+const HEART_COL = 37.5;
+const HEART_ROW = 7;
+
+/** Story props and the Heart, drawn with the world entities (world coordinates). */
+export function drawPrecisionScenery(this: GravityRenderer, c: CanvasRenderingContext2D, sim: GameSimulation, vx0: number, vx1: number, vy0: number, vy1: number): void {
+  const heartRoom = sim.continuousRegions.find((r) => r.id === HEART_ROOM_ID);
+  if (heartRoom) {
+    const hx = (heartRoom.localCol0 + HEART_COL) * TILE_SIZE;
+    const hy = (heartRoom.localRow0 + HEART_ROW) * TILE_SIZE;
+    if (hx > vx0 - 400 && hx < vx1 + 400 && hy > vy0 - 400 && hy < vy1 + 400) this.drawHeartCore(c, hx, hy, sim.worldTime);
+  }
+  for (const st of sim.storyTriggers) {
+    if (!st.prop || st.x < vx0 || st.x > vx1 || st.y < vy0 || st.y > vy1) continue;
+    this.drawStoryProp(c, sim, st.prop, st.x + 56, st.y + 32, st.triggered);
+  }
+}
+
+/* -------------------------------------------- zero-G and wind (unlit) */
+
+/** Zero-G fields and wind streams drawn above the lightmap so they stay readable in dark rooms. */
+export function drawZeroGFieldsUnlit(
+  this: GravityRenderer,
+  c: CanvasRenderingContext2D,
+  sim: GameSimulation,
+  camX: number,
+  camY: number,
+  viewW: number,
+  viewH: number
+): void {
+  const tiles = sim.tiles;
+  const rows = tiles.length;
+  const cols = tiles[0]?.length ?? 0;
+  const c0 = Math.max(0, Math.floor(camX / TILE_SIZE) - 1);
+  const c1 = Math.min(cols - 1, Math.ceil((camX + viewW) / TILE_SIZE) + 1);
+  const r0 = Math.max(0, Math.floor(camY / TILE_SIZE) - 1);
+  const r1 = Math.min(rows - 1, Math.ceil((camY + viewH) / TILE_SIZE) + 1);
+  const t = sim.worldTime;
+  const isEdge = (v: number | undefined) => v !== TileType.ANTIGRAV && v !== TileType.SOLID;
+  for (let r = r0; r <= r1; r++) {
+    for (let col = c0; col <= c1; col++) {
+      const tile = tiles[r][col];
+      if (tile === TileType.WIND) {
+        this.drawWindStream(c, sim, col, r, t);
+        continue;
+      }
+      if (tile !== TileType.ANTIGRAV) continue;
+      const x = col * TILE_SIZE;
+      const y = r * TILE_SIZE;
+      const pulse = 0.5 + 0.5 * Math.sin(t * 2.4 + (col + r) * 0.35);
+      c.fillStyle = `rgba(138, 255, 200, ${(0.07 + pulse * 0.04).toFixed(3)})`;
+      c.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+      // One rising bubble per cell, with a stable per-cell seed.
+      const seed = (col * 73 + r * 151) % 97;
+      const by = y + TILE_SIZE - ((t * (12 + (seed % 7)) + seed * 3) % TILE_SIZE);
+      const bx = x + 10 + ((seed * 7) % 44) + Math.sin(t * 1.7 + seed) * 4;
+      c.strokeStyle = 'rgba(210, 255, 235, 0.55)';
+      c.lineWidth = 1.2;
+      c.beginPath();
+      c.arc(bx, by, 2 + (seed % 3), 0, Math.PI * 2);
+      c.stroke();
+      // Glowing outline on the field's outer edges only.
+      c.save();
+      c.shadowColor = '#8affc8';
+      c.shadowBlur = 12;
+      c.fillStyle = `rgba(150, 255, 210, ${(0.65 + pulse * 0.3).toFixed(3)})`;
+      if (isEdge(tiles[r - 1]?.[col])) c.fillRect(x, y, TILE_SIZE, 3);
+      if (isEdge(tiles[r + 1]?.[col])) c.fillRect(x, y + TILE_SIZE - 3, TILE_SIZE, 3);
+      if (isEdge(tiles[r]?.[col - 1])) c.fillRect(x, y, 3, TILE_SIZE);
+      if (isEdge(tiles[r]?.[col + 1])) c.fillRect(x + TILE_SIZE - 3, y, 3, TILE_SIZE);
+      c.restore();
+    }
+  }
+}
+
+/** Air stream in front of a wind turbine (up to 4 tiles, stopped by solid, ice or another turbine). */
+export function drawWindStream(this: GravityRenderer, c: CanvasRenderingContext2D, sim: GameSimulation, col: number, row: number, time: number): void {
+  const [dx, dy] = ([[0, -1], [1, 0], [0, 1], [-1, 0]] as const)[(sim.rotations[row]?.[col] ?? 0) & 3];
+  let len = 0;
+  for (let i = 1; i <= 4; i++) {
+    const tile = sim.tiles[row + dy * i]?.[col + dx * i];
+    if (tile === undefined || tile === TileType.SOLID || tile === TileType.ICE || tile === TileType.WIND) break;
+    len = i;
+  }
+  if (!len) return;
+  const T = TILE_SIZE;
+  const x = dx === 0 ? col * T : dx > 0 ? (col + 1) * T : (col - len) * T;
+  const y = dy === 0 ? row * T : dy > 0 ? (row + 1) * T : (row - len) * T;
+  const w = dx === 0 ? T : len * T;
+  const h = dy === 0 ? T : len * T;
+  const g = c.createLinearGradient(
+    dx === 0 ? 0 : dx > 0 ? x : x + w,
+    dy === 0 ? 0 : dy > 0 ? y : y + h,
+    dx === 0 ? 0 : dx > 0 ? x + w : x,
+    dy === 0 ? 0 : dy > 0 ? y + h : y
+  );
+  g.addColorStop(0, 'rgba(186, 230, 253, 0.16)');
+  g.addColorStop(1, 'rgba(186, 230, 253, 0)');
+  c.fillStyle = g;
+  c.fillRect(x + (dx === 0 ? 8 : 0), y + (dy === 0 ? 8 : 0), w - (dx === 0 ? 16 : 0), h - (dy === 0 ? 16 : 0));
+  const reach = len * T;
+  c.strokeStyle = 'rgba(214, 240, 255, 0.6)';
+  c.lineWidth = 1.6;
+  c.lineCap = 'round';
+  for (let i = 0; i < 5; i++) {
+    const lane = 12 + ((i * 37) % 40);
+    const d = (time * 260 + i * 53) % reach;
+    c.globalAlpha = 0.25 + 0.6 * (1 - d / reach);
+    let sx: number;
+    let sy: number;
+    if (dx === 0) {
+      sx = col * T + lane;
+      sy = dy < 0 ? row * T - d : (row + 1) * T + d;
+    } else {
+      sy = row * T + lane;
+      sx = dx > 0 ? (col + 1) * T + d : col * T - d;
+    }
+    c.beginPath();
+    c.moveTo(sx, sy);
+    c.lineTo(sx - dx * 16, sy - dy * 16);
+    c.stroke();
+  }
+  c.globalAlpha = 1;
+}

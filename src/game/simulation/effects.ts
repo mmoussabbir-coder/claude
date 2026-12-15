@@ -270,6 +270,7 @@ export function updateVisualFX(this: GameSimulation, dt: number): void {
   this.damageVignetteAlpha = Math.max(0, this.damageVignetteAlpha - dt * 1.45);
   this.chromaticFlash = Math.max(0, this.chromaticFlash - dt * 2.6);
   this.slowEndFlash = Math.max(0, this.slowEndFlash - dt * 2.2);
+  this.freezeEndFlash = Math.max(0, this.freezeEndFlash - dt * 2.2);
   this.waterFreezeWave = Math.max(0, this.waterFreezeWave - dt * 1.6);
   this.switchMorphProg = Math.min(1, this.switchMorphProg + dt * 5.0);
   if (this.unlockBannerTimer > 0) {

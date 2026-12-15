@@ -29,6 +29,18 @@ export function triggerFlip(this: GameSimulation): void {
   if (this.outcome !== 'none' || !this.level.abilities.gravityFlip) return;
   if (this.hackedEnemyId !== null) return;
   if (this.player.flipCd > 0 || this.player.inZeroG) return;
+  if (this.level.precision) {
+    // "Gravity isn't spent, it's borrowed": one flip per violet crystal.
+    if (this.player.gravCharge < 1 && !this.assist.infiniteFlip) {
+      this.player.flipDeniedTimer = 0.35;
+      return;
+    }
+    if (!this.assist.infiniteFlip) this.player.gravCharge = 0;
+    this.player.gravPickupLock = 0.35;
+  } else if (!this.player.grounded) {
+    if (this.player.airFlipUsed) return;
+    this.player.airFlipUsed = true;
+  }
   const theme = ZONES[this.level.zone];
   this.player.gravDir = (this.player.gravDir * -1) as GravityDir;
   this.player.flipCd = 0.2;
@@ -38,6 +50,9 @@ export function triggerFlip(this: GameSimulation): void {
   this.audio?.flip(this.player.gravDir < 0);
   this.addShockwave(this.player.x, this.player.y, 78, theme.accent, 360);
   this.spawnParticles(this.player.x, this.player.y, 12, theme.accent, 140, 0.34, 3.2, 30, 'spark');
+  this.trauma = Math.min(1, this.trauma + 0.14);
+  this.chromaticFlash = Math.max(this.chromaticFlash, 0.35);
+  this.pushFx('flip', this.player.x, this.player.y, this.player.gravDir, '#c084fc');
   this.spawnDirectionalParticles(
     this.player.x,
     this.player.y,
@@ -75,7 +90,9 @@ export function triggerDash(this: GameSimulation, input: InputState): void {
     return;
   }
   if (!this.level.abilities.dash) return;
-  if (this.player.dashCd > 0 || this.player.dashTimer > 0) {
+  if (this.assist.infiniteDash) this.player.airDashUsed = false;
+  const airDashSpent = this.player.airDashUsed && !this.player.grounded && !this.player.inZeroG;
+  if (this.player.dashCd > 0 || this.player.dashTimer > 0 || airDashSpent) {
     this.player.dashBuf = 0.11;
     return;
   }
@@ -89,12 +106,14 @@ export function triggerDash(this: GameSimulation, input: InputState): void {
     this.player.slamming = true;
     this.player.dashTimer = 0;
     this.player.dashCd = 0.52;
+    this.player.airDashUsed = true;
     this.player.dashDirX = 0;
     this.player.dashDirY = this.player.gravDir;
     this.player.vx = 0;
     this.player.vy = 1040 * this.player.gravDir;
     this.applySquash(0.72, 1.38);
     this.audio?.dash();
+    this.haptic('dash');
     this.addShockwave(this.player.x, this.player.y, 68, '#ff8a5c', 420);
     this.spawnParticles(this.player.x, this.player.y - this.player.gravDir * 12, 14, '#ff8a5c', 200, 0.3, 3.6, 0, 'spark');
     return;
@@ -108,11 +127,14 @@ export function triggerDash(this: GameSimulation, input: InputState): void {
 
   this.player.slamming = false;
   this.player.dashTimer = 0.17;
-  this.player.dashCd = 0.68;
+  this.player.dashCd = 0.45;
+  // Dashes inside a zero-G field are free.
+  this.player.airDashUsed = !this.player.inZeroG;
   this.player.vx = this.player.dashDirX * 820;
   this.player.vy = this.player.dashDirY * 820;
   this.applySquash(1.26, 0.78);
   this.audio?.dash();
+  this.haptic('dash');
   const dashBackAng = Math.atan2(-this.player.dashDirY, -this.player.dashDirX);
   this.addShockwave(this.player.x, this.player.y, 66, theme.accent, 390);
   this.spawnDirectionalParticles(
@@ -259,7 +281,7 @@ export function triggerChronoSnap(this: GameSimulation): boolean {
   p.facing = anchor.facing;
   p.dashTimer = 0;
   p.slamming = false;
-  p.dashCd = 0;
+  this.refillDash(true);
   p.airJumpsLeft = this.level.abilities.doubleJump ? 1 : 0;
   p.invuln = Math.max(p.invuln, 0.25);
   p.chronoSnapCd = 1.2;
@@ -352,10 +374,16 @@ export function triggerInteract(this: GameSimulation): void {
 }
 
 export function damagePlayer(this: GameSimulation, instantHazard: boolean): void {
-  if (this.outcome !== 'none' || this.celesteRespawn) return;
+  if (this.outcome !== 'none' || this.celesteRespawn || this.assist.invincible) return;
   if (!instantHazard && this.player.invuln > 0) return;
   if (this.hackedEnemyId !== null) {
     this.ejectHack('body_hit');
+  }
+  if (this.level.precision) {
+    // Precision rules: no health, every hit is an instant respawn on the last safe floor.
+    this.trauma = Math.min(1, this.trauma + 0.5);
+    this.triggerCelesteRespawn(false, false);
+    return;
   }
 
   const theme = ZONES[this.level.zone];
@@ -416,7 +444,7 @@ export function tryGrappleSnap(this: GameSimulation): boolean {
   p.dashTimer = 0;
   p.slamming = false;
   p.grounded = false;
-  p.dashCd = 0;
+  this.refillDash(true);
   p.airJumpsLeft = this.level.abilities.doubleJump ? 1 : 0;
   this.audio?.grappleSnap();
   this.addShockwave(best.x, best.y, 72, '#f59e0b', 420);
@@ -433,7 +461,8 @@ export function isWallClimbable(this: GameSimulation, c: number, r: number): boo
     t === TileType.BOUNCE ||
     t === TileType.SPIKE ||
     t === TileType.PLASMA ||
-    t === TileType.LASER_GATE
+    t === TileType.LASER_GATE ||
+    (t === TileType.ICE && this.level.precision)
   ) {
     return false;
   }
@@ -458,7 +487,7 @@ export function tryPogoStrike(this: GameSimulation): boolean {
   for (let r = rMin; r <= rMax && !hitTarget; r++) {
     for (let c = c0; c <= c1; c++) {
       const t = this.tiles[r][c];
-      if (t === TileType.SPIKE || t === TileType.ELECTRO_WALL) {
+      if ((t === TileType.SPIKE || t === TileType.ELECTRO_WALL) && !this.level.precision) {
         hitTarget = true;
         sparkX = (c + 0.5) * TILE_SIZE;
         sparkY = r * TILE_SIZE + (g > 0 ? 12 : TILE_SIZE - 12);
@@ -487,7 +516,7 @@ export function tryPogoStrike(this: GameSimulation): boolean {
   p.slamming = false;
   p.pogoAnimTimer = 0.24;
   p.pogoGraceTimer = 0.22;
-  p.dashCd = 0;
+  this.refillDash(true);
   p.airJumpsLeft = this.level.abilities.doubleJump ? 1 : 0;
   p.bounceLockTimer = Math.max(p.bounceLockTimer, 0.16);
   this.applySquash(0.76, 1.3);

@@ -5783,8 +5783,10 @@ test('Dash maintains full 820px/s speed while holding movement, holds flat eleva
     `Horizontal air-Dash must maintain exact flat elevation (dy=${(sim.player.y - startY).toFixed(2)})`,
   );
 
-  // 2. Dash input buffer: pressing Dash with 0.05s cooldown left fires automatically once dashCd hits 0
+  // 2. Dash input buffer: pressing Dash with 0.05s cooldown left fires automatically once dashCd hits 0.
+  // The air dash was just spent above, so give it back first (as a crystal or landing would).
   sim.player.dashTimer = 0;
+  sim.refillDash(false);
   sim.player.dashCd = 0.05;
   sim.player.x = 6 * TILE_SIZE;
   sim.player.y = 7 * TILE_SIZE;
@@ -5796,7 +5798,7 @@ test('Dash maintains full 820px/s speed while holding movement, holds flat eleva
 
   // 3. Celeste-style 10px vertical corner nudge: feet grazing top of solid tile (14,10) by 6px glides over it
   sim.player.dashTimer = 0;
-  sim.player.dashCd = 0;
+  sim.refillDash(true);
   sim.player.dashBuf = 0;
   sim.player.x = 13.4 * TILE_SIZE;
   sim.player.y = 10 * TILE_SIZE - sim.player.h * 0.5 + 6; // feet 6px below top lip of (14,10)
@@ -5810,7 +5812,7 @@ test('Dash maintains full 820px/s speed while holding movement, holds flat eleva
 
   // 4. Slamming squarely into solid wall at col 22 cancels dashTimer immediately
   sim.player.dashTimer = 0;
-  sim.player.dashCd = 0;
+  sim.refillDash(true);
   sim.player.dashBuf = 0;
   sim.player.x = 21.3 * TILE_SIZE;
   sim.player.y = 10.5 * TILE_SIZE;
@@ -6277,7 +6279,7 @@ test('108. Top 4 Original Gravity Protocol Mechanics: Tesla Wire Surf, Cryo Pist
   const ids = PALETTE_ITEMS.map((p) => p.id);
   assert.ok(ids.includes('tile_tesla_node') && ids.includes('tile_cryo_piston') && ids.includes('tile_kinetic_mem'), 'Palette must expose all 3 original signature blocks');
   assert.equal(ids.includes('tile_dream'), false, 'Palette must not include Celeste-style Dream Block');
-  assert.equal(ids.includes('ent_dash_crystal'), false, 'Palette must not include Celeste-style Dash Crystal');
+  assert.ok(ids.includes('ent_dash_crystal') && ids.includes('ent_gravity_crystal'), 'Palette exposes the dash and gravity crystals (demo build)');
   assert.equal(ids.includes('ent_zip_track'), false, 'Palette must not include Celeste-style Zip-Track');
 
   const c3 = createChapterThreeWorld();

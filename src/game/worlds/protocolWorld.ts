@@ -1,0 +1,82 @@
+// Gravity Protocol — the campaign world of the Windows demo (chapters 1–4, precision rules).
+//
+// Layout: chapter 1 sits on a fixed corridor; chapter 2 starts right after it; chapters 3 and 4 are
+// each pushed 12 columns further right, and the gap between two chapters is crossed by an airlock
+// (see portalSeams.ts).
+
+import type { WorldData, ZoneId } from '../types';
+import { getLang, type Lang } from '../i18n';
+import { attachStory, chainRooms, compileAsciiRoom, type AsciiRoom } from './asciiRooms';
+import { CH1_ROOMS, CH2_ROOMS, CH3_ROOMS, CH4_ROOMS, CHAPTER_LABELS, ROOM_LABELS_EN, SPEAKER_NAMES, STORY } from './protocolRooms';
+
+export const PROTOCOL_WORLD_ID = 'world_protocol_c1';
+
+/** Columns left empty between two chapters (bridged by an airlock). */
+const CHAPTER_GAP = 12;
+
+const lastOf = <T>(list: T[]) => list[list.length - 1];
+const rightEdge = (room: AsciiRoom) => room.x + room.map[0].length;
+
+/** Places every chapter and returns the rooms with their zones. */
+function layoutRooms(): Array<{ room: AsciiRoom; zone: ZoneId }> {
+  const ch2 = chainRooms(CH2_ROOMS, 288, -5);
+  const ch2End = lastOf(ch2);
+  const ch3 = chainRooms(CH3_ROOMS, rightEdge(ch2End) + CHAPTER_GAP, ch2End.y + 3);
+  const ch3End = lastOf(ch3);
+  const ch4 = chainRooms(CH4_ROOMS, rightEdge(ch3End) + CHAPTER_GAP, ch3End.y + 9);
+  return [
+    ...CH1_ROOMS.map((room) => ({ room, zone: 0 as ZoneId })),
+    ...ch2.map((room) => ({ room, zone: 1 as ZoneId })),
+    ...ch3.map((room) => ({ room, zone: 3 as ZoneId })),
+    ...ch4.map((room) => ({ room, zone: 4 as ZoneId })),
+  ];
+}
+
+/** French title (after the "—") and hint of every campaign room, from the room definitions. */
+const FR_LABELS = new Map<string, { title: string; hint: string }>(
+  [...CH1_ROOMS, ...CH2_ROOMS, ...CH3_ROOMS, ...CH4_ROOMS].map((r) => [
+    r.id,
+    { title: r.name.includes('—') ? r.name.split('—').slice(1).join('—').trim() : r.name, hint: r.hint ?? '' },
+  ])
+);
+
+/** "CHAPTER — Room" name and hint of a campaign room in the given language, or null for other rooms. */
+export function protocolRoomLabel(roomId: string, lang: Lang = getLang()): { name: string; hint: string } | null {
+  const chapter = CHAPTER_LABELS[roomId.slice(0, 4)];
+  const fr = FR_LABELS.get(roomId);
+  if (!chapter || !fr) return null;
+  const en = lang === 'en' ? ROOM_LABELS_EN[roomId] : undefined;
+  return { name: `${chapter[lang]} — ${en ? en.name : fr.title}`, hint: en ? en.hint ?? '' : fr.hint };
+}
+
+/** Renames every campaign room for the given language (in place). */
+export function applyProtocolLabels(world: WorldData, lang: Lang = getLang()): WorldData {
+  for (const { level } of world.rooms) {
+    const label = protocolRoomLabel(level.id, lang);
+    if (!label) continue;
+    level.name = label.name;
+    level.hint = label.hint;
+  }
+  return world;
+}
+
+export function createProtocolWorld(): WorldData {
+  const world: WorldData = {
+    id: PROTOCOL_WORLD_ID,
+    name: 'Gravity Protocol — Chapitres 1-3 (test)',
+    startRoomId: 'pw_c1_eveil',
+    startAbilities: {
+      gravityFlip: false,
+      dash: true,
+      freeze: false,
+      doubleJump: false,
+      slowTime: false,
+      magnet: false,
+      hacking: false,
+    },
+    rooms: layoutRooms().map(({ room, zone }) => compileAsciiRoom(room, zone)),
+    cutscenes: [],
+    isBuiltIn: true,
+  };
+  return applyProtocolLabels(attachStory(world, STORY, SPEAKER_NAMES));
+}

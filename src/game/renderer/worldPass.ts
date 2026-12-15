@@ -5,6 +5,7 @@ import { GameSimulation, MAX_PARTICLES } from '../simulation';
 import { Rotation, TILE_SIZE, TileType, ZoneTheme } from '../types';
 import type { GravityRenderer } from '../renderer';
 import { clamp } from './helpers';
+import { drawFxEventsWorld } from './precisionOverlays';
 
 export function drawWorldPass3(this: GravityRenderer, 
   c: CanvasRenderingContext2D,
@@ -28,25 +29,40 @@ export function drawWorldPass3(this: GravityRenderer,
       if (sim.tiles[r][col] !== TileType.ANTIGRAV) continue;
       const x = col * TILE_SIZE;
       const y = r * TILE_SIZE;
-      c.fillStyle = 'rgba(138, 255, 200, 0.08)';
+      const pulse = 0.5 + 0.5 * Math.sin(sim.worldTime * 2.4 + (col + r) * 0.35);
+      c.fillStyle = `rgba(138, 255, 200, ${(0.13 + pulse * 0.05).toFixed(3)})`;
       c.fillRect(x, y, TILE_SIZE, TILE_SIZE);
-      c.strokeStyle = 'rgba(138, 255, 200, 0.14)';
+      c.strokeStyle = 'rgba(138, 255, 200, 0.2)';
       c.lineWidth = 1;
       const driftY = (sim.worldTime * 18) % TILE_SIZE;
       c.beginPath();
       c.moveTo(x, y + driftY);
       c.lineTo(x + TILE_SIZE, y + driftY);
       c.stroke();
+      // Two rising bubbles per cell, each with its own stable seed and speed.
+      for (let b = 0; b < 2; b++) {
+        const seed = (col * 73 + r * 151 + b * 37) % 97;
+        const by = y + TILE_SIZE - (((sim.worldTime * (10 + (seed % 7)) + seed * 3) % TILE_SIZE) + 0);
+        const bx = x + 10 + ((seed * 7) % 44) + Math.sin(sim.worldTime * 1.7 + seed) * 4;
+        c.strokeStyle = 'rgba(200, 255, 230, 0.45)';
+        c.beginPath();
+        c.arc(bx, by, 2 + (seed % 3), 0, Math.PI * 2);
+        c.stroke();
+      }
 
-      c.fillStyle = 'rgba(138, 255, 200, 0.42)';
       const topT = sim.tiles[r - 1]?.[col];
       const botT = sim.tiles[r + 1]?.[col];
       const leftT = sim.tiles[r]?.[col - 1];
       const rightT = sim.tiles[r]?.[col + 1];
-      if (topT !== TileType.ANTIGRAV && topT !== TileType.SOLID) c.fillRect(x, y, TILE_SIZE, 2);
-      if (botT !== TileType.ANTIGRAV && botT !== TileType.SOLID) c.fillRect(x, y + TILE_SIZE - 2, TILE_SIZE, 2);
-      if (leftT !== TileType.ANTIGRAV && leftT !== TileType.SOLID) c.fillRect(x, y, 2, TILE_SIZE);
-      if (rightT !== TileType.ANTIGRAV && rightT !== TileType.SOLID) c.fillRect(x + TILE_SIZE - 2, y, 2, TILE_SIZE);
+      c.save();
+      c.shadowColor = '#8affc8';
+      c.shadowBlur = 10;
+      c.fillStyle = `rgba(138, 255, 200, ${(0.6 + pulse * 0.3).toFixed(3)})`;
+      if (topT !== TileType.ANTIGRAV && topT !== TileType.SOLID) c.fillRect(x, y, TILE_SIZE, 3);
+      if (botT !== TileType.ANTIGRAV && botT !== TileType.SOLID) c.fillRect(x, y + TILE_SIZE - 3, TILE_SIZE, 3);
+      if (leftT !== TileType.ANTIGRAV && leftT !== TileType.SOLID) c.fillRect(x, y, 3, TILE_SIZE);
+      if (rightT !== TileType.ANTIGRAV && rightT !== TileType.SOLID) c.fillRect(x + TILE_SIZE - 3, y, 3, TILE_SIZE);
+      c.restore();
     }
   }
 
@@ -318,8 +334,9 @@ export function drawWorldPass3(this: GravityRenderer,
   for (const dc of sim.dashCrystals) {
     if (dc.x < vx0 || dc.x > vx1 || dc.y < vy0 || dc.y > vy1) continue;
     const prog = dc.active ? 1 : clamp(1 - dc.respawnTimer / 2.4, 0, 1);
-    this.drawDashCrystalVisual(c, dc.x, dc.y, dc.active, prog, sim.worldTime);
+    this.drawDashCrystalVisual(c, dc.x, dc.y, dc.active, prog, sim.worldTime, dc.kind ?? 'dash');
   }
+  this.drawPrecisionScenery(c, sim, vx0, vx1, vy0, vy1);
   for (const gn of sim.grappleNodes) {
     if (gn.x < vx0 || gn.x > vx1 || gn.y < vy0 || gn.y > vy1) continue;
     const isAct = sim.grappleActive?.nodeId === gn.id;
@@ -1148,62 +1165,7 @@ export function drawWorldPass3(this: GravityRenderer,
     c.restore();
   }
 
-  for (const ai of sim.afterimages) {
-    this.drawRobot7Parts(c, sim, theme, ai.x, ai.y, ai.facing, ai.flip, ai.tilt, true, ai.alpha, ai.tint);
-  }
-  if (sim.victoryAscension) {
-    const va = sim.victoryAscension;
-    const u = clamp(va.timer / Math.max(0.01, va.dur), 0, 1);
-    const px = sim.exitPoint.x;
-    const py = sim.exitPoint.y - 52;
-    c.save();
-    c.strokeStyle = theme.accent;
-    c.globalAlpha = 0.85 * (1 - u * 0.4);
-    c.lineWidth = 2.6;
-    c.beginPath();
-    c.arc(px, py, 36 * (1 - u * 0.7), u * 8, u * 8 + Math.PI * 1.5);
-    c.stroke();
-    c.translate(p.x, p.y);
-    const sc = Math.max(0.15, 1 - u * 0.82);
-    c.scale(sc, sc);
-    c.rotate(u * Math.PI * 3.5);
-    c.translate(-p.x, -p.y);
-    this.drawRobot7Parts(c, sim, theme, p.x, p.y, p.facing, p.visualFlip, p.tiltAngle, false, 1 - u * 0.3);
-    c.restore();
-  } else if (!sim.celesteRespawn) {
-    this.drawRobot7Parts(c, sim, theme, p.x, p.y, p.facing, p.visualFlip, p.tiltAngle, false, 1);
-  } else {
-    // Signature Celeste 8-Orb Radial Scatter (burst) -> Implosion Reassembly (reform)
-    const cr = sim.celesteRespawn;
-    const frac = clamp(cr.timer / Math.max(0.01, cr.duration), 0, 1);
-    const easeOut = 1 - (1 - frac) * (1 - frac);
-    const ox = cr.phase === 'burst' ? cr.deathX : cr.targetX;
-    const oy = cr.phase === 'burst' ? cr.deathY : cr.targetY;
-    const rad = cr.phase === 'burst' ? 6 + easeOut * 118 : 108 * (1 - easeOut);
-    const orbColor = cr.phase === 'burst' ? '#ff5ca8' : '#38f9d7';
-
-    c.save();
-    if (cr.phase === 'reform' && frac > 0.55) {
-      c.globalAlpha = (frac - 0.55) / 0.45;
-      this.drawRobot7Parts(c, sim, theme, ox, oy, p.facing, cr.targetGravDir, 0, false, c.globalAlpha);
-    }
-    for (let i = 0; i < 8; i++) {
-      const ang = (i * Math.PI) / 4 + (cr.phase === 'burst' ? frac * 1.15 : (1 - frac) * 1.85);
-      const bx = ox + Math.cos(ang) * rad;
-      const by = oy + Math.sin(ang) * rad;
-      const sz = cr.phase === 'burst' ? 11 * (1 - frac * 0.45) : 5 + easeOut * 5.5;
-      c.globalAlpha = cr.phase === 'burst' ? 0.92 * (1 - frac * 0.35) : 0.95;
-      c.fillStyle = orbColor;
-      c.beginPath();
-      c.arc(bx, by, sz, 0, Math.PI * 2);
-      c.fill();
-      c.fillStyle = '#ffffff';
-      c.beginPath();
-      c.arc(bx, by, sz * 0.48, 0, Math.PI * 2);
-      c.fill();
-    }
-    c.restore();
-  }
+  if (!this.deferPlayer) this.drawPlayerLayer(c, sim, theme);
 
   // BotW Fast-Travel Arrival Cyan/Gold Sheikah Pillar
   if (sim.botwWarpTimer > 0) {
@@ -1408,4 +1370,73 @@ export function drawWorldPass3(this: GravityRenderer,
     c.restore();
   }
   c.globalAlpha = 1;
+}
+
+/** Nova, her afterimages, the exit ascension and the death/respawn orbs. Drawn after the lightmap when lighting is on. */
+export function drawPlayerLayer(this: GravityRenderer, c: CanvasRenderingContext2D, sim: GameSimulation, theme: ZoneTheme): void {
+  if (this.hidePlayer) return;
+  const p = sim.player;
+  for (const ai of sim.afterimages) {
+    this.drawRobot7Parts(c, sim, theme, ai.x, ai.y, ai.facing, ai.flip, ai.tilt, true, ai.alpha, ai.tint);
+  }
+  if (sim.victoryAscension) {
+    const va = sim.victoryAscension;
+    const u = clamp(va.timer / Math.max(0.01, va.dur), 0, 1);
+    const px = sim.exitPoint.x;
+    const py = sim.exitPoint.y - 52;
+    c.save();
+    c.strokeStyle = theme.accent;
+    c.globalAlpha = 0.85 * (1 - u * 0.4);
+    c.lineWidth = 2.6;
+    c.beginPath();
+    c.arc(px, py, 36 * (1 - u * 0.7), u * 8, u * 8 + Math.PI * 1.5);
+    c.stroke();
+    c.translate(p.x, p.y);
+    const sc = Math.max(0.15, 1 - u * 0.82);
+    c.scale(sc, sc);
+    c.rotate(u * Math.PI * 3.5);
+    c.translate(-p.x, -p.y);
+    this.drawRobot7Parts(c, sim, theme, p.x, p.y, p.facing, p.visualFlip, p.tiltAngle, false, 1 - u * 0.3);
+    c.restore();
+  } else if (!sim.celesteRespawn) {
+    this.drawRobot7Parts(c, sim, theme, p.x, p.y, p.facing, p.visualFlip, p.tiltAngle, false, 1);
+  } else {
+    const cr = sim.celesteRespawn;
+    // Death freeze frame: for a few frames Nova is a white silhouette where she died.
+    if (cr.phase === 'burst' && cr.timer < 0) {
+      this.drawRobot7Parts(c, sim, theme, cr.deathX, cr.deathY, p.facing, p.visualFlip, p.tiltAngle, true, 1, '#ffffff');
+      drawFxEventsWorld(c, sim);
+      return;
+    }
+    // Signature Celeste 8-Orb Radial Scatter (burst) -> Implosion Reassembly (reform)
+    const frac = clamp(cr.timer / Math.max(0.01, cr.duration), 0, 1);
+    const easeOut = 1 - (1 - frac) * (1 - frac);
+    const ox = cr.phase === 'burst' ? cr.deathX : cr.targetX;
+    const oy = cr.phase === 'burst' ? cr.deathY : cr.targetY;
+    const rad = cr.phase === 'burst' ? 6 + easeOut * 118 : 108 * (1 - easeOut);
+    const orbColor = cr.phase === 'burst' ? '#ff5ca8' : '#38f9d7';
+
+    c.save();
+    if (cr.phase === 'reform' && frac > 0.55) {
+      c.globalAlpha = (frac - 0.55) / 0.45;
+      this.drawRobot7Parts(c, sim, theme, ox, oy, p.facing, cr.targetGravDir, 0, false, c.globalAlpha);
+    }
+    for (let i = 0; i < 8; i++) {
+      const ang = (i * Math.PI) / 4 + (cr.phase === 'burst' ? frac * 1.15 : (1 - frac) * 1.85);
+      const bx = ox + Math.cos(ang) * rad;
+      const by = oy + Math.sin(ang) * rad;
+      const sz = cr.phase === 'burst' ? 11 * (1 - frac * 0.45) : 5 + easeOut * 5.5;
+      c.globalAlpha = cr.phase === 'burst' ? 0.92 * (1 - frac * 0.35) : 0.95;
+      c.fillStyle = orbColor;
+      c.beginPath();
+      c.arc(bx, by, sz, 0, Math.PI * 2);
+      c.fill();
+      c.fillStyle = '#ffffff';
+      c.beginPath();
+      c.arc(bx, by, sz * 0.48, 0, Math.PI * 2);
+      c.fill();
+    }
+    c.restore();
+  }
+  drawFxEventsWorld(c, sim);
 }

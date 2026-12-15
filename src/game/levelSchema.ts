@@ -366,6 +366,7 @@ export function parseLevelJson(raw: string): { ok: true; level: LevelData } | { 
       'plat_arc',
       'zip_track',
       'dash_crystal',
+      'gravity_crystal',
       'grapple_node',
       'shard',
       'mega_shard',

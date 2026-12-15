@@ -23,6 +23,8 @@ import * as hackFxMethods from './renderer/hackFx';
 import * as wiringMethods from './renderer/wiring';
 import * as editorMethods from './renderer/editor';
 import * as previewMethods from './renderer/preview';
+import * as precisionFxMethods from './renderer/precisionFx';
+import { drawAirlockSeams, drawFxEventsScreen, drawPortalJump } from './renderer/precisionOverlays';
 
 export interface LightPoint {
   x: number;
@@ -150,6 +152,12 @@ export class GravityRenderer {
   prevEditorSnap = new Uint8Array(0);
   prevEditorSnapMeta = '';
 
+  /** Darkening laid over the backdrop in precision worlds so the playfield reads first. */
+  backdropRecess = 0.38;
+  /** Set while the world pass runs with lighting on: Nova is then drawn after the lightmap. */
+  deferPlayer = false;
+  hidePlayer = false;
+
   constructor() {
     this.tileCacheCtx = this.tileCache.getContext('2d')!;
     this.lightCtx = this.lightCanvas.getContext('2d')!;
@@ -207,6 +215,13 @@ export class GravityRenderer {
       ctx.restore();
     }
 
+    if (sim.level.precision && this.backdropRecess > 0) {
+      ctx.save();
+      ctx.fillStyle = `rgba(3, 5, 14, ${this.backdropRecess})`;
+      ctx.fillRect(0, 0, viewW, viewH);
+      ctx.restore();
+    }
+
     ctx.save();
     if (z !== 1) {
       ctx.scale(z, z);
@@ -255,7 +270,9 @@ export class GravityRenderer {
     // Pass 3: World Entities, Wiring, Hazards, Enemies, 7-Part Robot & Particles
     ctx.save();
     ctx.translate(-camX, -camY);
+    this.deferPlayer = flags.lightmap;
     this.drawWorldPass3(ctx, sim, theme, camX, effViewW, camY, effViewH);
+    this.deferPlayer = false;
     ctx.restore();
     ctx.restore();
 
@@ -266,6 +283,31 @@ export class GravityRenderer {
       ctx.save();
       if (z !== 1) ctx.scale(z, z);
       this.renderPass4Lightmap(ctx, camX, camY, effViewW, effViewH, artA.enabled ? A.ambient : theme.ambientLight, 1);
+      ctx.restore();
+
+      // Zero-G fields and wind streams stay readable above the lightmap.
+      ctx.save();
+      if (z !== 1) ctx.scale(z, z);
+      ctx.translate(-camX, -camY);
+      this.drawZeroGFieldsUnlit(ctx, sim, camX, camY, effViewW, effViewH);
+      ctx.restore();
+    }
+
+    // Chapter airlocks (precision worlds)
+    if (sim.continuousRegions.length > 0) {
+      ctx.save();
+      if (z !== 1) ctx.scale(z, z);
+      ctx.translate(-camX, -camY);
+      drawAirlockSeams(ctx, sim, camX, camY, effViewW, effViewH);
+      ctx.restore();
+    }
+
+    // Nova after the lightmap, so she is never lost in a dark room.
+    if (flags.lightmap) {
+      ctx.save();
+      if (z !== 1) ctx.scale(z, z);
+      ctx.translate(-camX, -camY);
+      this.drawPlayerLayer(ctx, sim, theme);
       ctx.restore();
     }
 
@@ -323,6 +365,8 @@ export class GravityRenderer {
       ctx.restore();
     }
 
+    drawFxEventsScreen(ctx, sim, camX, camY, z, viewW, viewH);
+
     if (sim.slowEndFlash > 0.01) {
       const sf = clamp(sim.slowEndFlash / 0.55, 0, 1);
       ctx.save();
@@ -368,6 +412,9 @@ export class GravityRenderer {
         ctx.restore();
       }
     }
+
+    // Airlock iris
+    if (sim.portalJump) drawPortalJump(ctx, sim, camX, camY, z, viewW, viewH);
 
     // Pass 7: Celeste-style snappy diagonal screen wipe during hazard/death reassembly
     if (sim.celesteRespawn) {
@@ -420,5 +467,6 @@ export interface GravityRenderer
     MethodsOf<typeof hackFxMethods>,
     MethodsOf<typeof wiringMethods>,
     MethodsOf<typeof editorMethods>,
-    MethodsOf<typeof previewMethods> {}
-attachMethods(GravityRenderer, [backdropMethods, lightingMethods, tileCacheMethods, tilesMethods, entitiesMethods, worldPassMethods, hackFxMethods, wiringMethods, editorMethods, previewMethods]);
+    MethodsOf<typeof previewMethods>,
+    MethodsOf<typeof precisionFxMethods> {}
+attachMethods(GravityRenderer, [backdropMethods, lightingMethods, tileCacheMethods, tilesMethods, entitiesMethods, worldPassMethods, hackFxMethods, wiringMethods, editorMethods, previewMethods, precisionFxMethods]);

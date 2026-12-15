@@ -13,6 +13,16 @@ interface CutsceneOverlayProps {
   onComplete: () => void;
 }
 
+/** Name color of each speaker (from the demo's speaker table). */
+const SPEAKER_COLORS: Record<CutsceneSpeakerId, string> = {
+  ai: '#8affc8',
+  perigee: '#ff5ca8',
+  system: '#ffd166',
+  echo: '#a9b6d6',
+  nova: '#38f9d7',
+  sentinel: '#ff3e7f',
+};
+
 const SpeakerPortrait: React.FC<{ speaker: CutsceneSpeakerId; mood?: CutsceneMood; isTalking?: boolean }> = ({
   speaker,
   mood = 'calm',
@@ -37,6 +47,29 @@ const SpeakerPortrait: React.FC<{ speaker: CutsceneSpeakerId; mood?: CutsceneMoo
         <circle cx="28" cy="28" r="18" fill="none" stroke="#e879f9" strokeWidth="1.6" strokeDasharray="4 3" />
         <polygon points="28,10 38,22 34,36 28,46 22,36 18,22" fill="#231630" stroke="#ff3e7f" strokeWidth="1.8" />
         <circle cx="28" cy="27" r="4.5" fill="#ff2a78" />
+      </svg>
+    );
+  }
+  if (speaker === 'perigee') {
+    // Perigee: a split, misaligned diamond — the voice that leaks into Helios' channel.
+    return (
+      <svg viewBox="0 0 56 56" className={`w-14 h-14 shrink-0 rounded-lg bg-[#170c24] border border-[#c084fc]/70 p-1 ${alertPulse} ${talkAnim}`}>
+        <polygon points="28,8 28,48 12,28" fill="#2a1442" stroke="#ff5ca8" strokeWidth="2" transform="translate(-2,1)" />
+        <polygon points="28,8 44,28 28,48" fill="#24123c" stroke="#c084fc" strokeWidth="2" transform="translate(2,-1)" />
+        <rect x="10" y="25" width="36" height="2" fill="#ff5ca8" opacity="0.7" />
+        <circle cx="28" cy="28" r="4" fill="#e9d5ff" />
+      </svg>
+    );
+  }
+  if (speaker === 'echo') {
+    // Echo: a recording from an earlier Nova unit — grey shell, bent antenna, cracked visor.
+    return (
+      <svg viewBox="0 0 56 56" className={`w-14 h-14 shrink-0 rounded-lg bg-[#10131c] border border-[#7d8aa8]/70 p-1 ${alertPulse} ${talkAnim}`}>
+        <line x1="28" y1="13" x2="22" y2="6" stroke="#6b7690" strokeWidth="2" />
+        <rect x="14" y="20" width="28" height="24" rx="7" fill="#8f9ab3" stroke="#5c6680" strokeWidth="1.5" />
+        <rect x="20" y="26" width="20" height="8" rx="3" fill="#070d20" />
+        <rect x="24" y="28.5" width="4" height="3" rx="1.5" fill="#57d2ff" opacity="0.6" />
+        <path d="M31 26 L34 30 L32 34" stroke="#c7d0e4" strokeWidth="1" fill="none" />
       </svg>
     );
   }
@@ -491,7 +524,7 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
             <SpeakerPortrait speaker={step.speaker} mood={step.mood} isTalking={typedLen < step.text.length} />
             <div className="flex-1 min-w-0">
               <div className="flex items-center justify-between gap-2 mb-1">
-                <span className="font-display text-xs font-bold uppercase tracking-widest text-[#8affc8]">
+                <span className="font-display text-xs font-bold uppercase tracking-widest" style={{ color: SPEAKER_COLORS[step.speaker] }}>
                   {step.name}
                 </span>
                 <span className="text-[10px] font-mono-tabular text-[#8d9ec9]">[Espace / Clic]</span>

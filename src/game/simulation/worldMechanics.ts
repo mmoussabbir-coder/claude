@@ -513,15 +513,28 @@ export function updateNewPlatformingBlocks(this: GameSimulation, dt: number, wor
         dc.respawnTimer = 0;
         this.spawnParticles(dc.x, dc.y, 10, '#34d399', 110, 0.32, 2.6, 0, 'spark');
       }
+    } else if (dc.kind === 'gravity') {
+      // Violet crystal: one gravity charge. Ignored while a charge is held or just after a flip.
+      if (this.outcome === 'none' && p.gravCharge < 1 && p.gravPickupLock <= 0 && Math.hypot(p.x - dc.x, p.y - dc.y) < 36) {
+        dc.active = false;
+        dc.respawnTimer = 2.4;
+        p.gravCharge = 1;
+        this.hitstop = Math.max(this.hitstop, 0.032);
+        this.audio?.gravityCrystal();
+        this.addShockwave(dc.x, dc.y, 74, '#c084fc', 420);
+        this.spawnParticles(dc.x, dc.y, 18, '#c084fc', 220, 0.38, 3.4, 40, 'shard');
+        this.pushFx('crystal', dc.x, dc.y, 0, '#c084fc');
+      }
     } else if (this.outcome === 'none' && Math.hypot(p.x - dc.x, p.y - dc.y) < 36) {
       dc.active = false;
       dc.respawnTimer = 2.4;
-      p.dashCd = 0;
+      this.refillDash(true);
       p.airJumpsLeft = this.level.abilities.doubleJump ? 1 : 0;
       this.hitstop = Math.max(this.hitstop, 0.032);
       this.audio?.crystalRefill();
       this.addShockwave(dc.x, dc.y, 74, '#34d399', 420);
       this.spawnParticles(dc.x, dc.y, 18, '#34d399', 220, 0.38, 3.4, 40, 'shard');
+      this.pushFx('crystal', dc.x, dc.y, 0, '#34d399');
     }
   }
 
@@ -582,7 +595,7 @@ export function updateNewPlatformingBlocks(this: GameSimulation, dt: number, wor
   } else if (p.inDreamBlock && !nowInDream) {
     p.inDreamBlock = false;
     p.dashTimer = 0;
-    p.dashCd = 0;
+    this.refillDash(true);
     p.airJumpsLeft = this.level.abilities.doubleJump ? 1 : 0;
     p.vx = p.dashDirX * 540;
     p.vy = p.dashDirY * 540 - (Math.abs(p.dashDirY) < 0.2 ? 190 * p.gravDir : 0);
@@ -656,7 +669,7 @@ export function updateNewPlatformingBlocks(this: GameSimulation, dt: number, wor
           p.grounded = false;
           p.dashTimer = 0;
           p.slamming = false;
-          p.dashCd = 0;
+          this.refillDash(true);
           p.bumperCd = 0.26;
           p.bounceLockTimer = 0.34;
           p.airMomentumTimer = 0.52;
@@ -932,7 +945,7 @@ export function updateNewPlatformingBlocks(this: GameSimulation, dt: number, wor
         p.grounded = false;
         p.dashTimer = 0;
         p.slamming = false;
-        p.dashCd = 0;
+        this.refillDash(true);
         p.airJumpsLeft = this.level.abilities.doubleJump ? 1 : 0;
         p.airMomentumTimer = 0.65;
         p.bounceLockTimer = 0.34;

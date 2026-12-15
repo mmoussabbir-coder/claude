@@ -2,6 +2,8 @@ import React from 'react';
 import { Play, Compass, Layers, Keyboard, Gamepad2 } from 'lucide-react';
 import { KeyboardLayout } from '../game/controls';
 import { CAMPAIGN_LEVELS } from '../game/levelSchema';
+import { t, useLang } from '../game/i18n';
+import { PROTOCOL_WORLD_ID } from '../game/worlds/protocolWorld';
 
 interface TitleScreenProps {
   activeLevelName: string;
@@ -12,7 +14,9 @@ interface TitleScreenProps {
   keyboardLayout: KeyboardLayout;
   gamepadName: string | null;
   onChangeKeyboardLayout: (layout: KeyboardLayout) => void;
-  onSelectChapter: (chapter: 'ch1' | 'ch2' | 'ch3' | 'ch4' | 'ch5') => void;
+  /** Developer mode shows the legacy chapter switcher and the world library details. */
+  devMode: boolean;
+  onSelectChapter: (chapter: 'world' | 'ch1' | 'ch2' | 'ch3' | 'ch4' | 'ch5') => void;
   onStartWorld: () => void;
   onNewWorld: () => void;
   onOpenWorldStudio: () => void;
@@ -28,12 +32,20 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   keyboardLayout,
   gamepadName,
   onChangeKeyboardLayout,
+  devMode,
   onSelectChapter,
   onStartWorld,
   onNewWorld,
   onOpenWorldStudio,
   onOpenSectors,
 }) => {
+  useLang();
+  const legacyCh1 =
+    activeWorldId !== PROTOCOL_WORLD_ID &&
+    activeWorldId !== 'world_starter_chapter2_obsidian' &&
+    activeWorldId !== 'world_starter_chapter3_titanium' &&
+    activeWorldId !== 'world_starter_chapter4_tesla' &&
+    activeWorldId !== 'world_starter_chapter5_cryo';
   return (
     <div className="fixed inset-0 z-30 flex flex-col justify-between p-8 md:p-14 pointer-events-none">
       {/* Subtle directional left scrim so typography sits over calm negative space */}
@@ -47,8 +59,20 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
       {/* Top safe margin spacer */}
       <div className="flex items-center justify-between text-xs tracking-wider text-[#93a4d1] font-mono-tabular">
-        <span>{activeWorldName} · {activeLevelName}</span>
-        <span>{customCount > 0 ? `${customCount} Secteur${customCount > 1 ? 's' : ''} Perso` : `${CAMPAIGN_LEVELS.length} Secteurs Campagne`}</span>
+        {devMode ? (
+          <>
+            <span>{activeWorldName} · {activeLevelName}</span>
+            <span>
+              <span className="mr-2 px-1.5 py-0.5 rounded bg-[#3b1d0f] border border-[#ffbe6b]/70 text-[#ffbe6b]">{t('title.devMode')}</span>
+              {customCount > 0 ? `${customCount} Secteur${customCount > 1 ? 's' : ''} Perso` : `${CAMPAIGN_LEVELS.length} Secteurs Campagne`}
+            </span>
+          </>
+        ) : (
+          <>
+            <span>{hasWorldSave ? t('title.resume', { room: activeLevelName }) : ''}</span>
+            <span>{t('title.prototype')}</span>
+          </>
+        )}
       </div>
 
       {/* Main focal lockup anchored in upper-left third so the standing robot below stays cleanly visible */}
@@ -113,10 +137,11 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           className="text-base text-[#b8c7ea] mb-5 max-w-lg leading-relaxed animate-gp-title-reveal"
           style={{ animationDelay: '70ms' }}
         >
-          Maîtrisez la gravité, pilotez en apesanteur, recâblez les circuits électriques et créez vos propres secteurs dans l’Atelier intégré.
+          {t('title.tagline')}
         </p>
 
-        {/* Chapter Switcher (Chapitre I à V) */}
+        {/* Chapter switcher (developer mode only) */}
+        {devMode && (
         <div
           className="inline-flex flex-wrap items-center gap-1 p-1 mb-5 rounded-lg bg-[#0b1024]/90 border border-[#2c386e] animate-gp-title-reveal"
           style={{ animationDelay: '105ms' }}
@@ -125,12 +150,20 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         >
           <button
             type="button"
+            onClick={() => onSelectChapter('world')}
+            className={`h-8 px-3 rounded-md text-xs font-display font-bold tracking-wider uppercase transition-colors cursor-pointer whitespace-nowrap ${
+              activeWorldId === PROTOCOL_WORLD_ID
+                ? 'bg-[#16204a] text-[#8affc8] border border-[#8affc8]/60'
+                : 'text-[#93a4d1] hover:text-white border border-transparent'
+            }`}
+          >
+            Chapitres 1-4 · Protocol (59)
+          </button>
+          <button
+            type="button"
             onClick={() => onSelectChapter('ch1')}
             className={`h-8 px-3 rounded-md text-xs font-display font-bold tracking-wider uppercase transition-colors cursor-pointer whitespace-nowrap ${
-              activeWorldId !== 'world_starter_chapter2_obsidian' &&
-              activeWorldId !== 'world_starter_chapter3_titanium' &&
-              activeWorldId !== 'world_starter_chapter4_tesla' &&
-              activeWorldId !== 'world_starter_chapter5_cryo'
+              legacyCh1
                 ? 'bg-[#17304d] text-[#8affc8] border border-[#38f9d7]/60'
                 : 'text-[#93a4d1] hover:text-white border border-transparent'
             }`}
@@ -182,6 +215,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             Chap. V · Cryo (24)
           </button>
         </div>
+        )}
 
         <div
           className="flex flex-wrap items-center gap-2.5 animate-gp-title-reveal"
