@@ -9,6 +9,7 @@ import { AbilityKey, LevelData, Rotation, TILE_SIZE, WireType, ZoneTheme } from 
 import { PORT_D, PORT_L, PORT_R, PORT_U } from '../wiring';
 import type { GravityRenderer } from '../renderer';
 import { clamp } from './helpers';
+import { A, artA, drawNovaA } from './artA';
 
 export function drawDashCrystalVisual(this: GravityRenderer, 
   c: CanvasRenderingContext2D,
@@ -882,6 +883,10 @@ export function drawRobot7Parts(this: GravityRenderer,
   ghostAlpha: number,
   tint?: string
 ): void {
+  if (artA.enabled) {
+    drawNovaA(this, c, sim, x, y, facing, vFlip, tilt, isGhost, ghostAlpha, tint);
+    return;
+  }
   const p = sim.player;
   const isJumpingAnim = !isGhost && p.jumpAnimTimer > 0 && p.dashTimer <= 0;
   const isDblJumpAnim = !isGhost && p.doubleJumpAnimTimer > 0 && p.dashTimer <= 0;
@@ -1949,7 +1954,7 @@ export function drawShardOrKeyVisual(this: GravityRenderer,
     const sc = kind === 'mega_shard' ? 1.55 : 1;
     c.scale(sc, sc);
     c.rotate(Math.sin(timeSec * 2.2 + phase) * 0.2);
-    c.fillStyle = kind === 'mega_shard' ? '#fff275' : theme.accent;
+    c.fillStyle = artA.enabled ? (kind === 'mega_shard' ? A.amberHot : A.amber) : kind === 'mega_shard' ? '#fff275' : theme.accent;
     c.beginPath();
     c.moveTo(0, -13);
     c.lineTo(9, 0);

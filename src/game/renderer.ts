@@ -11,6 +11,7 @@ import {
   ZoneId,
 } from './types';
 import { clamp } from './renderer/helpers';
+import { A, applyArtALights, artA, drawArtABackdrop, drawArtAChunks, drawArtAForeground } from './renderer/artA';
 import { attachMethods, type MethodsOf } from './mixin';
 import * as backdropMethods from './renderer/backdrop';
 import * as lightingMethods from './renderer/lighting';
@@ -190,7 +191,11 @@ export class GravityRenderer {
     const worldH = sim.level.rows * TILE_SIZE;
 
     // Pass 1: Continuous World-Space Parallax + Fog + Background Ambient Particles
-    this.renderPass1Backdrop(ctx, bgCamX, bgCamY, viewW, viewH, theme, sim.worldTime, flags.parallax);
+    if (artA.enabled) {
+      drawArtABackdrop(this, ctx, sim, camX, camY, bgCamX, bgCamY, viewW, viewH, sim.worldTime);
+    } else {
+      this.renderPass1Backdrop(ctx, bgCamX, bgCamY, viewW, viewH, theme, sim.worldTime, flags.parallax);
+    }
 
     // Smooth zone-theme color transition across biome boundaries
     if (sim.zoneBlendTimer > 0 && sim.zoneBlendFrom !== null && sim.zoneBlendFrom !== sim.level.zone) {
@@ -208,7 +213,10 @@ export class GravityRenderer {
     }
 
     // Pass 2: Terrain (Chunked Multi-Biome Streaming for Continuous Open Worlds!)
-    if (sim.continuousRegions.length > 0) {
+    if (artA.enabled) {
+      drawArtAChunks(ctx, sim, camX, camY, effViewW, effViewH);
+      sim.autoTileDirty = false;
+    } else if (sim.continuousRegions.length > 0) {
       this.drawContinuousWorldChunks(ctx, sim, camX, camY, effViewW, effViewH, flags.autoTile);
       sim.autoTileDirty = false;
     } else {
@@ -254,9 +262,10 @@ export class GravityRenderer {
     // Pass 4: 2D Lightmap (1/4 res multiply, viewport-culled across continuous worlds!)
     if (flags.lightmap) {
       this.collectSimLights(sim, theme, camX, effViewW, camY, effViewH);
+      if (artA.enabled) applyArtALights(this, sim);
       ctx.save();
       if (z !== 1) ctx.scale(z, z);
-      this.renderPass4Lightmap(ctx, camX, camY, effViewW, effViewH, theme.ambientLight, 1);
+      this.renderPass4Lightmap(ctx, camX, camY, effViewW, effViewH, artA.enabled ? A.ambient : theme.ambientLight, 1);
       ctx.restore();
     }
 
@@ -273,7 +282,11 @@ export class GravityRenderer {
     // Pass 6: Foreground FX, Zone Overlay, Vignette, Low-HP & Chrono Pulse
     const lowHpRatio = sim.player.hp <= 2 ? (3 - sim.player.hp) / 2 : 0;
     const slowRatio = sim.player.slowTimer > 0 ? Math.min(1, sim.player.slowTimer / 0.8) : 0;
-    this.renderPass6Foreground(ctx, bgCamX, bgCamY, viewW, viewH, theme, sim.worldTime, flags.foreground, lowHpRatio, slowRatio);
+    if (artA.enabled) {
+      drawArtAForeground(this, ctx, bgCamX, bgCamY, viewW, viewH, sim.worldTime, lowHpRatio);
+    } else {
+      this.renderPass6Foreground(ctx, bgCamX, bgCamY, viewW, viewH, theme, sim.worldTime, flags.foreground, lowHpRatio, slowRatio);
+    }
 
     // Pass 6b: Screen-space Neural Hack Link Framing & Off-Screen Body Alert Arrow
     if (sim.hackedEnemyId !== null && sim.outcome === 'none') {

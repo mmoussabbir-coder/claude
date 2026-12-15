@@ -4,6 +4,7 @@
 import { LevelData, Rotation, TILE_SIZE, TileType, ZoneTheme } from '../types';
 import type { GravityRenderer } from '../renderer';
 import { clamp, coordHash } from './helpers';
+import { artA, drawArtAOneWay } from './artA';
 
 /* =========================================================================
    HIGH-CRAFT PROCEDURAL TILE RENDERERS (Shared by Playtest & Level Editor)
@@ -233,6 +234,10 @@ export function drawOneWayTile(this: GravityRenderer,
   theme: ZoneTheme,
   time: number
 ): void {
+  if (artA.enabled) {
+    drawArtAOneWay(c, x, y, rot);
+    return;
+  }
   c.save();
   c.translate(x + TILE_SIZE * 0.5, y + TILE_SIZE * 0.5);
   c.rotate(rot * Math.PI * 0.5);

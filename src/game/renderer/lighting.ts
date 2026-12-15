@@ -6,6 +6,7 @@ import { Rotation, TILE_SIZE, TileType, WireType, ZONES, ZoneTheme } from '../ty
 import { getCellPortMask, isElectricTube, PORT_D, PORT_L, PORT_R, PORT_U } from '../wiring';
 import type { GravityRenderer } from '../renderer';
 import { clamp } from './helpers';
+import { artA, drawNovaAEmissive } from './artA';
 
 export function pushLight(this: GravityRenderer, x: number, y: number, radius: number, color: string, intensity: number): void {
   if (this.lightCount >= this.lightPool.length) return;
@@ -467,7 +468,9 @@ export function drawSimEmissive(this: GravityRenderer,
   const pAccent = p.freezeTimer > 0 ? '#7ff0ff' : theme.accent;
 
   // Player emissives: ONLY antenna tip + thruster flame + tiny chest core (NEVER over the face/visor!)
-  if (p.antenna.length === 4) {
+  if (artA.enabled) {
+    drawNovaAEmissive(c, sim);
+  } else if (p.antenna.length === 4) {
     const tip = p.antenna[3];
     c.fillStyle = pAccent;
     c.beginPath();
@@ -475,9 +478,11 @@ export function drawSimEmissive(this: GravityRenderer,
     c.fill();
   }
   c.fillStyle = pAccent;
-  c.beginPath();
-  c.arc(p.x + p.facing * 1, p.y + 2 * p.visualFlip, 2.8, 0, Math.PI * 2);
-  c.fill();
+  if (!artA.enabled) {
+    c.beginPath();
+    c.arc(p.x + p.facing * 1, p.y + 2 * p.visualFlip, 2.8, 0, Math.PI * 2);
+    c.fill();
+  }
   if (p.thrusterOn) {
     c.beginPath();
     c.arc(p.x - p.facing * 11, p.y + 12 * p.visualFlip, 6.5, 0, Math.PI * 2);
@@ -664,7 +669,9 @@ export function drawSimEmissive(this: GravityRenderer,
   for (const col of sim.collectibles) {
     if (col.collected) continue;
     if (col.x < vx0 || col.x > vx1 || col.y < vy0 || col.y > vy1) continue;
-    c.fillStyle = col.kind === 'mega_shard' ? '#fff275' : col.kind === 'key' ? '#ffd166' : theme.accent;
+    c.fillStyle = artA.enabled
+      ? '#ffb347'
+      : col.kind === 'mega_shard' ? '#fff275' : col.kind === 'key' ? '#ffd166' : theme.accent;
     c.beginPath();
     c.arc(col.x, col.y, col.kind === 'mega_shard' ? 12 : 7.5, 0, Math.PI * 2);
     c.fill();
