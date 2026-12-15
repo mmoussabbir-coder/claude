@@ -472,6 +472,8 @@ const SRC = {
   head: { x: 104, y: 74, w: 160, h: 132 },
   body: { x: 128, y: 196, w: 104, h: 76 },
   boot: { x: 182, y: 280, w: 40, h: 32 },
+  arm: { x: 140, y: 210, w: 40, h: 70 },
+  shoulder: [169, 225],
   neck: [178, 203],
   antennaBase: [171, 82],
   lens: [236, 152],
@@ -486,12 +488,12 @@ const SRC = {
 const PUPPET_K = 0.27;
 const LEG_LEN = 30;
 
-const puppetImgs: Record<'head' | 'body' | 'boot', HTMLImageElement | null> = { head: null, body: null, boot: null };
+const puppetImgs: Record<'head' | 'body' | 'boot' | 'arm', HTMLImageElement | null> = { head: null, body: null, boot: null, arm: null };
 let puppetRequested = false;
 function puppetReady(): boolean {
   if (!puppetRequested && typeof Image !== 'undefined') {
     puppetRequested = true;
-    for (const k of ['head', 'body', 'boot'] as const) {
+    for (const k of ['head', 'body', 'boot', 'arm'] as const) {
       const img = new Image();
       img.onload = () => {
         puppetImgs[k] = img;
@@ -499,7 +501,7 @@ function puppetReady(): boolean {
       img.src = `/art/nova/${k}.png`;
     }
   }
-  return !!(puppetImgs.head && puppetImgs.body && puppetImgs.boot);
+  return !!(puppetImgs.head && puppetImgs.body && puppetImgs.boot && puppetImgs.arm);
 }
 
 /** last antenna bulb / lens position in world space, for the bloom pass */
@@ -521,19 +523,37 @@ function drawLeg(
   const ay = ky + Math.cos(thigh - bend) * half;
   c.lineCap = 'round';
   c.lineJoin = 'round';
-  c.strokeStyle = back ? '#1d1c1b' : '#2b2927';
-  c.lineWidth = 11;
-  c.beginPath();
-  c.moveTo(hx, hy);
-  c.lineTo(kx, ky);
-  c.lineTo(ax, ay);
+  const path = () => {
+    c.beginPath();
+    c.moveTo(hx, hy);
+    c.lineTo(kx, ky);
+    c.lineTo(ax, ay);
+  };
+  // ink outline like the painting, then the graphite fill, then a soft rim light
+  c.strokeStyle = '#141211';
+  c.lineWidth = 11.5;
+  path();
   c.stroke();
-  c.strokeStyle = back ? '#2e2c2a' : '#4a4642';
-  c.lineWidth = 4;
-  c.beginPath();
-  c.moveTo(hx + 2, hy);
-  c.lineTo(kx + 2, ky);
+  c.strokeStyle = back ? '#24211f' : '#3a3632';
+  c.lineWidth = 8;
+  path();
   c.stroke();
+  c.strokeStyle = back ? '#34302d' : '#6a635b';
+  c.lineWidth = 2.5;
+  c.beginPath();
+  c.moveTo(hx + 2.5, hy + 1);
+  c.lineTo(kx + 2.5, ky);
+  c.lineTo(ax + 2, ay - 1);
+  c.stroke();
+  // knee plate (light grey on the near leg, like the model sheet)
+  c.fillStyle = '#141211';
+  c.beginPath();
+  c.arc(kx + 1, ky, 4.6, 0, Math.PI * 2);
+  c.fill();
+  c.fillStyle = back ? '#4a4540' : '#a2988a';
+  c.beginPath();
+  c.arc(kx + 1, ky, 3.3, 0, Math.PI * 2);
+  c.fill();
   // boot, rotated a little with the shin
   c.save();
   c.translate(ax, ay);
@@ -574,25 +594,31 @@ function drawScarfRibbon(c: CanvasRenderingContext2D, t: number): void {
     c.fillStyle = pass === 0 ? '#8a2a12' : '#cf4d24';
     const off = pass === 0 ? 0 : -0.7;
     const shrink = pass === 0 ? 1 : 0.62;
+    const side = (pts: { x: number; y: number }[]) =>
+      pts.map((q, i) => {
+        const mx = (left[i].x + right[i].x) / 2;
+        const my = (left[i].y + right[i].y) / 2;
+        return { x: mx + (q.x - mx) * shrink, y: my + (q.y - my) * shrink + off };
+      });
+    const L = side(left);
+    const R = side(right).reverse();
+    // smooth edges: quadratic curves through segment midpoints (no polyline corners)
+    const smooth = (pts: { x: number; y: number }[], first: boolean) => {
+      if (first) c.moveTo(pts[0].x, pts[0].y);
+      else c.lineTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length - 1; i++) {
+        c.quadraticCurveTo(pts[i].x, pts[i].y, (pts[i].x + pts[i + 1].x) / 2, (pts[i].y + pts[i + 1].y) / 2);
+      }
+      c.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y);
+    };
     c.beginPath();
-    for (let i = 0; i < n; i++) {
-      const mx = (left[i].x + right[i].x) / 2;
-      const my = (left[i].y + right[i].y) / 2;
-      const x = mx + (left[i].x - mx) * shrink;
-      const y = my + (left[i].y - my) * shrink + off;
-      if (i === 0) c.moveTo(x, y);
-      else c.lineTo(x, y);
-    }
+    smooth(L, true);
     // frayed end: three flame-like tongues
     for (const [sp, len] of [[-0.55, 4.5], [0.05, 6.5], [0.6, 4]] as const) {
       c.lineTo(e.x + Math.cos(ang + sp) * len * shrink, e.y + Math.sin(ang + sp) * len * shrink + off);
       c.lineTo(e.x + Math.cos(ang + sp + 0.3) * 1.5, e.y + Math.sin(ang + sp + 0.3) * 1.5 + off);
     }
-    for (let i = n - 1; i >= 0; i--) {
-      const mx = (left[i].x + right[i].x) / 2;
-      const my = (left[i].y + right[i].y) / 2;
-      c.lineTo(mx + (right[i].x - mx) * shrink, my + (right[i].y - my) * shrink + off);
-    }
+    smooth(R, false);
     c.closePath();
     c.fill();
   }
@@ -626,6 +652,7 @@ function drawNovaPuppet(
   const head = puppetImgs.head!;
   const body = puppetImgs.body!;
   const boot = puppetImgs.boot!;
+  const arm = puppetImgs.arm!;
   const K = PUPPET_K;
   const live = !isGhost && x === p.x && y === p.y;
   const state = isGhost ? 'idle' : p.state;
@@ -640,37 +667,57 @@ function drawNovaPuppet(
   let headTilt = 0;
   let headLag = 0;
   let thighF = 0, bendF = 0.15, thighB = 0, bendB = 0.15;
+  // arms: 0 = hanging, positive swings back, negative forward / up
+  let armF = 0.05, armB = -0.05;
+  const speedK = clamp(Math.abs(p.vx) / 320, 0, 1.2);
   if (running) {
+    // contact when the legs are spread (|sin| = 1, body lowest), passing at sin = 0 (highest)
     const s = Math.sin(ph);
-    thighF = s * 0.75;
-    thighB = -s * 0.75;
-    bendF = 0.25 + Math.max(0, -Math.cos(ph)) * 0.9;
-    bendB = 0.25 + Math.max(0, Math.cos(ph)) * 0.9;
-    bob = -Math.abs(Math.cos(ph)) * 5;
-    lean = 0.1;
-    headLag = Math.abs(Math.cos(ph)) * 2.5;
-    headTilt = 0.04 + Math.sin(ph * 2) * 0.02;
+    const cph = Math.cos(ph);
+    const stride = 0.55 + 0.4 * speedK;
+    thighF = s * stride;
+    thighB = -s * stride;
+    // the leg swinging forward folds its knee, the planted leg stays straighter
+    bendF = 0.2 + Math.max(0, cph) * 1.1;
+    bendB = 0.2 + Math.max(0, -cph) * 1.1;
+    bob = -(1 - Math.abs(s)) * (4 + 3 * speedK);
+    lean = 0.06 + 0.11 * speedK;
+    armF = -s * (0.6 + 0.5 * speedK);
+    armB = s * (0.6 + 0.5 * speedK);
+    headLag = (1 - Math.abs(s)) * 2.4 - 1;
+    headTilt = 0.03 + Math.sin(ph * 2 + 0.6) * 0.025;
   } else if (state === 'jump') {
-    thighF = 0.7; bendF = 1.2; thighB = -0.15; bendB = 0.9;
+    // tuck, both arms thrown up like the model sheet
+    thighF = 0.75; bendF = 1.35; thighB = -0.1; bendB = 1.0;
+    armF = -2.3 + Math.sin(t * 9) * 0.08;
+    armB = -1.9 + Math.sin(t * 9 + 1) * 0.08;
     headTilt = -0.08;
     lean = -0.04;
   } else if (state === 'fall') {
-    thighF = 0.2; bendF = 0.35; thighB = -0.3; bendB = 0.5;
+    // legs reach for the ground, arms out for balance
+    thighF = 0.25; bendF = 0.3; thighB = -0.25; bendB = 0.45;
+    armF = -1.35 + Math.sin(t * 13) * 0.18;
+    armB = -1.1 + Math.sin(t * 13 + 2) * 0.18;
     headTilt = 0.1;
     headLag = -3;
   } else if (floating) {
     const w = Math.sin(t * 1.6);
     thighF = 0.3 + w * 0.2; bendF = 0.7; thighB = -0.2 - w * 0.2; bendB = 0.8;
+    armF = -0.9 + Math.sin(t * 1.4) * 0.3;
+    armB = -0.6 + Math.sin(t * 1.4 + 1.2) * 0.3;
     bob = Math.sin(t * 2) * 4;
     headTilt = Math.sin(t * 1.3) * 0.06;
   } else {
-    // idle: breathing + small curious head motion
+    // idle: breathing + small curious head motion, arms sway with the breath
     bob = Math.sin(t * 2.4) * 1.6;
     headLag = Math.sin(t * 2.4 - 0.6) * 1.2;
     headTilt = Math.sin(t * 0.7) * 0.05 + (Math.sin(t * 0.23) > 0.85 ? 0.12 : 0);
+    armF = 0.06 + Math.sin(t * 2.4 + 0.5) * 0.05;
+    armB = -0.04 + Math.sin(t * 2.4 + 1.1) * 0.05;
   }
   if (!isGhost && state === 'dash') {
     lean = 0.28; thighF = -0.5; bendF = 0.6; thighB = -0.9; bendB = 0.4;
+    armF = 1.1; armB = 1.3;
   }
   if (air) {
     // look where we are going
@@ -702,16 +749,42 @@ function drawNovaPuppet(
   const hipCx = (SRC.hipBack[0] + SRC.hipFront[0]) / 2;
   const hipCy = SRC.hipBack[1];
 
-  drawLeg(c, boot, SRC.hipBack[0], SRC.hipBack[1] + bob * 0.3, thighB, bendB, true);
+  const bodyFrame = () => {
+    c.translate(hipCx, hipCy);
+    c.rotate(lean);
+    c.translate(-hipCx, -hipCy + bob);
+  };
+  const drawArm = (angle: number, back: boolean) => {
+    const sx = SRC.shoulder[0] + (back ? 7 : 0);
+    const sy = SRC.shoulder[1] - (back ? 2 : 0);
+    c.save();
+    c.translate(sx, sy);
+    c.rotate(angle);
+    c.translate(-SRC.shoulder[0], -SRC.shoulder[1]);
+    if (back) c.filter = 'brightness(0.55)';
+    c.drawImage(arm, SRC.arm.x, SRC.arm.y, SRC.arm.w, SRC.arm.h);
+    c.restore();
+  };
+
+  drawLeg(c, boot, SRC.hipBack[0], SRC.hipBack[1] + bob * 0.9, thighB, bendB, true);
 
   c.save();
-  c.translate(hipCx, hipCy);
-  c.rotate(lean);
-  c.translate(-hipCx, -hipCy + bob);
+  bodyFrame();
+  drawArm(armB, true);
+  // dark core behind the chest plate (the art had the arm painted over it)
+  c.fillStyle = '#262321';
+  c.beginPath();
+  c.ellipse(167, 243, 11, 19, 0, 0, Math.PI * 2);
+  c.fill();
   c.drawImage(body, SRC.body.x, SRC.body.y, SRC.body.w, SRC.body.h);
   c.restore();
 
-  drawLeg(c, boot, SRC.hipFront[0], SRC.hipFront[1] + bob * 0.3, thighF, bendF, false);
+  drawLeg(c, boot, SRC.hipFront[0], SRC.hipFront[1] + bob * 0.9, thighF, bendF, false);
+
+  c.save();
+  bodyFrame();
+  drawArm(armF, false);
+  c.restore();
 
   // head on the neck, slightly delayed bob
   c.save();
