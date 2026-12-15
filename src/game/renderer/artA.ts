@@ -388,35 +388,60 @@ export function drawArtAForeground(
 // Nova: big round head, single amber lens, small body, cable scarf with physics
 // ---------------------------------------------------------------------------
 interface RopePt { x: number; y: number; px: number; py: number }
+interface RopeState { pts: RopePt[]; time: number }
 const NOVA_SCALE = 1.35;
-const rope: RopePt[] = [];
-let ropeTime = -1;
 const ROPE_N = 8;
-const ROPE_SEG = 6;
+const ROPE_SEG = 4.6;
+/** one scarf rope per simulation (the game has one; test pages may have several) */
+const ropes = new WeakMap<object, RopeState>();
+let rope: RopePt[] = [];
 
-function updateRope(ax: number, ay: number, gDir: number, time: number): void {
+function updateRope(owner: object, ax: number, ay: number, gDir: number, facing: number, time: number): void {
+  let st = ropes.get(owner);
+  if (!st) {
+    st = { pts: [], time: -1 };
+    ropes.set(owner, st);
+  }
+  rope = st.pts;
   const jumped = rope.length === ROPE_N && Math.hypot(rope[0].x - ax, rope[0].y - ay) > 80;
-  if (rope.length !== ROPE_N || ropeTime < 0 || Math.abs(time - ropeTime) > 0.5 || jumped) {
+  if (rope.length !== ROPE_N || st.time < 0 || Math.abs(time - st.time) > 0.5 || jumped) {
     rope.length = 0;
-    for (let i = 0; i < ROPE_N; i++) rope.push({ x: ax, y: ay + i * ROPE_SEG * gDir, px: ax, py: ay + i * ROPE_SEG * gDir });
-    ropeTime = time;
+    for (let i = 0; i < ROPE_N; i++) {
+      const px = ax - facing * i * ROPE_SEG * 0.5;
+      const py = ay + i * ROPE_SEG * 0.85 * gDir;
+      rope.push({ x: px, y: py, px, py });
+    }
+    st.time = time;
     return;
   }
-  const dt = clamp(time - ropeTime, 0, 1 / 30);
-  ropeTime = time;
+  const dt = clamp(time - st.time, 0, 1 / 30);
+  st.time = time;
   if (dt <= 0) return;
-  const grav = 900 * gDir * dt * dt;
+  const dt2 = dt * dt;
   for (let i = 1; i < ROPE_N; i++) {
     const p = rope[i];
     const vx = (p.x - p.px) * 0.9;
     const vy = (p.y - p.py) * 0.9;
     p.px = p.x;
     p.py = p.y;
-    p.x += vx + Math.sin(time * 3 + i) * 0.04;
-    p.y += vy + grav;
+    // gravity + a light draft that keeps the scarf floating behind Nova
+    const flutter = Math.sin(time * 4.2 - i * 0.9) * 380 * (i / ROPE_N);
+    p.x += vx + (-facing * 470) * dt2;
+    p.y += vy + (430 * gDir + flutter) * dt2;
   }
   rope[0].x = ax;
   rope[0].y = ay;
+  // pull gently toward a flowing rest shape (back, down, tip curling up), like the
+  // scarf on the model sheet; the Verlet motion above still adds lag and swing
+  const pull = clamp(dt * 7, 0, 0.35);
+  for (let i = 1; i < ROPE_N; i++) {
+    const u = i / (ROPE_N - 1);
+    const s = i * ROPE_SEG;
+    const tx = ax - facing * s * 0.92;
+    const ty = ay + gDir * (s * 0.42 - u * u * 9 + Math.sin(time * 3.4 - i * 0.85) * 2.2 * u);
+    rope[i].x += (tx - rope[i].x) * pull;
+    rope[i].y += (ty - rope[i].y) * pull;
+  }
   for (let k = 0; k < 4; k++) {
     for (let i = 1; i < ROPE_N; i++) {
       const a = rope[i - 1];
@@ -438,6 +463,328 @@ function updateRope(ax: number, ay: number, gDir: number, time: number): void {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Nova puppet: painted parts cut from the user's original Nova sheet
+// (public/art/nova, made by explorations tooling). Coordinates below are in
+// the source cut-out's pixels; the feet stand on SRC.ground.
+// ---------------------------------------------------------------------------
+const SRC = {
+  head: { x: 104, y: 74, w: 160, h: 132 },
+  body: { x: 128, y: 196, w: 104, h: 76 },
+  boot: { x: 182, y: 280, w: 40, h: 32 },
+  neck: [178, 203],
+  antennaBase: [171, 82],
+  lens: [236, 152],
+  scarfRoot: [166, 214],
+  hipBack: [170, 264],
+  hipFront: [188, 264],
+  ankle: [196, 292],
+  originX: 190,
+  ground: 308,
+} as const;
+/** world px per source px: Nova is ~62 px tall in the world */
+const PUPPET_K = 0.27;
+const LEG_LEN = 30;
+
+const puppetImgs: Record<'head' | 'body' | 'boot', HTMLImageElement | null> = { head: null, body: null, boot: null };
+let puppetRequested = false;
+function puppetReady(): boolean {
+  if (!puppetRequested && typeof Image !== 'undefined') {
+    puppetRequested = true;
+    for (const k of ['head', 'body', 'boot'] as const) {
+      const img = new Image();
+      img.onload = () => {
+        puppetImgs[k] = img;
+      };
+      img.src = `/art/nova/${k}.png`;
+    }
+  }
+  return !!(puppetImgs.head && puppetImgs.body && puppetImgs.boot);
+}
+
+/** last antenna bulb / lens position in world space, for the bloom pass */
+const novaGlow = { bulbX: 0, bulbY: 0, lensX: 0, lensY: 0, valid: false };
+
+function drawLeg(
+  c: CanvasRenderingContext2D,
+  boot: HTMLImageElement,
+  hx: number,
+  hy: number,
+  thigh: number,
+  bend: number,
+  back: boolean,
+): void {
+  const half = LEG_LEN / 2;
+  const kx = hx + Math.sin(thigh) * half;
+  const ky = hy + Math.cos(thigh) * half;
+  const ax = kx + Math.sin(thigh - bend) * half;
+  const ay = ky + Math.cos(thigh - bend) * half;
+  c.lineCap = 'round';
+  c.lineJoin = 'round';
+  c.strokeStyle = back ? '#1d1c1b' : '#2b2927';
+  c.lineWidth = 11;
+  c.beginPath();
+  c.moveTo(hx, hy);
+  c.lineTo(kx, ky);
+  c.lineTo(ax, ay);
+  c.stroke();
+  c.strokeStyle = back ? '#2e2c2a' : '#4a4642';
+  c.lineWidth = 4;
+  c.beginPath();
+  c.moveTo(hx + 2, hy);
+  c.lineTo(kx + 2, ky);
+  c.stroke();
+  // boot, rotated a little with the shin
+  c.save();
+  c.translate(ax, ay);
+  c.rotate(-(thigh - bend) * 0.5);
+  if (back) c.filter = 'brightness(0.6)';
+  c.drawImage(boot, SRC.boot.x - SRC.ankle[0], SRC.boot.y - SRC.ankle[1], SRC.boot.w, SRC.boot.h);
+  c.restore();
+}
+
+/** Cloth ribbon along the scarf rope: tapered, turning (width breathes), frayed tip. */
+function drawScarfRibbon(c: CanvasRenderingContext2D, t: number): void {
+  const n = rope.length;
+  if (n < 3) return;
+  const left: { x: number; y: number }[] = [];
+  const right: { x: number; y: number }[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = rope[Math.max(0, i - 1)];
+    const b = rope[Math.min(n - 1, i + 1)];
+    let dx = b.x - a.x;
+    let dy = b.y - a.y;
+    const d = Math.hypot(dx, dy) || 1;
+    dx /= d;
+    dy /= d;
+    const u = i / (n - 1);
+    // the cloth turns while it flows: its visible width breathes along the length
+    const turn = 0.55 + 0.45 * Math.abs(Math.cos(t * 3.1 - u * 3.2));
+    const w = (2.9 - u * 1.1) * turn;
+    left.push({ x: rope[i].x - dy * w, y: rope[i].y + dx * w });
+    right.push({ x: rope[i].x + dy * w, y: rope[i].y - dx * w });
+  }
+  const e = rope[n - 1];
+  const p = rope[n - 2];
+  const ang = Math.atan2(e.y - p.y, e.x - p.x);
+
+  c.save();
+  // body of the ribbon (dark underside first, then the lit face slightly offset)
+  for (let pass = 0; pass < 2; pass++) {
+    c.fillStyle = pass === 0 ? '#8a2a12' : '#cf4d24';
+    const off = pass === 0 ? 0 : -0.7;
+    const shrink = pass === 0 ? 1 : 0.62;
+    c.beginPath();
+    for (let i = 0; i < n; i++) {
+      const mx = (left[i].x + right[i].x) / 2;
+      const my = (left[i].y + right[i].y) / 2;
+      const x = mx + (left[i].x - mx) * shrink;
+      const y = my + (left[i].y - my) * shrink + off;
+      if (i === 0) c.moveTo(x, y);
+      else c.lineTo(x, y);
+    }
+    // frayed end: three flame-like tongues
+    for (const [sp, len] of [[-0.55, 4.5], [0.05, 6.5], [0.6, 4]] as const) {
+      c.lineTo(e.x + Math.cos(ang + sp) * len * shrink, e.y + Math.sin(ang + sp) * len * shrink + off);
+      c.lineTo(e.x + Math.cos(ang + sp + 0.3) * 1.5, e.y + Math.sin(ang + sp + 0.3) * 1.5 + off);
+    }
+    for (let i = n - 1; i >= 0; i--) {
+      const mx = (left[i].x + right[i].x) / 2;
+      const my = (left[i].y + right[i].y) / 2;
+      c.lineTo(mx + (right[i].x - mx) * shrink, my + (right[i].y - my) * shrink + off);
+    }
+    c.closePath();
+    c.fill();
+  }
+  // a thin highlight running along the fold
+  c.strokeStyle = 'rgba(255, 150, 100, 0.55)';
+  c.lineWidth = 0.7;
+  c.beginPath();
+  for (let i = 0; i < n - 1; i++) {
+    const x = (left[i].x * 0.7 + right[i].x * 0.3);
+    const y = (left[i].y * 0.7 + right[i].y * 0.3) - 0.5;
+    if (i === 0) c.moveTo(x, y);
+    else c.lineTo(x, y);
+  }
+  c.stroke();
+  c.restore();
+}
+
+function drawNovaPuppet(
+  c: CanvasRenderingContext2D,
+  sim: GameSimulation,
+  x: number,
+  y: number,
+  facing: number,
+  vFlip: number,
+  tilt: number,
+  isGhost: boolean,
+  ghostAlpha: number,
+): void {
+  const p = sim.player;
+  const t = sim.worldTime;
+  const head = puppetImgs.head!;
+  const body = puppetImgs.body!;
+  const boot = puppetImgs.boot!;
+  const K = PUPPET_K;
+  const live = !isGhost && x === p.x && y === p.y;
+  const state = isGhost ? 'idle' : p.state;
+  const running = state === 'run';
+  const ph = running ? p.runCycle : 0;
+  const air = state === 'jump' || state === 'fall';
+  const floating = state === 'zerog';
+
+  // ---- pose (source px / radians) ----
+  let bob = 0;
+  let lean = 0;
+  let headTilt = 0;
+  let headLag = 0;
+  let thighF = 0, bendF = 0.15, thighB = 0, bendB = 0.15;
+  if (running) {
+    const s = Math.sin(ph);
+    thighF = s * 0.75;
+    thighB = -s * 0.75;
+    bendF = 0.25 + Math.max(0, -Math.cos(ph)) * 0.9;
+    bendB = 0.25 + Math.max(0, Math.cos(ph)) * 0.9;
+    bob = -Math.abs(Math.cos(ph)) * 5;
+    lean = 0.1;
+    headLag = Math.abs(Math.cos(ph)) * 2.5;
+    headTilt = 0.04 + Math.sin(ph * 2) * 0.02;
+  } else if (state === 'jump') {
+    thighF = 0.7; bendF = 1.2; thighB = -0.15; bendB = 0.9;
+    headTilt = -0.08;
+    lean = -0.04;
+  } else if (state === 'fall') {
+    thighF = 0.2; bendF = 0.35; thighB = -0.3; bendB = 0.5;
+    headTilt = 0.1;
+    headLag = -3;
+  } else if (floating) {
+    const w = Math.sin(t * 1.6);
+    thighF = 0.3 + w * 0.2; bendF = 0.7; thighB = -0.2 - w * 0.2; bendB = 0.8;
+    bob = Math.sin(t * 2) * 4;
+    headTilt = Math.sin(t * 1.3) * 0.06;
+  } else {
+    // idle: breathing + small curious head motion
+    bob = Math.sin(t * 2.4) * 1.6;
+    headLag = Math.sin(t * 2.4 - 0.6) * 1.2;
+    headTilt = Math.sin(t * 0.7) * 0.05 + (Math.sin(t * 0.23) > 0.85 ? 0.12 : 0);
+  }
+  if (!isGhost && state === 'dash') {
+    lean = 0.28; thighF = -0.5; bendF = 0.6; thighB = -0.9; bendB = 0.4;
+  }
+  if (air) {
+    // look where we are going
+    headTilt += clamp(p.vy * vFlip * 0.00025, -0.12, 0.12);
+  }
+
+  const ox = SRC.originX;
+  const oy = SRC.ground;
+  const worldX = (sx: number) => x + facing * (sx - ox) * K;
+  const worldY = (sy: number) => y + 23 * vFlip + vFlip * (sy - oy) * K;
+
+  // ---- scarf tail: physics rope in world space, painted ribbon ----
+  if (live) {
+    const rx = worldX(SRC.scarfRoot[0]);
+    const ry = worldY(SRC.scarfRoot[1] + bob);
+    updateRope(sim, rx, ry, vFlip, facing, t);
+    drawScarfRibbon(c, t);
+  }
+
+  c.save();
+  c.translate(x, y + 23 * vFlip);
+  c.scale(facing * K * (isGhost ? 1 : p.sx), vFlip * K * (isGhost ? 1 : p.sy));
+  c.rotate(tilt);
+  c.translate(-ox, -oy);
+  if (isGhost) c.globalAlpha = ghostAlpha * 0.7;
+  else if (p.invuln > 0 && Math.floor(t * 18) % 2 === 0) c.globalAlpha = 0.45;
+
+  // body group leans around the hips
+  const hipCx = (SRC.hipBack[0] + SRC.hipFront[0]) / 2;
+  const hipCy = SRC.hipBack[1];
+
+  drawLeg(c, boot, SRC.hipBack[0], SRC.hipBack[1] + bob * 0.3, thighB, bendB, true);
+
+  c.save();
+  c.translate(hipCx, hipCy);
+  c.rotate(lean);
+  c.translate(-hipCx, -hipCy + bob);
+  c.drawImage(body, SRC.body.x, SRC.body.y, SRC.body.w, SRC.body.h);
+  c.restore();
+
+  drawLeg(c, boot, SRC.hipFront[0], SRC.hipFront[1] + bob * 0.3, thighF, bendF, false);
+
+  // head on the neck, slightly delayed bob
+  c.save();
+  const nx = SRC.neck[0] + Math.sin(lean) * 50;
+  const ny = SRC.neck[1] + bob + headLag;
+  c.translate(nx, ny);
+  c.rotate(headTilt + lean * 0.5);
+  c.translate(-SRC.neck[0], -SRC.neck[1]);
+  c.drawImage(head, SRC.head.x, SRC.head.y, SRC.head.w, SRC.head.h);
+
+  if (!isGhost) {
+    // blink: a metal lid sweeps over the lens
+    const blinkPhase = (t % 4.3) / 4.3;
+    if (blinkPhase > 0.965) {
+      const k = Math.sin(((blinkPhase - 0.965) / 0.035) * Math.PI);
+      c.fillStyle = '#8f877b';
+      c.beginPath();
+      c.ellipse(SRC.lens[0], SRC.lens[1] - 30 + 30 * k, 15, 31 * k, 0, 0, Math.PI * 2);
+      c.fill();
+    }
+    // antenna: dark stalk that sways against motion, glowing bulb
+    const sway = clamp(-p.vx * 0.05 * facing, -22, 22) + Math.sin(t * 2.2) * 3 + (air ? -p.vy * vFlip * 0.01 : 0);
+    const bx = 120 + sway;
+    const by = 24 + Math.abs(sway) * 0.25;
+    c.strokeStyle = '#26221f';
+    c.lineWidth = 5;
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(SRC.antennaBase[0], SRC.antennaBase[1]);
+    c.quadraticCurveTo(162 + sway * 0.3, 42, bx + 6, by + 6);
+    c.stroke();
+    c.fillStyle = '#7a4b12';
+    c.beginPath();
+    c.arc(bx, by, 11, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = '#ffc24f';
+    c.beginPath();
+    c.arc(bx, by, 9, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = '#fff3c9';
+    c.beginPath();
+    c.arc(bx - 2, by - 2, 4, 0, Math.PI * 2);
+    c.fill();
+    if (live) {
+      // head-local source px -> world (squash and body tilt ignored: only feeds the glow)
+      const a = headTilt + lean * 0.5;
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      const toWorld = (sx: number, sy: number) => {
+        const dx = sx - SRC.neck[0];
+        const dy = sy - SRC.neck[1];
+        return { x: worldX(nx + ca * dx - sa * dy), y: worldY(ny + sa * dx + ca * dy) };
+      };
+      const bw = toWorld(bx, by);
+      const lw = toWorld(SRC.lens[0], SRC.lens[1]);
+      novaGlow.bulbX = bw.x;
+      novaGlow.bulbY = bw.y;
+      novaGlow.lensX = lw.x;
+      novaGlow.lensY = lw.y;
+      novaGlow.valid = true;
+    }
+  }
+  c.restore();
+
+  if (!isGhost && p.hitFlash > 0) {
+    c.globalCompositeOperation = 'lighter';
+    c.globalAlpha = Math.min(1, p.hitFlash * 4) * 0.5;
+    c.drawImage(head, SRC.head.x, SRC.head.y, SRC.head.w, SRC.head.h);
+    c.drawImage(body, SRC.body.x, SRC.body.y, SRC.body.w, SRC.body.h);
+  }
+  c.restore();
+}
+
 export function drawNovaA(
   r: GravityRenderer,
   c: CanvasRenderingContext2D,
@@ -451,6 +798,10 @@ export function drawNovaA(
   ghostAlpha: number,
   tint?: string,
 ): void {
+  if (puppetReady()) {
+    drawNovaPuppet(c, sim, x, y, facing, vFlip, tilt, isGhost, ghostAlpha);
+    return;
+  }
   const p = sim.player;
   const t = sim.worldTime;
   const running = !isGhost && p.state === 'run';
@@ -463,7 +814,7 @@ export function drawNovaA(
   if (!isGhost && x === p.x && y === p.y) {
     const neckX = x - facing * 5 * S;
     const neckY = y + (23 - (23 - 3) * S) * vFlip;
-    updateRope(neckX, neckY, vFlip, t);
+    updateRope(sim, neckX, neckY, vFlip, facing, t);
     c.save();
     c.strokeStyle = A.cable;
     c.lineCap = 'round';
@@ -598,6 +949,15 @@ export function drawNovaA(
 /** Bloom sources for Nova in direction A: lens and antenna tip only. */
 export function drawNovaAEmissive(c: CanvasRenderingContext2D, sim: GameSimulation): void {
   const p = sim.player;
+  if (novaGlow.valid && puppetReady()) {
+    c.fillStyle = A.amber;
+    c.beginPath();
+    c.arc(novaGlow.lensX, novaGlow.lensY, 5, 0, Math.PI * 2);
+    c.moveTo(novaGlow.bulbX + 2.6, novaGlow.bulbY);
+    c.arc(novaGlow.bulbX, novaGlow.bulbY, 2.6, 0, Math.PI * 2);
+    c.fill();
+    return;
+  }
   const hx = p.x + p.facing * 6 * NOVA_SCALE;
   const hy = p.y + (23 - (23 + 8) * NOVA_SCALE) * p.visualFlip;
   c.fillStyle = A.amber;
