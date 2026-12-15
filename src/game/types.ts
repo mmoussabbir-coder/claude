@@ -638,6 +638,12 @@ export interface MetroidvaniaSaveState {
   elapsedTime: number;
   /** Deaths so far in this run (shown by the precision HUD). */
   deaths?: number;
+  /** Deaths and seconds spent in each room (closed when the player leaves the room). */
+  roomStats?: Record<string, { deaths: number; time: number }>;
+  /** Room the player is in now, with the clock and death count when they entered it. */
+  roomEnter?: { roomId: string; time: number; deaths: number };
+  /** Timed run of one chapter, started on entering it; recorded when the chapter is cleared. */
+  chapterRun?: { index: number; startTime: number; startDeaths: number };
   visitedRoomIds: string[];
   activatedCheckpoints?: string[];
   playedCutscenes: string[];

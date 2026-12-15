@@ -6,7 +6,7 @@
 
 import type { WorldData, ZoneId } from '../types';
 import { getLang, type Lang } from '../i18n';
-import { attachStory, chainRooms, compileAsciiRoom, type AsciiRoom } from './asciiRooms';
+import { attachStory, buildStoryCutscene, chainRooms, compileAsciiRoom, type AsciiRoom } from './asciiRooms';
 import { CH1_ROOMS, CH2_ROOMS, CH3_ROOMS, CH4_ROOMS, CHAPTER_LABELS, ROOM_LABELS_EN, SPEAKER_NAMES, STORY } from './protocolRooms';
 
 export const PROTOCOL_WORLD_ID = 'world_protocol_c1';
@@ -57,6 +57,13 @@ export function applyProtocolLabels(world: WorldData, lang: Lang = getLang()): W
     level.name = label.name;
     level.hint = label.hint;
   }
+  return world;
+}
+
+/** After a language change (setLang already called): renames the rooms and rebuilds the story cutscenes in place. */
+export function relabelProtocolWorld(world: WorldData): WorldData {
+  applyProtocolLabels(world, getLang());
+  world.cutscenes = STORY.map((story) => buildStoryCutscene(story, SPEAKER_NAMES));
   return world;
 }
 

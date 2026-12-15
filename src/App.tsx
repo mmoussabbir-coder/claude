@@ -52,8 +52,24 @@ import {
   createGrandWorld,
   getRoomEdgeNeighbors,
 } from './game/worldSchema';
-import { createProtocolWorld } from './game/worlds/protocolWorld';
+import { createProtocolWorld, PROTOCOL_WORLD_ID, protocolRoomLabel, relabelProtocolWorld } from './game/worlds/protocolWorld';
+import { useLang } from './game/i18n';
 import { isDevMode } from './game/devMode';
+import {
+  accumulateRoomStats,
+  buildChapterClear,
+  ChapterClearInfo,
+  chapterOfRoom,
+  chapterRoomSet,
+  chaptersOf,
+  exportRoomStatsCsv,
+  loadChapterRecords,
+  recordChapterClear,
+  roomSpawnPoint,
+  shardTotal,
+  summarizeChapters,
+} from './game/chapterStats';
+import { ChapterClearedPill, ChapterSelect } from './components/ChapterScreens';
 
 const oppositeEdge = (edge: EdgeDirection): EdgeDirection => {
   if (edge === 'left') return 'right';
@@ -89,6 +105,7 @@ function makeFreshWorldSave(world: WorldData, overrideRoomId?: string): Metroidv
     keysHeld: 0,
     score: 0,
     elapsedTime: 0,
+    deaths: 0,
     visitedRoomIds: [roomId],
     activatedCheckpoints: [],
     playedCutscenes: [],
@@ -118,6 +135,8 @@ export default function App() {
   const [playKind, setPlayKind] = useState<'standalone' | 'world' | 'world_playtest'>('standalone');
   const [worldMapOpen, setWorldMapOpen] = useState(false);
   const [activeCutscene, setActiveCutscene] = useState<CutsceneSequence | null>(null);
+  const [chapterClear, setChapterClear] = useState<ChapterClearInfo | null>(null);
+  const [chapterSelectOpen, setChapterSelectOpen] = useState(false);
   const [editorWorldMode, setEditorWorldMode] = useState(false);
   const [editorInitialTab, setEditorInitialTab] = useState<'room' | 'atlas'>('room');
 
@@ -155,6 +174,26 @@ export default function App() {
   const activeWorldRef = useRef(activeWorld);
   const worldSaveRef = useRef(worldSave);
   const activeCutsceneRef = useRef(activeCutscene);
+
+  // Language change: rename the campaign rooms (world, running playfield, HUD) and rebuild its cutscenes.
+  const lang = useLang();
+  const prevLangRef = useRef(lang);
+  useEffect(() => {
+    if (prevLangRef.current === lang) return;
+    prevLangRef.current = lang;
+    const world = activeWorldRef.current;
+    if (world.id !== PROTOCOL_WORLD_ID) return;
+    relabelProtocolWorld(world);
+    const sim = simRef.current;
+    if (sim) {
+      sim.relabelRegions((id) => protocolRoomLabel(id, lang));
+      setHud(sim.getHudSnapshot());
+    }
+    setActiveLevel((lvl) => {
+      const label = protocolRoomLabel(lvl.id, lang);
+      return label ? { ...lvl, name: label.name, hint: label.hint } : lvl;
+    });
+  }, [lang]);
   const worldMapOpenRef = useRef(worldMapOpen);
   const keyboardLayoutRef = useRef(keyboardLayout);
   const gamepadNameRef = useRef<string | null>(gamepadName);
@@ -421,6 +460,7 @@ export default function App() {
             nextSave.keysHeld = sim.keysHeld;
             nextSave.score = sim.score;
             nextSave.elapsedTime = sim.elapsedTime;
+            nextSave.deaths = sim.deaths;
             nextSave.roomDeltas = sim.exportContinuousWorldDeltas(nextSave.roomDeltas);
             sim.lastCheckpointSaved = null;
             saveDirty = true;
@@ -430,6 +470,18 @@ export default function App() {
           if (sim.pendingRoomChange) {
             const newRoomId = sim.pendingRoomChange;
             sim.pendingRoomChange = null;
+            const prevRoomId = nextSave.currentRoomId;
+            Object.assign(nextSave, accumulateRoomStats(nextSave, sim.elapsedTime, sim.deaths, newRoomId));
+            // Leaving a chapter for the next one: show its numbers (and record a timed run).
+            const chapters = chaptersOf(curWorld);
+            const fromCh = chapterOfRoom(chapters, prevRoomId);
+            const toCh = chapterOfRoom(chapters, newRoomId);
+            if (fromCh && toCh && toCh.index === fromCh.index + 1 && curPlayKind === 'world' && fromCh.zone !== toCh.zone) {
+              setChapterClear(buildChapterClear(curWorld, fromCh, nextSave, sim.elapsedTime, sim.deaths, sim.exportContinuousWorldDeltas(nextSave.roomDeltas)));
+            }
+            if (toCh && nextSave.chapterRun?.index !== toCh.index) {
+              nextSave.chapterRun = { index: toCh.index, startTime: sim.elapsedTime, startDeaths: sim.deaths };
+            }
             nextSave.currentRoomId = newRoomId;
             if (!nextSave.visitedRoomIds.includes(newRoomId)) {
               nextSave.visitedRoomIds.push(newRoomId);
@@ -440,6 +492,7 @@ export default function App() {
             nextSave.keysHeld = sim.keysHeld;
             nextSave.score = sim.score;
             nextSave.elapsedTime = sim.elapsedTime;
+            nextSave.deaths = sim.deaths;
             const regRoom = curWorld.rooms.find((r) => r.level.id === newRoomId);
             if (regRoom) activeLevelRef.current = regRoom.level;
             saveDirty = true;
@@ -544,6 +597,17 @@ export default function App() {
           lastHudKey = hudKeyOf(snap);
           setHud(snap);
           if (sim.outcome === 'victory') {
+            // Reaching an exit inside a timed chapter run closes and records that run.
+            const runSave = worldSaveRef.current;
+            if (playKindRef.current === 'world' && runSave) {
+              const ch = chapterOfRoom(chaptersOf(activeWorldRef.current), sim.currentRegionId ?? runSave.currentRoomId);
+              if (ch && runSave.chapterRun?.index === ch.index) {
+                recordChapterClear(ch.index, sim.elapsedTime - runSave.chapterRun.startTime, sim.deaths - runSave.chapterRun.startDeaths);
+                const st = accumulateRoomStats(runSave, sim.elapsedTime, sim.deaths, ch.roomIds[ch.roomIds.length - 1]);
+                worldSaveRef.current = { ...runSave, ...st, chapterRun: undefined };
+                saveMetroidvaniaSave(worldSaveRef.current);
+              }
+            }
             setBestScores(
               recordLevelClear(
                 sim.level.id,
@@ -583,6 +647,16 @@ export default function App() {
       if (hudTick >= 0.1 && curMode === 'playing') {
         hudTick = 0;
         const snap = sim.getHudSnapshot();
+        // Precision worlds count shards per chapter.
+        if ((playKindRef.current === 'world' || playKindRef.current === 'world_playtest') && sim.currentRegionId && sim.level.precision) {
+          const w = activeWorldRef.current;
+          const ch = chapterOfRoom(chaptersOf(w), sim.currentRegionId);
+          if (ch) {
+            const total = shardTotal(w, ch);
+            snap.shardsCollected = Math.max(0, total - sim.shardsRemainingIn(chapterRoomSet(ch)));
+            snap.shardsTotal = total;
+          }
+        }
         const key = hudKeyOf(snap);
         if (key !== lastHudKey) {
           lastHudKey = key;
@@ -632,6 +706,7 @@ export default function App() {
       audioEngine.init();
       const room = world.rooms.find((r) => r.level.id === saveState.currentRoomId) ?? world.rooms[0];
       if (!room) return;
+      setChapterClear(null);
       setActiveWorld(cloneWorld(world));
       setWorldSave(saveState);
       worldSaveRef.current = saveState;
@@ -717,6 +792,45 @@ export default function App() {
     launchWorldSession(activeWorld, fresh, 'world');
   }, [activeWorld, launchWorldSession]);
 
+  /** Replays a chapter already reached: progress and shards are kept, a new timed run starts. */
+  const handlePickChapter = useCallback(
+    (index: number) => {
+      const chapter = chaptersOf(activeWorld).find((c) => c.index === index);
+      const room = chapter && activeWorld.rooms.find((r) => r.level.id === chapter.firstRoomId);
+      if (!chapter || !room) return;
+      const base = loadMetroidvaniaSave(activeWorld.id) ?? makeFreshWorldSave(activeWorld);
+      const spawn = roomSpawnPoint(room.level);
+      const deaths = base.deaths ?? 0;
+      const next: MetroidvaniaSaveState = {
+        ...base,
+        currentRoomId: chapter.firstRoomId,
+        saveRoomId: chapter.firstRoomId,
+        saveSpawnX: spawn.x,
+        saveSpawnY: spawn.y,
+        visitedRoomIds: base.visitedRoomIds.includes(chapter.firstRoomId) ? base.visitedRoomIds : [...base.visitedRoomIds, chapter.firstRoomId],
+        roomEnter: { roomId: chapter.firstRoomId, time: base.elapsedTime, deaths },
+        chapterRun: { index, startTime: base.elapsedTime, startDeaths: deaths },
+        updatedAt: Date.now(),
+      };
+      saveMetroidvaniaSave(next);
+      setChapterSelectOpen(false);
+      launchWorldSession(activeWorld, next, 'world');
+    },
+    [activeWorld, launchWorldSession]
+  );
+
+  /** Downloads deaths and time per room as a CSV file (playtest feedback). */
+  const handleExportChapterStats = useCallback(() => {
+    const save = loadMetroidvaniaSave(activeWorld.id);
+    if (!save) return;
+    const blob = new Blob([exportRoomStatsCsv(activeWorld, save)], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `gravity-protocol-test-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }, [activeWorld]);
+
   const flushCampaignSave = useCallback(() => {
     if (playKindRef.current !== 'world') return;
     const sim = simRef.current;
@@ -757,6 +871,7 @@ export default function App() {
       roomDeltas: sim.exportContinuousWorldDeltas(curSave.roomDeltas),
       updatedAt: Date.now(),
     };
+    Object.assign(nextSave, accumulateRoomStats(nextSave, sim.elapsedTime, sim.deaths, curRoomId));
     if (regRoom) activeLevelRef.current = regRoom.level;
     worldSaveRef.current = nextSave;
     setWorldSave(nextSave);
@@ -1192,9 +1307,26 @@ export default function App() {
             onNewWorld={handleStartNewWorld}
             onOpenWorldStudio={handleOpenWorldStudio}
             onOpenSectors={() => setSectorModalOpen(true)}
+            onOpenChapters={!devMode && persistedSave ? () => setChapterSelectOpen(true) : undefined}
           />
         );
       })()}
+
+      {mode === 'title' && chapterSelectOpen && (() => {
+        const save = loadMetroidvaniaSave(activeWorld.id);
+        const current = save ? chapterOfRoom(chaptersOf(activeWorld), save.currentRoomId) : null;
+        return (
+          <ChapterSelect
+            chapters={summarizeChapters(activeWorld, save, loadChapterRecords())}
+            currentIndex={current?.index ?? null}
+            onPick={handlePickChapter}
+            onClose={() => setChapterSelectOpen(false)}
+            onExport={save?.roomStats ? handleExportChapterStats : undefined}
+          />
+        );
+      })()}
+
+      {mode === 'playing' && chapterClear && <ChapterClearedPill info={chapterClear} onDone={() => setChapterClear(null)} />}
 
       {/* GAMEPLAY HUD + PAUSE / VICTORY / DEFEAT MODALS */}
       {(mode === 'playing' || mode === 'paused' || mode === 'gameover') && (

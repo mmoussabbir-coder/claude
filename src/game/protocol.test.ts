@@ -1,7 +1,8 @@
 // Protocol campaign (recovered from the Windows demo): world data, airlocks and precision rules.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createProtocolWorld, protocolRoomLabel, PROTOCOL_WORLD_ID } from './worlds/protocolWorld';
+import { createProtocolWorld, protocolRoomLabel, PROTOCOL_WORLD_ID, relabelProtocolWorld } from './worlds/protocolWorld';
+import { accumulateRoomStats, buildChapterClear, chapterOfRoom, chaptersOf, formatDuration, shardTotal, summarizeChapters } from './chapterStats';
 import { compileWorldToContinuousPlayfield } from './worldSchema';
 import { getPortalSeams } from './portalSeams';
 import { GameSimulation, InputState } from './simulation';
@@ -176,4 +177,70 @@ test('Air dash: one per jump, refilled by landing or a dash crystal', () => {
   sim.refillDash(true);
   sim.triggerDash({ ...idle, right: true });
   assert.ok(p.dashTimer > 0, 'Refilled dash fires again');
+});
+
+test('Protocol chapters: 4 groups in order, shard totals add up, locked until reached', () => {
+  setLang('fr');
+  const world = createProtocolWorld();
+  const chapters = chaptersOf(world);
+  assert.deepEqual(chapters.map((c) => c.index), [1, 2, 3, 4]);
+  assert.deepEqual(chapters.map((c) => c.roomIds.length), [10, 22, 20, 7]);
+  assert.equal(chapters[0].firstRoomId, world.startRoomId);
+  const perChapter = chapters.reduce((sum, c) => sum + shardTotal(world, c), 0);
+  assert.equal(perChapter, shardTotal(world, null));
+  assert.equal(chapterOfRoom(chapters, chapters[2].roomIds[3])?.index, 3);
+
+  const summary = summarizeChapters(world, null, {});
+  assert.deepEqual(summary.map((c) => c.unlocked), [true, false, false, false]);
+  assert.ok(summary.every((c) => !c.cleared && c.deaths === 0));
+});
+
+test('Protocol chapter stats: per-room deaths and time, chapter clear summary', () => {
+  setLang('fr');
+  const world = createProtocolWorld();
+  const [ch1] = chaptersOf(world);
+  const [a, b] = ch1.roomIds;
+  let save = {
+    worldId: world.id,
+    currentRoomId: a,
+    saveRoomId: a,
+    saveSpawnX: 0,
+    saveSpawnY: 0,
+    collectedEntityIds: [],
+    unlockedAbilities: {},
+    visitedRoomIds: [a],
+    playedCutscenes: [],
+    elapsedTime: 0,
+    deaths: 0,
+    roomEnter: { roomId: a, time: 0, deaths: 0 },
+    updatedAt: 0,
+  } as unknown as Parameters<typeof accumulateRoomStats>[0];
+  save = { ...save, ...accumulateRoomStats(save, 12.5, 3, b) };
+  assert.deepEqual(save.roomStats?.[a], { deaths: 3, time: 12.5 });
+  assert.equal(save.roomEnter?.roomId, b);
+  save = { ...save, ...accumulateRoomStats(save, 20, 4, a) };
+  assert.deepEqual(save.roomStats?.[b], { deaths: 1, time: 7.5 });
+
+  const clear = buildChapterClear(world, ch1, { ...save, chapterRun: { index: 1, startTime: 0, startDeaths: 0 } }, 20, 4, {});
+  assert.equal(clear.index, 1);
+  assert.equal(clear.deaths, 4);
+  assert.equal(formatDuration(65), '1:05');
+});
+
+test('Protocol language switch renames rooms and rebuilds cutscenes in place', () => {
+  setLang('fr');
+  const world = createProtocolWorld();
+  const firstLine = () => world.cutscenes.flatMap((c) => c.steps).find((s) => s.type === 'dialogue');
+  const frName = world.rooms[0].level.name;
+  const frLine = firstLine();
+  setLang('en');
+  relabelProtocolWorld(world);
+  assert.notEqual(world.rooms[0].level.name, frName);
+  assert.equal(world.rooms[0].level.name, protocolRoomLabel(world.rooms[0].level.id, 'en')?.name);
+  assert.notDeepEqual(firstLine(), frLine);
+  assert.equal(world.cutscenes.length, 13);
+  setLang('fr');
+  relabelProtocolWorld(world);
+  assert.equal(world.rooms[0].level.name, frName);
+  assert.deepEqual(firstLine(), frLine);
 });

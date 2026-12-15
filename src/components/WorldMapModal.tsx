@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { X, Compass, Sparkles, Skull, Hammer, ZoomIn, ZoomOut, Maximize2, Zap } from 'lucide-react';
-import { ABILITY_LABELS } from '../game/simulation';
+import { t } from '../game/i18n';
+import { abilityLabel } from '../game/abilityLabels';
 import { AbilityKey, MetroidvaniaSaveState, TileType, WorldData, ZONES } from '../game/types';
 import { getRoomEdgeNeighbors } from '../game/worldSchema';
 
@@ -362,7 +363,7 @@ export const WorldMinimap: React.FC<{
     <button
       type="button"
       onClick={onOpenFullMap}
-      title="Ouvrir la Carte [Tab]"
+      title={t('map.open')}
       className="pointer-events-auto flex flex-col items-end gap-1 p-2 rounded-lg bg-[#0b1024]/92 border border-[#3a4780] hover:border-[#8affc8] hover:-translate-y-0.5 shadow-[0_6px_20px_rgba(3,5,14,0.75)] cursor-pointer transition-all duration-150"
     >
       <canvas ref={activeRef} className="w-[176px] h-[92px] rounded border border-[#1f2952]" />
@@ -370,7 +371,7 @@ export const WorldMinimap: React.FC<{
         <span className="truncate max-w-[112px]">
           {(curRoom.level.name.includes('—') ? curRoom.level.name.split('—').slice(1).join('—').trim() : curRoom.level.name)}
         </span>
-        <span className="text-[#8affc8]">[Tab] Carte</span>
+        <span className="text-[#8affc8]">{t('map.tabLabel')}</span>
       </div>
     </button>
   );
@@ -537,7 +538,7 @@ export const WorldMapModal: React.FC<{
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Carte de la Station"
+        aria-label={t('map.aria')}
         className="w-full max-w-4xl max-h-[88vh] flex flex-col rounded-xl bg-[#0d132b] border border-[#4b59a5] shadow-[0_24px_70px_rgba(2,4,14,0.92)] overflow-hidden animate-gp-modal-in"
       >
         <div className="flex items-center justify-between px-6 py-3.5 border-b border-[#25305c] gap-3">
@@ -545,10 +546,10 @@ export const WorldMapModal: React.FC<{
             <Compass className="w-5 h-5 text-[#8affc8] shrink-0" />
             <div className="min-w-0">
               <h2 className="font-display text-lg font-bold text-white tracking-wide truncate">
-                {world.name} — Carte
+                {t('map.title')}
               </h2>
               <p className="text-xs font-mono-tabular text-[#95a8d4] truncate">
-                Zone actuelle : <span className="text-[#8affc8]">{curRoom?.level.name ?? save.currentRoomId}</span> · Exploration : {explorationPct}% ({visitedSet.size}/{world.rooms.length})
+                {t('map.status', { room: curRoom?.level.name ?? save.currentRoomId, pct: explorationPct, seen: visitedSet.size, total: world.rooms.length })}
               </p>
             </div>
           </div>
@@ -557,8 +558,8 @@ export const WorldMapModal: React.FC<{
             <div className="flex items-center gap-0.5 bg-[#080d1f] p-0.5 rounded-lg border border-[#2c386e]">
               <button
                 type="button"
-                aria-label="Dézoomer"
-                title="Dézoomer"
+                aria-label={t('map.zoomOut')}
+                title={t('map.zoomOut')}
                 onClick={() => setMapZoomMul((z) => Number(Math.max(0.6, z / 1.25).toFixed(2)))}
                 className="w-7 h-7 flex items-center justify-center rounded text-[#c5d4f5] hover:bg-[#19244a] hover:text-white cursor-pointer"
               >
@@ -569,8 +570,8 @@ export const WorldMapModal: React.FC<{
               </span>
               <button
                 type="button"
-                aria-label="Zoomer"
-                title="Zoomer"
+                aria-label={t('map.zoomIn')}
+                title={t('map.zoomIn')}
                 onClick={() => setMapZoomMul((z) => Number(Math.min(3.5, z * 1.25).toFixed(2)))}
                 className="w-7 h-7 flex items-center justify-center rounded text-[#c5d4f5] hover:bg-[#19244a] hover:text-white cursor-pointer"
               >
@@ -578,8 +579,8 @@ export const WorldMapModal: React.FC<{
               </button>
               <button
                 type="button"
-                aria-label="Réinitialiser la vue"
-                title="Tout afficher (Réinitialiser la vue)"
+                aria-label={t('map.reset')}
+                title={t('map.reset')}
                 onClick={() => {
                   setMapZoomMul(1.0);
                   setMapPan({ x: 0, y: 0 });
@@ -591,8 +592,8 @@ export const WorldMapModal: React.FC<{
             </div>
             <button
               type="button"
-              aria-label="Fermer la carte"
-              title="Fermer [Tab / Esc]"
+              aria-label={t('map.close')}
+              title={t('map.close')}
               onClick={onClose}
               className="w-9 h-9 flex items-center justify-center rounded-lg bg-[#161e40] border border-[#34427a] text-[#c5d4f5] hover:border-[#8affc8] hover:text-white cursor-pointer"
             >
@@ -642,14 +643,14 @@ export const WorldMapModal: React.FC<{
             }`}
           />
           <div className="w-full max-w-[860px] flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono-tabular text-[#6f82b0]">
-            <span>Molette : Zoomer · Glisser : Déplacer · Cliquer une Balise cyan pour Téléporter · [Tab] Fermer</span>
+            <span>{t('map.help')}</span>
             {onTeleportCheckpoint && (
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="text-[#8affc8] inline-flex items-center gap-1">
-                  <Zap className="w-3 h-3" /> Balises :
+                  <Zap className="w-3 h-3" /> {t('map.beacons')}
                 </span>
                 {activatedPins.length === 0 ? (
-                  <span className="text-[#5e6e99]">Aucune balise synchronisée</span>
+                  <span className="text-[#5e6e99]">{t('map.noBeacon')}</span>
                 ) : (
                   activatedPins.map((pin) => (
                     <button
@@ -671,7 +672,7 @@ export const WorldMapModal: React.FC<{
           <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono-tabular">
             {abilityOrder.map((key) => {
               const unlocked = Boolean(save.unlockedAbilities[key]);
-              const meta = ABILITY_LABELS[key];
+              const meta = abilityLabel(key);
               return (
                 <span
                   key={key}
@@ -688,10 +689,10 @@ export const WorldMapModal: React.FC<{
             })}
           </div>
           <div className="flex items-center gap-3 text-[10px] font-mono-tabular text-[#95a8d4]">
-            <span className="inline-flex items-center gap-1"><Zap className="w-3 h-3 text-[#38f9d7]" /> Balise</span>
-            <span className="inline-flex items-center gap-1"><Sparkles className="w-3 h-3 text-[#57d2ff]" /> Module</span>
-            <span className="inline-flex items-center gap-1"><Hammer className="w-3 h-3 text-[#ff8a5c]" /> Fissuré</span>
-            <span className="inline-flex items-center gap-1"><Skull className="w-3 h-3 text-[#ff3e7f]" /> Boss</span>
+            <span className="inline-flex items-center gap-1"><Zap className="w-3 h-3 text-[#38f9d7]" /> {t('map.legendBeacon')}</span>
+            <span className="inline-flex items-center gap-1"><Sparkles className="w-3 h-3 text-[#57d2ff]" /> {t('map.legendModule')}</span>
+            <span className="inline-flex items-center gap-1"><Hammer className="w-3 h-3 text-[#ff8a5c]" /> {t('map.legendCracked')}</span>
+            <span className="inline-flex items-center gap-1"><Skull className="w-3 h-3 text-[#ff3e7f]" /> {t('map.legendBoss')}</span>
           </div>
         </div>
       </div>

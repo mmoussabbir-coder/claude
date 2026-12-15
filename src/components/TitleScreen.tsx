@@ -1,9 +1,10 @@
 import React from 'react';
-import { Play, Compass, Layers, Keyboard, Gamepad2 } from 'lucide-react';
+import { Play, Compass, Layers, Keyboard, Gamepad2, BookOpen } from 'lucide-react';
 import { KeyboardLayout } from '../game/controls';
 import { CAMPAIGN_LEVELS } from '../game/levelSchema';
 import { t, useLang } from '../game/i18n';
 import { PROTOCOL_WORLD_ID } from '../game/worlds/protocolWorld';
+import { LanguageSwitch } from './ChapterScreens';
 
 interface TitleScreenProps {
   activeLevelName: string;
@@ -21,6 +22,8 @@ interface TitleScreenProps {
   onNewWorld: () => void;
   onOpenWorldStudio: () => void;
   onOpenSectors: () => void;
+  /** Present when the player has a save to pick a chapter from. */
+  onOpenChapters?: () => void;
 }
 
 export const TitleScreen: React.FC<TitleScreenProps> = ({
@@ -38,6 +41,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onNewWorld,
   onOpenWorldStudio,
   onOpenSectors,
+  onOpenChapters,
 }) => {
   useLang();
   const legacyCh1 =
@@ -146,7 +150,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           className="inline-flex flex-wrap items-center gap-1 p-1 mb-5 rounded-lg bg-[#0b1024]/90 border border-[#2c386e] animate-gp-title-reveal"
           style={{ animationDelay: '105ms' }}
           role="group"
-          aria-label="Sélection du chapitre"
+          aria-label={t('chapter.selectTitle')}
         >
           <button
             type="button"
@@ -217,10 +221,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         </div>
         )}
 
-        <div
-          className="flex flex-wrap items-center gap-2.5 animate-gp-title-reveal"
-          style={{ animationDelay: '140ms' }}
-        >
+        <div className="flex flex-wrap items-center gap-3 animate-gp-title-reveal" style={{ animationDelay: '140ms' }}>
           <button
             type="button"
             data-start="true"
@@ -228,8 +229,19 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             className="h-11 inline-flex items-center justify-center gap-2 px-5 rounded-lg bg-[#8affc8] text-[#07131e] font-display font-bold text-sm tracking-wider uppercase hover:bg-[#a6ffd6] hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-150 cursor-pointer shadow-[0_8px_28px_rgba(138,255,200,0.28)] whitespace-nowrap shrink-0"
           >
             <Play className="w-4 h-4 fill-current" />
-            {hasWorldSave ? 'Continuer' : 'Jouer'}
+            {t(hasWorldSave ? 'title.continue' : 'title.play')}
           </button>
+
+          {onOpenChapters && (
+            <button
+              type="button"
+              onClick={onOpenChapters}
+              className="h-11 inline-flex items-center justify-center gap-2 px-4 rounded-lg bg-[#111936] border border-[#8affc8]/60 text-[#dffcef] font-display font-semibold text-sm tracking-wider uppercase hover:border-[#8affc8] hover:text-white hover:-translate-y-0.5 transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <BookOpen className="w-4 h-4" />
+              {t('chapter.openSelect')}
+            </button>
+          )}
 
           {hasWorldSave && (
             <button
@@ -237,7 +249,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               onClick={onNewWorld}
               className="h-11 inline-flex items-center justify-center px-4 rounded-lg bg-[#111936] border border-[#323e73] text-[#c2d2f4] font-display font-semibold text-xs tracking-wider uppercase hover:border-[#8affc8] hover:text-white hover:-translate-y-0.5 transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0"
             >
-              Nouvelle Partie
+              {t('title.newGame')}
             </button>
           )}
 
@@ -247,70 +259,53 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             className="h-11 inline-flex items-center justify-center gap-2 px-4 rounded-lg bg-[#161e3d] border border-[#4b59a5] text-[#edf6ff] font-display font-semibold text-sm tracking-wider uppercase hover:border-[#38f9d7] hover:text-[#38f9d7] hover:-translate-y-0.5 transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0"
           >
             <Compass className="w-4 h-4" />
-            Atelier Monde
+            {t(devMode ? 'title.worldStudio' : 'title.createWorld')}
           </button>
 
-          <button
-            type="button"
-            onClick={onOpenSectors}
-            className="h-11 inline-flex items-center justify-center gap-2 px-4 rounded-lg bg-[#111730] border border-[#323e73] text-[#c2d2f4] font-display font-semibold text-sm tracking-wider uppercase hover:border-[#798ce0] hover:text-white hover:-translate-y-0.5 transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0"
-          >
-            <Layers className="w-4 h-4" />
-            Secteurs
-          </button>
+          {devMode && (
+            <button
+              type="button"
+              onClick={onOpenSectors}
+              className="h-11 inline-flex items-center justify-center gap-2 px-4 rounded-lg bg-[#111730] border border-[#323e73] text-[#c2d2f4] font-display font-semibold text-sm tracking-wider uppercase hover:border-[#798ce0] hover:text-white hover:-translate-y-0.5 transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Layers className="w-4 h-4" />
+              {t('title.sectors')}
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Flat borderless inline control hint + AZERTY/QWERTY & Gamepad bar at bottom safe margin */}
+      {/* Control hints, language, keyboard layout and controller status */}
       <div className="flex flex-wrap items-center justify-between gap-2.5 text-[11px] text-[#93a4d1] font-mono-tabular tracking-wide">
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 leading-snug">
-          <span>
-            {keyboardLayout === 'azerty'
-              ? 'ZQSD / Flèches : Bouger · Espace : Saut · F : Gravité · Shift : Dash'
-              : 'WASD / Arrows : Move · Space : Jump · F : Gravity · Shift : Dash'}
-          </span>
-          <span>
-            {keyboardLayout === 'azerty'
-              ? 'H : Hack · G/C : Tubes · E : Cryo · A : Slow · T : Chrono-Snap · X/V : Magnet · Tab : Carte · Esc : Pause'
-              : 'H : Hack · G/C : Tubes · E : Cryo · Q : Slow · T : Chrono-Snap · X/V : Magnet · Tab : Map · Esc : Pause'}
-          </span>
+          <span>{t('title.controls', { move: t(keyboardLayout === 'azerty' ? 'title.moveAzerty' : 'title.moveQwerty') })}</span>
+          {devMode && <span>{t('title.devControls', { slow: keyboardLayout === 'azerty' ? 'A' : 'Q' })}</span>}
         </div>
         <div className="pointer-events-auto flex items-center gap-2 shrink-0">
-          <div className="flex items-center gap-1 bg-[#0b1024]/92 p-0.5 rounded-md border border-[#2c386e]">
+          <LanguageSwitch />
+          <div className="flex items-center gap-1 bg-[#0b1024]/92 p-0.5 rounded-md border border-[#323e73]">
             <Keyboard className="w-3.5 h-3.5 text-[#8affc8] ml-1.5 mr-0.5" />
-            <button
-              type="button"
-              onClick={() => onChangeKeyboardLayout('azerty')}
-              className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer transition-colors ${
-                keyboardLayout === 'azerty'
-                  ? 'bg-[#8affc8] text-[#07131e]'
-                  : 'text-[#93a4d1] hover:text-white'
-              }`}
-            >
-              AZERTY
-            </button>
-            <button
-              type="button"
-              onClick={() => onChangeKeyboardLayout('qwerty')}
-              className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer transition-colors ${
-                keyboardLayout === 'qwerty'
-                  ? 'bg-[#8affc8] text-[#07131e]'
-                  : 'text-[#93a4d1] hover:text-white'
-              }`}
-            >
-              QWERTY
-            </button>
+            {(['azerty', 'qwerty'] as const).map((layout) => (
+              <button
+                key={layout}
+                type="button"
+                onClick={() => onChangeKeyboardLayout(layout)}
+                className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer transition-colors ${
+                  keyboardLayout === layout ? 'bg-[#8affc8] text-[#07131e]' : 'text-[#93a4d1] hover:text-white'
+                }`}
+              >
+                {layout.toUpperCase()}
+              </button>
+            ))}
           </div>
           <span
             className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[11px] ${
-              gamepadName
-                ? 'bg-[#0b232a]/92 border-[#38f9d7]/75 text-[#38f9d7]'
-                : 'bg-[#0b1024]/85 border-[#2c386e] text-[#7c8cb8]'
+              gamepadName ? 'bg-[#0b232a]/92 border-[#38f9d7]/75 text-[#38f9d7]' : 'bg-[#0b1024]/85 border-[#2c386e] text-[#7c8cb8]'
             }`}
-            title={gamepadName ?? 'Branche une manette Xbox / PlayStation / Switch et appuie sur un bouton'}
+            title={gamepadName ?? t('title.gamepadTip')}
           >
             <Gamepad2 className="w-3.5 h-3.5" />
-            {gamepadName ? 'Manette Connectée' : 'Manette prête'}
+            {t(gamepadName ? 'title.gamepadOn' : 'title.gamepadOff')}
           </span>
         </div>
       </div>

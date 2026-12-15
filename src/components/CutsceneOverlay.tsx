@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { FastForward, ChevronRight, Volume2, VolumeX, Film } from 'lucide-react';
+import { t, useLang } from '../game/i18n';
 import { audioEngine, computeDialogueCharAudio } from '../game/audio';
 import { getCutsceneMediaObjectUrl } from '../game/cutsceneMedia';
 import { GameSimulation } from '../game/simulation';
@@ -98,6 +99,7 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
   onToggleMute,
   onComplete,
 }) => {
+  useLang();
   const [stepIdx, setStepIdx] = useState(0);
   const [typedLen, setTypedLen] = useState(0);
   const [flashAlpha, setFlashAlpha] = useState(0);
@@ -357,17 +359,17 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
             <div className="flex flex-col items-center gap-3 p-8 text-center">
               <Film className="w-12 h-12 text-[#8affc8] opacity-80" />
               <div className="text-sm font-display text-white">
-                {step.title || 'Cinématique Vidéo'} — Aucun fichier vidéo lié
+                {t('cs.noVideo', { title: step.title || t('cs.videoTitle') })}
               </div>
               <div className="text-xs text-[#95a8d4]">
-                Importez un fichier .mp4 / .webm dans World Studio → Cinématiques, ou cliquez pour continuer.
+                {t('cs.noVideoHelp')}
               </div>
               <button
                 type="button"
                 onClick={() => advanceStep(true)}
                 className="mt-2 px-4 py-1.5 rounded bg-[#18234a] border border-[#8affc8] text-xs text-[#8affc8] cursor-pointer"
               >
-                Continuer
+                {t('cs.continue')}
               </button>
             </div>
           )}
@@ -394,7 +396,7 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
           ) : (
             <div className="flex flex-col items-center gap-2 text-center p-6">
               <Film className="w-10 h-10 text-[#57d2ff]" />
-              <div className="text-sm text-white">Illustration non liée ({step.title ?? 'Image CG'})</div>
+              <div className="text-sm text-white">{t('cs.noImage', { title: step.title ?? 'CG' })}</div>
             </div>
           )}
           {resolvedAudioUrl && <audio src={resolvedAudioUrl} autoPlay />}
@@ -448,7 +450,7 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
               {step.title}
             </h2>
             <p className="text-sm md:text-base text-[#d2dffb] leading-relaxed">{step.subtitle}</p>
-            <div className="mt-6 text-xs font-mono-tabular text-[#8affc8]">Cliquer ou [Space] pour continuer</div>
+            <div className="mt-6 text-xs font-mono-tabular text-[#8affc8]">{t('cs.cardContinue')}</div>
           </div>
         </div>
       )}
@@ -475,10 +477,10 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
               }
             }}
             className="inline-flex items-center gap-1 px-2 py-1 rounded bg-[#141c3b] border border-[#3a4882] text-xs font-mono-tabular text-[#d4e2ff] hover:border-[#8affc8] cursor-pointer"
-            title={effectiveMuted ? 'Réactiver le son' : 'Couper le son'}
+            title={effectiveMuted ? t('cs.unmute') : t('cs.mute')}
           >
             {effectiveMuted ? <VolumeX className="w-3.5 h-3.5 text-[#ff6a98]" /> : <Volume2 className="w-3.5 h-3.5 text-[#8affc8]" />}
-            <span>{effectiveMuted ? 'Muet' : 'Son'}</span>
+            <span>{effectiveMuted ? t('cs.muted') : t('cs.sound')}</span>
           </button>
           {step.type === 'media_video' && (
             <button
@@ -489,7 +491,7 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
                 setMediaMuted((m) => !m);
               }}
               className="p-1.5 rounded bg-[#141c3b] border border-[#3a4882] text-[#d4e2ff] hover:border-[#8affc8] cursor-pointer"
-              title="Son Vidéo"
+              title={t('cs.videoSound')}
             >
               {mediaMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
             </button>
@@ -503,7 +505,7 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
             className="inline-flex items-center gap-1.5 px-3 py-1 rounded bg-[#141c3b] border border-[#3a4882] text-xs font-mono-tabular text-[#d4e2ff] hover:border-[#8affc8] hover:text-white cursor-pointer"
           >
             <FastForward className="w-3.5 h-3.5" />
-            Passer [Esc]
+            {t('cs.skip')}
           </button>
         </div>
       </div>
@@ -527,7 +529,7 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
                 <span className="font-display text-xs font-bold uppercase tracking-widest" style={{ color: SPEAKER_COLORS[step.speaker] }}>
                   {step.name}
                 </span>
-                <span className="text-[10px] font-mono-tabular text-[#8d9ec9]">[Espace / Clic]</span>
+                <span className="text-[10px] font-mono-tabular text-[#8d9ec9]">{t('cs.next')}</span>
               </div>
               <p className="text-sm md:text-base text-[#edf6ff] leading-relaxed min-h-[2.6rem]">
                 {step.text.slice(0, typedLen)}
@@ -539,12 +541,12 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
         ) : (
           <div className="text-xs font-mono-tabular text-[#95a8d4]">
             {step.type === 'camera'
-              ? `Travelling Caméra (${step.col}, ${step.row} · zoom ${(step.zoom ?? 1).toFixed(2)}x) — [Space] passer`
+              ? t('cs.camera')
               : step.type === 'actor'
-              ? 'Animation Acteur — [Space] passer'
+              ? t('cs.actor')
               : step.type === 'media_video'
-              ? 'Lecture Vidéo Cinématique — [Space / Esc] passer'
-              : 'Cinématique en cours — [Space] suivant'}
+              ? t('cs.video')
+              : t('cs.running')}
           </div>
         )}
       </div>

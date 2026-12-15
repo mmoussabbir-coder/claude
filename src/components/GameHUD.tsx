@@ -2,9 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Volume2, VolumeX, RotateCcw, Pause, ArrowLeft, Play, Wrench, SkipForward, Keyboard, Gamepad2 } from 'lucide-react';
 import { WorldMinimap } from './WorldMapModal';
 import { KeyboardLayout } from '../game/controls';
-import { ABILITY_LABELS } from '../game/simulation';
 import { AppMode, HudSnapshot, MetroidvaniaSaveState, RenderPipelineFlags, WireType, WorldData } from '../game/types';
-import { t } from '../game/i18n';
+import { t, useLang } from '../game/i18n';
+import { abilityLabel } from '../game/abilityLabels';
 
 /** Play time as m:ss, or h:mm:ss past an hour. */
 function formatPlayTime(seconds: number): string {
@@ -73,6 +73,54 @@ const VitalitySocket: React.FC<{ filled: boolean; dangerPulse?: boolean; healPop
   </svg>
 );
 
+/** One power in the HUD: icon, key cap, and a fill that rises with the charge. */
+const AbilityChip: React.FC<{
+  label: string;
+  keyCap: string;
+  ready: boolean;
+  active?: boolean;
+  ratio: number;
+  accent: string;
+  icon: React.ReactNode;
+}> = ({ label, keyCap, ready, active = false, ratio, accent, icon }) => {
+  const fill = Math.max(0, Math.min(1, ratio));
+  return (
+    <div
+      className="relative flex items-center justify-center w-9 h-9 rounded-lg transition-transform duration-150"
+      title={label}
+      aria-label={label}
+      style={{
+        backgroundColor: active ? '#16204a' : '#0b1024',
+        border: `1.5px solid ${active ? accent : ready ? `${accent}aa` : '#2a3463'}`,
+        boxShadow: active
+          ? `0 0 14px ${accent}66, inset 0 0 8px ${accent}33`
+          : ready
+          ? '0 4px 12px rgba(3, 6, 18, 0.72)'
+          : 'inset 0 2px 6px rgba(0, 0, 0, 0.55)',
+      }}
+    >
+      <span className="absolute inset-[2px] rounded-md overflow-hidden pointer-events-none" aria-hidden="true">
+        <span
+          className="block w-full h-full origin-bottom transition-transform duration-75"
+          style={{ transform: `scaleY(${fill})`, backgroundColor: active ? `${accent}44` : ready ? `${accent}1f` : `${accent}24` }}
+        />
+      </span>
+      <span className="relative z-10 flex items-center justify-center" style={{ color: active ? '#ffffff' : ready ? accent : '#5a6894' }}>
+        {icon}
+      </span>
+      <span
+        className="absolute -bottom-1.5 -right-1 px-1 py-[1px] rounded text-[9px] font-mono-tabular font-bold leading-none border"
+        style={{
+          backgroundColor: '#090d1f',
+          borderColor: ready || active ? '#8affc888' : '#2a3463',
+          color: ready || active ? '#effff8' : '#6b78a3',
+        }}
+      >
+        {keyCap}
+      </span>
+    </div>
+  );
+};
 const MiniCooldownBar: React.FC<{ ratio: number; color: string }> = ({ ratio, color }) => (
   <span className="block w-full h-[2px] bg-[#162044] rounded-full overflow-hidden mt-0.5">
     <span
@@ -205,10 +253,12 @@ export const GameHUD: React.FC<GameHUDProps> = ({
     prevBossHpRef.current = curBossHp;
   }, [hud.boss]);
 
-  const unlockMeta = hud.unlockBannerKey ? ABILITY_LABELS[hud.unlockBannerKey] : null;
-  const dashBarRatio = hud.dashReady ? 1 : Math.max(0, 1 - hud.dashCooldown / 0.85);
-  const cryoBarRatio = hud.freezeActive > 0 ? hud.freezeActive / 3.5 : hud.freezeReady ? 1 : Math.max(0, 1 - hud.freezeCooldown / 5.5);
-  const slowBarRatio = hud.slowActive > 0 ? hud.slowActive / 3.0 : hud.slowReady ? 1 : Math.max(0, 1 - hud.slowCooldown / 6.0);
+  const unlockMeta = hud.unlockBannerKey ? abilityLabel(hud.unlockBannerKey) : null;
+  // Chip fill: 1 when ready, otherwise how far the cooldown (or the active duration) has run.
+  const dashRatio = hud.dashReady ? 1 : hud.dashCooldown > 0 ? Math.max(0, 1 - hud.dashCooldown / 0.45) : 0;
+  const freezeRatio = hud.freezeActive > 0 ? hud.freezeActive / 6 : hud.freezeReady ? 1 : Math.max(0, 1 - hud.freezeCooldown / 7.5);
+  const slowRatio = hud.slowActive > 0 ? hud.slowActive / 4.5 : hud.slowReady ? 1 : Math.max(0, 1 - hud.slowCooldown / 8);
+  const slowKey = keyboardLayout === 'azerty' ? 'A' : 'Q';
   const hackBarRatio = hud.hackingActive
     ? hud.hackingBattery / Math.max(0.01, hud.hackingMaxBattery)
     : hud.hackingCooldown > 0
@@ -237,8 +287,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           ) : (
             <>
               {/* Vitality sockets */}
-              <div className="flex flex-col gap-0.5" aria-label={`Coque ${hud.hp} sur ${hud.maxHp}`}>
-                <span className="text-[10px] font-mono-tabular uppercase tracking-widest text-[#8d9ec9]">Coque</span>
+              <div className="flex flex-col gap-0.5" aria-label={t('hud.hullAria', { hp: hud.hp, max: hud.maxHp })}>
+                <span className="text-[10px] font-mono-tabular uppercase tracking-widest text-[#8d9ec9]">{t('hud.hull')}</span>
                 <div className="flex items-center gap-1">
                   {Array.from({ length: hud.maxHp }).map((_, i) => (
                     <VitalitySocket
@@ -255,7 +305,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
               {/* Score hero numeral */}
               <div className="flex flex-col">
-                <span className="text-[10px] font-mono-tabular uppercase tracking-widest text-[#8d9ec9]">Score</span>
+                <span className="text-[10px] font-mono-tabular uppercase tracking-widest text-[#8d9ec9]">{t('hud.score')}</span>
                 <span
                   className={`inline-block text-xl font-bold font-mono-tabular text-white leading-none hud-text-stroke ${
                     scorePop ? 'animate-gp-pop-bump text-[#8affc8]' : ''
@@ -272,7 +322,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           {/* Shards & Keys */}
           <div className="flex items-center gap-4">
             <div className="flex flex-col">
-              <span className="text-[10px] font-mono-tabular uppercase tracking-widest text-[#8d9ec9]">Éclats</span>
+              <span className="text-[10px] font-mono-tabular uppercase tracking-widest text-[#8d9ec9]">{t('hud.shards')}</span>
               <span
                 className={`inline-block text-base font-bold font-mono-tabular text-[#8affc8] leading-none ${
                   shardPop ? 'animate-gp-pop-bump' : ''
@@ -283,7 +333,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             </div>
             {hud.keys > 0 && (
               <div className="flex flex-col">
-                <span className="text-[10px] font-mono-tabular uppercase tracking-widest text-[#ffd166]">Clés</span>
+                <span className="text-[10px] font-mono-tabular uppercase tracking-widest text-[#ffd166]">{t('hud.keys')}</span>
                 <span
                   className={`inline-block text-base font-bold font-mono-tabular text-[#ffd166] leading-none ${
                     keyPop ? 'animate-gp-pop-bump' : ''
@@ -296,96 +346,122 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           </div>
         </div>
 
-        {/* Live Gravity / Abilities inline readout (constrained to left column to never collide with center Boss Bar / Toast) */}
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 max-w-[min(44vw,450px)] px-3.5 py-1.5 rounded-md bg-[#0b1024]/88 border border-[#2d3869] text-xs font-mono-tabular">
-          <span className={hud.inZeroG ? 'text-[#8affc8] font-bold' : 'text-[#c9d8ff] font-semibold'}>
-            {hud.inZeroG
-              ? 'PROPULSEUR ZERO-G'
-              : `${hud.abilities.gravityFlip ? 'GRAVITÉ [F]' : 'GRAVITÉ'} ${hud.gravDir === 1 ? 'BAS' : 'HAUT'}`}
-          </span>
+        {/* Active powers: one chip per ability, filled from the bottom by its charge */}
+        <div className="flex items-center gap-2.5 pl-1" role="group" aria-label={t('hud.powersAria')}>
+          <AbilityChip
+            label={hud.inZeroG ? t('hud.zeroG') : t('hud.gravity', { dir: hud.gravDir === 1 ? t('hud.gravityDown') : t('hud.gravityUp') })}
+            keyCap="F"
+            ready={hud.abilities.gravityFlip || hud.inZeroG}
+            active={hud.inZeroG || hud.gravDir === -1}
+            ratio={1}
+            accent={hud.inZeroG ? '#8affc8' : '#57d2ff'}
+            icon={
+              <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
+                {hud.inZeroG ? (
+                  <>
+                    <circle cx="10" cy="10" r="3.2" fill="currentColor" />
+                    <circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="3 2" />
+                  </>
+                ) : hud.gravDir === 1 ? (
+                  <path d="M10 3v12m0 0l-4-4m4 4l4-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                ) : (
+                  <path d="M10 17V5m0 0l-4 4m4-4l4 4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                )}
+              </svg>
+            }
+          />
           {hud.abilities.dash && (
-            <>
-              <span className="text-[#4a588f]" aria-hidden="true">·</span>
-              <span className={`inline-flex flex-col ${hud.dashReady ? 'text-[#8affc8]' : 'text-[#7c8cb8]'}`}>
-                <span>DASH [SHIFT] {hud.dashReady ? 'PRÊT' : `${hud.dashCooldown.toFixed(1)}s`}</span>
-                <MiniCooldownBar ratio={dashBarRatio} color={hud.dashReady ? '#8affc8' : '#4a6880'} />
-              </span>
-            </>
+            <AbilityChip
+              label={t('hud.dash', { state: hud.dashReady ? t('common.ready') : `${hud.dashCooldown.toFixed(1)}s` })}
+              keyCap="SH"
+              ready={hud.dashReady}
+              ratio={dashRatio}
+              accent="#38f9d7"
+              icon={
+                <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
+                  <path d="M3 10h10m0 0l-3.5-3.5M13 10l-3.5 3.5M16 6v8" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              }
+            />
           )}
           {hud.abilities.freeze && (
-            <>
-              <span className="text-[#4a588f]" aria-hidden="true">·</span>
-              <span className={`inline-flex flex-col ${hud.freezeActive > 0 ? 'text-[#7ff0ff] font-bold' : hud.freezeReady ? 'text-[#7ff0ff]' : 'text-[#7c8cb8]'}`}>
-                <span>CRYO [E] {hud.freezeActive > 0 ? `${hud.freezeActive.toFixed(1)}s` : hud.freezeReady ? 'PRÊT' : `${hud.freezeCooldown.toFixed(1)}s`}</span>
-                <MiniCooldownBar ratio={cryoBarRatio} color={hud.freezeActive > 0 || hud.freezeReady ? '#7ff0ff' : '#426a7a'} />
-              </span>
-            </>
+            <AbilityChip
+              label={`Cryo [E] ${hud.freezeActive > 0 ? `${hud.freezeActive.toFixed(1)}s` : hud.freezeReady ? t('common.ready') : `${hud.freezeCooldown.toFixed(1)}s`}`}
+              keyCap="E"
+              ready={hud.freezeReady}
+              active={hud.freezeActive > 0}
+              ratio={freezeRatio}
+              accent="#8deaff"
+              icon={
+                <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
+                  <path d="M10 2v16M3 6l14 8M17 6L3 14" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+                </svg>
+              }
+            />
           )}
           {hud.abilities.slowTime && (
-            <>
-              <span className="text-[#4a588f]" aria-hidden="true">·</span>
-              <span className={`inline-flex flex-col ${hud.slowActive > 0 ? 'text-[#c4b5fd] font-bold' : hud.slowReady ? 'text-[#a78bfa]' : 'text-[#7c8cb8]'}`}>
-                <span>SLOW [{keyboardLayout === 'azerty' ? 'A' : 'Q'}] {hud.slowActive > 0 ? `${hud.slowActive.toFixed(1)}s` : hud.slowReady ? 'PRÊT' : `${hud.slowCooldown.toFixed(1)}s`}</span>
-                <MiniCooldownBar ratio={slowBarRatio} color={hud.slowActive > 0 || hud.slowReady ? '#a78bfa' : '#564785'} />
-              </span>
-            </>
+            <AbilityChip
+              label={`Slow [${slowKey}] ${hud.slowActive > 0 ? `${hud.slowActive.toFixed(1)}s` : hud.slowReady ? t('common.ready') : `${hud.slowCooldown.toFixed(1)}s`}`}
+              keyCap={slowKey}
+              ready={hud.slowReady}
+              active={hud.slowActive > 0}
+              ratio={slowRatio}
+              accent="#d8b4fe"
+              icon={
+                <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
+                  <path d="M5 3h10M5 17h10M6 3c0 4 4 5 4 7s-4 3-4 7M14 3c0 4-4 5-4 7s4 3 4 7" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                </svg>
+              }
+            />
           )}
           {hud.abilities.magnet && (
-            <>
-              <span className="text-[#4a588f]" aria-hidden="true">·</span>
-              <span
-                className={
-                  hud.magnetMode === 'attract'
-                    ? 'text-[#57d2ff] font-bold'
-                    : hud.magnetMode === 'repel'
-                    ? 'text-[#f472b6] font-bold'
-                    : 'text-[#57d2ff]'
-                }
-              >
-                MAGNET [X/V] {hud.magnetMode === 'attract' ? 'ATTIRER' : hud.magnetMode === 'repel' ? 'REPOUSSER' : 'PRÊT'}
-              </span>
-            </>
+            <AbilityChip
+              label={`Magnet [X/V] ${hud.magnetMode === 'attract' ? '+' : hud.magnetMode === 'repel' ? '−' : t('common.ready')}`}
+              keyCap="X"
+              ready
+              active={hud.magnetMode !== 'off'}
+              ratio={1}
+              accent={hud.magnetMode === 'repel' ? '#f472b6' : '#8deaff'}
+              icon={
+                <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
+                  <path d="M5 5v5a5 5 0 0 0 10 0V5M4 5h3M13 5h3" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                </svg>
+              }
+            />
           )}
           {hud.abilities.doubleJump && (
-            <>
-              <span className="text-[#4a588f]" aria-hidden="true">·</span>
-              <span className={hud.airJumpReady ? 'text-[#8affc8]' : 'text-[#7c8cb8]'}>
-                DOUBLE SAUT {hud.airJumpReady ? 'PRÊT' : 'UTILISÉ'}
-              </span>
-            </>
+            <AbilityChip
+              label={`2x ${hud.airJumpReady ? t('common.ready') : '—'}`}
+              keyCap="2x"
+              ready={hud.airJumpReady}
+              ratio={hud.airJumpReady ? 1 : 0.15}
+              accent="#a8f5d6"
+              icon={
+                <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
+                  <path d="M5 14l5-5 5 5M5 9l5-5 5 5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              }
+            />
           )}
           {hud.abilities.hacking && (
-            <>
-              <span className="text-[#4a588f]" aria-hidden="true">·</span>
-              <span
-                className={`inline-flex flex-col ${
-                  hud.hackingActive
-                    ? 'text-[#38f9d7] font-bold'
-                    : hud.hackingReady
-                    ? 'text-[#38f9d7] font-bold'
-                    : hud.hackingCooldown > 0
-                    ? 'text-[#7c8cb8]'
-                    : 'text-[#67e8f9]'
-                }`}
-              >
-                <span>
-                  HACK [H]{' '}
-                  {hud.hackingActive
-                    ? `${hud.hackingBattery.toFixed(1)}s`
-                    : hud.hackingReady
-                    ? 'VERROUILLÉ'
-                    : hud.hackingCooldown > 0
-                    ? `${hud.hackingCooldown.toFixed(1)}s`
-                    : 'PRÊT'}
-                </span>
-                <MiniCooldownBar ratio={hackBarRatio} color={hud.hackingCooldown > 0 && !hud.hackingActive ? '#3d6970' : '#38f9d7'} />
-              </span>
-            </>
+            <AbilityChip
+              label={`${t('hud.hack.link')} [H] ${hud.hackingActive ? `${hud.hackingBattery.toFixed(1)}s` : hud.hackingCooldown > 0 ? `${hud.hackingCooldown.toFixed(1)}s` : t('common.ready')}`}
+              keyCap="H"
+              ready={hud.hackingCooldown <= 0}
+              active={hud.hackingActive || hud.hackingReady}
+              ratio={hackBarRatio}
+              accent="#38f9d7"
+              icon={
+                <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
+                  <path d="M2.5 10s3-5 7.5-5 7.5 5 7.5 5-3 5-7.5 5-7.5-5-7.5-5z" fill="none" stroke="currentColor" strokeWidth="1.6" />
+                  <circle cx="10" cy="10" r="2.2" fill="currentColor" />
+                </svg>
+              }
+            />
           )}
         </div>
       </div>
       )}
-
       {/* TOP-RIGHT COMPACT UTILITY ICON BUTTONS */}
       {!cutsceneActive && (
       <div className="fixed top-4 right-4 flex items-center gap-2 pointer-events-auto">
@@ -400,15 +476,15 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             className="inline-flex items-center gap-2 px-3.5 h-10 rounded-lg bg-[#192347] border border-[#8affc8] text-[#8affc8] text-xs font-display font-bold tracking-wider uppercase hover:bg-[#223060] transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             <ArrowLeft className="w-4 h-4" />
-            Retour Éditeur
+            {t('hud.backToEditor')}
           </button>
         )}
 
         <button
           type="button"
           tabIndex={-1}
-          aria-label={muted ? 'Réactiver le son' : 'Couper le son'}
-          title="Son / Muet [M]"
+          aria-label={muted ? t('hud.unmute') : t('hud.mute')}
+          title={t('hud.muteTitle')}
           onClick={(e) => {
             e.currentTarget.blur();
             onToggleMute();
@@ -421,8 +497,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         <button
           type="button"
           tabIndex={-1}
-          aria-label="Réinitialiser la position sûre"
-          title="Position sûre [R]"
+          aria-label={t('hud.safeReset')}
+          title={t('hud.safeResetTitle')}
           onClick={(e) => {
             e.currentTarget.blur();
             onRestart();
@@ -435,8 +511,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         <button
           type="button"
           tabIndex={-1}
-          aria-label="Mettre en pause"
-          title="Pause [Esc]"
+          aria-label={t('hud.pauseAria')}
+          title={t('hud.pauseTitle')}
           onClick={(e) => {
             e.currentTarget.blur();
             onPause();
@@ -538,7 +614,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             className="text-[10px] font-mono-tabular uppercase tracking-[0.26em] font-bold mb-0.5"
             style={{ color: unlockMeta.color }}
           >
-            Module Débloqué
+            {t('hud.moduleUnlocked')}
           </div>
           <div className="font-display text-lg font-bold text-white tracking-wide">
             {unlockMeta.title}
@@ -576,22 +652,22 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           {hud.carryingTube === WireType.CAPACITOR ? (
             <>
               <span className="text-[#8affc8] font-bold">
-                CONDENSATEUR PORTABLE ({Math.round((hud.carryingTubeCharge ?? 0) * 100)}%)
+                {t('hud.carry.capacitor', { pct: Math.round((hud.carryingTubeCharge ?? 0) * 100) })}
               </span>
               <span className="text-[#56699e] mx-2">·</span>
-              <span>[G] FIXER</span>
+              <span>{t('hud.carry.place')}</span>
               <span className="text-[#56699e] mx-2">·</span>
-              <span className="text-[#94b8e8]">GLISSER-DÉPOSER</span>
+              <span className="text-[#94b8e8]">{t('hud.carry.drag')}</span>
             </>
           ) : (
             <>
-              <span className="text-[#38f9d7] font-bold">CONDUIT MAGNÉTISÉ</span>
+              <span className="text-[#38f9d7] font-bold">{t('hud.carry.conduit')}</span>
               <span className="text-[#56699e] mx-2">·</span>
-              <span>[G] FIXER</span>
+              <span>{t('hud.carry.place')}</span>
               <span className="text-[#56699e] mx-2">·</span>
-              <span>[C] PIVOTER 90°</span>
+              <span>{t('hud.carry.rotate')}</span>
               <span className="text-[#56699e] mx-2">·</span>
-              <span className="text-[#94b8e8]">GLISSER-DÉPOSER</span>
+              <span className="text-[#94b8e8]">{t('hud.carry.drag')}</span>
             </>
           )}
         </div>
@@ -607,13 +683,13 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         >
           <div className="flex items-center justify-between gap-4 text-xs font-mono-tabular">
             <div className="flex items-center gap-2 whitespace-nowrap">
-              <span className="font-bold text-[#38f9d7]">LIEN NEURAL</span>
+              <span className="font-bold text-[#38f9d7]">{t('hud.hack.link')}</span>
               <span className="text-[#4a588f]" aria-hidden="true">·</span>
               <span className="font-bold text-white">{hud.hackingUnitName}</span>
             </div>
             <div className="flex items-center gap-2.5 whitespace-nowrap">
               {hud.hackingBodyInDanger && (
-                <span className="font-bold text-[#ff3e7f]">CORPS EN DANGER !</span>
+                <span className="font-bold text-[#ff3e7f]">{t('hud.hack.danger')}</span>
               )}
               <span
                 className={`font-bold tabular-nums ${
@@ -627,7 +703,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 {hud.hackingBattery.toFixed(1)}s
               </span>
               <span className="text-[#4a588f]" aria-hidden="true">·</span>
-              <span className="text-[#c9d8ff]">[H] ÉJECTER</span>
+              <span className="text-[#c9d8ff]">{t('hud.hack.eject')}</span>
             </div>
           </div>
 
@@ -667,14 +743,14 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           <div
             role="dialog"
             aria-modal="true"
-            aria-label="Jeu en pause"
+            aria-label={t('pause.aria')}
             className="w-full max-w-md max-h-[92vh] overflow-y-auto gp-scroll rounded-xl bg-[#0e142d] border border-[#4b59a5] p-6 shadow-[0_24px_64px_rgba(2,4,12,0.85)] animate-gp-modal-in"
           >
             <div className="text-xs font-mono-tabular text-[#8affc8] uppercase tracking-widest mb-1">
               {hud.zoneName}
             </div>
             <h2 className="font-display text-2xl font-bold text-white tracking-wide mb-1">
-              Pause
+              {t('pause.title')}
             </h2>
             <p className="text-xs text-[#9cb0dc] mb-4 leading-relaxed">{hud.hint}</p>
 
@@ -682,7 +758,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             <div className="mb-4 pt-3 border-t border-[#26305c]">
               <div className="flex items-center justify-between gap-2 mb-2">
                 <span className="text-[11px] font-mono-tabular uppercase tracking-wider text-[#90a3d1] inline-flex items-center gap-1.5">
-                  <Keyboard className="w-3.5 h-3.5 text-[#8affc8]" /> Disposition Clavier
+                  <Keyboard className="w-3.5 h-3.5 text-[#8affc8]" /> {t('pause.keyboard')}
                 </span>
                 <div className="flex items-center gap-1 bg-[#090d1f] p-0.5 rounded-md border border-[#2a3463]">
                   <button
@@ -713,14 +789,14 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 font-semibold text-white">
                     <Gamepad2 className="w-3.5 h-3.5 text-[#38f9d7]" />
-                    {gamepadName ? gamepadName.split('(')[0].trim() : 'Manette Xbox / PS / Switch'}
+                    {gamepadName ? gamepadName.split('(')[0].trim() : t('pause.gamepadDefault')}
                   </span>
                   <span className={gamepadName ? 'text-[#38f9d7] font-bold' : 'text-[#6c7fae]'}>
-                    {gamepadName ? 'CONNECTÉE' : 'Prête (Plug & Play)'}
+                    {gamepadName ? t('pause.gamepadOn') : t('pause.gamepadOff')}
                   </span>
                 </div>
                 <div className="text-[#7c90be] leading-snug">
-                  Stick G/D-Pad : Bouger · A/✕ : Saut · RT/R2 : Dash · X/□ : Gravité · B/○ : Switch · Y/△ : Tube · LB : Cryo · RB : Slow · LT : Hack · Stick D : Magnet · Select : Carte
+                  {t('pause.padMap')}
                 </div>
               </div>
 
@@ -728,7 +804,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               <div className="grid grid-cols-2 gap-2.5 mt-2.5 p-2.5 rounded-lg bg-[#090d1f] border border-[#242e57] text-[10.5px] font-mono-tabular">
                 <label className="flex flex-col gap-1 text-[#9db0dc]">
                   <div className="flex items-center justify-between">
-                    <span>Musique</span>
+                    <span>{t('pause.music')}</span>
                     <span className="text-[#8affc8] font-bold">{Math.round(musicVolume * 100)}%</span>
                   </div>
                   <input
@@ -737,20 +813,20 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                     max={100}
                     value={Math.round(musicVolume * 100)}
                     onChange={(e) => onChangeMusicVolume(Number(e.target.value) / 100)}
-                    aria-label="Volume Musique"
+                    aria-label={t('pause.musicAria')}
                     className="w-full accent-[#8affc8] cursor-pointer"
                   />
                 </label>
                 <label className="flex flex-col gap-1 text-[#9db0dc]">
                   <div className="flex items-center justify-between">
-                    <span>Effets (SFX)</span>
+                    <span>{t('pause.sfx')}</span>
                     <button
                       type="button"
                       onClick={onTestSfx}
                       className="text-[#38f9d7] hover:text-white underline cursor-pointer"
-                      title="Tester un son"
+                      title={t('pause.testTitle')}
                     >
-                      {Math.round(sfxVolume * 100)}% · Test
+                      {Math.round(sfxVolume * 100)}% · {t('pause.test')}
                     </button>
                   </div>
                   <input
@@ -759,7 +835,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                     max={100}
                     value={Math.round(sfxVolume * 100)}
                     onChange={(e) => onChangeSfxVolume(Number(e.target.value) / 100)}
-                    aria-label="Volume Effets"
+                    aria-label={t('pause.sfxAria')}
                     className="w-full accent-[#38f9d7] cursor-pointer"
                   />
                 </label>
@@ -769,17 +845,17 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             {/* Options Graphiques */}
             <div className="mb-5 pt-4 border-t border-[#26305c]">
               <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-[#90a3d1] mb-2.5">
-                Qualité Visuelle
+                {t('pause.visualQuality')}
               </div>
               <div className="grid grid-cols-2 gap-2">
                 {(
                   [
-                    ['parallax', 'Profondeur & Brume'],
-                    ['autoTile', 'Textures Murs'],
-                    ['lightmap', 'Éclairage 2D'],
-                    ['emissive', 'Halo Lumineux'],
-                    ['foreground', 'Effets Avant-Plan'],
-                    ['grayscale', 'Mode Monochrome'],
+                    ['parallax', t('settings.gfx.parallax')],
+                    ['autoTile', t('settings.gfx.autoTile')],
+                    ['lightmap', t('settings.gfx.lightmap')],
+                    ['emissive', t('settings.gfx.emissive')],
+                    ['foreground', t('settings.gfx.foreground')],
+                    ['grayscale', t('settings.gfx.grayscale')],
                   ] as Array<[keyof RenderPipelineFlags, string]>
                 ).map(([k, label]) => (
                   <button
@@ -805,7 +881,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-lg bg-[#8affc8] text-[#07131e] font-display font-bold text-sm uppercase tracking-wider hover:bg-[#a6ffd6] cursor-pointer"
               >
                 <Play className="w-4 h-4 fill-current" />
-                Reprendre
+                {t('pause.resume')}
               </button>
               <div className="grid grid-cols-2 gap-2.5">
                 <button
@@ -814,7 +890,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   className="inline-flex items-center justify-center gap-2 py-2.5 rounded-lg bg-[#172044] border border-[#3e4c8a] text-white text-xs font-display font-semibold uppercase tracking-wider hover:border-[#8affc8] cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  Recommencer
+                  {t('pause.restart')}
                 </button>
                 <button
                   type="button"
@@ -822,7 +898,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   className="inline-flex items-center justify-center gap-2 py-2.5 rounded-lg bg-[#141a36] border border-[#323e73] text-[#c5d4f5] text-xs font-display font-semibold uppercase tracking-wider hover:border-[#798ce0] hover:text-white cursor-pointer"
                 >
                   {isPlaytest ? <Wrench className="w-3.5 h-3.5" /> : <ArrowLeft className="w-3.5 h-3.5" />}
-                  {isPlaytest ? 'Éditeur' : 'Menu Titre'}
+                  {isPlaytest ? t('pause.editor') : t('pause.titleMenu')}
                 </button>
               </div>
               {!isPlaytest && (
@@ -832,7 +908,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-lg bg-[#111936] border border-[#384682] text-[#8affc8] text-xs font-display font-semibold uppercase tracking-wider hover:bg-[#19264d] hover:border-[#8affc8] transition-colors cursor-pointer"
                 >
                   <Wrench className="w-3.5 h-3.5" />
-                  Éditer ce Secteur
+                  {t('pause.editSector')}
                 </button>
               )}
             </div>
@@ -846,7 +922,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           <div
             role="dialog"
             aria-modal="true"
-            aria-label={isVictory ? 'Secteur Terminé' : 'Coque Détruite'}
+            aria-label={isVictory ? t('end.victory') : t('end.defeat')}
             className="w-full max-w-md rounded-xl bg-[#0e142d] border p-7 shadow-[0_24px_64px_rgba(2,4,12,0.88)] text-center animate-gp-modal-in"
             style={{ borderColor: isVictory ? '#8affc8' : '#ff3e7f' }}
           >
@@ -854,31 +930,31 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               className="text-xs font-mono-tabular uppercase tracking-widest mb-1.5"
               style={{ color: isVictory ? '#8affc8' : '#ff3e7f' }}
             >
-              {isVictory ? 'Secteur Terminé' : 'Défaillance Système'}
+              {isVictory ? t('end.victory') : t('end.defeat')}
             </div>
             <h2 className="font-display text-3xl font-bold text-white tracking-wide mb-2">
-              {isVictory ? hud.levelName : 'Coque Endommagée'}
+              {isVictory ? hud.levelName : t('end.damaged')}
             </h2>
             <p className="text-xs text-[#9eb1dc] mb-6">
               {isVictory
-                ? 'Extraction orbitale confirmée. Toutes les données sont enregistrées.'
-                : 'Votre automate a perdu son intégrité structurelle. Relancez le secteur.'}
+                ? t('end.victoryText')
+                : t('end.defeatText')}
             </p>
 
             {/* 3 Tabular Stat Tiles */}
             <div className="grid grid-cols-3 gap-2.5 mb-6 font-mono-tabular">
               <div className="p-3 rounded-lg bg-[#090d1f] border border-[#2a3463]">
-                <div className="text-[10px] text-[#8d9ec9] uppercase">Score</div>
+                <div className="text-[10px] text-[#8d9ec9] uppercase">{t('hud.score')}</div>
                 <div className="text-lg font-bold text-[#8affc8] mt-1">{hud.score}</div>
               </div>
               <div className="p-3 rounded-lg bg-[#090d1f] border border-[#2a3463]">
-                <div className="text-[10px] text-[#8d9ec9] uppercase">Éclats</div>
+                <div className="text-[10px] text-[#8d9ec9] uppercase">{t('hud.shards')}</div>
                 <div className="text-lg font-bold text-white mt-1">
                   {hud.shardsCollected}/{hud.shardsTotal}
                 </div>
               </div>
               <div className="p-3 rounded-lg bg-[#090d1f] border border-[#2a3463]">
-                <div className="text-[10px] text-[#8d9ec9] uppercase">Temps</div>
+                <div className="text-[10px] text-[#8d9ec9] uppercase">{t('hud.time')}</div>
                 <div className="text-lg font-bold text-white mt-1">{Math.round(hud.elapsedTime)}s</div>
               </div>
             </div>
@@ -892,7 +968,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-lg bg-[#8affc8] text-[#07131e] font-display font-bold text-sm uppercase tracking-wider hover:bg-[#a6ffd6] cursor-pointer"
                 >
                   <SkipForward className="w-4 h-4" />
-                  Secteur Suivant
+                  {t('end.next')}
                 </button>
               )}
 
@@ -907,7 +983,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 }`}
               >
                 <RotateCcw className="w-4 h-4" />
-                {isVictory ? 'Rejouer' : worldMapContext ? 'Reprendre à la Balise' : 'Réessayer'}
+                {isVictory ? t('end.replay') : worldMapContext ? t('end.resumeBeacon') : t('end.retry')}
               </button>
 
               <button
@@ -915,7 +991,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 onClick={isPlaytest ? onReturnEditor : onReturnTitle}
                 className="w-full py-2.5 rounded-lg bg-[#111730] border border-[#2c3769] text-[#c2d2f4] font-display font-semibold text-xs uppercase tracking-wider hover:text-white cursor-pointer"
               >
-                {isPlaytest ? 'Retour à l’Éditeur' : 'Menu Titre'}
+                {isPlaytest ? t('end.backToEditor') : t('end.titleMenu')}
               </button>
             </div>
           </div>
