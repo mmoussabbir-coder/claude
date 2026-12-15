@@ -45,7 +45,7 @@ import {
   ShooterRingState,
 } from './enemyRendererWave2';
 import { clamp } from './simulation/helpers';
-import { attachMethods, type MethodsOf } from './simulation/mixin';
+import { attachMethods, type MethodsOf } from './mixin';
 import * as levelLoadingMethods from './simulation/levelLoading';
 import * as effectsMethods from './simulation/effects';
 import * as playerActionsMethods from './simulation/playerActions';
