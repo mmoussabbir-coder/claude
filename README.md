@@ -1,20 +1,15 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# Gravity Protocol
 
-# Run and deploy your AI Studio app
+2D precision platformer and puzzle game where gravity is a resource.
 
-This contains everything you need to run your app locally.
+## Run locally
 
-View your app in AI Studio: https://ai.studio/apps/9f759c65-61ab-427a-83a8-a70323069493
+Requires Node.js.
 
-## Run Locally
-
-**Prerequisites:**  Node.js
-
-
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+```
+npm install
+npm run dev     # http://127.0.0.1:3000
+npm test        # engine test suite
+npm run lint    # type check
+npm run build   # production build in dist/
+```
