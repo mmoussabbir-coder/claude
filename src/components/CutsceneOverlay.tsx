@@ -92,6 +92,23 @@ const SpeakerPortrait: React.FC<{ speaker: CutsceneSpeakerId; mood?: CutsceneMoo
   );
 };
 
+const LETTER = /[A-Za-zÀ-ÿ]/;
+
+/** Lines made only of dots, ellipses and spaces are shown at once. */
+const isWordless = (text: string) => /^[\s.…]+$/.test(text);
+
+/**
+ * Typing pace multiplier per speaker: the system is quick, Helios measured, Echo slow (old tape),
+ * Perigee erratic; alert lines hurry and corrupted ones sometimes stall.
+ */
+function typingPace(speaker: CutsceneSpeakerId, mood: CutsceneMood): number {
+  let k = speaker === 'system' ? 0.7 : speaker === 'ai' ? 1.15 : speaker === 'echo' ? 1.35 : 1;
+  if (speaker === 'perigee') k = 0.55 + Math.random() * 1.4;
+  if (mood === 'alert') k *= 0.8;
+  if (mood === 'corrupted' && Math.random() < 0.08) k *= 4;
+  return k;
+}
+
 export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
   sequence,
   sim,
@@ -270,21 +287,30 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
 
     if (step.type === 'dialogue') {
       sim?.setCutsceneMode(true, { actorCmd: null });
+      // Wordless lines ("…", "...") appear at once; Nova answers them with a little hum.
+      if (isWordless(step.text)) {
+        setTypedLen(step.text.length);
+        if (step.speaker === 'nova') audioEngine.novaHum();
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stepIdx, sequence.id]);
 
-  // Celeste-style typewriter cadence & character voice blips for dialogue
+  // Typewriter: letters inside a word come two at a time, punctuation and ellipses breathe, each
+  // speaker has its own pace (see typingPace), and "█" glyphs crackle with static.
   useEffect(() => {
     if (!step || step.type !== 'dialogue') return;
     if (typedLen >= step.text.length) return;
-    const stepChars = step.text.length > 130 ? 2 : 1;
-    const nextCh = step.text[typedLen] ?? '';
-    const { pauseMs } = computeDialogueCharAudio(nextCh, typedLen, step.speaker, step.mood ?? 'calm');
-    const delay = stepChars > 1 ? Math.min(26, pauseMs) : pauseMs;
+    const ch = step.text[typedLen] ?? '';
+    const mood = step.mood ?? 'calm';
+    const { pauseMs } = computeDialogueCharAudio(ch, typedLen, step.speaker, mood);
+    const pair = LETTER.test(ch) && LETTER.test(step.text[typedLen + 1] ?? '');
+    const special = ch === '…' ? 420 : ch === '.' && step.text[typedLen + 1] === '.' ? 160 : ch === '█' ? 260 : 0;
+    const delay = Math.round((special || (pair ? pauseMs * 2 : pauseMs)) * typingPace(step.speaker, mood));
     const t = window.setTimeout(() => {
-      audioEngine.dialogueTypeTick(step.speaker, step.mood ?? 'calm', nextCh, typedLen);
-      setTypedLen((n) => Math.min(step.text.length, n + stepChars));
+      if (ch === '█') audioEngine.glitchCrackle();
+      else audioEngine.dialogueTypeTick(step.speaker, mood, ch, typedLen);
+      setTypedLen((n) => Math.min(step.text.length, n + (pair ? 2 : 1)));
     }, delay);
     return () => window.clearTimeout(t);
   }, [step, typedLen]);

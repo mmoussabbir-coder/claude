@@ -6,6 +6,7 @@ import { SectorBrowserModal } from './components/SectorBrowserModal';
 import { TitleScreen } from './components/TitleScreen';
 import { drawLiveMinimap, WorldMapModal } from './components/WorldMapModal';
 import { audioEngine } from './game/audio';
+import { musicCueFor } from './game/audio/musicCues';
 import {
   KeyboardLayout,
   loadKeyboardLayout,
@@ -220,6 +221,7 @@ export default function App() {
     modeRef.current = mode;
     document.body.dataset.state = mode;
     audioEngine.setMusicPaused(mode === 'paused' || mode === 'editor' || mode === 'gameover');
+    if (mode !== 'playing') audioEngine.silenceWorld();
     if (mode === 'paused') {
       flushCampaignSave();
     } else if (mode === 'title') {
@@ -282,6 +284,7 @@ export default function App() {
     let timer = 0;
     let disposed = false;
     let lastNow = performance.now();
+    let lastMovedAt = 0;
     let hudTick = 0;
     let lastHudKey = '';
     let lastToast: string | null = null;
@@ -623,6 +626,18 @@ export default function App() {
       }
 
       rendererRef.current!.renderSimulation(ctx, sim, viewW, viewH, pipelineRef.current);
+
+      // Audio: recorded-music cue (campaign and title), intensity layer while moving, world ambience.
+      {
+        const live = curMode === 'playing' && !activeCutsceneRef.current && !worldMapOpenRef.current;
+        if (curMode === 'title' || curMode === 'playing' || curMode === 'paused') {
+          const campaign = playKindRef.current === 'world' || curMode === 'title';
+          audioEngine.setMusicCue(campaign ? musicCueFor(curMode === 'title' ? 'title' : 'play', sim.level.zone, sim.currentRegionId) : null);
+          if (Math.abs(sim.player.vx) > 40 || !sim.player.grounded) lastMovedAt = now;
+          audioEngine.setMusicIntensity(now - lastMovedAt < 2500 ? 1 : 0.3);
+        }
+        audioEngine.updateWorld(rawDt, sim.level.zone, live ? rendererRef.current!.collectAudioFrame(sim) : null, live);
+      }
 
       // Update live carved Minimap directly at 60 FPS (zero React re-renders, zero GC!)
       if (

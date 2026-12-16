@@ -607,6 +607,7 @@ export function updateNewPlatformingBlocks(this: GameSimulation, dt: number, wor
   }
 
   // 7. Wind Turbines (4-way directional 5-tile airflow cone — Cryo Freeze [E] stops blades!)
+  let inWindStream = false;
   if (!this.isWaterFrozen() && this.outcome === 'none' && p.dashTimer <= 0 && !p.slamming && !this.grappleActive) {
     const windDirs: ReadonlyArray<[number, number, number]> = [
       [0, -1, 0], // rot 0: UP
@@ -635,6 +636,7 @@ export function updateNewPlatformingBlocks(this: GameSimulation, dt: number, wor
             this.spawnParticles(p.x - dx * 16, p.y - dy * 16, 1, '#bae6fd', 120, 0.25, 2.2, 0, 'spark');
           }
           windApplied = true;
+          inWindStream = true;
           break;
         }
         if (step > 0 && this.isTileSolid(sc, sr, false)) break;
@@ -642,6 +644,7 @@ export function updateNewPlatformingBlocks(this: GameSimulation, dt: number, wor
       if (windApplied) break;
     }
   }
+  this.updateWindSound(inWindStream, dt);
 
   // 8. Turbo Bumpers (4-diagonal supersonic boost ↗ ↘ ↙ ↖ + instant Dash & Double Jump reset!)
   if (this.outcome === 'none' && p.bumperCd <= 0) {
@@ -1029,4 +1032,32 @@ export function updatePlatforms(this: GameSimulation, dt: number): void {
       mp.y = mp.baseY + Math.sin(this.worldTime * mp.speed + mp.phase) * mp.ampY;
     }
   }
+}
+
+/**
+ * Wind ambience: a gust when entering a stream, then a rumble that grows as the player nears any wind
+ * turbine (within 8 tiles) and brightens inside a stream.
+ */
+export function updateWindSound(this: GameSimulation, inStream: boolean, dt: number): void {
+  this.windGustCd = Math.max(0, this.windGustCd - dt);
+  if (inStream && !this.windStreamPrev && this.windGustCd <= 0) {
+    this.audio?.windGust();
+    this.windGustCd = 0.6;
+  }
+  this.windStreamPrev = inStream;
+  if (!this.audio) return;
+  if (!this.windTileCache || this.windTileCache.rev !== this.tilesRevision) {
+    const cells: Array<[number, number]> = [];
+    for (let r = 0; r < this.level.rows; r++)
+      for (let c = 0; c < this.level.cols; c++) if (this.tiles[r][c] === TileType.WIND) cells.push([c, r]);
+    this.windTileCache = { rev: this.tilesRevision, cells };
+  }
+  let nearest = Infinity;
+  if (!this.isWaterFrozen() && this.outcome === 'none') {
+    const pc = this.player.x / TILE_SIZE;
+    const pr = this.player.y / TILE_SIZE;
+    for (const [c, r] of this.windTileCache.cells) nearest = Math.min(nearest, Math.hypot(c + 0.5 - pc, r + 0.5 - pr));
+  }
+  const near = nearest === Infinity ? 0 : Math.max(0, Math.min(1, (8 - nearest) / 6));
+  this.audio.setWindAmbience(near, inStream);
 }

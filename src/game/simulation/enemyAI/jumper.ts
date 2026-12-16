@@ -43,7 +43,7 @@ export function updateJumper(this: GameSimulation, e: EnemyEntity, dt: number, i
       e.launchRibbonAlpha = 1;
       this.addShockwave(e.x, e.y + 20, 56, '#e879f9', 260);
       this.spawnParticles(e.x, e.y + 18, 10, '#e879f9', 150, 0.3, 3.2, 60);
-      if (Math.abs(e.x - p.x) < 620) this.audio?.jump();
+      if (Math.abs(e.x - p.x) < 620) this.audio?.jumperLeap(clamp((e.x - p.x) / 640, -1, 1) * 0.8);
     }
   } else if (e.state === 'air') {
     e.vy = clamp(e.vy + 1280 * dt, -700, 740);

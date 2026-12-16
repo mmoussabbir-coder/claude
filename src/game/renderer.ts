@@ -11,6 +11,8 @@ import {
   ZoneId,
 } from './types';
 import { clamp } from './renderer/helpers';
+import { AudioFrameCollector } from './audio/audioFrame';
+import type { AudioFrame } from './audio/worldAmbience';
 import { A, applyArtALights, artA, drawArtABackdrop, drawArtAChunks, drawArtAForeground } from './renderer/artA';
 import { attachMethods, type MethodsOf } from './mixin';
 import * as backdropMethods from './renderer/backdrop';
@@ -105,6 +107,8 @@ export function computeRoomPreviewSignature(level: LevelData): string {
 }
 
 export class GravityRenderer {
+  /** Enemy calls and hums for the world ambience (needs the camera, so it lives here). */
+  readonly audioFrames = new AudioFrameCollector();
   zoneBuilt: ZoneId | null = null;
   zoneBackdrops = new Map<ZoneId, { far: HTMLCanvasElement; mid: HTMLCanvasElement; near: HTMLCanvasElement }>();
   farCanvas = document.createElement('canvas');
@@ -172,6 +176,11 @@ export class GravityRenderer {
     this.initAmbientParticles();
   }
 
+  /** Builds this frame's world-ambience input (stereo is relative to what the camera shows). */
+  public collectAudioFrame(sim: GameSimulation): AudioFrame {
+    return this.audioFrames.collect(sim);
+  }
+
   /* =========================================================================
      GAMEPLAY RENDER ENTRYPOINT (ALL 6 PASSES)
      ========================================================================= */
@@ -193,6 +202,8 @@ export class GravityRenderer {
     const effViewH = viewH / z;
     const camX = z === 1 ? rawCamX : rawCamX + (viewW - effViewW) * 0.5;
     const camY = z === 1 ? rawCamY : rawCamY + (viewH - effViewH) * 0.5;
+    this.audioFrames.camCX = camX + effViewW * 0.5;
+    this.audioFrames.halfW = Math.max(200, effViewW * 0.5);
     const bgCamX = sim.worldMode ? sim.worldCol * TILE_SIZE + camX : camX;
     const bgCamY = sim.worldMode ? sim.worldRow * TILE_SIZE + camY : camY;
     const worldW = sim.level.cols * TILE_SIZE;

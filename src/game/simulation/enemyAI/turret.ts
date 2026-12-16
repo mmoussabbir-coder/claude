@@ -48,7 +48,7 @@ export function updateTurret(this: GameSimulation, e: EnemyEntity, dt: number, i
           life: 2.2,
           radius: 6,
         });
-        this.audio?.turretFire();
+        this.audio?.turretFire(clamp((e.x - p.x) / 640, -1, 1) * 0.8);
         this.spawnParticles(
           e.x + Math.cos(e.aimAngle) * 22,
           e.y + Math.sin(e.aimAngle) * 22,

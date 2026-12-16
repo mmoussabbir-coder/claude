@@ -3,6 +3,7 @@
 
 import { TILE_SIZE } from '../../types';
 import type { GameSimulation, EnemyEntity } from '../../simulation';
+import { clamp } from '../helpers';
 
 export function updateDrone(this: GameSimulation, e: EnemyEntity, dt: number, isAlerted: boolean): boolean {
   const p = this.player;
@@ -47,7 +48,7 @@ export function updateDrone(this: GameSimulation, e: EnemyEntity, dt: number, is
       life: 2.2,
       radius: 5.5,
     });
-    this.audio?.turretFire();
+    this.audio?.droneShot(clamp((e.x - p.x) / 640, -1, 1) * 0.8);
     this.spawnParticles(e.x, e.y + 12, 5, '#e879f9', 100, 0.22, 2.8, 0);
   }
   return false;

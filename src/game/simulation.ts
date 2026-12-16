@@ -979,6 +979,10 @@ export class GameSimulation {
   /** Airlock jump between two chapters of a precision world (see checkPortalEntry). */
   public portalJump: { t: number; half: number; from: PortalSeamSide; to: PortalSeamSide; swapped: boolean } | null = null;
   public portalCd = 0;
+  // Wind ambience (see updateWindSound).
+  public windGustCd = 0;
+  public windStreamPrev = false;
+  public windTileCache: { rev: number; cells: Array<[number, number]> } | null = null;
   public fxEvents: FxEvent[] = [];
   public haptics: HapticKind[] = [];
   public assist: AssistSettings = { infiniteDash: false, infiniteFlip: false, invincible: false };
@@ -1187,6 +1191,7 @@ export class GameSimulation {
     this.player.vx = 0;
     this.player.dashTimer = 0;
     this.audio?.setThrusterHum(false);
+    this.audio?.setWindAmbience(0, false);
     if (focusOrOpts?.zoom !== undefined) {
       this.cutsceneTargetZoom = clamp(focusOrOpts.zoom, 0.65, 2.0);
     }

@@ -832,7 +832,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   <input
                     type="range"
                     min={0}
-                    max={100}
+                    max={200}
+                    step={5}
                     value={Math.round(sfxVolume * 100)}
                     onChange={(e) => onChangeSfxVolume(Number(e.target.value) / 100)}
                     aria-label={t('pause.sfxAria')}

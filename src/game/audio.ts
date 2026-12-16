@@ -1,4 +1,7 @@
 import { CutsceneMood, CutsceneSpeakerId, FootstepMaterial, ZONES, ZoneId } from './types';
+import { cueTracks, type MusicManifest } from './audio/musicCues';
+import { footstepPatch, landPatch, playPatch, SFX, type PatchOptions, type SfxName, type SfxPatch } from './audio/sfxPatches';
+import { WorldAmbience, type AudioFrame } from './audio/worldAmbience';
 
 export interface CutsceneVoiceProfile {
   baseHz: number;
@@ -57,29 +60,29 @@ const SPEAKER_VOICE_PROFILES: Record<CutsceneSpeakerId, CutsceneVoiceProfile> = 
     glide: 1.0,
     durSec: 0.036,
   },
-  // Perigee: the parasite voice cutting into Helios' channel — low, buzzy, unstable.
+  // Perigee: the parasite voice cutting into Helios' channel — low, hollow, unstable.
   perigee: {
-    baseHz: 300,
-    wave: 'sawtooth',
-    overtoneWave: 'square',
-    overtoneMult: 0.5,
-    overtoneVol: 0.035,
-    keyClickHz: 1800,
-    keyClickVol: 0.05,
-    glide: 0.9,
-    durSec: 0.06,
-  },
-  // Echo: old recordings (unit logs, Dr Varan) — high, thin and distant.
-  echo: {
-    baseHz: 628,
+    baseHz: 220,
     wave: 'sine',
-    overtoneWave: 'triangle',
-    overtoneMult: 2.0,
+    overtoneWave: 'sawtooth',
+    overtoneMult: 1.01,
+    overtoneVol: 0.03,
+    keyClickHz: 900,
+    keyClickVol: 0.035,
+    glide: 0.94,
+    durSec: 0.07,
+  },
+  // Echo: old recordings (unit logs, Dr Varan) — muffled and wavering.
+  echo: {
+    baseHz: 400,
+    wave: 'triangle',
+    overtoneWave: 'square',
+    overtoneMult: 2,
     overtoneVol: 0.02,
-    keyClickHz: 4200,
-    keyClickVol: 0.025,
-    glide: 1.04,
-    durSec: 0.044,
+    keyClickHz: 1800,
+    keyClickVol: 0.04,
+    glide: 0.97,
+    durSec: 0.06,
   },
 };
 
@@ -114,17 +117,17 @@ export function computeDialogueCharAudio(
   mood: CutsceneMood = 'calm'
 ): { silent: boolean; isSoftPunct: boolean; freqHz: number; pauseMs: number } {
   if (!char || /\s/.test(char)) {
-    return { silent: true, isSoftPunct: false, freqHz: 0, pauseMs: 18 };
+    return { silent: true, isSoftPunct: false, freqHz: 0, pauseMs: 10 };
   }
   const prof = getCutsceneVoiceProfile(speaker, mood);
   const base = prof.baseHz * prof.moodPitchMult;
 
   if (char === ',' || char === ';' || char === ':' || char === '-' || char === '—') {
-    return { silent: false, isSoftPunct: true, freqHz: base * 0.72, pauseMs: 56 };
+    return { silent: false, isSoftPunct: true, freqHz: base * 0.72, pauseMs: 70 };
   }
   if (char === '.' || char === '!' || char === '?') {
     const mult = char === '?' ? 1.34 : char === '!' ? 1.26 : 0.9;
-    return { silent: false, isSoftPunct: false, freqHz: base * mult, pauseMs: 112 };
+    return { silent: false, isSoftPunct: false, freqHz: base * mult, pauseMs: 150 };
   }
 
   const code = char.charCodeAt(0);
@@ -140,7 +143,7 @@ export function computeDialogueCharAudio(
     silent: false,
     isSoftPunct: false,
     freqHz: base * semiMult * vowelLift * jitter,
-    pauseMs: 24,
+    pauseMs: 14,
   };
 }
 
@@ -148,8 +151,15 @@ const AUDIO_SETTINGS_KEY = 'gravity_protocol_audio_v1';
 
 export interface AudioSettings {
   musicVolume: number;
+  /** 0 … 2: above 1 the effects are compressed louder. */
   sfxVolume: number;
+  /** Dialogue voices, 0 … 1. */
+  voiceVolume: number;
 }
+
+const DEFAULT_VOICE_VOLUME = 0.5;
+
+export const clampSfxVolume = (v: number) => Math.max(0, Math.min(2, v));
 
 export function loadAudioSettings(): AudioSettings {
   try {
@@ -157,15 +167,17 @@ export function loadAudioSettings(): AudioSettings {
       const raw = localStorage.getItem(AUDIO_SETTINGS_KEY);
       if (raw) {
         const p = JSON.parse(raw) as Partial<AudioSettings>;
-        const mv = typeof p.musicVolume === 'number' ? Math.max(0, Math.min(1, p.musicVolume)) : 0.78;
-        const sv = typeof p.sfxVolume === 'number' ? Math.max(0, Math.min(1, p.sfxVolume)) : 0.85;
-        return { musicVolume: mv, sfxVolume: sv };
+        return {
+          musicVolume: typeof p.musicVolume === 'number' ? Math.max(0, Math.min(1, p.musicVolume)) : 0.78,
+          sfxVolume: typeof p.sfxVolume === 'number' ? clampSfxVolume(p.sfxVolume) : 0.85,
+          voiceVolume: typeof p.voiceVolume === 'number' ? Math.max(0, Math.min(1, p.voiceVolume)) : DEFAULT_VOICE_VOLUME,
+        };
       }
     }
   } catch {
     // Ignore storage errors
   }
-  return { musicVolume: 0.78, sfxVolume: 0.85 };
+  return { musicVolume: 0.78, sfxVolume: 0.85, voiceVolume: DEFAULT_VOICE_VOLUME };
 }
 
 export function saveAudioSettings(settings: AudioSettings): void {
@@ -175,7 +187,8 @@ export function saveAudioSettings(settings: AudioSettings): void {
         AUDIO_SETTINGS_KEY,
         JSON.stringify({
           musicVolume: Math.max(0, Math.min(1, settings.musicVolume)),
-          sfxVolume: Math.max(0, Math.min(1, settings.sfxVolume)),
+          sfxVolume: clampSfxVolume(settings.sfxVolume),
+          voiceVolume: Math.max(0, Math.min(1, settings.voiceVolume)),
         })
       );
     }
@@ -604,9 +617,17 @@ export class GravityAudioEngine {
   private musicEchoSend: GainNode | null = null;
   private musicDelay: DelayNode | null = null;
   private sfxBus: GainNode | null = null;
+  private voiceBus: GainNode | null = null;
+  private sfxComp: DynamicsCompressorNode | null = null;
+  private sfxOut: GainNode | null = null;
+  private sfxLimiter: DynamicsCompressorNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private thrusterGain: GainNode | null = null;
   private thrusterFilter: BiquadFilterNode | null = null;
+  private windGain: GainNode | null = null;
+  private windFilter: BiquadFilterNode | null = null;
+  private windHumGain: GainNode | null = null;
+  private windLevel = { near: 0, inStream: false };
   private timer: number | null = null;
   private step = 0;
   private zone: ZoneId = 4;
@@ -616,9 +637,21 @@ export class GravityAudioEngine {
   public muted = false;
   public musicVolume: number = loadAudioSettings().musicVolume;
   public sfxVolume: number = loadAudioSettings().sfxVolume;
+  public voiceVolume: number = loadAudioSettings().voiceVolume;
   private musicPaused = false;
   private ready = false;
   private lastTypeTickAt = 0;
+  // Recorded music (music/music.json); undefined manifest = not loaded yet, null = none.
+  private fileBus: GainNode | null = null;
+  private musicManifest: MusicManifest | null | undefined = undefined;
+  private manifestLoading: Promise<void> | null = null;
+  private fileCue: string | null = null;
+  private wantedCue: string | null = null;
+  private fileVoices: { base: AudioBufferSourceNode; baseGain: GainNode; layer?: AudioBufferSourceNode; layerGain?: GainNode } | null = null;
+  private bufferCache = new Map<string, Promise<AudioBuffer | null>>();
+  private musicIntensity = 1;
+  private fileMusicActive = false;
+  private world: WorldAmbience | null = null;
 
   private midiHz(m: number): number {
     return 440 * Math.pow(2, (m - 69) / 12);
@@ -636,6 +669,7 @@ export class GravityAudioEngine {
     if (!AC) return;
     try {
       this.ctx = new AC();
+      // Music and voices share this glue compressor; sound effects have their own chain (below).
       const comp = this.ctx.createDynamicsCompressor();
       comp.threshold.value = -13;
       comp.ratio.value = 5.5;
@@ -656,7 +690,7 @@ export class GravityAudioEngine {
       this.musicFilter.frequency.value = this.slowTimeActive ? 680 : 18000;
       this.musicFilter.Q.value = 0.85;
 
-      // Lush chamber feedback delay ONLY for melodic voices (arp, lead, pads), keeping bass & kick punchy!
+      // Chamber feedback delay only for melodic voices (arp, lead, pads); bass and kick stay dry and punchy.
       const musicDelay = this.ctx.createDelay(0.8);
       musicDelay.delayTime.value = 0.39;
       this.musicDelay = musicDelay;
@@ -671,8 +705,6 @@ export class GravityAudioEngine {
       this.musicEchoSend = this.ctx.createGain();
       this.musicEchoSend.gain.value = 1;
 
-      // Melodic bus feeds dry path AND chamber delay, BOTH converging into musicBus -> musicFilter -> comp
-      // so musicVolume & Slow-Time filter control dry + wet echo seamlessly, while kick/bass stay crisp on musicDryBus!
       this.musicDryBus.connect(this.musicBus);
       this.musicEchoSend.connect(this.musicBus);
       this.musicEchoSend.connect(musicDelay);
@@ -685,10 +717,31 @@ export class GravityAudioEngine {
       this.musicBus.connect(this.musicFilter);
       this.musicFilter.connect(comp);
 
-      this.sfxBus = this.ctx.createGain();
-      this.sfxBus.gain.value = 0.62 * this.sfxVolume;
+      // Recorded tracks (music/music.json) bypass the sequencer buses but share the slow-time filter.
+      this.fileBus = this.ctx.createGain();
+      this.fileBus.gain.value = this.fileMusicGain();
+      this.fileBus.connect(this.musicFilter);
 
-      // Subtle short spatial reflection on SFX (gives shards/crystals depth without blurring punches)
+      // Sound effects: bus → compressor → make-up gain → limiter. Above 100 % the volume pushes the
+      // compressor and the make-up gain instead of clipping (see applySfxBoost).
+      this.sfxBus = this.ctx.createGain();
+      this.sfxBus.gain.value = 0.62 * Math.min(1, this.sfxVolume);
+      this.sfxComp = this.ctx.createDynamicsCompressor();
+      this.sfxComp.knee.value = 8;
+      this.sfxComp.attack.value = 0.004;
+      this.sfxComp.release.value = 0.16;
+      this.sfxOut = this.ctx.createGain();
+      this.sfxLimiter = this.ctx.createDynamicsCompressor();
+      this.sfxLimiter.knee.value = 2;
+      this.sfxLimiter.ratio.value = 20;
+      this.sfxLimiter.attack.value = 0.001;
+      this.sfxLimiter.release.value = 0.2;
+      this.sfxComp.connect(this.sfxOut);
+      this.sfxOut.connect(this.sfxLimiter);
+      this.sfxLimiter.connect(this.master);
+      this.applySfxBoost(true);
+
+      // Short spatial reflection on effects: gives shards and crystals depth without blurring hits.
       const sfxDelay = this.ctx.createDelay(0.3);
       sfxDelay.delayTime.value = 0.125;
       const sfxEchoLPF = this.ctx.createBiquadFilter();
@@ -697,44 +750,93 @@ export class GravityAudioEngine {
       const sfxEchoGain = this.ctx.createGain();
       sfxEchoGain.gain.value = 0.13;
 
-      this.sfxBus.connect(comp);
+      this.sfxBus.connect(this.sfxComp);
+      // Dialogue voices have their own volume and go through the music glue compressor.
+      this.voiceBus = this.ctx.createGain();
+      this.voiceBus.gain.value = 0.62 * this.voiceVolume;
+      this.voiceBus.connect(comp);
       this.sfxBus.connect(sfxDelay);
       sfxDelay.connect(sfxEchoLPF);
       sfxEchoLPF.connect(sfxEchoGain);
-      sfxEchoGain.connect(comp);
-
+      sfxEchoGain.connect(this.sfxComp);
       comp.connect(this.master);
-      this.master.connect(this.ctx.destination);
 
-      // Shared 1.6s white noise buffer reused across ALL noise SFX, drums & Zero-G thruster
+      // Final brickwall so nothing ever clips at the output.
+      const brickwall = this.ctx.createDynamicsCompressor();
+      brickwall.threshold.value = -1;
+      brickwall.knee.value = 0;
+      brickwall.ratio.value = 20;
+      brickwall.attack.value = 0.001;
+      brickwall.release.value = 0.25;
+      this.master.connect(brickwall);
+      brickwall.connect(this.ctx.destination);
+
+      // Shared 1.6 s white-noise buffer reused by every noise sound, the drums, the thruster and the wind.
       const noiseLen = Math.floor(this.ctx.sampleRate * 1.6);
       const nBuf = this.ctx.createBuffer(1, noiseLen, this.ctx.sampleRate);
       const data = nBuf.getChannelData(0);
       for (let i = 0; i < noiseLen; i++) data[i] = Math.random() * 2 - 1;
       this.noiseBuffer = nBuf;
 
-      // Continuous bandpass noise loop for Zero-G Thruster
-      const nSrc = this.ctx.createBufferSource();
-      nSrc.buffer = nBuf;
-      nSrc.loop = true;
-
+      // Zero-G thruster: continuous band-passed noise.
+      const thrusterSrc = this.ctx.createBufferSource();
+      thrusterSrc.buffer = nBuf;
+      thrusterSrc.loop = true;
       this.thrusterFilter = this.ctx.createBiquadFilter();
       this.thrusterFilter.type = 'bandpass';
       this.thrusterFilter.frequency.value = 460;
       this.thrusterFilter.Q.value = 1.6;
-
       this.thrusterGain = this.ctx.createGain();
       this.thrusterGain.gain.value = 0;
-
-      nSrc.connect(this.thrusterFilter);
+      thrusterSrc.connect(this.thrusterFilter);
       this.thrusterFilter.connect(this.thrusterGain);
       this.thrusterGain.connect(this.sfxBus);
-      nSrc.start();
+      thrusterSrc.start();
+
+      // Wind streams: band-passed noise (offset so it never lines up with the thruster) …
+      const windSrc = this.ctx.createBufferSource();
+      windSrc.buffer = nBuf;
+      windSrc.loop = true;
+      this.windFilter = this.ctx.createBiquadFilter();
+      this.windFilter.type = 'bandpass';
+      this.windFilter.frequency.value = 650;
+      this.windFilter.Q.value = 0.8;
+      this.windGain = this.ctx.createGain();
+      this.windGain.gain.value = 0;
+      windSrc.connect(this.windFilter);
+      this.windFilter.connect(this.windGain);
+      this.windGain.connect(this.sfxBus);
+      windSrc.start(0, 0.7);
+
+      // … plus the turbine hum: a low sawtooth with a 6.5 Hz flutter.
+      const hum = this.ctx.createOscillator();
+      hum.type = 'sawtooth';
+      hum.frequency.value = 64;
+      const humLow = this.ctx.createBiquadFilter();
+      humLow.type = 'lowpass';
+      humLow.frequency.value = 190;
+      const flutter = this.ctx.createGain();
+      flutter.gain.value = 0.55;
+      const flutterLfo = this.ctx.createOscillator();
+      flutterLfo.frequency.value = 6.5;
+      const flutterDepth = this.ctx.createGain();
+      flutterDepth.gain.value = 0.42;
+      flutterLfo.connect(flutterDepth);
+      flutterDepth.connect(flutter.gain);
+      this.windHumGain = this.ctx.createGain();
+      this.windHumGain.gain.value = 0;
+      hum.connect(humLow);
+      humLow.connect(flutter);
+      flutter.connect(this.windHumGain);
+      this.windHumGain.connect(this.sfxBus);
+      hum.start();
+      flutterLfo.start();
 
       this.ready = true;
       this.startSequencer();
+      if (this.wantedCue) void this.applyMusicCue();
     } catch {
-      // Headless / blocked audio context gracefully ignored
+      // Headless or blocked audio context: stay silent.
     }
   }
 
@@ -746,17 +848,22 @@ export class GravityAudioEngine {
 
   public setMusicVolume(v: number): void {
     this.musicVolume = Math.max(0, Math.min(1, v));
-    saveAudioSettings({ musicVolume: this.musicVolume, sfxVolume: this.sfxVolume });
+    this.persistVolumes();
     if (this.musicBus && this.ctx) {
       this.musicBus.gain.setTargetAtTime(0.28 * this.musicVolume, this.ctx.currentTime, 0.03);
     }
+    if (this.fileBus && this.ctx) {
+      this.fileBus.gain.setTargetAtTime(this.fileMusicGain(), this.ctx.currentTime, 0.03);
+    }
   }
 
+  /** Effects volume, 0 … 2 (above 1 the effects are compressed louder rather than clipped). */
   public setSfxVolume(v: number): void {
-    this.sfxVolume = Math.max(0, Math.min(1, v));
-    saveAudioSettings({ musicVolume: this.musicVolume, sfxVolume: this.sfxVolume });
+    this.sfxVolume = clampSfxVolume(v);
+    this.persistVolumes();
     if (this.sfxBus && this.ctx) {
-      this.sfxBus.gain.setTargetAtTime(0.62 * this.sfxVolume, this.ctx.currentTime, 0.03);
+      this.sfxBus.gain.setTargetAtTime(0.62 * Math.min(1, this.sfxVolume), this.ctx.currentTime, 0.03);
+      this.applySfxBoost(false);
     }
   }
 
@@ -787,7 +894,13 @@ export class GravityAudioEngine {
 
   public setMusicPaused(paused: boolean): void {
     this.musicPaused = paused;
-    if (paused) this.setThrusterHum(false);
+    if (paused) {
+      this.setThrusterHum(false);
+      this.setWindAmbience(0, false);
+    }
+    if (this.fileBus && this.ctx) {
+      this.fileBus.gain.setTargetAtTime(this.fileMusicGain(), this.ctx.currentTime, 0.12);
+    }
   }
 
   public setThrusterHum(active: boolean): void {
@@ -814,6 +927,8 @@ export class GravityAudioEngine {
       if (!this.ctx || this.ctx.state !== 'running' || this.muted || this.musicPaused || this.musicVolume <= 0.005) {
         return;
       }
+      // A recorded track replaces the sequencer (the boss theme always stays synthesized).
+      if (this.fileMusicActive && !this.bossMode) return;
       const now = this.ctx.currentTime;
       const stepIdx = this.step % 16;
       const barIdx = Math.floor(this.step / 16) % prof.padChords.length;
@@ -825,7 +940,7 @@ export class GravityAudioEngine {
       const arpBar = prof.arpPhrases?.[barIdx % prof.arpPhrases.length] ?? prof.arpOffsets;
       const leadBar = prof.leadPhrases?.[barIdx % prof.leadPhrases.length] ?? prof.leadOffsets;
 
-      // 1. Sub / Warm Bass Voice (long slow swells in calm exploration, tight pulse in boss mode)
+      // 1. Warm bass (long slow swells when calm, tight pulse for the boss).
       const bassOff = bassBar[stepIdx];
       if (bassOff !== null && bassOff !== undefined) {
         const bOsc = this.ctx.createOscillator();
@@ -847,7 +962,7 @@ export class GravityAudioEngine {
         bOsc.stop(now + bassDur + 0.04);
       }
 
-      // 2. Delicate Crystalline Harp / Bell Voice (sparse echoing droplets in calm mode)
+      // 2. Crystalline harp / bell (sparse echoing droplets when calm).
       const arpOff = arpBar[stepIdx];
       if (arpOff !== null && arpOff !== undefined) {
         const aOsc = this.ctx.createOscillator();
@@ -868,7 +983,7 @@ export class GravityAudioEngine {
         aOsc.stop(now + arpDur + 0.04);
       }
 
-      // 3. Slow Lyrical Melodic Lead (8-bar breathing motif with long warm sustain)
+      // 3. Slow lyrical lead (8-bar breathing motif with a long warm sustain).
       const leadOff = leadBar[stepIdx];
       if (leadOff !== null && leadOff !== undefined) {
         const lOsc = this.ctx.createOscillator();
@@ -889,16 +1004,16 @@ export class GravityAudioEngine {
         lOsc.stop(now + leadDur + 0.05);
       }
 
-      // 4. Rhythm Kit (gentle sparse heartbeat pulse in calm exploration, driving kit in boss)
+      // 4. Drums.
       if (prof.kickSteps.includes(stepIdx)) this.kick(now);
       if (prof.snareSteps.includes(stepIdx)) this.snare(now);
       if (prof.hatSteps.includes(stepIdx)) this.hat(now);
 
-      // 5. Lush Slow-Blooming Atmospheric Pad Chord on bar downbeats
+      // 5. Pad chord on each bar's downbeat.
       if (stepIdx === 0) {
         const chord = prof.padChords[barIdx];
-        const padAtk = calm ? 0.65 : 0.34;
-        const padDur = calm ? 3.2 : 1.85;
+        const attack = calm ? 0.65 : 0.34;
+        const dur = calm ? 3.2 : 1.85;
         for (const off of chord) {
           const pOsc = this.ctx.createOscillator();
           const pFlt = this.ctx.createBiquadFilter();
@@ -909,15 +1024,16 @@ export class GravityAudioEngine {
           pFlt.type = 'lowpass';
           pFlt.frequency.value = calm ? 1250 : 2400;
           pG.gain.setValueAtTime(0.001, now);
-          pG.gain.linearRampToValueAtTime(this.bossMode ? 0.028 : 0.036, now + padAtk);
-          pG.gain.exponentialRampToValueAtTime(0.001, now + padDur);
+          pG.gain.linearRampToValueAtTime(this.bossMode ? 0.028 : 0.036, now + attack);
+          pG.gain.exponentialRampToValueAtTime(0.001, now + dur);
           pOsc.connect(pFlt);
           pFlt.connect(pG);
           pG.connect(wetDest);
           pOsc.start(now);
-          pOsc.stop(now + padDur + 0.08);
+          pOsc.stop(now + dur + 0.08);
         }
       }
+
       this.step++;
     }, prof.stepMs);
   }
@@ -1037,116 +1153,34 @@ export class GravityAudioEngine {
   }
 
   public jump(): void {
-    this.tone(220, 620, 0.11, 'triangle', 0.13);
-    this.tone(440, 920, 0.07, 'sine', 0.06, 0.015);
+    this.play(SFX.jump);
   }
 
-  /** Material-responsive footsteps synced to Nova's run stride */
   public footstep(material: FootstepMaterial = 'metal'): void {
-    switch (material) {
-      case 'ice':
-      case 'water_ice': {
-        const base = material === 'water_ice' ? 1140 : 1380;
-        this.tone(base, base * 0.72, 0.042, 'sine', 0.055);
-        this.tone(base * 1.65, base * 1.15, 0.03, 'triangle', 0.045, 0.008);
-        this.noise(0.036, 0.055, material === 'water_ice' ? 3600 : 4500);
-        break;
-      }
-      case 'sticky':
-        this.tone(110, 235, 0.055, 'sine', 0.07);
-        this.noise(0.042, 0.045, 620);
-        break;
-      case 'conveyor':
-        this.tone(240, 125, 0.038, 'triangle', 0.065);
-        this.tone(580, 390, 0.025, 'sine', 0.04, 0.006);
-        this.noise(0.028, 0.04, 1300);
-        break;
-      case 'bridge':
-        this.tone(290, 145, 0.055, 'triangle', 0.075);
-        this.tone(580, 440, 0.045, 'sine', 0.045, 0.005);
-        this.noise(0.025, 0.025, 1650);
-        break;
-      case 'crumble':
-        this.tone(135, 62, 0.05, 'sine', 0.075);
-        this.noise(0.048, 0.06, 820);
-        break;
-      case 'hover':
-        this.tone(330, 165, 0.048, 'sine', 0.065);
-        this.tone(660, 495, 0.032, 'triangle', 0.038, 0.006);
-        break;
-      case 'crate':
-        this.tone(150, 64, 0.054, 'triangle', 0.08);
-        this.tone(270, 150, 0.036, 'sine', 0.045, 0.004);
-        break;
-      case 'metal':
-      default:
-        this.tone(175, 74, 0.045, 'triangle', 0.07);
-        this.noise(0.026, 0.032, 2100);
-        break;
-    }
+    const { patch, pitch } = footstepPatch(material);
+    this.play(patch, { pitch, vary: 0.08 });
   }
 
   public land(material: FootstepMaterial = 'metal'): void {
-    switch (material) {
-      case 'ice':
-      case 'water_ice':
-        this.tone(220, 78, 0.08, 'sine', 0.1);
-        this.tone(1280, 780, 0.055, 'triangle', 0.06, 0.008);
-        this.noise(0.05, 0.065, 3800);
-        break;
-      case 'sticky':
-        this.tone(95, 195, 0.09, 'sine', 0.11);
-        this.noise(0.06, 0.055, 520);
-        break;
-      case 'bridge':
-        this.tone(210, 88, 0.1, 'triangle', 0.11);
-        this.tone(420, 290, 0.075, 'sine', 0.06, 0.01);
-        break;
-      case 'crumble':
-        this.tone(115, 44, 0.095, 'sine', 0.12);
-        this.noise(0.075, 0.08, 760);
-        break;
-      case 'hover':
-        this.tone(250, 110, 0.085, 'sine', 0.11);
-        this.tone(500, 340, 0.06, 'triangle', 0.05, 0.01);
-        break;
-      case 'crate':
-        this.tone(140, 52, 0.095, 'triangle', 0.12);
-        this.tone(240, 115, 0.06, 'sine', 0.055);
-        break;
-      case 'conveyor':
-        this.tone(170, 68, 0.08, 'triangle', 0.11);
-        this.noise(0.04, 0.05, 1250);
-        break;
-      case 'metal':
-      default:
-        this.tone(132, 48, 0.08, 'sine', 0.11);
-        this.noise(0.032, 0.036, 680);
-        break;
-    }
+    const { patch, pitch } = landPatch(material);
+    this.play(patch, { pitch });
   }
 
   public bounce(): void {
-    this.tone(260, 880, 0.16, 'triangle', 0.15, 0, false);
-    this.tone(520, 1180, 0.14, 'sine', 0.1, 0.03, false);
+    this.play(SFX.bounce, { vary: 0.02 });
   }
   public flip(up: boolean): void {
-    this.tone(up ? 280 : 660, up ? 780 : 210, 0.18, 'sine', 0.14);
-    this.tone(up ? 560 : 990, up ? 1120 : 390, 0.16, 'triangle', 0.07, 0.02);
+    this.play(up ? SFX.flipUp : SFX.flipDown, { vary: 0.02 });
   }
   public dash(): void {
-    this.tone(200, 58, 0.11, 'sine', 0.15);
-    this.tone(540, 220, 0.12, 'triangle', 0.11);
-    this.noise(0.14, 0.12, 1800);
+    this.play(SFX.dash);
   }
   public freeze(): void {
-    // Crisp crystalline Zelda Ice Arrow shimmer
-    this.tone(1046.5, 1567.98, 0.16, 'sine', 0.12, 0, false);
-    this.tone(1567.98, 2093.0, 0.22, 'triangle', 0.09, 0.035, false);
-    this.noise(0.09, 0.06, 4100);
+    this.play(SFX.freeze, { vary: 0.01 });
   }
-  public turretFire(): void {
-    this.tone(760, 260, 0.11, 'sawtooth', 0.1);
+  /** `pan`: stereo position of the turret, −1 … 1. */
+  public turretFire(pan = 0): void {
+    this.play(SFX.turretFire, { pan });
   }
   public blinkerPing(): void { this.tone(980, 1420, 0.11, 'sine', 0.07); }
   public blinkerWarp(): void {
@@ -1154,8 +1188,7 @@ export class GravityAudioEngine {
     this.tone(840, 320, 0.14, 'sine', 0.08, 0.04);
   }
   public destroy(): void {
-    this.tone(220, 48, 0.24, 'square', 0.17);
-    this.noise(0.22, 0.18, 850);
+    this.play(SFX.enemyDestroy, { vary: 0.03 });
   }
   public powerUp(): void {
     // Heroic 4-note Nintendo / Zelda "Item Get!" crystalline fanfare (D5 - F#5 - A5 - D6)
@@ -1256,17 +1289,10 @@ export class GravityAudioEngine {
     });
   }
   public celesteDeath(): void {
-    // Punchy scatter pop + sub-bass drop + 3 crystalline burst sparkles
-    this.tone(240, 62, 0.22, 'sawtooth', 0.17);
-    this.noise(0.14, 0.15, 1400);
-    this.tone(720, 320, 0.09, 'triangle', 0.1, 0.02, false);
-    this.tone(540, 210, 0.1, 'sine', 0.09, 0.06, false);
+    this.play(SFX.death, { vary: 0 });
   }
   public celesteReform(): void {
-    // Rapid orb-reassembly shimmer into crisp snap
-    this.tone(440, 880, 0.11, 'sine', 0.11, 0, false);
-    this.tone(660, 1320, 0.12, 'triangle', 0.1, 0.05, false);
-    this.tone(987.77, 1480, 0.09, 'sine', 0.11, 0.11, false);
+    this.play(SFX.reform, { vary: 0 });
   }
   public fastTravelWarp(): void {
     // Breath of the Wild inspired Sheikah teleport harp cascade
@@ -1289,8 +1315,7 @@ export class GravityAudioEngine {
     this.tone(f1, f1 * 1.12, 0.16, 'sine', 0.1, 0.045, false);
   }
   public hurt(): void {
-    this.tone(280, 72, 0.24, 'sawtooth', 0.18);
-    this.noise(0.18, 0.16, 480);
+    this.play(SFX.hurt, { vary: 0.02 });
   }
   public victory(): void {
     [523.25, 659.25, 739.99, 783.99, 1046.5].forEach((f, i) =>
@@ -1304,15 +1329,13 @@ export class GravityAudioEngine {
     this.tone(720, 960, 0.09, 'sine', 0.09, 0.03);
   }
   public slowTime(): void {
-    this.tone(540, 150, 0.36, 'sine', 0.16, 0, false);
-    this.tone(820, 260, 0.3, 'triangle', 0.11, 0.05, false);
+    this.play(SFX.slowTime, { vary: 0 });
   }
   public magnetPulse(attract: boolean): void {
-    this.tone(attract ? 210 : 420, attract ? 410 : 180, 0.12, 'sine', 0.09);
+    this.play(attract ? SFX.magnetAttract : SFX.magnetRepel, { gain: 0.7 });
   }
   public airJump(): void {
-    this.tone(320, 740, 0.13, 'triangle', 0.14);
-    this.noise(0.08, 0.08, 1900);
+    this.play(SFX.airJump, { vary: 0.02 });
   }
   public alarmPing(): void {
     this.tone(1180, 1680, 0.12, 'sine', 0.1, 0, false);
@@ -1322,11 +1345,10 @@ export class GravityAudioEngine {
     this.tone(1040, 520, 0.24, 'triangle', 0.09, 0.05);
   }
   public magnetPull(): void {
-    this.tone(180, 340, 0.16, 'sine', 0.09);
+    this.play(SFX.magnetAttract);
   }
   public magnetRepulse(): void {
-    this.tone(520, 120, 0.24, 'sawtooth', 0.15);
-    this.noise(0.16, 0.12, 1400);
+    this.play(SFX.magnetRepel);
   }
   public mantaBreach(): void {
     this.tone(240, 680, 0.2, 'triangle', 0.14);
@@ -1530,15 +1552,11 @@ export class GravityAudioEngine {
     this.tone(1960, 1180, 0.18, 'sine', 0.08 * m, 0.02);
     this.noise(0.16, 0.16 * m, 2600);
   }
-  // Neural Hack [H] SFX
   public hackConnect(): void {
-    this.tone(420, 960, 0.14, 'triangle', 0.14, 0, false);
-    this.tone(840, 1480, 0.18, 'sine', 0.12, 0.055, false);
-    this.noise(0.08, 0.06, 3200);
+    this.play(SFX.hackConnect, { vary: 0, gain: 1.35 });
   }
   public hackEject(): void {
-    this.tone(860, 280, 0.15, 'triangle', 0.13, 0, false);
-    this.tone(540, 170, 0.18, 'sine', 0.1, 0.04, false);
+    this.play(SFX.hackEject, { vary: 0, gain: 1.3 });
   }
   public hackAction(): void {
     this.tone(620, 1180, 0.11, 'triangle', 0.13);
@@ -1556,25 +1574,26 @@ export class GravityAudioEngine {
     type: OscillatorType,
     vol: number,
     delay = 0,
-    attack = 0.004
+    attack = 0.004,
+    out?: AudioNode | null
   ): void {
     if (!this.ctx || !this.sfxBus || this.muted) return;
     try {
-      const now = this.ctx.currentTime + delay;
+      const t = this.ctx.currentTime + delay;
       const osc = this.ctx.createOscillator();
       const g = this.ctx.createGain();
       osc.type = type;
-      osc.frequency.setValueAtTime(Math.max(28, f0), now);
-      osc.frequency.exponentialRampToValueAtTime(Math.max(24, f1), now + dur);
-      g.gain.setValueAtTime(0.0008, now);
-      g.gain.linearRampToValueAtTime(vol, now + Math.min(attack, dur * 0.35));
-      g.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+      osc.frequency.setValueAtTime(Math.max(28, f0), t);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(24, f1), t + dur);
+      g.gain.setValueAtTime(0.0008, t);
+      g.gain.linearRampToValueAtTime(vol, t + Math.min(attack, dur * 0.35));
+      g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
       osc.connect(g);
-      g.connect(this.sfxBus);
-      osc.start(now);
-      osc.stop(now + dur + 0.015);
+      g.connect(out ?? this.sfxBus);
+      osc.start(t);
+      osc.stop(t + dur + 0.015);
     } catch {
-      // Ignore
+      // Ignore node creation failures.
     }
   }
 
@@ -1673,9 +1692,7 @@ export class GravityAudioEngine {
   }
 
   public slowTimeEnd(): void {
-    this.softTone(110, 880, 0.32, 'sine', 0.1, 0, 0.004);
-    this.softTone(55, 440, 0.32, 'triangle', 0.05, 0, 0.004);
-    this.softTone(1760, 1760, 0.18, 'sine', 0.04, 0.28, 0.004);
+    this.play(SFX.slowTimeEnd, { vary: 0 });
   }
 
   /** Violet crystal: a gravity charge is borrowed. */
@@ -1695,48 +1712,72 @@ export class GravityAudioEngine {
     this.softTone(660, 1320, 0.3, 'sine', 0.025, 0.22, 0.03);
   }
 
-  /** Celeste-style dialogue typewriter keystroke + character vocal formant blip */
-  public dialogueTypeTick(
-    speaker: CutsceneSpeakerId,
-    mood: CutsceneMood = 'calm',
-    char = 'a',
-    charIndex = 0
-  ): void {
-    if (!this.ctx || !this.sfxBus || this.muted) return;
-    const info = computeDialogueCharAudio(char, charIndex, speaker, mood);
-    if (info.silent) return;
+  /**
+   * One blip of dialogue "speech", on the voice bus. Each speaker has its own timbre:
+   * Helios (ai) a soft sine choir, Perigee a broken radio, the system a terminal beep,
+   * Echo an old muffled recording, Nova a bright chirp.
+   */
+  public dialogueTypeTick(speaker: CutsceneSpeakerId, mood: CutsceneMood = 'calm', char = 'a', charIndex = 0): void {
+    if (!this.ctx || !this.sfxBus || this.muted || !/[A-Za-zÀ-ÿ0-9]/.test(char)) return;
     const now = this.ctx.currentTime;
-    if (now - this.lastTypeTickAt < 0.026) return;
+    const minGap =
+      speaker === 'system' ? 0.055 : speaker === 'perigee' ? 0.05 + Math.random() * 0.07 : speaker === 'echo' ? 0.095 : speaker === 'ai' ? 0.088 : 0.075;
+    if (now - this.lastTypeTickAt < minGap) return;
     this.lastTypeTickAt = now;
 
-    const prof = getCutsceneVoiceProfile(speaker, mood);
-    // Crisp tactile typewriter key-click
-    this.noise(0.017, prof.keyClickVol * prof.volMult, prof.keyClickHz * (0.94 + (charIndex % 5) * 0.03));
+    const out = this.voiceBus ?? this.sfxBus;
+    const code = char.toLowerCase().charCodeAt(0);
+    const isVowel = /[aeiouyàâäéèêëîïôöùûü]/i.test(char);
+    const contour = [0, 2, -1, 3, 1, -2, 0, 4][(code + charIndex) % 8];
+    const moodPitch = mood === 'alert' ? 1.12 : mood === 'corrupted' ? 0.94 : 1;
+    const semis = (n: number) => 2 ** (n / 12);
 
-    if (info.isSoftPunct) {
-      this.softTone(info.freqHz, info.freqHz * 0.85, 0.024, 'triangle', 0.045 * prof.volMult, 0, 0.002);
-      return;
-    }
-
-    const baseVol = (speaker === 'sentinel' ? 0.088 : 0.105) * prof.volMult;
-    this.softTone(info.freqHz, info.freqHz * prof.glide, prof.durSec, prof.wave, baseVol, 0, 0.004);
-    this.softTone(
-      info.freqHz * prof.overtoneMult,
-      info.freqHz * prof.overtoneMult * prof.glide,
-      prof.durSec * 0.85,
-      prof.overtoneWave,
-      prof.overtoneVol * prof.volMult,
-      0.004,
-      0.004
-    );
-
-    if (prof.glitchNoise > 0 && charIndex % 3 === 0) {
-      this.noise(0.024, prof.glitchNoise, mood === 'corrupted' ? 3100 : 2400);
+    switch (speaker) {
+      case 'ai': {
+        const f = 300 * moodPitch * semis(contour * 0.5) * (isVowel ? 1.03 : 1);
+        this.voiceTone(f, f * 0.985, 0.11, 'sine', 0.05, 0, 0.014, out, 'lowpass', 1600);
+        this.voiceTone(f * 1.5, f * 1.49, 0.1, 'sine', 0.022, 0.006, 0.016, out, 'lowpass', 2000);
+        this.voiceNoise(0, 0.07, 0.012, 2200, 0.9, out);
+        break;
+      }
+      case 'perigee': {
+        if (Math.random() < 0.18) {
+          this.voiceNoise(0, 0.05, 0.03, 3600, 1.2, out);
+          break;
+        }
+        const jump = [0, 5, -4, 7, -6, 2, 9, -3][Math.floor(Math.random() * 8)];
+        const f = 210 * moodPitch * semis(jump);
+        this.voiceTone(f, f * (Math.random() < 0.5 ? 1.18 : 0.84), 0.06, 'square', 0.03, 0, 0.003, out, 'bandpass', 1300, 3);
+        this.voiceTone(f * 2.01, f * 1.7, 0.045, 'sawtooth', 0.012, 0.012, 0.002, out, 'bandpass', 2400, 4);
+        this.voiceNoise(0, 0.025, 0.028, 3000 + Math.random() * 2000, 2, out);
+        break;
+      }
+      case 'system': {
+        const f = charIndex % 6 === 0 ? 660 : 880;
+        this.voiceTone(f, f, 0.032, 'square', 0.022, 0, 0.002, out, 'lowpass', 3000);
+        break;
+      }
+      case 'echo': {
+        const wow = 1 + 0.05 * Math.sin(charIndex * 0.9);
+        if (Math.random() < 0.15) {
+          this.voiceNoise(0, 0.08, 0.02, 1400, 0.7, out);
+          break;
+        }
+        const f = 240 * wow * semis(contour * 0.4) * moodPitch;
+        this.voiceTone(f, f * 0.96, 0.1, 'triangle', 0.045, 0, 0.012, out, 'lowpass', 900);
+        this.voiceNoise(0, 0.1, 0.014, 4200, 0.6, out);
+        break;
+      }
+      default: {
+        const f = 980 * moodPitch * semis(contour) * (isVowel ? 1.06 : 1);
+        this.voiceTone(f, f * 1.35, 0.05, 'sine', 0.04, 0, 0.004, out);
+        if (isVowel) this.voiceTone(f * 1.5, f * 1.9, 0.03, 'triangle', 0.012, 0.02, 0.003, out);
+      }
     }
   }
 
   public cutsceneLineComplete(): void {
-    this.softTone(660, 990, 0.06, 'sine', 0.07, 0, 0.003);
+    this.softTone(660, 880, 0.04, 'sine', 0.035, 0, 0.003, this.voiceBus);
   }
 
   public cutsceneAdvance(mood: CutsceneMood = 'calm'): void {
@@ -1833,8 +1874,7 @@ export class GravityAudioEngine {
   }
 
   public wallJump(): void {
-    this.softTone(240, 520, 0.09, 'triangle', 0.1, 0, 0.003);
-    this.noise(0.05, 0.055, 1900);
+    this.play(SFX.wallJump);
   }
 
   public wavedash(): void {
@@ -1855,13 +1895,11 @@ export class GravityAudioEngine {
   }
 
   public zipLaunch(): void {
-    this.softTone(220, 740, 0.18, 'sawtooth', 0.095, 0, 0.005);
-    this.noise(0.12, 0.055, 2400);
+    this.play(SFX.zipLaunch);
   }
 
   public grappleSnap(): void {
-    this.softTone(420, 1140, 0.14, 'triangle', 0.11, 0, 0.003);
-    this.softTone(840, 1520, 0.11, 'sine', 0.08, 0.03, 0.003);
+    this.play(SFX.grappleSnap, { gain: 1.3 });
   }
 
   public turboBumper(): void {
@@ -1921,6 +1959,341 @@ export class GravityAudioEngine {
     this.softTone(260, 1240, 0.18, 'sine', 0.13, 0, 0.003);
     this.softTone(1240, 620, 0.16, 'triangle', 0.1, 0.04, 0.003);
     this.noise(0.09, 0.06, 2800);
+  }
+
+  public setVoiceVolume(v: number): void {
+    this.voiceVolume = Math.max(0, Math.min(1, v));
+    this.persistVolumes();
+    if (this.voiceBus && this.ctx) {
+      this.voiceBus.gain.setTargetAtTime(0.62 * this.voiceVolume, this.ctx.currentTime, 0.03);
+    }
+  }
+
+  /** Plays a data patch (see sfxPatches.ts) on the effects bus. */
+  private play(patch: SfxPatch, opts?: PatchOptions): void {
+    if (!this.ctx || !this.sfxBus || this.muted) return;
+    try {
+      playPatch(this.ctx, this.sfxBus, this.noiseBuffer, patch, opts);
+    } catch {
+      // Ignore node creation failures (context closing).
+    }
+  }
+
+  public playNamed(name: SfxName): void {
+    this.play(SFX[name]);
+  }
+
+  public droneShot(pan = 0): void {
+    this.play(SFX.droneShot, { pan });
+  }
+
+  public jumperLeap(pan = 0): void {
+    this.play(SFX.jumperLeap, { pan });
+  }
+
+  public enemyClank(pan = 0): void {
+    this.play(SFX.enemyClank, { pan });
+  }
+
+  /** Airlock doors closing behind the player (chapter change). */
+  public sasClose(): void {
+    this.noise(0.28, 0.07, 620);
+    this.tone(220, 70, 0.3, 'triangle', 0.15, 0, false);
+    this.tone(62, 44, 0.42, 'sine', 0.2, 0.24, false);
+    this.noise(0.09, 0.12, 1400);
+  }
+
+  /** Airlock doors opening on the new chapter. */
+  public sasOpen(): void {
+    this.noise(0.45, 0.06, 2600);
+    this.tone(90, 180, 0.4, 'triangle', 0.1, 0, false);
+    [392, 587.33, 783.99].forEach((f, i) => this.tone(f, f * 1.004, 0.32, 'sine', 0.07, 0.12 + i * 0.08, false));
+  }
+
+  /** The "█" glyph in a dialogue: a burst of static. */
+  public glitchCrackle(): void {
+    if (!this.ctx || this.muted) return;
+    const out = this.voiceBus ?? this.sfxBus;
+    this.voiceNoise(0, 0.03, 0.045, 3400, 1.5, out);
+    this.voiceNoise(0.05, 0.02, 0.035, 5200, 2, out);
+    this.voiceNoise(0.09, 0.04, 0.04, 2400, 1.2, out);
+    this.voiceTone(1800, 900, 0.05, 'square', 0.012, 0.02, 0.002, out, 'bandpass', 2400, 4);
+  }
+
+  /** Nova has no words: when she "speaks", a little two-note hum. */
+  public novaHum(): void {
+    if (!this.ctx || this.muted) return;
+    const out = this.voiceBus ?? this.sfxBus;
+    this.voiceTone(760, 620, 0.12, 'sine', 0.035, 0, 0.01, out);
+    this.voiceTone(640, 900, 0.14, 'sine', 0.03, 0.15, 0.01, out);
+  }
+
+  private voiceTone(
+    f0: number,
+    f1: number,
+    dur: number,
+    type: OscillatorType,
+    vol: number,
+    delay: number,
+    attack: number,
+    out: AudioNode | null,
+    filterType?: BiquadFilterType,
+    filterHz = 2000,
+    filterQ = 0.7
+  ): void {
+    if (!this.ctx || !out) return;
+    try {
+      const t = this.ctx.currentTime + delay;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(Math.max(28, f0), t);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(24, f1), t + dur);
+      g.gain.setValueAtTime(0.0008, t);
+      g.gain.linearRampToValueAtTime(vol, t + Math.min(attack, dur * 0.4));
+      g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+      if (filterType) {
+        const f = this.ctx.createBiquadFilter();
+        f.type = filterType;
+        f.frequency.value = filterHz;
+        f.Q.value = filterQ;
+        osc.connect(f);
+        f.connect(g);
+      } else {
+        osc.connect(g);
+      }
+      g.connect(out);
+      osc.start(t);
+      osc.stop(t + dur + 0.02);
+    } catch {
+      // Ignore node creation failures.
+    }
+  }
+
+  private voiceNoise(delay: number, dur: number, vol: number, freq: number, q: number, out: AudioNode | null): void {
+    if (!this.ctx || !out || !this.noiseBuffer) return;
+    try {
+      const t = this.ctx.currentTime + delay;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const f = this.ctx.createBiquadFilter();
+      f.type = 'bandpass';
+      f.frequency.value = freq;
+      f.Q.value = q;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0008, t);
+      g.gain.linearRampToValueAtTime(vol, t + Math.min(0.01, dur * 0.3));
+      g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+      src.connect(f);
+      f.connect(g);
+      g.connect(out);
+      src.start(t, Math.random() * 1.2, dur + 0.02);
+    } catch {
+      // Ignore node creation failures.
+    }
+  }
+
+  /**
+   * Wind streams: `near` 0…1 is how close the nearest stream is (a soft rumble and turbine hum),
+   * `inStream` whether the player is inside one (a brighter rush).
+   */
+  public setWindAmbience(near: number, inStream: boolean): void {
+    if (!this.ctx || !this.windGain || !this.windFilter || !this.windHumGain) return;
+    const level = this.muted || this.musicPaused ? 0 : Math.max(0, Math.min(1, near));
+    const inside = inStream && level > 0;
+    if (Math.abs(level - this.windLevel.near) < 0.02 && inside === this.windLevel.inStream) return;
+    this.windLevel = { near: level, inStream: inside };
+    const t = this.ctx.currentTime;
+    this.windGain.gain.setTargetAtTime((level * 0.05 + (inside ? 0.085 : 0)) / 3, t, 0.12);
+    this.windFilter.frequency.setTargetAtTime(inside ? 1350 : 520 + 260 * level, t, 0.15);
+    this.windHumGain.gain.setTargetAtTime((level * level * 0.06) / 3, t, 0.15);
+  }
+
+  /** Entering a wind stream. */
+  public windGust(): void {
+    this.sweptNoise(0.34, 0.13 / 3, 380, 1700, 'bandpass', 1.1);
+  }
+
+  /**
+   * Called every frame while playing (and with `active` false in menus): drives the world ambience.
+   * `frame` comes from the renderer (it knows where the camera is, for stereo positions).
+   */
+  public updateWorld(dt: number, zone: ZoneId, frame: AudioFrame | null, active: boolean): void {
+    if (!this.ready || !this.ctx || !this.sfxBus || !this.musicBus || !this.noiseBuffer || this.ctx.state !== 'running') return;
+    if (active) this.setZone(zone);
+    if (!this.world) {
+      try {
+        this.world = new WorldAmbience({ ctx: this.ctx, sfx: this.sfxBus, music: this.musicBus, noise: this.noiseBuffer });
+      } catch {
+        return;
+      }
+    }
+    const audible = active && !this.muted && !this.musicPaused;
+    // The boss theme carries its own tension: no heartbeat on top of it.
+    const f = frame && this.bossMode ? { ...frame, tension: 0 } : frame;
+    this.world.update(Math.min(0.1, dt), zone, f, audible);
+  }
+
+  /** Leaving play (pause, menu, game over): fade the ambience and the wind out. */
+  public silenceWorld(): void {
+    if (this.world && this.ctx?.state === 'running') this.world.update(0, this.zone, null, false);
+    this.setWindAmbience(0, false);
+  }
+
+  /** Chooses the recorded-music cue (see musicCues.ts); null falls back to the sequencer. */
+  public setMusicCue(cue: string | null): void {
+    if (cue === this.wantedCue) return;
+    this.wantedCue = cue;
+    if (this.ready && this.ctx) void this.applyMusicCue();
+  }
+
+  /** 0…1: volume of the chapter theme's intensity layer (full while the player is moving). */
+  public setMusicIntensity(v: number): void {
+    const level = Math.max(0, Math.min(1, v));
+    if (Math.abs(level - this.musicIntensity) < 0.02) return;
+    this.musicIntensity = level;
+    const layer = this.fileVoices?.layerGain;
+    if (layer && this.ctx) layer.gain.setTargetAtTime(level, this.ctx.currentTime, 0.8);
+  }
+
+  private fileMusicGain(): number {
+    return this.musicPaused ? 0 : 0.9 * this.musicVolume;
+  }
+
+  /** fetch, with an XHR fallback for file:// pages (the desktop build). */
+  private async loadArrayBuffer(url: string): Promise<ArrayBuffer | null> {
+    try {
+      const res = await fetch(url);
+      if (res.ok) return await res.arrayBuffer();
+    } catch {
+      // Fall through to XHR.
+    }
+    return new Promise((resolve) => {
+      try {
+        const xhr = new XMLHttpRequest();
+        xhr.open('GET', url);
+        xhr.responseType = 'arraybuffer';
+        xhr.onload = () => resolve(xhr.status === 0 || xhr.status === 200 ? (xhr.response as ArrayBuffer) : null);
+        xhr.onerror = () => resolve(null);
+        xhr.send();
+      } catch {
+        resolve(null);
+      }
+    });
+  }
+
+  private loadManifest(): Promise<void> {
+    this.manifestLoading ??= (async () => {
+      const buf = await this.loadArrayBuffer('music/music.json');
+      try {
+        const parsed = buf ? (JSON.parse(new TextDecoder().decode(buf)) as MusicManifest) : null;
+        this.musicManifest = parsed && parsed.tracks ? parsed : null;
+      } catch {
+        this.musicManifest = null;
+      }
+    })();
+    return this.manifestLoading;
+  }
+
+  private loadTrack(name: string): Promise<AudioBuffer | null> {
+    const track = this.musicManifest?.tracks[name];
+    if (!track || !this.ctx) return Promise.resolve(null);
+    let pending = this.bufferCache.get(name);
+    if (!pending) {
+      const ctx = this.ctx;
+      pending = this.loadArrayBuffer(`music/${track.file}`).then((buf) => (buf ? ctx.decodeAudioData(buf).catch(() => null) : null));
+      this.bufferCache.set(name, pending);
+    }
+    return pending;
+  }
+
+  private startVoice(name: string, buffer: AudioBuffer, at: number, level: number): { src: AudioBufferSourceNode; gain: GainNode } {
+    const ctx = this.ctx!;
+    const track = this.musicManifest!.tracks[name];
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.loop = true;
+    src.loopStart = Math.max(0, track.loopStart ?? 0);
+    src.loopEnd = track.loopEnd && track.loopEnd > src.loopStart ? track.loopEnd : buffer.duration;
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    gain.gain.setTargetAtTime(level * (track.gain ?? 1), at, 0.45);
+    src.connect(gain);
+    gain.connect(this.fileBus!);
+    src.start(at);
+    return { src, gain };
+  }
+
+  private fadeOutVoices(at: number): void {
+    const v = this.fileVoices;
+    if (!v) return;
+    for (const [src, gain] of [
+      [v.base, v.baseGain],
+      [v.layer, v.layerGain],
+    ] as const) {
+      if (!src || !gain) continue;
+      gain.gain.cancelScheduledValues(at);
+      gain.gain.setTargetAtTime(0, at, 0.35);
+      try {
+        src.stop(at + 2);
+      } catch {
+        // Already stopped.
+      }
+    }
+    this.fileVoices = null;
+  }
+
+  private async applyMusicCue(): Promise<void> {
+    if (this.musicManifest === undefined) await this.loadManifest();
+    const cue = this.wantedCue;
+    if (!this.ctx || !this.fileBus) return;
+    const tracks = cue ? cueTracks(cue) : null;
+    if (!(tracks && this.musicManifest?.tracks[tracks.base])) {
+      // No recording for this cue: back to the synthesized zone theme.
+      this.fadeOutVoices(this.ctx.currentTime);
+      this.fileCue = null;
+      if (this.fileMusicActive) {
+        this.fileMusicActive = false;
+        if (!this.bossMode) this.startSequencer();
+      }
+      return;
+    }
+    if (cue === this.fileCue) return;
+    const [base, layer] = await Promise.all([
+      this.loadTrack(tracks.base),
+      tracks.layer && this.musicManifest?.tracks[tracks.layer] ? this.loadTrack(tracks.layer) : Promise.resolve(null),
+    ]);
+    if (this.wantedCue !== cue || !base) return;
+    const at = this.ctx.currentTime + 0.05;
+    this.fadeOutVoices(at);
+    const baseVoice = this.startVoice(tracks.base, base, at, 1);
+    const layerVoice = layer && tracks.layer ? this.startVoice(tracks.layer, layer, at, this.musicIntensity) : null;
+    this.fileVoices = { base: baseVoice.src, baseGain: baseVoice.gain, layer: layerVoice?.src, layerGain: layerVoice?.gain };
+    this.fileCue = cue;
+    this.fileMusicActive = true;
+    // Keep the cache small: the two current tracks plus a few recent ones.
+    const keep = new Set([tracks.base, tracks.layer]);
+    for (const name of [...this.bufferCache.keys()]) {
+      if (!keep.has(name) && this.bufferCache.size > 4) this.bufferCache.delete(name);
+    }
+  }
+
+  /** Above 100 % effects volume: heavier compression and make-up gain, with a limiter to stay clean. */
+  private applySfxBoost(immediate: boolean): void {
+    if (!this.ctx || !this.sfxComp || !this.sfxOut || !this.sfxLimiter) return;
+    const boost = Math.max(0, this.sfxVolume - 1);
+    const set = (param: AudioParam, value: number) => {
+      if (immediate) param.value = value;
+      else param.setTargetAtTime(value, this.ctx!.currentTime, 0.05);
+    };
+    set(this.sfxComp.threshold, -13 - 11 * boost);
+    set(this.sfxComp.ratio, 5.5 + 1.5 * boost);
+    set(this.sfxOut.gain, 1 + 2 * boost);
+    set(this.sfxLimiter.threshold, -3 * boost);
+  }
+
+  private persistVolumes(): void {
+    saveAudioSettings({ musicVolume: this.musicVolume, sfxVolume: this.sfxVolume, voiceVolume: this.voiceVolume });
   }
 }
 
