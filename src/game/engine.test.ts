@@ -2712,7 +2712,8 @@ test('Switch Blocks flip ON/OFF on Switch contact with anti-crush ghosting, and 
   sim.tiles[9][8] = TileType.SWITCH_TRIG;
   sim.player.x = 9.05 * 64;
   sim.player.y = 10 * 64 - sim.player.h * 0.5;
-  sim.player.vx = -320; // selectors fire on an impact (running into it), not on resting contact
+  sim.player.vx = -320;
+  sim.switchContact = false; // she was moved away from the first selector: the new one fires on touch
   sim.step(1 / 60, { ...idleInput, left: true });
   assert.equal(sim.switchBlockOn, true, 'Switch must flip back ON');
   assert.equal(sim.switchGhostSet.has(9 * 24 + 9), true, 'Overlapping Switch Block A must enter anti-crush ghost set');
@@ -6578,15 +6579,74 @@ test('Chapter V (Zéro Absolu): live physics verify C02 Cryo Piston catapult, C0
   assert.equal(sim11.keysHeld, 1, 'C11: Chrono-Snap must preserve the collected Key to unlock KEY_DOOR');
 });
 
+// --- Dash, springs and selectors (requested rules) ---------------------------------------------
 
+/** A 30×12 test room with a full floor (row 10); Nova stands on it at column `col`. */
+function flatRoomSim(edit: (tiles: number[][]) => void, col: number): GameSimulation {
+  const lvl = createEmptyLevel('Rules', 0, 30, 12);
+  for (let c = 1; c < 29; c++) lvl.tiles[10][c] = TileType.SOLID;
+  edit(lvl.tiles);
+  lvl.abilities = { ...lvl.abilities, dash: true };
+  const sim = new GameSimulation(lvl);
+  for (let i = 0; i < 10; i++) sim.step(1 / 60, idleInput);
+  sim.player.x = col * TILE_SIZE;
+  sim.player.y = 10 * TILE_SIZE - sim.player.h * 0.5 - 0.01;
+  sim.player.vx = 0;
+  sim.player.vy = 0;
+  sim.step(1 / 60, idleInput);
+  return sim;
+}
 
+test('Dash breaks every cracked wall and glass block it runs into, without stopping', () => {
+  const sim = flatRoomSim((t) => {
+    for (const r of [8, 9]) {
+      t[r][9] = TileType.CRACK;
+      t[r][10] = TileType.CRACK;
+      t[r][11] = TileType.GLASS;
+    }
+  }, 8.6);
+  const startX = sim.player.x;
+  sim.triggerDash({ ...idleInput, right: true });
+  for (let i = 0; i < 40; i++) sim.step(1 / 60, idleInput);
+  assert.equal(sim.tiles[9][9], TileType.AIR, 'first wall broken');
+  assert.equal(sim.tiles[9][10], TileType.AIR, 'the wall right behind it is broken by the same dash');
+  assert.equal(sim.glassBlocks.find((g) => g.col === 11 && g.row === 9)?.state, 'shattered', 'glass on the way breaks too');
+  assert.equal(sim.tiles[8][9], TileType.CRACK, 'blocks Nova did not touch stay');
+  assert.ok(sim.player.x > startX + 2.5 * TILE_SIZE, `the dash went on through (moved ${((sim.player.x - startX) / TILE_SIZE).toFixed(2)} tiles)`);
+});
 
+test('A spring gives the dash back', () => {
+  const sim = flatRoomSim((t) => {
+    t[9][14] = TileType.BOUNCE;
+  }, 14.5);
+  sim.player.y -= 2 * TILE_SIZE;
+  sim.player.vy = 200;
+  sim.player.airDashUsed = true;
+  sim.player.dashCd = 0.5;
+  let launched = false;
+  for (let i = 0; i < 40 && !launched; i++) {
+    sim.step(1 / 60, idleInput);
+    launched = sim.player.vy < -700;
+  }
+  assert.ok(launched, 'the spring launched Nova');
+  assert.equal(sim.player.airDashUsed, false, 'dash available again');
+  assert.equal(sim.player.dashCd, 0, 'no cooldown left');
+});
 
-
-
-
-
-
-
-
-
+test('Selector: pushing against one fires it once; leaving and coming back fires it again', () => {
+  const sim = flatRoomSim((t) => {
+    t[9][12] = TileType.SWITCH_TRIG;
+  }, 10.5);
+  const run = (input: InputState, frames: number) => {
+    let n = 0;
+    for (let i = 0; i < frames; i++) {
+      const before = sim.switchBlockOn;
+      sim.step(1 / 60, input);
+      if (sim.switchBlockOn !== before) n++;
+    }
+    return n;
+  };
+  assert.equal(run({ ...idleInput, right: true }, 90), 1, 'running into it and holding against it: one toggle');
+  assert.equal(run({ ...idleInput, left: true }, 20), 0, 'walking away does nothing');
+  assert.equal(run({ ...idleInput, right: true }, 60), 1, 'coming back: one more toggle');
+});

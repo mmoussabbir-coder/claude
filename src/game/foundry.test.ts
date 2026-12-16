@@ -55,7 +55,7 @@ for (const def of CH5_ROOMS) {
   });
 }
 
-test('Selectors: a respawn puts them back as they were at the anchor; resting on one does not toggle it', () => {
+test('Selectors: a respawn puts them back as they were at the anchor; one touch fires one toggle', () => {
   const room = world.rooms.find((r) => r.level.id === 'pw_g4_selecteur')!;
   const sim = makeRoomSim(room, optsFor('pw_g4_selecteur'));
   const idle = { left: false, right: false, up: false, down: false, jumpHeld: false, dashHeld: false } as never;
@@ -67,16 +67,29 @@ test('Selectors: a respawn puts them back as they were at the anchor; resting on
   assert.equal(sim.celesteRespawn, null, 'The respawn finished');
   assert.equal(sim.switchBlockOn, true, 'Selectors are back as they were when the room was entered');
 
-  // Standing on a selector (no impact) must not keep toggling it.
+  // Landing on a selector fires it once; staying on it fires nothing more; leaving and coming back
+  // fires it again.
   const z = { col: 8, row: 11 }; // the first selector of The Selector
-  sim.player.x = (z.col + 0.5) * 64;
-  sim.player.y = z.row * 64 - sim.player.h * 0.5 - 1;
-  sim.player.vx = 0;
-  sim.player.vy = 0;
+  const dropOnto = (heightTiles: number) => {
+    sim.player.x = (z.col + 0.5) * 64;
+    sim.player.y = (z.row - heightTiles) * 64 - sim.player.h * 0.5;
+    sim.player.vx = 0;
+    sim.player.vy = 0;
+  };
+  const toggles = (frames: number) => {
+    let n = 0;
+    for (let i = 0; i < frames; i++) {
+      const before = sim.switchBlockOn;
+      sim.step(1 / 60, idle);
+      if (sim.switchBlockOn !== before) n++;
+    }
+    return n;
+  };
   sim.switchToggleCd = 0;
-  const before = sim.switchBlockOn;
-  for (let i = 0; i < 90; i++) sim.step(1 / 60, idle);
-  assert.equal(sim.switchBlockOn, before, 'Resting on a selector leaves it alone');
+  dropOnto(1);
+  assert.equal(toggles(120), 1, 'landing fires it once, then two seconds standing on it fire nothing');
+  dropOnto(2); // she leaves it (up in the air) and lands on it again
+  assert.equal(toggles(120), 1, 'coming back fires it again, once');
 });
 
 test('Spring: a conveyor that sets Nova down on a floor pad still launches her', () => {

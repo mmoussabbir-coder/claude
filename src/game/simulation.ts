@@ -893,6 +893,10 @@ export class GameSimulation {
   public unlockedKeyDoors = new Set<number>();
   public switchBlockOn = true;
   public switchToggleCd = 0;
+  /** Nova was against a selector after the last move: it fires again only once she has left it. */
+  public switchContact = false;
+  /** worldTime of the last block a dash broke (one impact freeze per dash). */
+  public lastDashBreakTime = -1;
   public switchFlashTimer = 0;
   public switchGhostSet = new Set<number>();
   public bounceAnimMap = new Map<number, number>();
@@ -1317,6 +1321,8 @@ export class GameSimulation {
             // Back to the charge held when the anchor was taken, and every crystal is ready again.
             p.gravCharge = this.anchorGravCharge;
             this.setSwitchStateQuiet(this.anchorSwitchOn);
+            // Respawning onto a selector does not fire it: step off first.
+            this.switchContact = true;
             for (const dc of this.dashCrystals) {
               dc.active = true;
               dc.respawnTimer = 0;
@@ -2301,6 +2307,8 @@ export class GameSimulation {
       p.grounded = false;
       p.dashTimer = 0;
       p.bounceLockTimer = 0.28;
+      // A spring gives the dash back, like landing does.
+      this.refillDash(true);
       p.airJumpsLeft = this.level.abilities.doubleJump ? 1 : 0;
       if (hitInfo.bounceCol >= 0 && hitInfo.bounceRow >= 0) {
         this.bounceAnimMap.set(hitInfo.bounceRow * this.level.cols + hitInfo.bounceCol, 0.36);
@@ -2318,7 +2326,8 @@ export class GameSimulation {
       p.grounded = false;
       p.dashTimer = 0;
       p.bounceLockTimer = wasSlam ? 0.48 : 0.38;
-      if (wasSlam) this.refillDash(true);
+      // A spring gives the dash back, like landing does.
+      this.refillDash(true);
       p.airJumpsLeft = this.level.abilities.doubleJump ? 1 : 0;
       if (hitInfo.bounceCol >= 0 && hitInfo.bounceRow >= 0) {
         this.bounceAnimMap.set(hitInfo.bounceRow * this.level.cols + hitInfo.bounceCol, 0.36);
@@ -3710,6 +3719,7 @@ export class GameSimulation {
           this.precisionAnchorPending = true;
           // Each room starts with its switch blocks in their initial state.
           this.setSwitchStateQuiet(true);
+          this.switchContact = true;
         }
         this.currentRegionId = reg.id;
         this.visitedRegionIds.add(reg.id);

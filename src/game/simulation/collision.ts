@@ -5,11 +5,6 @@ import { Rotation, TILE_SIZE, TileType } from '../types';
 import type { GameSimulation, InputState } from '../simulation';
 import { clamp } from './helpers';
 
-/**
- * Speed (px/s) Nova must hit a selector with to fire it. Resting on it, or pushing against it, only
- * builds up one frame of gravity or acceleration (under 60 px/s), so it does not keep toggling it.
- */
-const SWITCH_IMPACT_SPEED = 150;
 
 export function getNeighborCellInfo(this: GameSimulation, c: number, r: number): { tile: TileType; rot: Rotation; inNeighbor: boolean } | null {
   if (!this.worldMode || this.edgeNeighbors.length === 0) return null;
@@ -413,6 +408,8 @@ export function resolveGridCollisions(this: GameSimulation,
   let bounceLaunchY = 0;
   let bounceCol = -1;
   let bounceRow = -1;
+  // First selector Nova is pressed against during this move (see the end of this function).
+  let switchTouch: { c: number; r: number } | null = null;
 
   // Velocity sub-stepping prevents tunneling during high-speed Dash (820px/s) or Bounce (920px/s)
   const maxDisp = Math.max(Math.abs(ent.vx * dt), Math.abs(ent.vy * dt));
@@ -434,8 +431,8 @@ export function resolveGridCollisions(this: GameSimulation,
         if (!inCur && !nbInfo) continue;
         const t = inCur ? this.tiles[r][rightC] : nbInfo!.tile;
         const rot = inCur ? (((this.rotations[r]?.[rightC] ?? 0) & 3) as Rotation) : nbInfo!.rot;
-        if (inCur && isPlayer && this.player.dashTimer > 0 && this.player.dashDirX > 0.25 && t === TileType.CRACK) {
-          this.shatterCrackTile(rightC, r);
+        if (inCur && isPlayer && this.player.dashTimer > 0 && this.player.dashDirX > 0.25 && this.isDashBreakable(rightC, r)) {
+          this.dashBreakAt(rightC, r);
           continue;
         }
         if (inCur && isPlayer && t === TileType.KEY_DOOR && !this.unlockedKeyDoors.has(r * this.level.cols + rightC)) {
@@ -468,12 +465,9 @@ export function resolveGridCollisions(this: GameSimulation,
               break;
             }
           }
-          const impactVxR = ent.vx;
           ent.x = rightC * TILE_SIZE - hw - 0.01;
           ent.vx = isPlayer ? 0 : -ent.vx * 0.3;
-          if (inCur && isPlayer && t === TileType.SWITCH_TRIG && impactVxR > SWITCH_IMPACT_SPEED) {
-            this.triggerSwitchBlocks(rightC, r);
-          }
+          if (inCur && isPlayer && t === TileType.SWITCH_TRIG) switchTouch ??= { c: rightC, r };
           // Rotated Bounce Pad facing LEFT (rot=3) launches entity LEFT when hit from left side
           if (inCur && t === TileType.BOUNCE && rot === 3) {
             bounceLaunchX = -780;
@@ -513,8 +507,8 @@ export function resolveGridCollisions(this: GameSimulation,
         if (!inCur && !nbInfo) continue;
         const t = inCur ? this.tiles[r][leftC] : nbInfo!.tile;
         const rot = inCur ? (((this.rotations[r]?.[leftC] ?? 0) & 3) as Rotation) : nbInfo!.rot;
-        if (inCur && isPlayer && this.player.dashTimer > 0 && this.player.dashDirX < -0.25 && t === TileType.CRACK) {
-          this.shatterCrackTile(leftC, r);
+        if (inCur && isPlayer && this.player.dashTimer > 0 && this.player.dashDirX < -0.25 && this.isDashBreakable(leftC, r)) {
+          this.dashBreakAt(leftC, r);
           continue;
         }
         if (inCur && isPlayer && t === TileType.KEY_DOOR && !this.unlockedKeyDoors.has(r * this.level.cols + leftC)) {
@@ -547,12 +541,9 @@ export function resolveGridCollisions(this: GameSimulation,
               break;
             }
           }
-          const impactVxL = ent.vx;
           ent.x = (leftC + 1) * TILE_SIZE + hw + 0.01;
           ent.vx = isPlayer ? 0 : -ent.vx * 0.3;
-          if (inCur && isPlayer && t === TileType.SWITCH_TRIG && impactVxL < -SWITCH_IMPACT_SPEED) {
-            this.triggerSwitchBlocks(leftC, r);
-          }
+          if (inCur && isPlayer && t === TileType.SWITCH_TRIG) switchTouch ??= { c: leftC, r };
           // Rotated Bounce Pad facing RIGHT (rot=1) launches entity RIGHT when hit from right side
           if (inCur && t === TileType.BOUNCE && rot === 1) {
             bounceLaunchX = 780;
@@ -600,8 +591,8 @@ export function resolveGridCollisions(this: GameSimulation,
         if (!inCur && !nbInfo) continue;
         const t = inCur ? this.tiles[botRow][c] : nbInfo!.tile;
         const rot = inCur ? (((this.rotations[botRow]?.[c] ?? 0) & 3) as Rotation) : nbInfo!.rot;
-        if (inCur && isPlayer && (this.player.slamming || (this.player.dashTimer > 0 && this.player.dashDirY > 0.25)) && t === TileType.CRACK) {
-          this.shatterCrackTile(c, botRow);
+        if (inCur && isPlayer && (this.player.slamming || (this.player.dashTimer > 0 && this.player.dashDirY > 0.25)) && this.isDashBreakable(c, botRow)) {
+          this.dashBreakAt(c, botRow);
           continue;
         }
         if (inCur && isPlayer && t === TileType.KEY_DOOR && !this.unlockedKeyDoors.has(botRow * this.level.cols + c)) {
@@ -621,12 +612,9 @@ export function resolveGridCollisions(this: GameSimulation,
               break;
             }
           }
-          const impactVyD = ent.vy;
           ent.y = botRow * TILE_SIZE - hh - 0.01;
           ent.vy = isPlayer ? 0 : -ent.vy * 0.25;
-          if (inCur && isPlayer && t === TileType.SWITCH_TRIG && impactVyD > SWITCH_IMPACT_SPEED) {
-            this.triggerSwitchBlocks(c, botRow);
-          }
+          if (inCur && isPlayer && t === TileType.SWITCH_TRIG) switchTouch ??= { c, r: botRow };
           if (inCur && t === TileType.BOUNCE && rot === 0) {
             bounceLaunchY = isPlayer && this.player.slamming ? -1200 : -920;
             bounceCol = c;
@@ -721,8 +709,8 @@ export function resolveGridCollisions(this: GameSimulation,
         if (!inCur && !nbInfo) continue;
         const t = inCur ? this.tiles[topRow][c] : nbInfo!.tile;
         const rot = inCur ? (((this.rotations[topRow]?.[c] ?? 0) & 3) as Rotation) : nbInfo!.rot;
-        if (inCur && isPlayer && this.player.dashTimer > 0 && this.player.dashDirY < -0.25 && t === TileType.CRACK) {
-          this.shatterCrackTile(c, topRow);
+        if (inCur && isPlayer && this.player.dashTimer > 0 && this.player.dashDirY < -0.25 && this.isDashBreakable(c, topRow)) {
+          this.dashBreakAt(c, topRow);
           continue;
         }
         if (inCur && isPlayer && t === TileType.KEY_DOOR && !this.unlockedKeyDoors.has(topRow * this.level.cols + c)) {
@@ -742,12 +730,9 @@ export function resolveGridCollisions(this: GameSimulation,
               break;
             }
           }
-          const impactVyU = ent.vy;
           ent.y = (topRow + 1) * TILE_SIZE + hh + 0.01;
           ent.vy = isPlayer ? 0 : -ent.vy * 0.25;
-          if (isPlayer && t === TileType.SWITCH_TRIG && impactVyU < -SWITCH_IMPACT_SPEED) {
-            this.triggerSwitchBlocks(c, topRow);
-          }
+          if (isPlayer && t === TileType.SWITCH_TRIG) switchTouch ??= { c, r: topRow };
           if (t === TileType.BOUNCE && rot === 2) {
             bounceLaunchY = 920;
             bounceCol = c;
@@ -851,6 +836,14 @@ export function resolveGridCollisions(this: GameSimulation,
       bounceRow = r;
       break;
     }
+  }
+
+  // Selectors fire once when Nova starts touching one (landing on it, running or jumping into it).
+  // While she stays against it nothing more happens: to fire it again she leaves it and comes back.
+  // Only the live game move counts (cutscene moves pass no input).
+  if (isPlayer && input) {
+    if (switchTouch && !this.switchContact) this.triggerSwitchBlocks(switchTouch.c, switchTouch.r);
+    this.switchContact = switchTouch !== null;
   }
 
   if (ent.grounded !== undefined) ent.grounded = anyGrounded;

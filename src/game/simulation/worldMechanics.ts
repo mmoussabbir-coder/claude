@@ -186,13 +186,53 @@ export function shatterCrackTile(this: GameSimulation, c: number, r: number): vo
     });
   }
   this.addShockwave(cx, cy, 68, '#ff8a5c', 380);
-  // Cap remaining dash duration so a single dash cleanly breaches the struck wall without piercing distant walls behind it
-  this.player.dashTimer = Math.min(this.player.dashTimer, 0.042);
-  this.hitstop = 0.045;
-  this.trauma = Math.min(1, this.trauma + 0.45);
+  // The dash goes on through: every block it touches breaks (a thick wall, or several in a row).
+  // The impact freeze and the message come once per dash, not once per block.
+  const firstOfDash = this.markDashBreak();
+  if (firstOfDash) this.hitstop = 0.045;
+  this.trauma = Math.min(1, this.trauma + (firstOfDash ? 0.45 : 0.18));
   this.score += 150;
   this.audio?.destroy();
-  this.showToast('Cloison fissurée brisée ! (+150)');
+  if (firstOfDash) this.showToast('Cloison fissurée brisée ! (+150)');
+}
+
+/** Notes a block broken by the dash; true if it is the first one of this dash. */
+export function markDashBreak(this: GameSimulation): boolean {
+  const first = this.worldTime - this.lastDashBreakTime > 0.3;
+  this.lastDashBreakTime = this.worldTime;
+  return first;
+}
+
+/** Blocks a dash smashes through: cracked walls, and glass that is not already broken. */
+export function isDashBreakable(this: GameSimulation, c: number, r: number): boolean {
+  const t = this.tiles[r]?.[c];
+  if (t === TileType.CRACK) return c > 0 && c < this.level.cols - 1 && r > 0 && r < this.level.rows - 1;
+  if (t === TileType.GLASS) {
+    const gb = this.glassBlocks.find((b) => b.col === c && b.row === r);
+    return !!gb && gb.state !== 'shattered';
+  }
+  return false;
+}
+
+/** Breaks a block the dash ran into (see isDashBreakable). Glass reforms later; cracked walls stay open. */
+export function dashBreakAt(this: GameSimulation, c: number, r: number): void {
+  const t = this.tiles[r]?.[c];
+  if (t === TileType.CRACK) {
+    this.shatterCrackTile(c, r);
+    return;
+  }
+  if (t !== TileType.GLASS) return;
+  const gb = this.glassBlocks.find((b) => b.col === c && b.row === r);
+  if (!gb || gb.state === 'shattered') return;
+  gb.state = 'shattered';
+  gb.timer = 3.5;
+  const gx = (c + 0.5) * TILE_SIZE;
+  const gy = (r + 0.5) * TILE_SIZE;
+  this.audio?.glassShatter();
+  this.spawnParticles(gx, gy, 16, '#bae6fd', 230, 0.45, 3.6, 260, 'shard');
+  const firstOfDash = this.markDashBreak();
+  if (firstOfDash) this.hitstop = 0.035;
+  this.trauma = Math.min(1, this.trauma + (firstOfDash ? 0.3 : 0.12));
 }
 
 /**
@@ -512,7 +552,12 @@ export function updateNewPlatformingBlocks(this: GameSimulation, dt: number, wor
       }
     } else if (gb.state === 'shattered') {
       gb.timer -= worldDt;
-      if (gb.timer <= 0) {
+      // Never reform around Nova: wait until she is out of the cell.
+      const p = this.player;
+      const inside =
+        Math.abs(p.x - (gb.col + 0.5) * TILE_SIZE) < TILE_SIZE * 0.5 + p.w * 0.5 &&
+        Math.abs(p.y - (gb.row + 0.5) * TILE_SIZE) < TILE_SIZE * 0.5 + p.h * 0.5;
+      if (gb.timer <= 0 && !inside) {
         gb.state = 'solid';
         gb.timer = 0;
         const gx = (gb.col + 0.5) * TILE_SIZE;
