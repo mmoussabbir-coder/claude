@@ -422,9 +422,10 @@ test('Studio worlds: a draft from a template is its own world, never the game', 
   assert.equal(DRAFT_TEMPLATES.length, 6);
 });
 
-test('Camera: the play view shows 20 rows of tiles, never zooms in, and bubbles follow the zoom-out', () => {
-  assert.equal(viewScaleFor(1280), 1, 'tall screens: 20 rows fit at full size');
-  assert.equal(viewScaleFor(1080), 1080 / 1280);
+test('Camera: the play view shows 16 rows of tiles (one room), never zooms in, and bubbles follow the zoom-out', () => {
+  assert.equal(viewScaleFor(1080), 1, 'full HD: a room already fits at full size');
+  assert.equal(viewScaleFor(1024), 1);
+  assert.equal(viewScaleFor(769), 769 / 1024, 'a smaller window: about 75 %');
   assert.equal(viewScaleFor(400), 0.6, 'tiny windows: never below 0.6');
   assert.equal(viewScaleFor(0), 1);
   const sim = { player: { x: 0, y: 0, h: 40 }, storyTriggers: [], camera: { x: 400, y: 100 }, cameraZoom: 1 };

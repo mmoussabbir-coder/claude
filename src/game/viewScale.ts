@@ -6,8 +6,11 @@
 
 import { TILE_SIZE } from './types';
 
-/** Rows of tiles visible from top to bottom of the screen. */
-export const VISIBLE_ROWS = 20;
+/**
+ * Rows of tiles visible from top to bottom of the screen: the height of a campaign room, so a whole
+ * room fits without the world looking far away (20 rows felt too zoomed out in a small window).
+ */
+export const VISIBLE_ROWS = 16;
 /** Never shrink the world below this (very short windows would make Nova tiny). */
 const MIN_SCALE = 0.6;
 
