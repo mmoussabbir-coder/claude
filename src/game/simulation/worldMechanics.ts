@@ -195,6 +195,24 @@ export function shatterCrackTile(this: GameSimulation, c: number, r: number): vo
   this.showToast('Cloison fissurée brisée ! (+150)');
 }
 
+/**
+ * Sets the switch blocks without the toggle effects (precision rules put them back as they were when
+ * the room was entered). A block that turns solid around Nova stays passable until she steps out.
+ */
+export function setSwitchStateQuiet(this: GameSimulation, on: boolean): void {
+  if (this.switchBlockOn === on) return;
+  this.switchBlockOn = on;
+  const p = this.player;
+  const hw = p.w * 0.5 - 2;
+  const hh = p.h * 0.5 - 2;
+  const activeType = on ? TileType.SWITCH_A : TileType.SWITCH_B;
+  for (let r = Math.max(0, Math.floor((p.y - hh) / TILE_SIZE)); r <= Math.min(this.level.rows - 1, Math.floor((p.y + hh) / TILE_SIZE)); r++) {
+    for (let c = Math.max(0, Math.floor((p.x - hw) / TILE_SIZE)); c <= Math.min(this.level.cols - 1, Math.floor((p.x + hw) / TILE_SIZE)); c++) {
+      if (this.tiles[r][c] === activeType) this.switchGhostSet.add(r * this.level.cols + c);
+    }
+  }
+}
+
 export function triggerSwitchBlocks(this: GameSimulation, hitCol: number, hitRow: number): void {
   if (this.switchToggleCd > 0) return;
   this.switchBlockOn = !this.switchBlockOn;

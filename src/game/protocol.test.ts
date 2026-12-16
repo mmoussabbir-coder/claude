@@ -32,17 +32,17 @@ function startCampaign(): GameSimulation {
   return sim;
 }
 
-test('Protocol world: 59 precision rooms in 4 chapters, 13 story scenes, no overlaps', () => {
+test('Protocol world: 72 precision rooms in 5 chapters (the demo’s 4 + La Fonderie), 18 story scenes, no overlaps', () => {
   setLang('fr');
   const world = createProtocolWorld();
   assert.equal(world.id, PROTOCOL_WORLD_ID);
-  assert.equal(world.rooms.length, 59);
-  assert.equal(world.cutscenes.length, 13);
+  assert.equal(world.rooms.length, 72);
+  assert.equal(world.cutscenes.length, 18);
   assert.equal(world.startRoomId, 'pw_c1_eveil');
   assert.equal(world.startAbilities.dash, true);
   assert.equal(world.startAbilities.gravityFlip, false, 'Gravity is earned in chapter 3');
 
-  const zoneByPrefix: Record<string, number> = { pw_c: 0, pw_d: 1, pw_e: 3, pw_f: 4 };
+  const zoneByPrefix: Record<string, number> = { pw_c: 0, pw_d: 1, pw_e: 3, pw_f: 4, pw_g: 5 };
   const counts: Record<number, number> = {};
   const ids = new Set<string>();
   for (const { level } of world.rooms) {
@@ -52,7 +52,7 @@ test('Protocol world: 59 precision rooms in 4 chapters, 13 story scenes, no over
     ids.add(level.id);
     counts[level.zone] = (counts[level.zone] ?? 0) + 1;
   }
-  assert.deepEqual(counts, { 0: 10, 1: 22, 3: 20, 4: 7 });
+  assert.deepEqual(counts, { 0: 10, 1: 22, 3: 20, 4: 7, 5: 13 });
 
   // Rooms never overlap in world space.
   for (let i = 0; i < world.rooms.length; i++) {
@@ -77,7 +77,7 @@ test('Protocol world: 59 precision rooms in 4 chapters, 13 story scenes, no over
     assert.ok(scene.steps.length > 0);
   }
   const props = world.rooms.flatMap((r) => r.level.entities.filter((e) => e.prop).map((e) => e.prop));
-  assert.equal(props.length, 7);
+  assert.equal(props.length, 10);
   assert.ok(props.every((p) => p === 'terminal' || p === 'nova_carcass'));
 });
 
@@ -88,16 +88,18 @@ test('Protocol world: room names follow the language', () => {
   });
   assert.equal(protocolRoomLabel('pw_c1_eveil', 'en')?.name, 'THE FALL — Awakening');
   assert.equal(protocolRoomLabel('pw_f7_examen', 'en')?.name, 'ZERO POINT — The Exam');
+  assert.equal(protocolRoomLabel('pw_g4_selecteur', 'fr')?.name, 'LA FONDERIE — Le Sélecteur');
+  assert.equal(protocolRoomLabel('pw_g4_selecteur', 'en')?.name, 'THE FOUNDRY — The Selector');
   assert.equal(protocolRoomLabel('room_elsewhere', 'en'), null);
 });
 
 test('Protocol world: compiled playfield keeps precision and links each chapter by an airlock', () => {
   const sim = startCampaign();
   assert.equal(sim.level.precision, true, 'The continuous playfield must keep precision rules');
-  assert.equal(sim.continuousRegions.length, 59);
+  assert.equal(sim.continuousRegions.length, 72);
   const seams = getPortalSeams(sim);
   const links = new Set(seams.map((s) => `${s.a.zone}->${s.b.zone}`));
-  for (const link of ['0->1', '1->3', '3->4']) assert.ok(links.has(link), `missing airlock ${link} (have ${[...links].join(', ')})`);
+  for (const link of ['0->1', '1->3', '3->4', '4->5']) assert.ok(links.has(link), `missing airlock ${link} (have ${[...links].join(', ')})`);
   for (const s of seams) {
     assert.equal(s.a.side, 'right');
     assert.equal(s.b.side, 'left');
@@ -183,19 +185,19 @@ test('Air dash: one per jump, refilled by landing or a dash crystal', () => {
   assert.ok(p.dashTimer > 0, 'Refilled dash fires again');
 });
 
-test('Protocol chapters: 4 groups in order, shard totals add up, locked until reached', () => {
+test('Protocol chapters: 5 groups in order, shard totals add up, locked until reached', () => {
   setLang('fr');
   const world = createProtocolWorld();
   const chapters = chaptersOf(world);
-  assert.deepEqual(chapters.map((c) => c.index), [1, 2, 3, 4]);
-  assert.deepEqual(chapters.map((c) => c.roomIds.length), [10, 22, 20, 7]);
+  assert.deepEqual(chapters.map((c) => c.index), [1, 2, 3, 4, 5]);
+  assert.deepEqual(chapters.map((c) => c.roomIds.length), [10, 22, 20, 7, 13]);
   assert.equal(chapters[0].firstRoomId, world.startRoomId);
   const perChapter = chapters.reduce((sum, c) => sum + shardTotal(world, c), 0);
   assert.equal(perChapter, shardTotal(world, null));
   assert.equal(chapterOfRoom(chapters, chapters[2].roomIds[3])?.index, 3);
 
   const summary = summarizeChapters(world, null, {});
-  assert.deepEqual(summary.map((c) => c.unlocked), [true, false, false, false]);
+  assert.deepEqual(summary.map((c) => c.unlocked), [true, false, false, false, false]);
   assert.ok(summary.every((c) => !c.cleared && c.deaths === 0));
 });
 
@@ -242,7 +244,7 @@ test('Protocol language switch renames rooms and rebuilds cutscenes in place', (
   assert.notEqual(world.rooms[0].level.name, frName);
   assert.equal(world.rooms[0].level.name, protocolRoomLabel(world.rooms[0].level.id, 'en')?.name);
   assert.notDeepEqual(firstLine(), frLine);
-  assert.equal(world.cutscenes.length, 13);
+  assert.equal(world.cutscenes.length, 18);
   setLang('fr');
   relabelProtocolWorld(world);
   assert.equal(world.rooms[0].level.name, frName);

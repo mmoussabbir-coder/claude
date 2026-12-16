@@ -7,6 +7,7 @@
 
 import type { AsciiRoom, ChainedRoom, StoryBeatDef, StoryDef } from './asciiRooms';
 import type { CutsceneSpeakerId } from '../types';
+import { CH5_LABEL, CH5_LABELS_EN, CH5_STORY } from './foundryRooms';
 
 /** World row of the chapter 1 corridor (every room after the first sits on it). */
 export const CH1_ROW = -8;
@@ -1506,7 +1507,7 @@ export const CH4_ROOMS: ChainedRoom[] = [
   {
     id: "pw_f7_examen",
     name: "POINT ZÉRO — L’Examen",
-    hint: "Vent, bulle, vent. Puis la sortie.",
+    hint: "Vent, bulle, vent. Puis la descente.",
     entry: 5,
     exit: 5,
     map: [
@@ -1515,9 +1516,9 @@ export const CH4_ROOMS: ChainedRoom[] = [
       "############################################",
       "##############################DDDDDD########",
       "#..........................................#",
-      "...........................................#",
-      "...........................................#",
-      ".........................................E.#",
+      "............................................",
+      "............................................",
+      "............................................",
       "#######..........AAA.....#####......########",
       "#######..........AAA.....#####......########",
       "#######..........AAA.....#####......########",
@@ -1536,6 +1537,7 @@ export const CHAPTER_LABELS: Record<string, { fr: string; en: string }> = {
   pw_d: { fr: "LE LABO", en: "THE LAB" },
   pw_e: { fr: "LE NOYAU", en: "THE CORE" },
   pw_f: { fr: "POINT ZÉRO", en: "ZERO POINT" },
+  pw_g: CH5_LABEL,
 };
 
 /** English room names and hints (the French ones are in the room definitions). */
@@ -1598,7 +1600,8 @@ export const ROOM_LABELS_EN: Record<string, { name: string; hint?: string }> = {
   pw_f4_vent: { name: "Downdraft", hint: "Wind can do nothing against a dash." },
   pw_f5_repos: { name: "Rest Airlock" },
   pw_f6_ascenseur: { name: "The Lift", hint: "The wind lifts you, the bubble launches you." },
-  pw_f7_examen: { name: "The Exam", hint: "Wind, bubble, wind. Then the exit." },
+  pw_f7_examen: { name: "The Exam", hint: "Wind, bubble, wind. Then the way down." },
+  ...CH5_LABELS_EN,
 };
 
 /** Default speaker names [fr, en]. */
@@ -1813,7 +1816,8 @@ export const STORY: StoryDef[] = [
       { say: "perigee", text: ["À sa place. Dans le noir.", "In their place. In the dark."], mood: "corrupted" },
       { say: "nova", text: ["…", "…"] },
       { fx: "shockwave", color: "#6dffb0" },
-      { card: ["FIN DU PROTOTYPE", "END OF THE PROTOTYPE"], title: ["À SUIVRE", "TO BE CONTINUED"], sub: ["Merci d’avoir joué.", "Thank you for playing."], zone: 4 },
+      { say: "ai", text: ["Le champ tombe. Descends, Nova. Il reste un dernier atelier.", "The field is down. Go down, Nova. One last workshop remains."] },
     ] satisfies StoryBeatDef[],
   },
+  ...CH5_STORY,
 ];

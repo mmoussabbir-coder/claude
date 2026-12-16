@@ -5,6 +5,12 @@ import { Rotation, TILE_SIZE, TileType } from '../types';
 import type { GameSimulation, InputState } from '../simulation';
 import { clamp } from './helpers';
 
+/**
+ * Speed (px/s) Nova must hit a selector with to fire it. Resting on it, or pushing against it, only
+ * builds up one frame of gravity or acceleration (under 60 px/s), so it does not keep toggling it.
+ */
+const SWITCH_IMPACT_SPEED = 150;
+
 export function getNeighborCellInfo(this: GameSimulation, c: number, r: number): { tile: TileType; rot: Rotation; inNeighbor: boolean } | null {
   if (!this.worldMode || this.edgeNeighbors.length === 0) return null;
   const gCol = this.worldCol + c;
@@ -462,9 +468,10 @@ export function resolveGridCollisions(this: GameSimulation,
               break;
             }
           }
+          const impactVxR = ent.vx;
           ent.x = rightC * TILE_SIZE - hw - 0.01;
           ent.vx = isPlayer ? 0 : -ent.vx * 0.3;
-          if (inCur && isPlayer && t === TileType.SWITCH_TRIG) {
+          if (inCur && isPlayer && t === TileType.SWITCH_TRIG && impactVxR > SWITCH_IMPACT_SPEED) {
             this.triggerSwitchBlocks(rightC, r);
           }
           // Rotated Bounce Pad facing LEFT (rot=3) launches entity LEFT when hit from left side
@@ -540,9 +547,10 @@ export function resolveGridCollisions(this: GameSimulation,
               break;
             }
           }
+          const impactVxL = ent.vx;
           ent.x = (leftC + 1) * TILE_SIZE + hw + 0.01;
           ent.vx = isPlayer ? 0 : -ent.vx * 0.3;
-          if (inCur && isPlayer && t === TileType.SWITCH_TRIG) {
+          if (inCur && isPlayer && t === TileType.SWITCH_TRIG && impactVxL < -SWITCH_IMPACT_SPEED) {
             this.triggerSwitchBlocks(leftC, r);
           }
           // Rotated Bounce Pad facing RIGHT (rot=1) launches entity RIGHT when hit from right side
@@ -613,9 +621,10 @@ export function resolveGridCollisions(this: GameSimulation,
               break;
             }
           }
+          const impactVyD = ent.vy;
           ent.y = botRow * TILE_SIZE - hh - 0.01;
           ent.vy = isPlayer ? 0 : -ent.vy * 0.25;
-          if (inCur && isPlayer && t === TileType.SWITCH_TRIG) {
+          if (inCur && isPlayer && t === TileType.SWITCH_TRIG && impactVyD > SWITCH_IMPACT_SPEED) {
             this.triggerSwitchBlocks(c, botRow);
           }
           if (inCur && t === TileType.BOUNCE && rot === 0) {
@@ -733,9 +742,10 @@ export function resolveGridCollisions(this: GameSimulation,
               break;
             }
           }
+          const impactVyU = ent.vy;
           ent.y = (topRow + 1) * TILE_SIZE + hh + 0.01;
           ent.vy = isPlayer ? 0 : -ent.vy * 0.25;
-          if (isPlayer && t === TileType.SWITCH_TRIG) {
+          if (isPlayer && t === TileType.SWITCH_TRIG && impactVyU < -SWITCH_IMPACT_SPEED) {
             this.triggerSwitchBlocks(c, topRow);
           }
           if (t === TileType.BOUNCE && rot === 2) {
@@ -824,6 +834,22 @@ export function resolveGridCollisions(this: GameSimulation,
           }
         }
       }
+    }
+  }
+
+  // Standing in a floor pad's cell without falling or walking into it (a conveyor set Nova down
+  // there, or she stopped on it): the pad still fires. Its 24 px pad fills the cell's bottom.
+  if (bounceLaunchY === 0 && bounceLaunchX === 0 && gDir === 1 && anyGrounded) {
+    const r = Math.floor((ent.y + hh - 1) / TILE_SIZE);
+    const c0 = Math.floor((ent.x - hw + 2) / TILE_SIZE);
+    const c1 = Math.floor((ent.x + hw - 2) / TILE_SIZE);
+    for (let c = c0; c <= c1 && r >= 0 && r < this.level.rows; c++) {
+      if (c < 0 || c >= this.level.cols || this.tiles[r][c] !== TileType.BOUNCE) continue;
+      if (((this.rotations[r]?.[c] ?? 0) & 3) !== 0 || ent.y + hh <= r * TILE_SIZE + 38) continue;
+      bounceLaunchY = isPlayer && this.player.slamming ? -1200 : -920;
+      bounceCol = c;
+      bounceRow = r;
+      break;
     }
   }
 

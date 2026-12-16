@@ -2712,6 +2712,7 @@ test('Switch Blocks flip ON/OFF on Switch contact with anti-crush ghosting, and 
   sim.tiles[9][8] = TileType.SWITCH_TRIG;
   sim.player.x = 9.05 * 64;
   sim.player.y = 10 * 64 - sim.player.h * 0.5;
+  sim.player.vx = -320; // selectors fire on an impact (running into it), not on resting contact
   sim.step(1 / 60, { ...idleInput, left: true });
   assert.equal(sim.switchBlockOn, true, 'Switch must flip back ON');
   assert.equal(sim.switchGhostSet.has(9 * 24 + 9), true, 'Overlapping Switch Block A must enter anti-crush ghost set');

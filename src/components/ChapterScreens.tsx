@@ -130,9 +130,11 @@ export const ChapterSelect: React.FC<ChapterSelectProps> = ({ chapters, currentI
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-5">
-          {chapters.map((c) => {
+          {chapters.map((c, i) => {
             const accent = ZONES[c.chapter.zone]?.accent ?? '#8affc8';
             const isCurrent = currentIndex === c.chapter.index;
+            // An odd last card takes the whole row instead of sitting alone on the left.
+            const wide = chapters.length % 2 === 1 && i === chapters.length - 1;
             return (
               <button
                 key={c.chapter.index}
@@ -140,7 +142,7 @@ export const ChapterSelect: React.FC<ChapterSelectProps> = ({ chapters, currentI
                 disabled={!c.unlocked}
                 autoFocus={isCurrent}
                 onClick={() => c.unlocked && onPick(c.chapter.index)}
-                className={`text-left rounded-lg border p-4 transition-all ${
+                className={`text-left rounded-lg border p-4 transition-all ${wide ? 'sm:col-span-2' : ''} ${
                   c.unlocked ? 'bg-[#0b1129] cursor-pointer hover:-translate-y-0.5 hover:bg-[#111a3a]' : 'bg-[#080c1c] opacity-55 cursor-not-allowed'
                 }`}
                 style={{ borderColor: c.unlocked ? `${accent}${isCurrent ? 'ff' : '77'}` : '#1e2853' }}

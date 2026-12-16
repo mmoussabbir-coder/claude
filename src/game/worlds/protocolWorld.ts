@@ -1,4 +1,5 @@
-// Gravity Protocol — the campaign world of the Windows demo (chapters 1–4, precision rules).
+// Gravity Protocol — the campaign world of the Windows demo (chapters 1–4, precision rules)
+// Chapter 5 (La Fonderie) is ours, after the demo: see foundryRooms.ts.
 //
 // Layout: chapter 1 sits on a fixed corridor; chapter 2 starts right after it; chapters 3 and 4 are
 // each pushed 12 columns further right, and the gap between two chapters is crossed by an airlock
@@ -9,6 +10,7 @@ import { getLang, type Lang } from '../i18n';
 import { applyRoomEdits } from '../roomEdits';
 import { attachStory, buildStoryCutscene, chainRooms, compileAsciiRoom, type AsciiRoom } from './asciiRooms';
 import { CH1_ROOMS, CH2_ROOMS, CH3_ROOMS, CH4_ROOMS, CHAPTER_LABELS, ROOM_LABELS_EN, SPEAKER_NAMES, STORY } from './protocolRooms';
+import { CH5_ROOMS } from './foundryRooms';
 
 export const PROTOCOL_WORLD_ID = 'world_protocol_c1';
 
@@ -25,17 +27,21 @@ function layoutRooms(): Array<{ room: AsciiRoom; zone: ZoneId }> {
   const ch3 = chainRooms(CH3_ROOMS, rightEdge(ch2End) + CHAPTER_GAP, ch2End.y + 3);
   const ch3End = lastOf(ch3);
   const ch4 = chainRooms(CH4_ROOMS, rightEdge(ch3End) + CHAPTER_GAP, ch3End.y + 9);
+  const ch4End = lastOf(ch4);
+  // Chapter 5 (ours, after the demo): its entrance lines up with Zero Point's last opening (row 5).
+  const ch5 = chainRooms(CH5_ROOMS, rightEdge(ch4End) + CHAPTER_GAP, ch4End.y + 5);
   return [
     ...CH1_ROOMS.map((room) => ({ room, zone: 0 as ZoneId })),
     ...ch2.map((room) => ({ room, zone: 1 as ZoneId })),
     ...ch3.map((room) => ({ room, zone: 3 as ZoneId })),
     ...ch4.map((room) => ({ room, zone: 4 as ZoneId })),
+    ...ch5.map((room) => ({ room, zone: 5 as ZoneId })),
   ];
 }
 
 /** French title (after the "—") and hint of every campaign room, from the room definitions. */
 const FR_LABELS = new Map<string, { title: string; hint: string }>(
-  [...CH1_ROOMS, ...CH2_ROOMS, ...CH3_ROOMS, ...CH4_ROOMS].map((r) => [
+  [...CH1_ROOMS, ...CH2_ROOMS, ...CH3_ROOMS, ...CH4_ROOMS, ...CH5_ROOMS].map((r) => [
     r.id,
     { title: r.name.includes('—') ? r.name.split('—').slice(1).join('—').trim() : r.name, hint: r.hint ?? '' },
   ])

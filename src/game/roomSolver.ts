@@ -1,0 +1,514 @@
+// Room solver: proves that a precision room can be finished, by playing it with the real engine.
+//
+// It explores short input "moves" (run, jump, dash in 8 directions, flip gravity) from the room's
+// entrance, copying the whole simulation at each branch, and stops when Nova reaches the room's exit
+// opening. A best-first search ranks states by how close they are to the exit; states that look the
+// same (position, speed, dash, gravity, switches, timers) are only explored once. Randomness is made
+// deterministic so that the path found can be replayed exactly from a fresh start.
+
+import { GameSimulation, type InputState } from './simulation';
+import { compileWorldToContinuousPlayfield } from './worldSchema';
+import { roomSpawnPoint } from './chapterStats';
+import { TILE_SIZE, TileType, type LevelAbilities, type LevelData, type WorldData, type WorldRoom } from './types';
+
+const IDLE: InputState = { left: false, right: false, up: false, down: false, jumpHeld: false, dashHeld: false, magnetAttract: false, magnetRepel: false };
+
+export interface SolverMove {
+  /** -1 left, 0 none, 1 right. */
+  dx: -1 | 0 | 1;
+  /** Vertical aim for a dash: -1 up, 0 none, 1 down. */
+  dy: -1 | 0 | 1;
+  jump: 'press' | 'hold' | 'none';
+  dash: boolean;
+  flip: boolean;
+  frames: number;
+  /** Frames the jump button stays held (default: all of them, or none for jump 'none'). */
+  holdFrames?: number;
+}
+
+export interface SolveResult {
+  solved: boolean;
+  moves: SolverMove[];
+  /** Seconds of play in the path found. */
+  seconds: number;
+  explored: number;
+  /** Furthest column reached (helps to see where a room blocks). */
+  bestCol: number;
+  bestRow: number;
+  ms: number;
+}
+
+export interface SolveOptions {
+  abilities: Partial<LevelAbilities>;
+  /** Give up after this many expanded states. */
+  maxNodes?: number;
+  /** Frames per move (60 fps). */
+  frames?: number;
+  /** Start with a gravity charge (as when arriving with one from the previous room). */
+  gravCharge?: number;
+  /** Row of the exit opening (default: any row of the last column). */
+  exitRow?: number;
+  /**
+   * Where the room sits in the whole compiled world (its first column and row there). Moving platforms
+   * take their phase from their world position, so this keeps their timing as in the real game.
+   */
+  worldCol0?: number;
+  worldRow0?: number;
+  /** Frames Nova waits at the entrance before the search starts (another arrival time). */
+  startDelay?: number;
+}
+
+/* ------------------------------------------------------------- determinism */
+
+let rngFrame = 0;
+let rngCall = 0;
+function deterministicRandom(): number {
+  // Hash of (frame, call index): the same frame always draws the same numbers.
+  let h = (rngFrame * 374761393 + rngCall++ * 668265263) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+
+/* ------------------------------------------------------------- deep copy */
+
+// Shared between copies instead of copied: the audio engine, purely visual particles, and data that
+// never changes while a room is played (the level description, wiring, rotations).
+const SHARED_KEYS = new Set(['audio', 'particles', 'level', 'wires', 'rotations', 'roomIndexGrid', 'wireQueueBuf', 'powered', 'continuousRegions', 'entityOriginRoom']);
+
+function deepCopy<T>(value: T, seen = new Map<unknown, unknown>()): T {
+  if (value === null || typeof value !== 'object') return value;
+  if (seen.has(value)) return seen.get(value) as T;
+  if (ArrayBuffer.isView(value)) {
+    const copy = (value as unknown as { slice: () => unknown }).slice();
+    seen.set(value, copy);
+    return copy as T;
+  }
+  if (Array.isArray(value)) {
+    const arr: unknown[] = new Array(value.length);
+    seen.set(value, arr);
+    for (let i = 0; i < value.length; i++) arr[i] = deepCopy(value[i], seen);
+    return arr as T;
+  }
+  if (value instanceof Map) {
+    const m = new Map();
+    seen.set(value, m);
+    for (const [k, v] of value) m.set(k, deepCopy(v, seen));
+    return m as T;
+  }
+  if (value instanceof Set) {
+    const s = new Set();
+    seen.set(value, s);
+    for (const v of value) s.add(deepCopy(v, seen));
+    return s as T;
+  }
+  const out = Object.create(Object.getPrototypeOf(value));
+  seen.set(value, out);
+  for (const key of Object.keys(value as object)) {
+    const v = (value as Record<string, unknown>)[key];
+    out[key] = SHARED_KEYS.has(key) || typeof v === 'function' ? v : deepCopy(v, seen);
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------- moves */
+
+function movesFor(frames: number, canFlip: boolean): SolverMove[] {
+  const list: SolverMove[] = [];
+  for (const dx of [1, 0, -1] as const) {
+    // Whole jumps as single moves: a full jump to its apex, and a short hop.
+    // (Releasing the button cuts a jump short, so the full jump holds it until the apex.)
+    list.push({ dx, dy: 0, jump: 'press', dash: false, flip: false, frames: 34, holdFrames: 34 });
+    list.push({ dx, dy: 0, jump: 'press', dash: false, flip: false, frames: 18, holdFrames: 12 });
+    list.push({ dx, dy: 0, jump: 'press', dash: false, flip: false, frames: 12, holdFrames: 5 });
+    list.push({ dx, dy: 0, jump: 'hold', dash: false, flip: false, frames });
+    list.push({ dx, dy: 0, jump: 'none', dash: false, flip: false, frames });
+    if (canFlip) list.push({ dx, dy: 0, jump: 'none', dash: false, flip: true, frames });
+  }
+  for (const dx of [1, 0, -1] as const) {
+    for (const dy of [-1, 0, 1] as const) {
+      if (dx === 0 && dy === 0) continue;
+      list.push({ dx, dy, jump: 'none', dash: true, flip: false, frames });
+    }
+  }
+  return list;
+}
+
+function applyMove(sim: GameSimulation, move: SolverMove, frameRef: { f: number }): boolean {
+  const deaths = sim.deaths;
+  const input: InputState = {
+    ...IDLE,
+    left: move.dx < 0,
+    right: move.dx > 0,
+    up: move.dy < 0,
+    down: move.dy > 0,
+    jumpHeld: move.jump !== 'none',
+  };
+  const holdFrames = move.holdFrames ?? (move.jump === 'none' ? 0 : move.frames);
+  for (let i = 0; i < move.frames; i++) {
+    rngFrame = frameRef.f++;
+    rngCall = 0;
+    input.jumpHeld = i < holdFrames;
+    if (i === 0) {
+      if (move.jump === 'press') sim.triggerJump(input);
+      if (move.dash) sim.triggerDash({ ...input, dashHeld: true });
+      if (move.flip) sim.triggerFlip();
+    }
+    sim.step(1 / 60, input);
+    if (sim.deaths !== deaths || sim.celesteRespawn) return false;
+  }
+  return true;
+}
+
+/* ------------------------------------------------------------- setup */
+
+/** A world holding only this room, Nova at its entrance with the given powers. */
+export function makeRoomSim(room: WorldRoom, opts: SolveOptions): GameSimulation {
+  const level = JSON.parse(JSON.stringify(room.level));
+  level.abilities = { ...level.abilities, ...opts.abilities };
+  const world: WorldData = {
+    id: 'solver',
+    name: 'solver',
+    startRoomId: level.id,
+    startAbilities: { ...level.abilities },
+    rooms: [{ level, worldCol: 0, worldRow: 0 }],
+    cutscenes: [],
+  };
+  const compiled = compileWorldToContinuousPlayfield(world, null);
+  compiled.level.abilities = { ...compiled.level.abilities, ...opts.abilities };
+  // Story triggers would start cutscenes: the solver plays without them.
+  compiled.level.entities = compiled.level.entities.filter((e) => e.kind !== 'story_trigger');
+  const realRandom = Math.random;
+  Math.random = deterministicRandom;
+  try {
+    const sim = new GameSimulation(compiled.level);
+    sim.loadLevel(compiled.level, true, { worldMode: true, continuousWorld: compiled });
+    const sp = roomSpawnPoint(room.level);
+    sim.player.x = sp.x;
+    sim.player.y = sp.y;
+    sim.player.prevX = sp.x;
+    sim.player.prevY = sp.y;
+    if (opts.gravCharge) sim.player.gravCharge = opts.gravCharge;
+    for (const pl of sim.platforms) {
+      if (pl.ampX && !pl.ampY) pl.phase += (opts.worldCol0 ?? 0) * 0.4;
+      else if (pl.ampY && !pl.ampX) pl.phase += (opts.worldRow0 ?? 0) * 0.4;
+    }
+    const idle = { ...IDLE };
+    for (let i = 0; i < (opts.startDelay ?? 0); i++) {
+      rngFrame = -1 - i;
+      rngCall = 0;
+      sim.step(1 / 60, idle);
+    }
+    return sim;
+  } finally {
+    Math.random = realRandom;
+  }
+}
+
+function stateKey(sim: GameSimulation, timePhase: boolean): string {
+  const p = sim.player;
+  const crystals = sim.dashCrystals.map((d) => (d.active ? 1 : 0)).join('');
+  const crumbles = sim.crumbles.map((c) => c.state[0]).join('');
+  const phase = timePhase ? Math.floor(sim.elapsedTime / 0.2) % 40 : 0;
+  return [
+    Math.round(p.x / 6),
+    Math.round(p.y / 6),
+    Math.round(p.vx / 50),
+    Math.round(p.vy / 50),
+    p.grounded ? 1 : 0,
+    p.airDashUsed ? 1 : 0,
+    p.dashTimer > 0 ? 1 : 0,
+    p.gravDir,
+    p.gravCharge,
+    sim.switchBlockOn ? 1 : 0,
+    crystals,
+    crumbles,
+    phase,
+  ].join(',');
+}
+
+/**
+ * The search's compass: how many cells separate a spot from the exit, going around walls (physics
+ * ignored), for each state of the selectors. When the exit is closed off in the current state, it
+ * points to a selector whose strike opens the way (several in a row if the room chains them).
+ */
+class DistanceFields {
+  private cache = new Map<boolean, Float64Array>();
+  constructor(private level: LevelData, private exitRow?: number) {}
+
+  private passable(t: number, switchOn: boolean): boolean {
+    if (t === TileType.SWITCH_A) return !switchOn;
+    if (t === TileType.SWITCH_B) return switchOn;
+    return (
+      t === TileType.AIR ||
+      t === TileType.ONEWAY ||
+      t === TileType.CONVEY_L ||
+      t === TileType.CONVEY_R ||
+      t === TileType.BRIDGE_DECK ||
+      t === TileType.ANTIGRAV ||
+      t === TileType.WIND ||
+      t === TileType.BEAT_A ||
+      t === TileType.BEAT_B ||
+      t === TileType.FALL ||
+      t === TileType.CRACK
+    );
+  }
+
+  /** Grid distances from seed cells that each start at their own cost (Dijkstra, integer costs). */
+  private spread(switchOn: boolean, seeds: Map<number, number>): Float64Array {
+    const { cols, rows, tiles } = this.level;
+    const dist = new Float64Array(cols * rows).fill(Infinity);
+    const buckets: number[][] = [];
+    for (const [i, cost] of seeds) {
+      if (cost < dist[i]) {
+        dist[i] = cost;
+        (buckets[cost] ??= []).push(i);
+      }
+    }
+    for (let cost = 0; cost < buckets.length; cost++) {
+      for (const i of buckets[cost] ?? []) {
+        if (dist[i] !== cost) continue;
+        const c = i % cols;
+        const r = (i - c) / cols;
+        for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nc = c + dc;
+          const nr = r + dr;
+          if (nc < 0 || nr < 0 || nc >= cols || nr >= rows) continue;
+          const j = nr * cols + nc;
+          if (dist[j] <= cost + 1 || !this.passable(tiles[nr][nc], switchOn)) continue;
+          dist[j] = cost + 1;
+          (buckets[cost + 1] ??= []).push(j);
+        }
+      }
+    }
+    return dist;
+  }
+
+  private build(): void {
+    const { cols, rows, tiles, entities } = this.level;
+    const exitSeeds = (on: boolean) => {
+      const seeds = new Map<number, number>();
+      const exitEnt = entities.find((e) => e.kind === 'exit');
+      if (exitEnt) seeds.set(exitEnt.row * cols + exitEnt.col, 0);
+      else {
+        for (let r = 0; r < rows; r++) {
+          if (this.exitRow !== undefined && Math.abs(r - this.exitRow) > 1) continue;
+          if (this.passable(tiles[r][cols - 1], on)) seeds.set(r * cols + cols - 1, 0);
+        }
+      }
+      return seeds;
+    };
+    // Cells from which a selector can be struck (next to one, open in both states).
+    const strikeCells: number[] = [];
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        if (tiles[r][c] !== TileType.SWITCH_TRIG) continue;
+        for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nc = c + dc;
+          const nr = r + dr;
+          if (nc >= 0 && nr >= 0 && nc < cols && nr < rows) strikeCells.push(nr * cols + nc);
+        }
+      }
+    }
+    // Value iteration over the two states: striking a selector costs a detour (40 cells) and then
+    // the distance left in the other state. Only selectors that lead somewhere attract the search.
+    let on = this.spread(true, exitSeeds(true));
+    let off = this.spread(false, exitSeeds(false));
+    for (let iter = 0; iter < 4 && strikeCells.length; iter++) {
+      const withStrikes = (state: boolean, other: Float64Array) => {
+        const seeds = exitSeeds(state);
+        for (const i of strikeCells) {
+          if (!Number.isFinite(other[i])) continue;
+          const cost = 40 + other[i];
+          if (cost < (seeds.get(i) ?? Infinity)) seeds.set(i, cost);
+        }
+        return this.spread(state, seeds);
+      };
+      const nextOn = withStrikes(true, off);
+      const nextOff = withStrikes(false, on);
+      on = nextOn;
+      off = nextOff;
+    }
+    this.cache.set(true, on);
+    this.cache.set(false, off);
+  }
+
+  private field(switchOn: boolean): Float64Array {
+    if (!this.cache.size) this.build();
+    return this.cache.get(switchOn)!;
+  }
+
+  distance(switchOn: boolean, col: number, row: number): number {
+    const { cols, rows } = this.level;
+    const c = Math.max(0, Math.min(cols - 1, Math.floor(col)));
+    const r = Math.max(0, Math.min(rows - 1, Math.floor(row)));
+    const d = this.field(switchOn)[r * cols + c];
+    return Number.isFinite(d) ? d : 200;
+  }
+}
+
+/** Searches a path from the room's entrance to its exit opening (the last column). */
+export function solveRoom(room: WorldRoom, opts: SolveOptions): SolveResult {
+  const t0 = Date.now();
+  const frames = opts.frames ?? 5;
+  const maxNodes = opts.maxNodes ?? 60000;
+  const level = room.level;
+  const goalX = (level.cols - 0.7) * TILE_SIZE;
+  const timePhase = level.tiles.some((row) => row.some((t) => t === 27 || t === 28)) || level.entities.some((e) => /plat_|turret|drone|pendulum/.test(e.kind));
+  const realRandom = Math.random;
+  Math.random = deterministicRandom;
+  try {
+    const start = makeRoomSim(room, opts);
+    const moves = movesFor(frames, !!opts.abilities.gravityFlip);
+    interface Node { sim: GameSimulation; path: SolverMove[]; frame: number; score: number }
+    const open: Node[] = [];
+    const push = (n: Node) => {
+      // Binary heap on score (lower is better).
+      open.push(n);
+      let i = open.length - 1;
+      while (i > 0) {
+        const parent = (i - 1) >> 1;
+        if (open[parent].score <= open[i].score) break;
+        [open[parent], open[i]] = [open[i], open[parent]];
+        i = parent;
+      }
+    };
+    // Memory guard: every waiting state holds a whole copy of the game; keep only the most promising.
+    const maxOpen = 12000;
+    const trim = () => {
+      if (open.length <= maxOpen) return;
+      open.sort((x, y) => x.score - y.score);
+      open.length = maxOpen / 2;
+    };
+    const pop = (): Node => {
+      const top = open[0];
+      const last = open.pop()!;
+      if (open.length) {
+        open[0] = last;
+        let i = 0;
+        for (;;) {
+          const l = i * 2 + 1;
+          const r = l + 1;
+          let m = i;
+          if (l < open.length && open[l].score < open[m].score) m = l;
+          if (r < open.length && open[r].score < open[m].score) m = r;
+          if (m === i) break;
+          [open[m], open[i]] = [open[i], open[m]];
+          i = m;
+        }
+      }
+      return top;
+    };
+    const exitY = opts.exitRow !== undefined ? (opts.exitRow + 0.5) * TILE_SIZE : null;
+    const fields = new DistanceFields(level, opts.exitRow);
+    // A gravity charge in hand is progress: it is what lets Nova reach a ceiling or flip back down.
+    const score = (sim: GameSimulation, depth: number) =>
+      depth * 0.35 + fields.distance(sim.switchBlockOn, sim.player.x / TILE_SIZE, sim.player.y / TILE_SIZE) - sim.player.gravCharge * 3;
+    const seen = new Set<string>([stateKey(start, timePhase)]);
+    push({ sim: start, path: [], frame: 0, score: score(start, 0) });
+    let explored = 0;
+    let bestCol = 0;
+    let bestRow = 0;
+    while (open.length && explored < maxNodes) {
+      const node = pop();
+      explored++;
+      for (const move of moves) {
+        const p = node.sim.player;
+        if (move.dash && (p.airDashUsed || p.dashCd > 0) && !p.grounded) continue;
+        if (move.flip && p.gravCharge < 1) continue;
+        const sim = deepCopy(node.sim);
+        const frameRef = { f: node.frame };
+        if (!applyMove(sim, move, frameRef)) continue;
+        const col = sim.player.x / TILE_SIZE;
+        if (col > bestCol) {
+          bestCol = col;
+          bestRow = sim.player.y / TILE_SIZE;
+        }
+        const path = [...node.path, move];
+        if (sim.outcome === 'victory' || (sim.player.x >= goalX && (exitY === null || Math.abs(sim.player.y - exitY) < TILE_SIZE * 1.5))) {
+          return { solved: true, moves: path, seconds: frameRef.f / 60, explored, bestCol, bestRow, ms: Date.now() - t0 };
+        }
+        const key = stateKey(sim, timePhase);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        push({ sim, path, frame: frameRef.f, score: score(sim, path.length) });
+      }
+      trim();
+    }
+    return { solved: false, moves: [], seconds: 0, explored, bestCol, bestRow, ms: Date.now() - t0 };
+  } finally {
+    Math.random = realRandom;
+  }
+}
+
+export interface SolutionTrace {
+  reached: boolean;
+  switchToggles: number;
+  beltFrames: number;
+  platformFrames: number;
+  dashes: number;
+  flips: number;
+  crystals: number;
+  springs: number;
+}
+
+/** True if a tile of this type is in the 3×3 cells around Nova (a spring launch happens on its contact). */
+function nearTile(sim: GameSimulation, type: TileType): boolean {
+  const c0 = Math.floor(sim.player.x / TILE_SIZE);
+  const r0 = Math.floor(sim.player.y / TILE_SIZE);
+  for (let r = r0 - 1; r <= r0 + 1; r++) for (let c = c0 - 1; c <= c0 + 1; c++) if (sim.tiles[r]?.[c] === type) return true;
+  return false;
+}
+
+/** Replays a path and reports which mechanics it really used (to catch rooms that can be skipped around). */
+export function traceSolution(room: WorldRoom, opts: SolveOptions, moves: SolverMove[]): SolutionTrace {
+  const realRandom = Math.random;
+  Math.random = deterministicRandom;
+  try {
+    const sim = makeRoomSim(room, opts);
+    const trace: SolutionTrace = { reached: false, switchToggles: 0, beltFrames: 0, platformFrames: 0, dashes: 0, flips: 0, crystals: 0, springs: 0 };
+    let f = 0;
+    for (const move of moves) {
+      const input: InputState = { ...IDLE, left: move.dx < 0, right: move.dx > 0, up: move.dy < 0, down: move.dy > 0 };
+      const holdFrames = move.holdFrames ?? (move.jump === 'none' ? 0 : move.frames);
+      for (let i = 0; i < move.frames; i++) {
+        rngFrame = f++;
+        rngCall = 0;
+        input.jumpHeld = i < holdFrames;
+        const p = sim.player;
+        const before = { sw: sim.switchBlockOn, grav: p.gravDir, dash: p.dashTimer, vy: p.vy, crystals: sim.dashCrystals.filter((d) => d.active).length };
+        if (i === 0) {
+          if (move.jump === 'press') sim.triggerJump(input);
+          if (move.dash) sim.triggerDash({ ...input, dashHeld: true });
+          if (move.flip) sim.triggerFlip();
+        }
+        sim.step(1 / 60, input);
+        if (sim.switchBlockOn !== before.sw) trace.switchToggles++;
+        if (p.gravDir !== before.grav) trace.flips++;
+        if (before.dash <= 0 && p.dashTimer > 0) trace.dashes++;
+        if (sim.dashCrystals.filter((d) => d.active).length < before.crystals) trace.crystals++;
+        if (p.vy * p.gravDir <= -900 && before.vy * p.gravDir > -900 && nearTile(sim, TileType.BOUNCE)) trace.springs++;
+        if (p.grounded && p.underfootMaterial === 'conveyor') trace.beltFrames++;
+        if (p.grounded && p.underfootMaterial === 'hover') trace.platformFrames++;
+      }
+    }
+    trace.reached = sim.outcome === 'victory' || sim.player.x >= (room.level.cols - 0.7) * TILE_SIZE;
+    return trace;
+  } finally {
+    Math.random = realRandom;
+  }
+}
+
+/** Replays a path from a fresh start; true if it still reaches the exit (the path is real). */
+export function replayPath(room: WorldRoom, opts: SolveOptions, moves: SolverMove[]): boolean {
+  const realRandom = Math.random;
+  Math.random = deterministicRandom;
+  try {
+    const sim = makeRoomSim(room, opts);
+    const frameRef = { f: 0 };
+    for (const m of moves) if (!applyMove(sim, m, frameRef)) return false;
+    return sim.outcome === 'victory' || sim.player.x >= (room.level.cols - 0.7) * TILE_SIZE;
+  } finally {
+    Math.random = realRandom;
+  }
+}

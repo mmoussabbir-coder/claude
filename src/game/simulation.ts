@@ -976,6 +976,8 @@ export class GameSimulation {
   precisionAnchorPending = false;
   /** Gravity charge the player had when the current respawn anchor was taken. */
   anchorGravCharge = 0;
+  /** Precision rules: switch blocks as they were when the room's anchor was taken. */
+  anchorSwitchOn = true;
   /** Airlock jump between two chapters of a precision world (see checkPortalEntry). */
   public portalJump: { t: number; half: number; from: PortalSeamSide; to: PortalSeamSide; swapped: boolean } | null = null;
   public portalCd = 0;
@@ -1314,6 +1316,7 @@ export class GameSimulation {
           if (this.level.precision) {
             // Back to the charge held when the anchor was taken, and every crystal is ready again.
             p.gravCharge = this.anchorGravCharge;
+            this.setSwitchStateQuiet(this.anchorSwitchOn);
             for (const dc of this.dashCrystals) {
               dc.active = true;
               dc.respawnTimer = 0;
@@ -3088,7 +3091,10 @@ export class GameSimulation {
         !isHazardCell(midCol, footRow)
       ) {
         this.safeRespawnPoint = { x: p.x, y: p.y, gravDir: p.gravDir };
-        if (this.precisionAnchorPending) this.anchorGravCharge = p.gravCharge;
+        if (this.precisionAnchorPending) {
+          this.anchorGravCharge = p.gravCharge;
+          this.anchorSwitchOn = this.switchBlockOn;
+        }
         this.precisionAnchorPending = false;
       }
     }
@@ -3700,7 +3706,11 @@ export class GameSimulation {
       const reg = this.getRegionAtPixel(p.x, p.y);
       if (reg && reg.id !== this.currentRegionId) {
         const prevZone = this.level.zone;
-        if (this.level.precision) this.precisionAnchorPending = true;
+        if (this.level.precision) {
+          this.precisionAnchorPending = true;
+          // Each room starts with its switch blocks in their initial state.
+          this.setSwitchStateQuiet(true);
+        }
         this.currentRegionId = reg.id;
         this.visitedRegionIds.add(reg.id);
         this.level.name = reg.name;
