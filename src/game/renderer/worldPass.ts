@@ -2,6 +2,7 @@
 // Methods of GravityRenderer, attached to its prototype in ../renderer.ts.
 
 import { GameSimulation, MAX_PARTICLES } from '../simulation';
+import { drawTeslaCurrent, drawTeslaReform, teslaReformProgress, updateTeslaForm } from './teslaForm';
 import { conveyorSpeed } from '../conveyors';
 import { Rotation, TILE_SIZE, TileType, ZoneTheme } from '../types';
 import { dreamEdgeMask } from './dreamEdges';
@@ -994,42 +995,6 @@ export function drawWorldPass3(this: GravityRenderer,
     c.stroke();
     c.restore();
   }
-  // Live Tesla Conduit Plasma Orb & Jagged Electric Trail
-  if (sim.teslaSurf) {
-    const ts = sim.teslaSurf;
-    c.save();
-    if (ts.trail.length >= 2) {
-      c.strokeStyle = 'rgba(56, 249, 215, 0.48)';
-      c.lineWidth = 12;
-      c.lineCap = 'round';
-      c.lineJoin = 'round';
-      c.beginPath();
-      c.moveTo(ts.trail[0].x, ts.trail[0].y);
-      for (let i = 1; i < ts.trail.length; i++) {
-        c.lineTo(ts.trail[i].x, ts.trail[i].y);
-      }
-      c.stroke();
-
-      c.strokeStyle = '#ffffff';
-      c.lineWidth = 3.2;
-      c.beginPath();
-      c.moveTo(ts.trail[0].x, ts.trail[0].y);
-      for (let i = 1; i < ts.trail.length; i++) {
-        const jit = Math.sin(sim.worldTime * 42 + i * 2.5) * 4.2;
-        c.lineTo(ts.trail[i].x + jit, ts.trail[i].y - jit * 0.6);
-      }
-      c.stroke();
-    }
-    const orbG = c.createRadialGradient(p.x, p.y, 2, p.x, p.y, 32);
-    orbG.addColorStop(0, '#ffffff');
-    orbG.addColorStop(0.4, 'rgba(56, 249, 215, 0.92)');
-    orbG.addColorStop(1, 'rgba(56, 249, 215, 0)');
-    c.fillStyle = orbG;
-    c.beginPath();
-    c.arc(p.x, p.y, 32, 0, Math.PI * 2);
-    c.fill();
-    c.restore();
-  }
   // Cryo Laser Grind frost spark arc beneath Nova's boots
   if (p.laserGrindTimer > 0) {
     c.save();
@@ -1379,6 +1344,13 @@ export function drawWorldPass3(this: GravityRenderer,
 export function drawPlayerLayer(this: GravityRenderer, c: CanvasRenderingContext2D, sim: GameSimulation, theme: ZoneTheme): void {
   if (this.hidePlayer) return;
   const p = sim.player;
+  // Conducteur Tesla: on a wire she is the current, only electricity is drawn (see teslaForm.ts).
+  const tesla = updateTeslaForm(sim);
+  if (sim.teslaSurf) {
+    drawTeslaCurrent(c, sim, tesla);
+    drawFxEventsWorld(c, sim);
+    return;
+  }
   for (const ai of sim.afterimages) {
     this.drawRobot7Parts(c, sim, theme, ai.x, ai.y, ai.facing, ai.flip, ai.tilt, true, ai.alpha, ai.tint);
   }
@@ -1402,7 +1374,15 @@ export function drawPlayerLayer(this: GravityRenderer, c: CanvasRenderingContext
     this.drawRobot7Parts(c, sim, theme, p.x, p.y, p.facing, p.visualFlip, p.tiltAngle, false, 1 - u * 0.3);
     c.restore();
   } else if (!sim.celesteRespawn) {
-    this.drawRobot7Parts(c, sim, theme, p.x, p.y, p.facing, p.visualFlip, p.tiltAngle, false, 1);
+    const reform = teslaReformProgress(sim, tesla);
+    if (reform < 1) {
+      // Just off a wire: she reforms from the current.
+      drawTeslaReform(c, sim, reform, (alpha, tint) =>
+        this.drawRobot7Parts(c, sim, theme, p.x, p.y, p.facing, p.visualFlip, p.tiltAngle, tint !== undefined, alpha, tint)
+      );
+    } else {
+      this.drawRobot7Parts(c, sim, theme, p.x, p.y, p.facing, p.visualFlip, p.tiltAngle, false, 1);
+    }
   } else {
     const cr = sim.celesteRespawn;
     // Death freeze frame: for a few frames Nova is a white silhouette where she died.

@@ -469,7 +469,9 @@ export function drawSimEmissive(this: GravityRenderer,
   const pAccent = p.freezeTimer > 0 ? '#7ff0ff' : theme.accent;
 
   // Player emissives: ONLY antenna tip + thruster flame + tiny chest core (NEVER over the face/visor!)
-  if (artA.enabled) {
+  if (sim.teslaSurf) {
+    // On a wire she is the current: no body, so no antenna or core glow (see teslaForm.ts).
+  } else if (artA.enabled) {
     drawNovaAEmissive(c, sim);
   } else if (p.antenna.length === 4) {
     const tip = p.antenna[3];
@@ -479,12 +481,12 @@ export function drawSimEmissive(this: GravityRenderer,
     c.fill();
   }
   c.fillStyle = pAccent;
-  if (!artA.enabled) {
+  if (!artA.enabled && !sim.teslaSurf) {
     c.beginPath();
     c.arc(p.x + p.facing * 1, p.y + 2 * p.visualFlip, 2.8, 0, Math.PI * 2);
     c.fill();
   }
-  if (p.thrusterOn) {
+  if (p.thrusterOn && !sim.teslaSurf) {
     c.beginPath();
     c.arc(p.x - p.facing * 11, p.y + 12 * p.visualFlip, 6.5, 0, Math.PI * 2);
     c.fill();
