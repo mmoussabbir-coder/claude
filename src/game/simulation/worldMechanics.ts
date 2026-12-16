@@ -5,6 +5,7 @@ import { Rotation, TILE_SIZE, TileType, WireType, ZONES } from '../types';
 import { computeWiringPower, getCellPortMask, PORT_D, PORT_L, PORT_R, PORT_U } from '../wiring';
 import type { GameSimulation, InputState } from '../simulation';
 import { clamp } from './helpers';
+import { conveyorSpeed } from '../conveyors';
 import { buildPortalNetwork, collectPortals, isPortalTile, PORTAL_CHANNELS, readPortal, type PortalNetwork, type PortalNode } from '../portals';
 
 export function shatterCrackedAt(this: GameSimulation, col: number, row: number): boolean {
@@ -312,6 +313,11 @@ export function triggerSwitchBlocks(this: GameSimulation, hitCol: number, hitRow
   this.spawnParticles(cx, cy, 18, col, 220, 0.36, 3.4, 20);
   this.trauma = Math.min(1, this.trauma + 0.2);
   this.showToast(this.switchBlockOn ? 'SWITCH ON — Blocs Cyan [A] actifs' : 'SWITCH OFF — Blocs Magenta [B] actifs');
+}
+
+/** Speed multiplier of the conveyor belt at a cell (1 = normal; set per belt in the studio). */
+export function conveyorSpeedAt(this: GameSimulation, col: number, row: number): number {
+  return conveyorSpeed(this.rotations[row]?.[col]);
 }
 
 /** Portal networks of the current playfield, rebuilt when its tiles change (portals never move in play). */

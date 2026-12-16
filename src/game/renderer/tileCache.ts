@@ -2,6 +2,7 @@
 // Methods of GravityRenderer, attached to its prototype in ../renderer.ts.
 
 import { GameSimulation } from '../simulation';
+import { conveyorSpeed } from '../conveyors';
 import { LevelData, Rotation, TILE_SIZE, TileType, ZONES, ZoneTheme } from '../types';
 import { dreamEdgeMask } from './dreamEdges';
 import type { GravityRenderer } from '../renderer';
@@ -660,7 +661,7 @@ export function drawNeighborRoomsLive(this: GravityRenderer,
         } else if (t === TileType.BOUNCE) {
           this.drawBouncePadTile(ctx, x, y, rot, sim.worldTime, 0);
         } else if (t === TileType.CONVEY_L || t === TileType.CONVEY_R) {
-          this.drawConveyorTile(ctx, x, y, c, r, nb.tiles, t === TileType.CONVEY_R ? 1 : -1, sim.worldTime);
+          this.drawConveyorTile(ctx, x, y, c, r, nb.tiles, t === TileType.CONVEY_R ? 1 : -1, sim.worldTime, conveyorSpeed(nb.rotations?.[r]?.[c]));
         } else if (t === TileType.LASER_GATE) {
           this.drawLaserGateTile(ctx, x, y, c, r, nb.tiles, rot, sim.laserActive, nbTheme, sim.worldTime, sim.laserActive ? 1 : 0, waterFrozen);
         } else if (t === TileType.KEY_DOOR) {

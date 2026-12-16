@@ -27,6 +27,7 @@ import * as editorMethods from './renderer/editor';
 import * as previewMethods from './renderer/preview';
 import * as precisionFxMethods from './renderer/precisionFx';
 import { drawAirlockSeams, drawFxEventsScreen, drawPortalJump } from './renderer/precisionOverlays';
+import { drawPortalGuides } from './renderer/portalGuides';
 
 export interface LightPoint {
   x: number;
@@ -314,6 +315,12 @@ export class GravityRenderer {
       drawAirlockSeams(ctx, sim, camX, camY, effViewW, effViewH);
       ctx.restore();
     }
+    // Portal guides: where a portal leads and whether it is a one-way trip (above the lightmap).
+    ctx.save();
+    if (z !== 1) ctx.scale(z, z);
+    ctx.translate(-camX, -camY);
+    drawPortalGuides(ctx, sim, camX, camY, effViewW, effViewH);
+    ctx.restore();
 
     // Nova after the lightmap, so she is never lost in a dark room.
     if (flags.lightmap) {

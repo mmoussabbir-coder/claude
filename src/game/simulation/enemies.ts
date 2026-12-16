@@ -2,6 +2,7 @@
 // Methods of GameSimulation, attached to its prototype in ../simulation.ts.
 
 import { TILE_SIZE, TileType, WireType, ZONES } from '../types';
+import { CONVEYOR_BASE_SPEED } from '../conveyors';
 import type { GameSimulation, Shockwave, EnemyEntity } from '../simulation';
 import { updateEnemyBehavior } from './enemyAI';
 import { clamp } from './helpers';
@@ -285,7 +286,7 @@ export function applyConveyorToEnemy(this: GameSimulation, e: EnemyEntity, dt: n
   if (onConveyor) {
     this.conveyorCarriedEnemies.add(e.id);
     const dir = floorTile === TileType.CONVEY_R ? 1 : -1;
-    const stepX = dir * 155 * dt;
+    const stepX = dir * CONVEYOR_BASE_SPEED * this.conveyorSpeedAt(midCol, footRow) * dt;
     const rad = Math.max(16, e.radius || 20);
     const sideCol = Math.floor((e.x + stepX + dir * rad) / TILE_SIZE);
     const bodyRow = clamp(Math.floor(e.y / TILE_SIZE), 0, this.level.rows - 1);

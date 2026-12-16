@@ -2,6 +2,7 @@
 // Methods of GravityRenderer, attached to its prototype in ../renderer.ts.
 
 import { GameSimulation, MAX_PARTICLES } from '../simulation';
+import { conveyorSpeed } from '../conveyors';
 import { Rotation, TILE_SIZE, TileType, ZoneTheme } from '../types';
 import { dreamEdgeMask } from './dreamEdges';
 import { PORTAL_COOLDOWN } from '../simulation/worldMechanics';
@@ -124,7 +125,7 @@ export function drawWorldPass3(this: GravityRenderer,
       } else if (t === TileType.BOUNCE) {
         this.drawBouncePadTile(c, x, y, rot, sim.worldTime, sim.bounceAnimMap.get(idx) ?? 0);
       } else if (t === TileType.CONVEY_L || t === TileType.CONVEY_R) {
-        this.drawConveyorTile(c, x, y, col, r, sim.tiles, t === TileType.CONVEY_R ? 1 : -1, sim.worldTime);
+        this.drawConveyorTile(c, x, y, col, r, sim.tiles, t === TileType.CONVEY_R ? 1 : -1, sim.worldTime, conveyorSpeed(sim.rotations[r]?.[col]));
       } else if (t === TileType.CRACK) {
         this.drawCrackedWallTile(c, x, y, col, r, sim.tiles, theme, sim.worldTime);
       } else if (t === TileType.PORTAL_A || t === TileType.PORTAL_B) {

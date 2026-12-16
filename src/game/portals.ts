@@ -218,6 +218,21 @@ export function buildPortalNetwork(nodes: PortalNode[]): PortalNetwork {
   };
 }
 
+/**
+ * What a player gets from entering a portal: back and forth with its destination, a step round a
+ * loop, a one-way trip (it arrives at an exit-only portal: no way back through it), nothing (exit
+ * only), or nowhere to go.
+ */
+export type PortalTrip = 'twoWay' | 'loop' | 'oneWay' | 'exitOnly' | 'none';
+
+export function portalTrip(net: PortalNetwork, node: PortalNode): PortalTrip {
+  if (node.settings.exitOnly) return 'exitOnly';
+  const dest = net.destinationOf(node);
+  if (!dest) return 'none';
+  if (dest.settings.exitOnly) return 'oneWay';
+  return net.destinationOf(dest) === node ? 'twoWay' : 'loop';
+}
+
 /* ------------------------------------------------------------- studio helpers */
 
 interface PortalLevel {

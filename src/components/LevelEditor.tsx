@@ -49,6 +49,7 @@ import {
   withRotation,
   type PortalNetwork,
 } from '../game/portals';
+import { CONVEYOR_SPEEDS, conveyorSpeedCode, withConveyorSpeed } from '../game/conveyors';
 import { PortalChannelSwatch, PortalSettingsControls, portalLoopSummary, type PortalBrushSettings } from './PortalSettings';
 import type { DraftSummary, StudioWorldChoice } from '../game/studioWorlds';
 import { AutosaveChip, WorldAtlasPanel } from './WorldAtlasPanel';
@@ -676,6 +677,8 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
   const [brushRotation, setBrushRotation] = useState<Rotation>(0);
   // Settings the Portail brush gives the portals it places (see portals.ts).
   const [portalBrush, setPortalBrush] = useState<PortalBrushSettings>({ channel: 0, exitOnly: false, world: false });
+  // Speed code the conveyor brush gives the belts it places (see conveyors.ts; 0 = normal).
+  const [conveyorBrushSpeed, setConveyorBrushSpeed] = useState(0);
   // Where each world portal of this room leads ("col,row" → room name, '' = nowhere), for the map overlay.
   const portalTargetsRef = useRef<Map<string, string>>(new Map());
   const [showGrid, setShowGrid] = useState(true);
@@ -757,7 +760,13 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
   );
   const isPortalBrush = selectedItem.layer === 'tile' && selectedItem.tileType === TileType.PORTAL_A;
   // What the brush writes in a cell's rotation: the rotation, or for a portal its packed settings.
-  const brushValue = isPortalBrush ? packPortal({ rot: brushRotation, ...portalBrush }) : brushRotation;
+  const isConveyorBrush =
+    selectedItem.layer === 'tile' && (selectedItem.tileType === TileType.CONVEY_L || selectedItem.tileType === TileType.CONVEY_R);
+  const brushValue = isPortalBrush
+    ? packPortal({ rot: brushRotation, ...portalBrush })
+    : isConveyorBrush
+      ? withConveyorSpeed(brushRotation, conveyorBrushSpeed)
+      : brushRotation;
 
   // World portals link across rooms: read every room of the world (this one as it is being edited).
   const worldPortalNet = useMemo<PortalNetwork | null>(() => {
@@ -1328,6 +1337,8 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
           if (isPortalTile(pickedTile)) {
             const s = readPortal(pickedTile, levelRef.current.rotations?.[cell.row]?.[cell.col]);
             setPortalBrush({ channel: s.channel, exitOnly: s.exitOnly, world: s.world });
+          } else if (pickedTile === TileType.CONVEY_L || pickedTile === TileType.CONVEY_R) {
+            setConveyorBrushSpeed(conveyorSpeedCode(levelRef.current.rotations?.[cell.row]?.[cell.col]));
           }
         }
         setSelectedCell(null);
@@ -2706,6 +2717,19 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
                         Droite →
                       </button>
                     </div>
+                    <div className="text-[11px] font-mono-tabular text-[#c9d8f8] mt-2.5 mb-1.5">Vitesse du tapis</div>
+                    <ConveyorSpeedPicker
+                      code={conveyorSpeedCode(level.rotations?.[sr]?.[sc])}
+                      disabled={isLockedCell}
+                      onPick={(code) => {
+                        if (isLockedCell) return;
+                        const next = cloneLevel(level);
+                        next.rotations![sr][sc] = withConveyorSpeed(next.rotations![sr][sc], code);
+                        next.updatedAt = Date.now();
+                        audioEngine.tubeRotate();
+                        commitLevel(next);
+                      }}
+                    />
                   </div>
                 )}
 
@@ -3010,6 +3034,8 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
                         Droite →
                       </button>
                     </div>
+                    <div className="text-[11px] font-mono-tabular text-[#c9d8f8] mt-2.5 mb-1.5">Vitesse du tapis</div>
+                    <ConveyorSpeedPicker code={conveyorBrushSpeed} onPick={setConveyorBrushSpeed} />
                   </div>
                 )}
 
@@ -3254,3 +3280,31 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
     </div>
   );
 };
+
+/** The belt speeds of a conveyor (studio brush and inspector). */
+function ConveyorSpeedPicker({ code, onPick, disabled = false }: { code: number; onPick: (code: number) => void; disabled?: boolean }) {
+  return (
+    <div className="grid grid-cols-5 gap-1" role="radiogroup" aria-label="Vitesse du tapis">
+      {CONVEYOR_SPEEDS.map((s) => {
+        const active = s.code === code;
+        return (
+          <button
+            key={s.code}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            disabled={disabled}
+            title={`${s.label} : ${s.mult}× la vitesse normale`}
+            onClick={() => onPick(s.code)}
+            className={`py-1 rounded text-[10px] font-mono-tabular border cursor-pointer disabled:cursor-default disabled:opacity-50 leading-tight ${
+              active ? 'bg-[#ff9f43] border-[#ff9f43] text-[#07131e] font-bold' : 'bg-[#121a38] border-[#2c386e] text-[#a9bce6] hover:text-white'
+            }`}
+          >
+            {s.label}
+            <span className="block text-[9px] opacity-80">{s.mult}×</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}

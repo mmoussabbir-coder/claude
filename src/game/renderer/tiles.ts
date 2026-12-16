@@ -2,6 +2,7 @@
 // Methods of GravityRenderer, attached to its prototype in ../renderer.ts.
 
 import { LevelData, Rotation, TILE_SIZE, TileType, ZoneTheme } from '../types';
+import { conveyorSpeed } from '../conveyors';
 import { DREAM_BOTTOM, DREAM_LEFT, DREAM_RIGHT, DREAM_TOP, dreamEdgeMask, type DreamWell } from './dreamEdges';
 import type { GravityRenderer } from '../renderer';
 import { clamp, coordHash } from './helpers';
@@ -1700,7 +1701,9 @@ export function drawConveyorTile(this: GravityRenderer,
   row: number,
   tiles: number[][],
   dir: 1 | -1,
-  timeSec: number
+  timeSec: number,
+  /** Belt speed multiplier (studio setting): the belt and its rollers move that much faster. */
+  speed = 1
 ): void {
   const t = tiles[row]?.[col];
   const leftSame = col > 0 && tiles[row]?.[col - 1] === t;
@@ -1757,7 +1760,7 @@ export function drawConveyorTile(this: GravityRenderer,
   c.beginPath();
   c.roundRect(padL + (leftSame ? 0 : 4), 2.5, beltW - (leftSame ? 0 : 4) - (rightSame ? 0 : 4), 15, 5);
   c.clip();
-  const off = ((timeSec * 84 * dir) % 16 + 16) % 16;
+  const off = ((timeSec * 84 * speed * dir) % 16 + 16) % 16;
   c.lineCap = 'round';
   c.lineJoin = 'round';
   for (let cx = -16 + off; cx < TILE_SIZE + 16; cx += 16) {
@@ -1776,7 +1779,7 @@ export function drawConveyorTile(this: GravityRenderer,
   c.restore();
 
   // 3. Spinning Rotor Roller Drums ONLY at outer terminal ends (or tiny idler pin mid-belt)
-  const spinAng = timeSec * 7.5 * dir;
+  const spinAng = timeSec * 7.5 * speed * dir;
   const drawRoller = (rx: number, radius: number) => {
     c.fillStyle = '#252f4d';
     c.beginPath();
@@ -2509,7 +2512,7 @@ export function drawSpecialTilesRange(this: GravityRenderer,
       } else if (t === TileType.BOUNCE) {
         this.drawBouncePadTile(ctx, x, y, rot, timeSec, 0);
       } else if (t === TileType.CONVEY_L || t === TileType.CONVEY_R) {
-        this.drawConveyorTile(ctx, x, y, col, r, level.tiles, t === TileType.CONVEY_R ? 1 : -1, timeSec);
+        this.drawConveyorTile(ctx, x, y, col, r, level.tiles, t === TileType.CONVEY_R ? 1 : -1, timeSec, conveyorSpeed(level.rotations?.[r]?.[col]));
       } else if (t === TileType.CRACK) {
         this.drawCrackedWallTile(ctx, x, y, col, r, level.tiles, theme, timeSec);
       } else if (t === TileType.PORTAL_A || t === TileType.PORTAL_B) {

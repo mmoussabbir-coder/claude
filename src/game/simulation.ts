@@ -1,5 +1,6 @@
 import { GravityAudioEngine } from './audio';
 import { cloneLevel, ensureRotationsGrid } from './levelSchema';
+import { CONVEYOR_BASE_SPEED, CONVEYOR_CRATE_FACTOR } from './conveyors';
 import {
   AbilityKey,
   CompiledContinuousWorld,
@@ -381,6 +382,8 @@ export interface PlayerState {
   horizonInverted: boolean;
   bounceLockTimer: number;
   airMomentumTimer: number;
+  /** Her speed above a run comes from a belt or a moving platform: it eases back to a run at landing. */
+  beltCarry: boolean;
   wallSlideDir: -1 | 0 | 1;
   wallCoyoteTimer: number;
   wallCoyoteDir: -1 | 0 | 1;
@@ -881,6 +884,11 @@ export const ABILITY_LABELS: Record<AbilityKey, { title: string; subtitle: strin
   slowTime: { title: 'SLOW TIME [A/Q]', subtitle: 'Ralentit les dangers et ennemis à 35 % de vitesse', color: '#a78bfa' },
   hacking: { title: 'NEURAL HACK [H]', subtitle: 'Prend le contrôle des unités en fenêtre cyan à distance', color: '#38f9d7' },
 };
+
+/** Momentum from a belt or a moving platform lasts the whole jump (the timer stops at landing anyway). */
+const INHERITED_MOMENTUM_TIME = 2.5;
+/** Share of belt / platform speed above a run that is left one second after landing (it eases away). */
+const BELT_CARRY_EASE = 0.002;
 
 export class GameSimulation {
   public level: LevelData;
@@ -2134,6 +2142,11 @@ export class GameSimulation {
           // Preserve horizontal bounce / platform jump / bunny-hop momentum when steering with the launch
         } else if ((p.bounceLockTimer > 0 || p.airMomentumTimer > 0) && Math.abs(p.vx) > maxSpd) {
           p.vx += ix * acc * (p.airMomentumTimer > 0 ? 0.72 : 0.42) * dt;
+        } else if (p.beltCarry && Math.abs(p.vx) > maxSpd && Math.sign(ix) === Math.sign(p.vx)) {
+          // Speed from a belt or a moving platform, once its timer has run out (at landing): ease back
+          // to a run instead of being cut to it in one frame.
+          const excess = Math.abs(p.vx) - maxSpd;
+          p.vx = Math.sign(p.vx) * (maxSpd + excess * Math.pow(BELT_CARRY_EASE, dt));
         } else {
           p.vx = clamp(p.vx + ix * acc * dt, -maxSpd, maxSpd);
         }
@@ -2152,6 +2165,7 @@ export class GameSimulation {
         p.vx -= Math.sign(p.vx) * fric * dt;
       }
 
+      if (Math.abs(p.vx) <= maxSpd || p.dashTimer > 0) p.beltCarry = false;
       const vyCap = p.bounceLockTimer > 0 ? 980 : 860;
       p.vy = clamp(p.vy + 1460 * p.gravDir * dt, -vyCap, vyCap);
 
@@ -2191,9 +2205,12 @@ export class GameSimulation {
             p.ridingPlatVy * p.gravDir < 0
               ? p.ridingPlatVy * 0.72
               : clamp(p.ridingPlatVy * p.gravDir, 0, 180) * p.gravDir * 0.35;
+          p.beltCarry = false;
           if (Math.abs(inheritedVx) > 12) {
+            // Speed taken from a belt or a moving platform stays with her for the whole jump.
             p.vx = clamp(p.vx + inheritedVx, -820, 820);
-            p.airMomentumTimer = 0.68;
+            p.airMomentumTimer = INHERITED_MOMENTUM_TIME;
+            p.beltCarry = true;
           } else if (p.bunnyHopTimer > 0 && Math.abs(p.bunnyHopVx) > 335 && (ix === 0 || Math.sign(ix) === Math.sign(p.bunnyHopVx))) {
             // Momentum Conservation (Bunny-Hop): chaining jumps preserves 92% of high horizontal speed!
             p.vx = clamp(p.bunnyHopVx * 0.92, -780, 780);
@@ -2413,12 +2430,14 @@ export class GameSimulation {
         p.onSurface = 'ice';
       } else if (hitInfo.touchedFloorTile === TileType.STICKY) {
         p.onSurface = 'sticky';
-      } else if (hitInfo.touchedFloorTile === TileType.CONVEY_L) {
-        this.moveEntityClamped(p, -155 * playerDt, 0, true);
-        onConveyorVx = -155;
-      } else if (hitInfo.touchedFloorTile === TileType.CONVEY_R) {
-        this.moveEntityClamped(p, 155 * playerDt, 0, true);
-        onConveyorVx = 155;
+      } else if (hitInfo.touchedFloorTile === TileType.CONVEY_L || hitInfo.touchedFloorTile === TileType.CONVEY_R) {
+        // Belt speed is set per belt in the studio (1 = normal).
+        const beltVx =
+          (hitInfo.touchedFloorTile === TileType.CONVEY_R ? 1 : -1) *
+          CONVEYOR_BASE_SPEED *
+          this.conveyorSpeedAt(hitInfo.floorCol, hitInfo.floorRow);
+        this.moveEntityClamped(p, beltVx * playerDt, 0, true);
+        onConveyorVx = beltVx;
       } else if (hitInfo.touchedFloorTile === TileType.FALL) {
         const cr = this.crumbles.find((b) => b.col === hitInfo.floorCol && b.row === hitInfo.floorRow);
         if (cr && cr.state === 'solid') {
@@ -2776,12 +2795,12 @@ export class GameSimulation {
       if (prevCrateVy > 180 && c.vy === 0 && !inAntigrav) {
         this.spawnParticles(c.x, c.y + c.h * 0.5, 8, '#b8c4d9', 95, 0.28, 3.0, 90, 'smoke');
       }
-      if (cHit.touchedFloorTile === TileType.CONVEY_L) {
-        this.moveEntityClamped(c, -150 * dt, 0, false);
-        c.vx = Math.min(c.vx, -125);
-      } else if (cHit.touchedFloorTile === TileType.CONVEY_R) {
-        this.moveEntityClamped(c, 150 * dt, 0, false);
-        c.vx = Math.max(c.vx, 125);
+      if (cHit.touchedFloorTile === TileType.CONVEY_L || cHit.touchedFloorTile === TileType.CONVEY_R) {
+        const belt = this.conveyorSpeedAt(cHit.floorCol, cHit.floorRow);
+        const beltDir = cHit.touchedFloorTile === TileType.CONVEY_R ? 1 : -1;
+        this.moveEntityClamped(c, beltDir * CONVEYOR_BASE_SPEED * CONVEYOR_CRATE_FACTOR * belt * dt, 0, false);
+        const minVx = 125 * belt;
+        c.vx = beltDir > 0 ? Math.max(c.vx, minVx) : Math.min(c.vx, -minVx);
       }
       if (cHit.bounceLaunchX !== 0) {
         c.vx = Math.sign(cHit.bounceLaunchX) * 520;
