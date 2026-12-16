@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { applyBrushAt, rotateCellAt } from './editorLogic';
 import { cloneLevel, createEmptyLevel, parseLevelJson, serializeLevelJson } from './levelSchema';
-import { WIND_HEAR_TILES, windNearness } from './audio/windFalloff';
+import { BEAT_HEAR_TILES, WIND_HEAR_TILES, beatNearness, windNearness } from './audio/windFalloff';
+import { nearestBeatBlockTiles } from './simulation/worldMechanics';
 import { PISTON_REACH, WIND_REACH, tileReach, withReach } from './reach';
 import { GameSimulation, type InputState } from './simulation';
 import { PALETTE_ITEMS, TileType, type LevelData } from './types';
@@ -158,4 +159,31 @@ test('A turbine is a solid block: Nova stands on it and cannot walk through it',
   sim.player.vy = 0;
   for (let i = 0; i < 60; i++) sim.step(1 / 60, idle);
   assert.ok(sim.player.grounded && sim.player.y < 11 * 64, 'dropped on it, she lands on top');
+});
+
+test('Beat blocks tick loud beside them and fade out with distance', () => {
+  assert.equal(beatNearness(1), 1, 'full right beside a block');
+  assert.ok(Math.abs(beatNearness(3) - 0.5) < 0.05, 'half at 3 tiles');
+  assert.equal(beatNearness(BEAT_HEAR_TILES), 0, 'silent from its hearing range');
+  assert.equal(beatNearness(30), 0, 'not heard across the room any more');
+  let prev = 0;
+  for (let d = BEAT_HEAR_TILES; d >= 1; d -= 0.25) {
+    const v = beatNearness(d);
+    assert.ok(v >= prev - 1e-9 && v - prev < 0.12, `steady, no jump over a quarter tile (${d} tiles)`);
+    prev = v;
+  }
+
+  const lvl = createEmptyLevel('Beat', 0, 60, 14);
+  for (let c = 1; c < 59; c++) lvl.tiles[12][c] = TileType.SOLID;
+  lvl.tiles[11][40] = TileType.BEAT_A;
+  lvl.tiles[11][41] = TileType.BEAT_B;
+  lvl.entities = lvl.entities.filter((e) => e.kind !== 'spawn' && e.kind !== 'exit');
+  lvl.entities.push({ id: 'sp', kind: 'spawn', col: 5, row: 11 });
+  const sim = new GameSimulation(lvl);
+  sim.player.x = 5.5 * 64;
+  sim.player.y = 11.5 * 64;
+  assert.ok(Math.abs(nearestBeatBlockTiles(sim) - 35) < 0.01, 'distance to the nearest block');
+  assert.equal(beatNearness(nearestBeatBlockTiles(sim)), 0, 'so far away it is silent');
+  sim.player.x = 38.5 * 64;
+  assert.ok(beatNearness(nearestBeatBlockTiles(sim)) > 0.5, 'two tiles away it is clearly heard');
 });

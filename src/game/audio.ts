@@ -1953,12 +1953,17 @@ export class GravityAudioEngine {
     this.softTone(720, 1920, 0.16, 'sine', 0.09, 0.02, 0.003);
   }
 
-  /** Beat blocks swapping: a clear two-layer tick (higher for set 1) over a short low knock. */
-  public beatTick(isA: boolean): void {
+  /**
+   * Beat blocks swapping: a clear two-layer tick (higher for set 1) over a short low knock.
+   * `near` 0…1 is how close the nearest beat block is (audio/windFalloff.ts): silent when far.
+   */
+  public beatTick(isA: boolean, near = 1): void {
+    const k = Math.max(0, Math.min(1, near));
+    if (k < 0.02) return;
     const f = isA ? 540 : 410;
-    this.softTone(f, f * 0.94, 0.07, 'triangle', 0.11, 0, 0.002);
-    this.softTone(f * 2, f * 1.9, 0.04, 'sine', 0.05, 0, 0.001);
-    this.softTone(f * 0.5, f * 0.42, 0.09, 'sine', 0.08, 0, 0.003);
+    this.softTone(f, f * 0.94, 0.07, 'triangle', 0.11 * k, 0, 0.002);
+    this.softTone(f * 2, f * 1.9, 0.04, 'sine', 0.05 * k, 0, 0.001);
+    this.softTone(f * 0.5, f * 0.42, 0.09, 'sine', 0.08 * k, 0, 0.003);
   }
 
   public glassShatter(): void {

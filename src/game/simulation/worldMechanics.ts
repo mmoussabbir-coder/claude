@@ -8,7 +8,7 @@ import { clamp } from './helpers';
 import { conveyorSpeed } from '../conveyors';
 import { buildPortalNetwork, collectPortals, isPortalTile, PORTAL_CHANNELS, readPortal, type PortalNetwork, type PortalNode } from '../portals';
 import { WIND_REACH, tileReach } from '../reach';
-import { windNearness } from '../audio/windFalloff';
+import { beatNearness, windNearness } from '../audio/windFalloff';
 
 /** Speed from a horizontal wind stream lasts the whole flight once she leaves it (landing ends it). */
 const WIND_AIR_CARRY_TIME = 2.5;
@@ -554,6 +554,29 @@ export function unlockKeyDoorColumn(this: GameSimulation, hitCol: number, hitRow
   return false;
 }
 
+/** Beat block cells of each loaded room, rebuilt when the tiles change. */
+const beatCellCache = new WeakMap<GameSimulation, { rev: number; cells: Array<[number, number]> }>();
+
+/** Distance (tiles) from Nova to the nearest beat block, Infinity when there is none. */
+export function nearestBeatBlockTiles(sim: GameSimulation): number {
+  let cache = beatCellCache.get(sim);
+  if (!cache || cache.rev !== sim.tilesRevision) {
+    const cells: Array<[number, number]> = [];
+    for (let r = 0; r < sim.level.rows; r++)
+      for (let c = 0; c < sim.level.cols; c++) {
+        const t = sim.tiles[r][c];
+        if (t === TileType.BEAT_A || t === TileType.BEAT_B) cells.push([c, r]);
+      }
+    cache = { rev: sim.tilesRevision, cells };
+    beatCellCache.set(sim, cache);
+  }
+  const pc = sim.player.x / TILE_SIZE;
+  const pr = sim.player.y / TILE_SIZE;
+  let nearest = Infinity;
+  for (const [c, r] of cache.cells) nearest = Math.min(nearest, Math.hypot(c + 0.5 - pc, r + 0.5 - pr));
+  return nearest;
+}
+
 export function isWaterFrozen(this: GameSimulation): boolean {
   return this.player.freezeTimer > 0;
 }
@@ -582,7 +605,8 @@ export function updateNewPlatformingBlocks(this: GameSimulation, dt: number, wor
           }
         }
       }
-      this.audio?.beatTick(this.beatPhaseOn);
+      // The tick comes from the blocks: loud beside one, fading with distance, silent far away.
+      this.audio?.beatTick(this.beatPhaseOn, beatNearness(nearestBeatBlockTiles(this)));
     }
   }
 
