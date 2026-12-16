@@ -31,6 +31,7 @@ import {
   saveCustomLevel,
   saveMetroidvaniaSave,
   saveWorld,
+  deleteWorld,
 } from './game/storage';
 import {
   AppMode,
@@ -54,9 +55,11 @@ import {
   getRoomEdgeNeighbors,
 } from './game/worldSchema';
 import { createProtocolWorld, loadCampaignWorld, PROTOCOL_WORLD_ID, protocolRoomLabel, relabelProtocolWorld } from './game/worlds/protocolWorld';
-import { discardRoomEdit, storeRoomEdits } from './game/roomEdits';
+import { discardRoomEdit, editedRoomIds, storeRoomEdits } from './game/roomEdits';
+import { draftFromTemplate, summarizeDraft, type StudioWorldChoice } from './game/studioWorlds';
 import { useLang } from './game/i18n';
 import { isDevMode } from './game/devMode';
+import { getViewScale, setViewScale, viewScaleFor } from './game/viewScale';
 import {
   accumulateRoomStats,
   buildChapterClear,
@@ -156,6 +159,8 @@ export default function App() {
   const [chapterSelectOpen, setChapterSelectOpen] = useState(false);
   const [editorWorldMode, setEditorWorldMode] = useState(false);
   const [editorInitialTab, setEditorInitialTab] = useState<'room' | 'atlas'>('room');
+  // Bumped to open another world in the studio (the editor starts over on it).
+  const [editorKey, setEditorKey] = useState(0);
 
   const [activePlaylist, setActivePlaylist] = useState<LevelData[]>(CAMPAIGN_LEVELS);
   const [playlistIndex, setPlaylistIndex] = useState(0);
@@ -277,17 +282,22 @@ export default function App() {
     // Dev server only: lets the browser console inspect and move the running simulation.
     if (import.meta.env.DEV) (window as unknown as { __gpSim?: GameSimulation }).__gpSim = simRef.current;
 
+    // viewW / viewH are the visible area in world px: the screen divided by the camera's zoom-out.
     let viewW = window.innerWidth;
     let viewH = window.innerHeight;
     let dpr = Math.min(window.devicePixelRatio || 1, 1.5);
 
     const resize = () => {
       dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-      viewW = window.innerWidth;
-      viewH = window.innerHeight;
-      canvas.width = Math.floor(viewW * dpr);
-      canvas.height = Math.floor(viewH * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const cssW = window.innerWidth;
+      const cssH = window.innerHeight;
+      const scale = viewScaleFor(cssH);
+      setViewScale(scale);
+      viewW = cssW / scale;
+      viewH = cssH / scale;
+      canvas.width = Math.floor(cssW * dpr);
+      canvas.height = Math.floor(cssH * dpr);
+      ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
       if (simRef.current) {
         simRef.current.camera.w = viewW;
         simRef.current.camera.h = viewH;
@@ -1117,6 +1127,54 @@ export default function App() {
     return saved;
   }, []);
 
+  /**
+   * Saves the studio's world as you edit (no Save click needed). The game's world keeps your edits
+   * laid over the campaign; a draft is written to the library. Returns whether it was stored, and
+   * which game rooms now carry your edits.
+   */
+  const handleAutosaveWorld = useCallback((w: WorldData): { ok: boolean; editedRoomIds: string[] } => {
+    if (w.id === PROTOCOL_WORLD_ID) {
+      const stored = storeRoomEdits(createProtocolWorld(), w);
+      return { ok: stored >= 0, editedRoomIds: editedRoomIds(PROTOCOL_WORLD_ID) };
+    }
+    const list = saveWorld(w);
+    setSavedWorlds(list);
+    return { ok: loadWorlds().some((x) => x.id === w.id), editedRoomIds: [] };
+  }, []);
+
+  /** Opens another world in the studio: the game's world, a saved draft, or a new draft from a template. */
+  const handleOpenStudioWorld = useCallback((choice: StudioWorldChoice) => {
+    let next: WorldData | null = null;
+    if (choice.kind === 'game') next = loadCampaignWorld();
+    else if (choice.kind === 'draft') next = loadWorlds().find((x) => x.id === choice.id) ?? null;
+    else {
+      const draft = draftFromTemplate(choice.template);
+      if (draft) {
+        const list = saveWorld(draft);
+        setSavedWorlds(list);
+        next = list.find((x) => x.id === draft.id) ?? draft;
+      }
+    }
+    if (!next) return;
+    const opened = cloneWorld(next);
+    setActiveWorld(opened);
+    const first = opened.rooms.find((r) => r.level.id === opened.startRoomId) ?? opened.rooms[0];
+    if (first) setEditorLevel(cloneLevel(first.level));
+    setEditorWorldMode(true);
+    setEditorInitialTab('atlas');
+    setEditorKey((k) => k + 1);
+  }, []);
+
+  /** Deletes a draft from the library (never the game's world); if it was open, the game's world opens. */
+  const handleDeleteDraft = useCallback(
+    (id: string) => {
+      if (id === PROTOCOL_WORLD_ID) return;
+      setSavedWorlds(deleteWorld(id));
+      if (activeWorldRef.current.id === id) handleOpenStudioWorld({ kind: 'game' });
+    },
+    [handleOpenStudioWorld]
+  );
+
   const handleReturnTitle = useCallback(() => {
     flushCampaignSave();
     setIsPlaytest(false);
@@ -1292,7 +1350,7 @@ export default function App() {
           if (e.button !== 0) return;
           audioEngine.init();
           const rect = e.currentTarget.getBoundingClientRect();
-          const cell = simRef.current.screenToCell(e.clientX - rect.left, e.clientY - rect.top);
+          const cell = simRef.current.screenToCell((e.clientX - rect.left) / getViewScale(), (e.clientY - rect.top) / getViewScale());
           if (simRef.current.startMouseTubeDrag(cell.col, cell.row)) {
             e.currentTarget.setPointerCapture(e.pointerId);
           }
@@ -1301,14 +1359,14 @@ export default function App() {
           if (modeRef.current !== 'playing' || !simRef.current) return;
           if (!simRef.current.player.carriedTube?.viaMouse) return;
           const rect = e.currentTarget.getBoundingClientRect();
-          const cell = simRef.current.screenToCell(e.clientX - rect.left, e.clientY - rect.top);
+          const cell = simRef.current.screenToCell((e.clientX - rect.left) / getViewScale(), (e.clientY - rect.top) / getViewScale());
           simRef.current.updateMouseTubeDrag(cell.col, cell.row);
         }}
         onPointerUp={(e) => {
           if (modeRef.current !== 'playing' || !simRef.current) return;
           if (!simRef.current.player.carriedTube?.viaMouse) return;
           const rect = e.currentTarget.getBoundingClientRect();
-          const cell = simRef.current.screenToCell(e.clientX - rect.left, e.clientY - rect.top);
+          const cell = simRef.current.screenToCell((e.clientX - rect.left) / getViewScale(), (e.clientY - rect.top) / getViewScale());
           simRef.current.endMouseTubeDrag(cell.col, cell.row);
           if (e.currentTarget.hasPointerCapture(e.pointerId)) {
             e.currentTarget.releasePointerCapture(e.pointerId);
@@ -1319,7 +1377,7 @@ export default function App() {
           e.preventDefault();
           audioEngine.init();
           const rect = e.currentTarget.getBoundingClientRect();
-          const cell = simRef.current.screenToCell(e.clientX - rect.left, e.clientY - rect.top);
+          const cell = simRef.current.screenToCell((e.clientX - rect.left) / getViewScale(), (e.clientY - rect.top) / getViewScale());
           simRef.current.rotateTubeAtWorldCell(cell.col, cell.row);
         }}
       />
@@ -1454,6 +1512,7 @@ export default function App() {
       {/* FULL INTERACTIVE LEVEL & METROIDVANIA WORLD STUDIO */}
       {mode === 'editor' && (
         <LevelEditor
+          key={editorKey}
           initialLevel={editorLevel}
           customLevels={customLevels}
           onSaveLevel={handleSaveCustomLevel}
@@ -1471,6 +1530,10 @@ export default function App() {
             const campaign = loadCampaignWorld();
             return campaign.rooms.some((r) => r.level.id === roomId) ? campaign : null;
           }}
+          onAutosaveWorld={editorWorldMode ? handleAutosaveWorld : undefined}
+          drafts={savedWorlds.map(summarizeDraft)}
+          onOpenStudioWorld={handleOpenStudioWorld}
+          onDeleteDraft={handleDeleteDraft}
         />
       )}
 

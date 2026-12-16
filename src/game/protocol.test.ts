@@ -1,7 +1,7 @@
 // Protocol campaign (recovered from the Windows demo): world data, airlocks and precision rules.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createProtocolWorld, protocolRoomLabel, PROTOCOL_WORLD_ID, relabelProtocolWorld } from './worlds/protocolWorld';
+import { createProtocolWorld, loadCampaignWorld, protocolRoomLabel, PROTOCOL_WORLD_ID, relabelProtocolWorld } from './worlds/protocolWorld';
 import { accumulateRoomStats, buildChapterClear, chapterOfRoom, chaptersOf, formatDuration, shardTotal, summarizeChapters } from './chapterStats';
 import { compileWorldToContinuousPlayfield } from './worldSchema';
 import { getPortalSeams } from './portalSeams';
@@ -11,6 +11,8 @@ import { setLang } from './i18n';
 import { speakerAnchor, worldToScreen } from './cutsceneAnchors';
 import { roomSpawnPoint } from './chapterStats';
 import { applyRoomEdits, discardRoomEdit, editedRoomIds, storeRoomEdits } from './roomEdits';
+import { DRAFT_TEMPLATES, draftFromTemplate } from './studioWorlds';
+import { viewScaleFor } from './viewScale';
 import { isWordless, scrambleTail } from '../components/cutscene/DialogueParts';
 
 const idle: InputState = {
@@ -309,12 +311,13 @@ test('Room edits: your changes to campaign rooms are laid over the game, untouch
     first.level.name = 'renamed in the studio';
     edited.rooms = edited.rooms.filter((r) => r !== third);
     edited.rooms.push({ ...JSON.parse(JSON.stringify(second)), level: { ...JSON.parse(JSON.stringify(second.level)), id: 'my_room' }, worldCol: 9999 });
-    assert.equal(storeRoomEdits(original, edited), 3, 'one edited, one added, one removed');
+    assert.equal(storeRoomEdits(original, edited), 4, 'one edited, one renamed, one added, one removed');
 
     const campaign = applyRoomEdits(createProtocolWorld());
     const room = campaign.rooms.find((r) => r.level.id === first.level.id)!;
     assert.equal(room.level.tiles[1][1], first.level.tiles[1][1], 'the edited tile is there');
-    assert.equal(room.level.name, original.rooms[0].level.name, 'names still follow the game (and the language)');
+    assert.equal(room.level.name, 'renamed in the studio', 'a name you rewrote is kept');
+    assert.equal(campaign.rooms[1].level.name, original.rooms[1].level.name, 'other names still follow the game');
     assert.ok(!campaign.rooms.some((r) => r.level.id === third.level.id), 'removed room stays removed');
     assert.ok(campaign.rooms.some((r) => r.level.id === 'my_room'), 'added room is there');
     assert.equal(campaign.rooms.length, original.rooms.length);
@@ -329,6 +332,74 @@ test('Room edits: your changes to campaign rooms are laid over the game, untouch
   } finally {
     g.localStorage = previous;
   }
+});
+
+test('Game world edits: cutscenes, start room and rewritten texts are kept, also across a language switch', () => {
+  const mem = new Map<string, string>();
+  const g = globalThis as { localStorage?: unknown };
+  const previous = g.localStorage;
+  g.localStorage = {
+    getItem: (k: string) => mem.get(k) ?? null,
+    setItem: (k: string, v: string) => void mem.set(k, v),
+    removeItem: (k: string) => void mem.delete(k),
+  };
+  try {
+    setLang('fr');
+    const original = createProtocolWorld();
+    const edited = createProtocolWorld();
+    const scene = edited.cutscenes[0];
+    const line = scene.steps.find((s) => s.type === 'dialogue')!;
+    if (line.type === 'dialogue') line.text = 'Ma propre réplique.';
+    edited.cutscenes = edited.cutscenes.filter((c) => c.id !== edited.cutscenes[1].id);
+    edited.cutscenes.push({ id: 'cs_mine', title: 'Ma scène', steps: [] });
+    edited.startRoomId = edited.rooms[3].level.id;
+    edited.rooms[2].level.hint = 'Mon indice.';
+    assert.equal(storeRoomEdits(original, edited), 5, 'edited scene, removed scene, added scene, start room, hint');
+
+    const campaign = loadCampaignWorld();
+    assert.equal(campaign.startRoomId, edited.rooms[3].level.id);
+    assert.equal(campaign.cutscenes.length, original.cutscenes.length, 'one removed, one added');
+    assert.ok(campaign.cutscenes.some((c) => c.id === 'cs_mine'));
+    assert.ok(!campaign.cutscenes.some((c) => c.id === original.cutscenes[1].id));
+    const kept = campaign.cutscenes.find((c) => c.id === scene.id)!.steps.find((s) => s.type === 'dialogue');
+    assert.equal(kept?.type === 'dialogue' && kept.text, 'Ma propre réplique.');
+    assert.equal(campaign.rooms[2].level.hint, 'Mon indice.');
+
+    // A language switch rebuilds names and cutscenes: your own stay yours.
+    setLang('en');
+    relabelProtocolWorld(campaign);
+    assert.equal(campaign.rooms[2].level.hint, 'Mon indice.');
+    assert.notEqual(campaign.rooms[4].level.name, original.rooms[4].level.name, 'untouched rooms are translated');
+    const afterSwitch = campaign.cutscenes.find((c) => c.id === scene.id)!.steps.find((s) => s.type === 'dialogue');
+    assert.equal(afterSwitch?.type === 'dialogue' && afterSwitch.text, 'Ma propre réplique.');
+    assert.ok(campaign.cutscenes.some((c) => c.id === 'cs_mine'));
+    assert.ok(!campaign.cutscenes.some((c) => c.id === original.cutscenes[1].id));
+  } finally {
+    setLang('fr');
+    g.localStorage = previous;
+  }
+});
+
+test('Studio worlds: a draft from a template is its own world, never the game', () => {
+  const a = draftFromTemplate('proto_ch1', 1000)!;
+  const b = draftFromTemplate('starter', 2000)!;
+  assert.ok(a.id.startsWith('draft_') && b.id.startsWith('draft_') && a.id !== b.id);
+  assert.notEqual(a.id, createProtocolWorld().id);
+  assert.equal(a.isBuiltIn, false);
+  assert.ok(a.name.startsWith('Brouillon — '));
+  assert.ok(a.rooms.length > 0);
+  assert.equal(draftFromTemplate('nope' as never), null);
+  assert.equal(DRAFT_TEMPLATES.length, 6);
+});
+
+test('Camera: the play view shows 20 rows of tiles, never zooms in, and bubbles follow the zoom-out', () => {
+  assert.equal(viewScaleFor(1280), 1, 'tall screens: 20 rows fit at full size');
+  assert.equal(viewScaleFor(1080), 1080 / 1280);
+  assert.equal(viewScaleFor(400), 0.6, 'tiny windows: never below 0.6');
+  assert.equal(viewScaleFor(0), 1);
+  const sim = { player: { x: 0, y: 0, h: 40 }, storyTriggers: [], camera: { x: 400, y: 100 }, cameraZoom: 1 };
+  // At half scale the screen shows twice the world: world (400 + 1280, 100 + 720) is the bottom-right corner.
+  assert.deepEqual(worldToScreen(sim, 400 + 1280, 100 + 720, 640, 360, 0.5), { x: 640, y: 360 });
 });
 
 test('Testing the world from any campaign room: Nova appears on a safe floor, never inside walls', () => {

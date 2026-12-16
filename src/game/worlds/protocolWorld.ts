@@ -7,7 +7,7 @@
 
 import type { WorldData, ZoneId } from '../types';
 import { getLang, type Lang } from '../i18n';
-import { applyRoomEdits } from '../roomEdits';
+import { applyRoomEdits, applyTextEdits } from '../roomEdits';
 import { attachStory, buildStoryCutscene, chainRooms, compileAsciiRoom, type AsciiRoom } from './asciiRooms';
 import { CH1_ROOMS, CH2_ROOMS, CH3_ROOMS, CH4_ROOMS, CHAPTER_LABELS, ROOM_LABELS_EN, SPEAKER_NAMES, STORY } from './protocolRooms';
 import { CH5_ROOMS } from './foundryRooms';
@@ -71,13 +71,14 @@ export function applyProtocolLabels(world: WorldData, lang: Lang = getLang()): W
 export function relabelProtocolWorld(world: WorldData): WorldData {
   applyProtocolLabels(world, getLang());
   world.cutscenes = STORY.map((story) => buildStoryCutscene(story, SPEAKER_NAMES));
-  return world;
+  // Your rewritten names / hints and cutscenes stay yours in every language.
+  return applyTextEdits(world);
 }
 
 export function createProtocolWorld(): WorldData {
   const world: WorldData = {
     id: PROTOCOL_WORLD_ID,
-    name: 'Gravity Protocol — Chapitres 1-3 (test)',
+    name: 'Gravity Protocol — le jeu',
     startRoomId: 'pw_c1_eveil',
     startAbilities: {
       gravityFlip: false,

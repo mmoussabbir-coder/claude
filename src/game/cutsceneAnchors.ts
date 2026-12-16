@@ -27,10 +27,22 @@ export function speakerAnchor(sim: AnchorSource | null, cutsceneId: string, spea
   return null;
 }
 
-/** World px → screen px, with the same camera framing and zoom as the renderer. */
-export function worldToScreen(sim: AnchorSource, x: number, y: number, viewW: number, viewH: number): { x: number; y: number } {
+/**
+ * World px → screen px, with the same camera framing and zoom as the renderer. viewW / viewH are the
+ * screen size (css px); viewScale is the play canvas zoom-out (screen px per world px, see viewScale).
+ */
+export function worldToScreen(
+  sim: AnchorSource,
+  x: number,
+  y: number,
+  viewW: number,
+  viewH: number,
+  viewScale = 1
+): { x: number; y: number } {
   const z = Math.max(0.65, Math.min(2, sim.cameraZoom || 1));
-  const camX = sim.camera.x + (z === 1 ? 0 : (viewW - viewW / z) * 0.5);
-  const camY = sim.camera.y + (z === 1 ? 0 : (viewH - viewH / z) * 0.5);
-  return { x: (x - camX) * z, y: (y - camY) * z };
+  const w = viewW / viewScale;
+  const h = viewH / viewScale;
+  const camX = sim.camera.x + (z === 1 ? 0 : (w - w / z) * 0.5);
+  const camY = sim.camera.y + (z === 1 ? 0 : (h - h / z) * 0.5);
+  return { x: (x - camX) * z * viewScale, y: (y - camY) * z * viewScale };
 }

@@ -49,12 +49,6 @@ import {
   computeWorldConnections,
   computeWorldOptimalPath,
   createAdjacentConnectedRoom,
-  createChapterFiveWorld,
-  createChapterFourWorld,
-  createChapterThreeWorld,
-  createChapterTwoWorld,
-  createGrandWorld,
-  createStarterWorld,
   createWorldRoomLevel,
   importLevelIntoWorld,
   parseWorldJson,
@@ -78,6 +72,7 @@ import {
   ZoneId,
 } from '../game/types';
 import { CutsceneOverlay } from './CutsceneOverlay';
+import { DRAFT_TEMPLATES, type DraftSummary, type StudioWorldChoice } from '../game/studioWorlds';
 
 interface WorldAtlasPanelProps {
   world: WorldData;
@@ -87,7 +82,178 @@ interface WorldAtlasPanelProps {
   onSelectRoom: (roomId: string, openRoomEditor?: boolean) => void;
   onSaveWorld: () => void;
   onPlayWorldFrom: (roomId: string) => void;
+  /** The open world is the game's own (the campaign players get), not a draft. */
+  isGameWorld?: boolean;
+  /** Drafts in the library, listed in the world picker. */
+  drafts?: DraftSummary[];
+  /** Set when the world saves itself as you edit (then no Save button is needed). */
+  autosaveState?: AutosaveState;
+  /** Game world: rooms that carry your edits. */
+  editedRoomIds?: string[];
+  onOpenWorld?: (choice: StudioWorldChoice) => void;
+  onDeleteDraft?: (id: string) => void;
+  /** Game world: puts the selected room back as the game made it. */
+  onRestoreRoom?: () => void;
 }
+
+export type AutosaveState = 'idle' | 'pending' | 'saved' | 'error';
+
+/** Says whether the world is saved; everything is saved by itself, this only reassures. */
+export const AutosaveChip: React.FC<{ state: AutosaveState; isGameWorld: boolean }> = ({ state, isGameWorld }) => {
+  const error = state === 'error';
+  const label = error ? 'Non enregistré — stockage plein' : state === 'pending' ? 'Enregistrement…' : 'Enregistré';
+  return (
+    <span
+      role="status"
+      title={
+        error
+          ? 'Le navigateur refuse d’enregistrer (stockage plein). Exporte le monde en JSON pour ne rien perdre.'
+          : isGameWorld
+            ? 'Tes modifications du jeu sont enregistrées automatiquement dans ce navigateur, et restent après fermeture.'
+            : 'Ce brouillon est enregistré automatiquement dans ta bibliothèque.'
+      }
+      className={`inline-flex items-center gap-1 h-7 px-2 rounded text-[10.5px] font-mono-tabular whitespace-nowrap shrink-0 border ${
+        error ? 'bg-[#2a1222] border-[#ff4b6e]/70 text-[#ff8ab0]' : 'bg-[#0d2120] border-[#38f9d7]/40 text-[#8affc8]'
+      }`}
+    >
+      {error ? <AlertTriangle className="w-3.5 h-3.5" /> : <CheckCircle2 className={`w-3.5 h-3.5 ${state === 'pending' ? 'opacity-50' : ''}`} />}
+      {label}
+    </span>
+  );
+};
+
+/** Picks the world the studio shows: the game's own world, one of your drafts, or a new draft. */
+const WorldPicker: React.FC<{
+  world: WorldData;
+  isGameWorld: boolean;
+  drafts: DraftSummary[];
+  open: boolean;
+  setOpen: (open: boolean) => void;
+  onOpenWorld?: (choice: StudioWorldChoice) => void;
+  onDeleteDraft?: (id: string) => void;
+  onRename: (name: string) => void;
+}> = ({ world, isGameWorld, drafts, open, setOpen, onOpenWorld, onDeleteDraft, onRename }) => {
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('pointerdown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open, setOpen]);
+
+  const choose = (choice: StudioWorldChoice) => {
+    setOpen(false);
+    onOpenWorld?.(choice);
+  };
+  const sectionTitle = 'px-2 pt-2 pb-1 text-[9.5px] font-mono-tabular uppercase tracking-[0.2em] text-[#7f90bd]';
+  const item = 'w-full text-left px-2 py-1.5 rounded-md flex items-start gap-2 cursor-pointer hover:bg-[#16224a]';
+
+  return (
+    <div ref={rootRef} className="relative flex items-center gap-1.5 shrink-0">
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        disabled={!onOpenWorld}
+        onClick={() => setOpen(!open)}
+        title="Changer de monde : le jeu ou un brouillon"
+        className={`inline-flex items-center gap-1.5 h-7 pl-1 pr-1.5 rounded border cursor-pointer disabled:cursor-default ${
+          isGameWorld ? 'bg-[#0d2120] border-[#8affc8]/70' : 'bg-[#2a210d] border-[#ffd166]/70'
+        }`}
+      >
+        <span
+          className={`px-1.5 py-0.5 rounded text-[9.5px] font-mono-tabular font-bold tracking-wider ${
+            isGameWorld ? 'bg-[#8affc8] text-[#07131e]' : 'bg-[#ffd166] text-[#1f1605]'
+          }`}
+        >
+          {isGameWorld ? 'LE JEU' : 'BROUILLON'}
+        </span>
+        {isGameWorld && <span className="text-xs font-display font-bold text-white whitespace-nowrap">Gravity Protocol</span>}
+        {onOpenWorld && <ChevronDown className={`w-3.5 h-3.5 text-[#c9d8f8] transition-transform ${open ? 'rotate-180' : ''}`} />}
+      </button>
+      {!isGameWorld && (
+        <input
+          type="text"
+          aria-label="Nom du brouillon"
+          value={world.name}
+          maxLength={44}
+          onChange={(e) => onRename(e.target.value)}
+          className="min-w-[110px] w-40 h-7 px-2 rounded bg-[#070b18] border border-[#2d3869] text-xs font-display font-bold text-white focus:outline-none focus:border-[#ffd166]"
+        />
+      )}
+
+      {open && (
+        <div role="menu" className="absolute left-0 top-full mt-1.5 w-[360px] max-h-[70vh] overflow-y-auto gp-scroll z-50 rounded-lg bg-[#0b1129] border border-[#34427a] shadow-2xl p-1.5">
+          <div className={sectionTitle}>Le jeu</div>
+          <button type="button" role="menuitem" onClick={() => choose({ kind: 'game' })} className={`${item} ${isGameWorld ? 'bg-[#10263a]' : ''}`}>
+            <span className="mt-0.5 px-1.5 py-0.5 rounded bg-[#8affc8] text-[#07131e] text-[9px] font-mono-tabular font-bold">JEU</span>
+            <span className="min-w-0">
+              <span className="block text-xs font-display font-bold text-white">Gravity Protocol — le monde du jeu</span>
+              <span className="block text-[10.5px] text-[#9bb0dc] leading-snug">
+                Ce que tu joues en campagne. Tes modifications s’y appliquent et restent enregistrées.
+              </span>
+            </span>
+          </button>
+
+          <div className={sectionTitle}>Mes brouillons ({drafts.length})</div>
+          {drafts.length === 0 ? (
+            <p className="px-2 pb-1 text-[10.5px] text-[#7f90bd]">Aucun brouillon. Crée-en un depuis un modèle ci-dessous.</p>
+          ) : (
+            drafts.map((d) => (
+              <div key={d.id} className={`flex items-center gap-1 rounded-md ${!isGameWorld && d.id === world.id ? 'bg-[#2a210d]' : ''}`}>
+                <button type="button" role="menuitem" onClick={() => choose({ kind: 'draft', id: d.id })} className={`${item} flex-1 min-w-0`}>
+                  <span className="mt-0.5 px-1.5 py-0.5 rounded bg-[#ffd166] text-[#1f1605] text-[9px] font-mono-tabular font-bold">BR.</span>
+                  <span className="min-w-0">
+                    <span className="block text-xs font-semibold text-white truncate">{d.name}</span>
+                    <span className="block text-[10px] font-mono-tabular text-[#7f90bd]">
+                      {d.rooms} salle{d.rooms > 1 ? 's' : ''}
+                      {d.updatedAt ? ` · ${new Date(d.updatedAt).toLocaleDateString()}` : ''}
+                    </span>
+                  </span>
+                </button>
+                {onDeleteDraft && (
+                  <button
+                    type="button"
+                    title="Supprimer ce brouillon"
+                    onClick={() => {
+                      if (window.confirm(`Supprimer le brouillon « ${d.name} » ? Il sera effacé définitivement (le jeu n’est pas touché).`)) onDeleteDraft(d.id);
+                    }}
+                    className="p-1.5 mr-1 rounded text-[#ff8ab0] hover:bg-[#2a1222] cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            ))
+          )}
+
+          <div className={sectionTitle}>Nouveau brouillon depuis un modèle</div>
+          {DRAFT_TEMPLATES.map((tpl) => (
+            <button key={tpl.id} type="button" role="menuitem" onClick={() => choose({ kind: 'template', template: tpl.id })} className={item}>
+              <Plus className="w-3.5 h-3.5 mt-0.5 text-[#ffd166] shrink-0" />
+              <span className="min-w-0">
+                <span className="block text-xs font-semibold text-[#e6edff]">{tpl.label}</span>
+                <span className="block text-[10px] text-[#7f90bd]">{tpl.detail}</span>
+              </span>
+            </button>
+          ))}
+          <p className="px-2 pt-2 pb-1 text-[10px] text-[#7f90bd] border-t border-[#222c56] mt-1.5">
+            Un brouillon est une copie à part : il ne change jamais le jeu.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+};
 
 const ROOM_SHAPE_PRESETS = [
   { id: 'corridor', label: 'Couloir (42×14)', cols: 42, rows: 14 },
@@ -211,7 +377,16 @@ export const WorldAtlasPanel: React.FC<WorldAtlasPanelProps> = ({
   onSelectRoom,
   onSaveWorld,
   onPlayWorldFrom,
+  isGameWorld = false,
+  drafts = [],
+  autosaveState,
+  editedRoomIds,
+  onOpenWorld,
+  onDeleteDraft,
+  onRestoreRoom,
 }) => {
+  const [worldMenuOpen, setWorldMenuOpen] = useState(false);
+  const editedSet = useMemo(() => new Set(editedRoomIds ?? []), [editedRoomIds]);
   const [rightTab, setRightTab] = useState<'room' | 'story'>('room');
   const [atlasViewMode, setAtlasViewMode] = useState<'game' | 'blueprint'>('game');
   const [showRoomNames, setShowRoomNames] = useState(true);
@@ -608,7 +783,7 @@ export const WorldAtlasPanel: React.FC<WorldAtlasPanelProps> = ({
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (jsonModalOpen || previewCutscene) return;
+      if (jsonModalOpen || previewCutscene || worldMenuOpen) return;
 
       if (e.code === 'Space') {
         e.preventDefault();
@@ -667,7 +842,7 @@ export const WorldAtlasPanel: React.FC<WorldAtlasPanelProps> = ({
       window.removeEventListener('keyup', onKeyUp);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [jsonModalOpen, previewCutscene]);
+  }, [jsonModalOpen, previewCutscene, worldMenuOpen]);
 
   const handleUploadMedia = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
@@ -812,15 +987,20 @@ export const WorldAtlasPanel: React.FC<WorldAtlasPanelProps> = ({
     <div className="flex-1 flex min-h-0 bg-[#070b18] relative">
       {/* MAIN CONTINUOUS ARCHITECT CANVAS */}
       <div className="flex-1 flex flex-col min-w-0">
-        <div className="min-h-11 px-2.5 py-1.5 bg-[#0b1024] border-b border-[#25305c] flex flex-wrap items-center justify-between gap-1.5">
+        <div
+          className="min-h-11 px-2.5 py-1.5 bg-[#0b1024] border-b border-[#25305c] border-t-2 flex flex-wrap items-center justify-between gap-1.5"
+          style={{ borderTopColor: isGameWorld ? '#8affc8' : '#ffd166' }}
+        >
           <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-            <span className="text-[10.5px] font-mono-tabular uppercase tracking-wider text-[#8affc8] shrink-0">Monde :</span>
-            <input
-              type="text"
-              value={world.name}
-              maxLength={44}
-              onChange={(e) => onChangeWorld({ ...world, name: e.target.value })}
-              className="min-w-[110px] w-32 h-7 px-2 rounded bg-[#070b18] border border-[#2d3869] text-xs font-display font-bold text-white focus:outline-none focus:border-[#8affc8]"
+            <WorldPicker
+              world={world}
+              isGameWorld={isGameWorld}
+              drafts={drafts}
+              open={worldMenuOpen}
+              setOpen={setWorldMenuOpen}
+              onOpenWorld={onOpenWorld}
+              onDeleteDraft={onDeleteDraft}
+              onRename={(name) => onChangeWorld({ ...world, name })}
             />
             <div className="flex items-center gap-0.5 bg-[#080d1f] p-0.5 rounded border border-[#25305c]">
               <button
@@ -964,95 +1144,6 @@ export const WorldAtlasPanel: React.FC<WorldAtlasPanelProps> = ({
               <Plus className="w-3.5 h-3.5" />
               Zone
             </button>
-            <button
-              type="button"
-              title="Charger le Chapitre I (16 salles, 6 biomes, boss & énigmes)"
-              onClick={() => {
-                const preset = createGrandWorld();
-                commitWorldChange(preset);
-                onSelectRoom(preset.startRoomId, false);
-                flash('Chapitre I "Orbital Citadel (16 Zones)" chargé !');
-                window.requestAnimationFrame(() => fitAtlasView());
-              }}
-              className="inline-flex items-center gap-1 h-7 px-2 rounded bg-[#13293f] border border-[#38f9d7]/60 text-[11px] font-display font-semibold text-[#8affc8] hover:border-[#8affc8] hover:bg-[#193654] cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <Sparkles className="w-3 h-3" />
-              Chap. 1 (16)
-            </button>
-            <button
-              type="button"
-              title="Charger le Chapitre II : Labyrinthe d’Obsidienne (36 salles · énigmes haut niveau · sans gravité inversée)"
-              onClick={() => {
-                const preset = createChapterTwoWorld();
-                commitWorldChange(preset);
-                onSelectRoom(preset.startRoomId, false);
-                flash('Chapitre II "Labyrinthe d’Obsidienne (36 Zones · Sans Gravité [F])" chargé !');
-                window.requestAnimationFrame(() => fitAtlasView());
-              }}
-              className="inline-flex items-center gap-1 h-7 px-2 rounded bg-[#27183d] border border-[#c08bff]/70 text-[11px] font-display font-bold text-[#e2c6ff] hover:border-[#e2c6ff] hover:bg-[#352052] cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <Sparkles className="w-3 h-3 text-[#ffd166]" />
-              Chap. 2 (36)
-            </button>
-            <button
-              type="button"
-              title="Charger le Chapitre III : L’Ascension de Titane (16 salles · plateforme difficile linéaire · sans gravité inversée)"
-              onClick={() => {
-                const preset = createChapterThreeWorld();
-                commitWorldChange(preset);
-                onSelectRoom(preset.startRoomId, false);
-                flash('Chapitre III "L’Ascension de Titane (16 Zones · Plateforme Pure · Sans Gravité [F])" chargé !');
-                window.requestAnimationFrame(() => fitAtlasView());
-              }}
-              className="inline-flex items-center gap-1 h-7 px-2 rounded bg-[#382112] border border-[#ff9f43]/70 text-[11px] font-display font-bold text-[#ffd166] hover:border-[#ffd166] hover:bg-[#4a2b17] cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <Sparkles className="w-3 h-3 text-[#ff9f43]" />
-              Chap. 3 (16)
-            </button>
-            <button
-              type="button"
-              title="Charger le Chapitre IV : Réseau Tesla (12 écrans compacts haute précision · Conducteur Tesla + Mémoire Cinétique uniquement)"
-              onClick={() => {
-                const preset = createChapterFourWorld();
-                commitWorldChange(preset);
-                onSelectRoom(preset.startRoomId, false);
-                flash('Chapitre IV "Réseau Tesla (12 Écrans Compacts · Tesla + Mémoire Cinétique)" chargé !');
-                window.requestAnimationFrame(() => fitAtlasView());
-              }}
-              className="inline-flex items-center gap-1 h-7 px-2 rounded bg-[#0b2d3c] border border-[#38f9d7]/75 text-[11px] font-display font-bold text-[#5cebff] hover:border-[#8affc8] hover:bg-[#103d52] cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <Sparkles className="w-3 h-3 text-[#38f9d7]" />
-              Chap. 4 (12)
-            </button>
-            <button
-              type="button"
-              title="Charger le Chapitre V : Zéro Absolu (24 écrans sur 3 niveaux · Pistons Cryo + Surf Laser Cryo + Ancrage Temporel [T])"
-              onClick={() => {
-                const preset = createChapterFiveWorld();
-                commitWorldChange(preset);
-                onSelectRoom(preset.startRoomId, false);
-                flash('Chapitre V "Zéro Absolu (24 Écrans · Cryo × Chrono)" chargé !');
-                window.requestAnimationFrame(() => fitAtlasView());
-              }}
-              className="inline-flex items-center gap-1 h-7 px-2 rounded bg-[#102446] border border-[#60a5fa]/80 text-[11px] font-display font-bold text-[#93c5fd] hover:border-[#bae6fd] hover:bg-[#173363] cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <Sparkles className="w-3 h-3 text-[#7dd3fc]" />
-              Chap. 5 (24)
-            </button>
-            <button
-              type="button"
-              title="Charger le petit monde de départ (3 salles)"
-              onClick={() => {
-                const starter = createStarterWorld();
-                commitWorldChange(starter);
-                onSelectRoom(starter.startRoomId, false);
-                flash('Modèle "Starter (3 Zones)" chargé');
-                window.requestAnimationFrame(() => fitAtlasView());
-              }}
-              className="inline-flex items-center gap-1 h-7 px-1.5 rounded bg-[#111936] border border-[#2f3d73] text-[10px] font-mono-tabular text-[#a9bce8] hover:border-[#8affc8] hover:text-white cursor-pointer whitespace-nowrap shrink-0"
-            >
-              Starter (3)
-            </button>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
@@ -1068,17 +1159,21 @@ export const WorldAtlasPanel: React.FC<WorldAtlasPanelProps> = ({
               <FileJson className="w-3.5 h-3.5" />
               JSON
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                onSaveWorld();
-                flash('Monde sauvegardé dans la bibliothèque');
-              }}
-              className="inline-flex items-center gap-1 h-7 px-2 rounded bg-[#16254a] border border-[#4b59a5] text-[11px] font-display font-bold text-white hover:border-[#8affc8] cursor-pointer"
-            >
-              <Save className="w-3.5 h-3.5" />
-              Sauvegarder
-            </button>
+            {autosaveState ? (
+              <AutosaveChip state={autosaveState} isGameWorld={isGameWorld} />
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  onSaveWorld();
+                  flash('Monde sauvegardé dans la bibliothèque');
+                }}
+                className="inline-flex items-center gap-1 h-7 px-2 rounded bg-[#16254a] border border-[#4b59a5] text-[11px] font-display font-bold text-white hover:border-[#8affc8] cursor-pointer"
+              >
+                <Save className="w-3.5 h-3.5" />
+                Sauvegarder
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onPlayWorldFrom(world.startRoomId)}
@@ -1278,11 +1373,21 @@ export const WorldAtlasPanel: React.FC<WorldAtlasPanelProps> = ({
                   >
                     {room.level.name}
                   </span>
-                  {isStart && (
-                    <span className="px-1 py-0.5 rounded bg-[#8affc8] text-[#07131e] text-[8px] font-mono-tabular font-bold">
-                      START
-                    </span>
-                  )}
+                  <span className="flex items-center gap-1 shrink-0">
+                    {editedSet.has(room.level.id) && (
+                      <span
+                        title="Tu as modifié cette salle (elle n’est plus comme dans le jeu d’origine)"
+                        className="px-1 py-0.5 rounded bg-[#ffd166] text-[#1f1605] text-[8px] font-mono-tabular font-bold"
+                      >
+                        MODIFIÉE
+                      </span>
+                    )}
+                    {isStart && (
+                      <span className="px-1 py-0.5 rounded bg-[#8affc8] text-[#07131e] text-[8px] font-mono-tabular font-bold">
+                        START
+                      </span>
+                    )}
+                  </span>
                 </div>
                 )}
 
@@ -1723,6 +1828,22 @@ export const WorldAtlasPanel: React.FC<WorldAtlasPanelProps> = ({
                     className="w-full p-1.5 rounded bg-[#060914] border border-[#2d3869] text-[10.5px] text-[#cfe0ff] focus:outline-none focus:border-[#8affc8]"
                   />
                 </div>
+
+                {isGameWorld && editedSet.has(rLvl.id) && (
+                  <div className="flex items-center justify-between gap-2 p-1.5 rounded bg-[#241c0b] border border-[#ffd166]/50">
+                    <span className="text-[10.5px] text-[#ffe2a0]">Modifiée par toi</span>
+                    {onRestoreRoom && (
+                      <button
+                        type="button"
+                        onClick={onRestoreRoom}
+                        title="Oublier tes modifications de cette salle"
+                        className="px-1.5 py-0.5 rounded bg-[#141c3b] border border-[#ffd166]/60 text-[10px] font-mono-tabular text-[#ffd166] hover:bg-[#2a210d] cursor-pointer whitespace-nowrap"
+                      >
+                        Remettre comme le jeu
+                      </button>
+                    )}
+                  </div>
+                )}
 
                 {/* Room Stats Chips */}
                 <div className="flex flex-wrap gap-1 pt-0.5 text-[9.5px] font-mono-tabular">

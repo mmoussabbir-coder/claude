@@ -4,6 +4,7 @@ import { t, useLang, zoneLabel } from '../game/i18n';
 import { audioEngine, computeDialogueCharAudio } from '../game/audio';
 import { getCutsceneMediaObjectUrl } from '../game/cutsceneMedia';
 import { speakerAnchor, worldToScreen } from '../game/cutsceneAnchors';
+import { getViewScale } from '../game/viewScale';
 import { DialogueBox, isWordless, SpeechBubble } from './cutscene/DialogueParts';
 import { GameSimulation } from '../game/simulation';
 import { CutsceneMood, CutsceneSequence, CutsceneSpeakerId, CutsceneStep, TILE_SIZE, ZONES } from '../game/types';
@@ -267,7 +268,7 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
       const el = bubbleRef.current;
       const anchor = speakerAnchor(sim, sequence.id, step.speaker);
       if (el && anchor) {
-        const p = worldToScreen(sim, anchor.x, anchor.y, window.innerWidth, window.innerHeight);
+        const p = worldToScreen(sim, anchor.x, anchor.y, window.innerWidth, window.innerHeight, getViewScale());
         const w = el.offsetWidth;
         const h = el.offsetHeight;
         // Keep the bubble on screen; the tail slides so it still points at the speaker.

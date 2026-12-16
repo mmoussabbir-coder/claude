@@ -34,7 +34,8 @@ import {
   Trash2,
 } from 'lucide-react';
 import { worldContentPrint } from '../game/roomEdits';
-import { WorldAtlasPanel } from './WorldAtlasPanel';
+import type { DraftSummary, StudioWorldChoice } from '../game/studioWorlds';
+import { AutosaveChip, WorldAtlasPanel } from './WorldAtlasPanel';
 import { audioEngine } from '../game/audio';
 import {
   applyBrushAt,
@@ -106,9 +107,17 @@ interface LevelEditorProps {
   campaignMode?: boolean;
   /** Campaign mode: forgets your edits of a room and returns the campaign as the game builds it. */
   onRestoreRoom?: (roomId: string) => WorldData | null;
+  /** Saves the world as you edit it (debounced, and at once when leaving or switching world). */
+  onAutosaveWorld?: (world: WorldData) => { ok: boolean; editedRoomIds: string[] };
+  /** Drafts in the library, for the atlas's world picker. */
+  drafts?: DraftSummary[];
+  onOpenStudioWorld?: (choice: StudioWorldChoice) => void;
+  onDeleteDraft?: (id: string) => void;
 }
 
 const worldPrint = worldContentPrint;
+/** Quiet time after the last change before the world is saved. */
+const AUTOSAVE_DELAY_MS = 700;
 
 const CATEGORIES: Array<{ id: PaletteCategory; label: string }> = [
   { id: 'terrain', label: 'Terrain' },
@@ -617,6 +626,10 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
   onPlayWorldFromRoom,
   campaignMode = false,
   onRestoreRoom,
+  onAutosaveWorld,
+  drafts = [],
+  onOpenStudioWorld,
+  onDeleteDraft,
 }) => {
   const [history, setHistory] = useState<EditorHistory>(() => createHistory(initialLevel));
   const level = history.present;
@@ -743,6 +756,40 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
       worldNeighborsRef.current = [];
     }
   }, [workingWorld, level.id, onUpdateWorkingWorld]);
+
+  // Autosave: every change to the world is stored shortly after you stop, and at once when you
+  // leave the editor or open another world. Nothing to click, nothing lost.
+  const [autosaveState, setAutosaveState] = useState<'idle' | 'pending' | 'saved' | 'error'>('idle');
+  const [editedIds, setEditedIds] = useState<string[]>([]);
+  const autosaveTimerRef = useRef<number | null>(null);
+  const saveWorldNow = (updateUi: boolean) => {
+    if (autosaveTimerRef.current !== null) {
+      window.clearTimeout(autosaveTimerRef.current);
+      autosaveTimerRef.current = null;
+    }
+    const w = workingWorldRef.current;
+    if (!w || !onAutosaveWorld) return;
+    const res = onAutosaveWorld(w);
+    savedPrintRef.current = worldPrint(w);
+    if (updateUi) {
+      setAutosaveState(res.ok ? 'saved' : 'error');
+      setEditedIds(res.editedRoomIds);
+    }
+  };
+  const saveWorldNowRef = useRef(saveWorldNow);
+  saveWorldNowRef.current = saveWorldNow;
+  useEffect(() => {
+    if (!workingWorld || !onAutosaveWorld) return;
+    setAutosaveState((s) => (s === 'idle' ? s : 'pending'));
+    if (autosaveTimerRef.current !== null) window.clearTimeout(autosaveTimerRef.current);
+    autosaveTimerRef.current = window.setTimeout(() => saveWorldNowRef.current(true), AUTOSAVE_DELAY_MS);
+  }, [workingWorld, onAutosaveWorld]);
+  useEffect(
+    () => () => {
+      if (autosaveTimerRef.current !== null) saveWorldNowRef.current(false);
+    },
+    []
+  );
 
   const loadRoomIntoEditor = (worldSnap: WorldData, roomId: string, openRoom = true) => {
     const room = worldSnap.rooms.find((r) => r.level.id === roomId);
@@ -1375,6 +1422,12 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
 
   /** Leaving the campaign editor with unsaved changes asks first. */
   const handleExitClick = () => {
+    if (onAutosaveWorld && workingWorld) {
+      // Autosaved world: store the last changes and go.
+      saveWorldNow(false);
+      onExitEditor();
+      return;
+    }
     const unsaved = campaignMode && workingWorld && savedPrintRef.current !== null && worldPrint(workingWorld) !== savedPrintRef.current;
     if (unsaved && !window.confirm('Quitter sans enregistrer ? Tes modifications non enregistrées seront perdues.')) return;
     onExitEditor();
@@ -1643,6 +1696,8 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
             </button>
           )}
 
+          {studioView === 'room' && onAutosaveWorld && workingWorld && <AutosaveChip state={autosaveState} isGameWorld={campaignMode} />}
+
           {studioView === 'room' && (
             <>
               <button
@@ -1682,7 +1737,10 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
           {workingWorld && onPlayWorldFromRoom && studioView === 'room' && (
             <button
               type="button"
-              onClick={() => onPlayWorldFromRoom(workingWorld, level.id)}
+              onClick={() => {
+                saveWorldNow(true);
+                onPlayWorldFromRoom(workingWorld, level.id);
+              }}
               title="Tester le Monde continu depuis cette salle"
               className="inline-flex items-center gap-1 px-2 h-8 rounded-md bg-[#142947] border border-[#38f9d7] text-[11px] font-display font-bold uppercase tracking-wider text-[#38f9d7] hover:bg-[#1a3963] cursor-pointer whitespace-nowrap"
             >
@@ -1718,7 +1776,24 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
           onChangeWorld={handleApplyWorldChange}
           onSelectRoom={(roomId, openRoom) => loadRoomIntoEditor(workingWorld, roomId, Boolean(openRoom))}
           onSaveWorld={handleSave}
-          onPlayWorldFrom={(roomId) => onPlayWorldFromRoom?.(workingWorld, roomId)}
+          onPlayWorldFrom={(roomId) => {
+            saveWorldNow(true);
+            onPlayWorldFromRoom?.(workingWorld, roomId);
+          }}
+          isGameWorld={campaignMode}
+          drafts={drafts}
+          autosaveState={onAutosaveWorld ? autosaveState : undefined}
+          editedRoomIds={campaignMode ? editedIds : undefined}
+          onOpenWorld={
+            onOpenStudioWorld
+              ? (choice) => {
+                  saveWorldNow(false);
+                  onOpenStudioWorld(choice);
+                }
+              : undefined
+          }
+          onDeleteDraft={onDeleteDraft}
+          onRestoreRoom={campaignMode && onRestoreRoom ? handleRestoreRoom : undefined}
         />
       )}
 
