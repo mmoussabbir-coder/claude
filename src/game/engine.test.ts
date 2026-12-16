@@ -6338,7 +6338,9 @@ test('108. Top 4 Original Gravity Protocol Mechanics: Tesla Wire Surf, Cryo Pist
   // --- Check 6: Original Editor Palette & Chapter III zero-Celeste integrity ---
   const ids = PALETTE_ITEMS.map((p) => p.id);
   assert.ok(ids.includes('tile_tesla_node') && ids.includes('tile_cryo_piston') && ids.includes('tile_kinetic_mem'), 'Palette must expose all 3 original signature blocks');
-  assert.equal(ids.includes('tile_dream'), false, 'Palette must not include Celeste-style Dream Block');
+  // The dream block has its own look now (the phase field, not a starfield), so the editor offers it.
+  assert.ok(ids.includes('tile_dream'), 'Palette offers the dream block (Champ de Phase)');
+  assert.equal(PALETTE_ITEMS.find((p) => p.id === 'tile_dream')!.tileType, TileType.DREAM);
   assert.ok(ids.includes('ent_dash_crystal') && ids.includes('ent_gravity_crystal'), 'Palette exposes the dash and gravity crystals (demo build)');
   assert.equal(ids.includes('ent_zip_track'), false, 'Palette must not include Celeste-style Zip-Track');
 

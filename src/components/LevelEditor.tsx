@@ -377,6 +377,14 @@ const PaletteIcon: React.FC<{ item: PaletteItem }> = ({ item }) => {
           <path d="M10 18 L18 10 M12 10 H18 V16" fill="none" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
         </>
       )}
+      {item.id === 'tile_dream' && (
+        <>
+          <rect x="4" y="4" width="20" height="20" rx="1.5" fill="#071226" stroke={c} strokeWidth="1.8" />
+          <path d="M4 10 Q14 13 24 10 M4 18 Q14 15 24 18 M10 4 Q13 14 10 24 M18 4 Q15 14 18 24" fill="none" stroke="#2dd4bf" strokeWidth="1.1" opacity="0.85" />
+          <circle cx="14" cy="14" r="2.4" fill="#cffafe" />
+          <path d="M4 8 V4 H8 M20 4 H24 V8 M24 20 V24 H20 M8 24 H4 V20" fill="none" stroke="#f0abfc" strokeWidth="1.6" />
+        </>
+      )}
       {item.id === 'tile_glass' && (
         <>
           <rect x="4" y="4" width="20" height="20" rx="2" fill="rgba(128,232,255,0.28)" stroke={c} strokeWidth="1.6" />

@@ -365,6 +365,7 @@ export const PALETTE_ITEMS: PaletteItem[] = [
   { id: 'tile_beat_a', label: 'Bloc Rythme 1', shortDesc: 'Alterne automatiquement — Slow Time [A/Q] ralentit le tempo', category: 'terrain', layer: 'tile', tileType: TileType.BEAT_A, accentColor: '#22d3ee' },
   { id: 'tile_beat_b', label: 'Bloc Rythme 2', shortDesc: 'Alterne en opposition au Rythme 1 — ralenti par Slow Time', category: 'terrain', layer: 'tile', tileType: TileType.BEAT_B, accentColor: '#fbbf24' },
   { id: 'tile_bumper', label: 'Flèche Turbo', shortDesc: 'Rotatable [R] 4 diagonales (↗↘↙↖) + recharge Dash', category: 'terrain', layer: 'tile', tileType: TileType.BUMPER, rotatable: true, accentColor: '#facc15' },
+  { id: 'tile_dream', label: 'Champ de Phase', shortDesc: 'Dash [Shift] dedans pour le traverser — tu ressors avec ton Dash. Un mur à l’intérieur est mortel', category: 'terrain', layer: 'tile', tileType: TileType.DREAM, accentColor: '#5eead4' },
   { id: 'tile_glass', label: 'Verre Cryo', shortDesc: 'Se brise à l’arrêt — traverse en Dash ou fige avec Cryo [E]', category: 'terrain', layer: 'tile', tileType: TileType.GLASS, accentColor: '#bae6fd' },
 
   // Hazards
