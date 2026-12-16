@@ -70,6 +70,26 @@
   }
 }
 
+/* Corrupted glyph in Perigee's lines: tiny two-step shiver. */
+@keyframes gp-glitch-jitter {
+  0%,
+  100% {
+    transform: translate(0);
+  }
+  20% {
+    transform: translate(-1px, 1px);
+  }
+  40% {
+    transform: translate(1px, -1px);
+  }
+  60% {
+    transform: translate(-1px);
+  }
+  80% {
+    transform: translate(1px, 1px);
+  }
+}
+
 @keyframes gp-card-in {
   from {
     opacity: 0;
@@ -215,6 +235,9 @@
 .animate-gp-modal-in {
   animation: gp-modal-in 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
+.animate-gp-glitch-jitter {
+  animation: gp-glitch-jitter 0.18s steps(2, end) infinite;
+}
 .animate-gp-card-in {
   animation: gp-card-in 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
@@ -256,6 +279,7 @@
   .animate-gp-backdrop-in,
   .animate-gp-modal-in,
   .animate-gp-card-in,
+  .animate-gp-glitch-jitter,
   .animate-gp-toast-in,
   .animate-gp-unlock-slide,
   .animate-gp-pop-bump,

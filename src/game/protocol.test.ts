@@ -8,6 +8,8 @@ import { getPortalSeams } from './portalSeams';
 import { GameSimulation, InputState } from './simulation';
 import { TILE_SIZE } from './types';
 import { setLang } from './i18n';
+import { speakerAnchor, worldToScreen } from './cutsceneAnchors';
+import { isWordless, scrambleTail } from '../components/cutscene/DialogueParts';
 
 const idle: InputState = {
   left: false,
@@ -243,4 +245,38 @@ test('Protocol language switch renames rooms and rebuilds cutscenes in place', (
   relabelProtocolWorld(world);
   assert.equal(world.rooms[0].level.name, frName);
   assert.deepEqual(firstLine(), frLine);
+});
+
+test('Cutscene bubbles: Nova above her head, voices above their story prop, else the dialogue box', () => {
+  const sim = {
+    player: { x: 500, y: 300, h: 40 },
+    storyTriggers: [
+      { cutsceneId: 'st_term', prop: 'terminal', x: 1000, y: 200 },
+      { cutsceneId: 'st_carc', prop: 'nova_carcass', x: 2000, y: 400 },
+      { cutsceneId: 'st_none', x: 0, y: 0 },
+    ],
+    camera: { x: 400, y: 100 },
+    cameraZoom: 1,
+  };
+  assert.deepEqual(speakerAnchor(sim, 'st_none', 'nova'), { x: 500, y: 262 });
+  assert.deepEqual(speakerAnchor(sim, 'st_term', 'ai'), { x: 1056, y: 148 });
+  assert.deepEqual(speakerAnchor(sim, 'st_term', 'perigee'), { x: 1056, y: 148 });
+  assert.equal(speakerAnchor(sim, 'st_term', 'echo'), null, 'Echo speaks through the carcass, not the terminal');
+  assert.deepEqual(speakerAnchor(sim, 'st_carc', 'echo'), { x: 2056, y: 386 });
+  assert.equal(speakerAnchor(sim, 'st_none', 'system'), null);
+  assert.equal(speakerAnchor(null, 'st_term', 'ai'), null);
+
+  assert.deepEqual(worldToScreen(sim, 500, 300, 1280, 720), { x: 100, y: 200 });
+  const zoomed = { ...sim, cameraZoom: 2 };
+  assert.deepEqual(worldToScreen(zoomed, 400 + 320, 100 + 180, 1280, 720), { x: 0, y: 0 }, 'zoom keeps the view centred');
+});
+
+test('Cutscene text: Perigee scrambles the last letters while typing, wordless lines', () => {
+  const s = scrambleTail('Hello world', 7, true);
+  assert.equal(s.length, 7);
+  assert.equal(s.slice(0, 4), 'Hell');
+  assert.equal(s[5], ' ', 'spaces stay spaces');
+  assert.ok(!/[ow]/.test(s.slice(4)), 'tail letters are replaced');
+  assert.equal(scrambleTail('Hello', 5, false), 'Hello', 'finished lines are clean');
+  assert.ok(isWordless('…') && isWordless('. . .') && !isWordless('Oh…'));
 });

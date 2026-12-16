@@ -1,8 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { FastForward, ChevronRight, Volume2, VolumeX, Film } from 'lucide-react';
-import { t, useLang } from '../game/i18n';
+import { FastForward, Volume2, VolumeX, Film } from 'lucide-react';
+import { t, useLang, zoneLabel } from '../game/i18n';
 import { audioEngine, computeDialogueCharAudio } from '../game/audio';
 import { getCutsceneMediaObjectUrl } from '../game/cutsceneMedia';
+import { speakerAnchor, worldToScreen } from '../game/cutsceneAnchors';
+import { DialogueBox, isWordless, SpeechBubble } from './cutscene/DialogueParts';
 import { GameSimulation } from '../game/simulation';
 import { CutsceneMood, CutsceneSequence, CutsceneSpeakerId, CutsceneStep, TILE_SIZE, ZONES } from '../game/types';
 
@@ -14,88 +16,7 @@ interface CutsceneOverlayProps {
   onComplete: () => void;
 }
 
-/** Name color of each speaker (from the demo's speaker table). */
-const SPEAKER_COLORS: Record<CutsceneSpeakerId, string> = {
-  ai: '#8affc8',
-  perigee: '#ff5ca8',
-  system: '#ffd166',
-  echo: '#a9b6d6',
-  nova: '#38f9d7',
-  sentinel: '#ff3e7f',
-};
-
-const SpeakerPortrait: React.FC<{ speaker: CutsceneSpeakerId; mood?: CutsceneMood; isTalking?: boolean }> = ({
-  speaker,
-  mood = 'calm',
-  isTalking = false,
-}) => {
-  const alertPulse = mood === 'alert' ? 'ring-2 ring-[#ff3e7f]/70 animate-pulse' : mood === 'corrupted' ? 'ring-2 ring-[#c08bff]/70' : '';
-  const talkAnim = isTalking ? 'animate-gp-portrait-talk' : '';
-  if (speaker === 'nova') {
-    return (
-      <svg viewBox="0 0 56 56" className={`w-14 h-14 shrink-0 rounded-lg bg-[#0c142e] border border-[#38f9d7]/70 p-1 ${alertPulse} ${talkAnim}`}>
-        <circle cx="28" cy="10" r="3" fill="#38f9d7" />
-        <line x1="28" y1="13" x2="28" y2="20" stroke="#78aedb" strokeWidth="2.2" />
-        <rect x="14" y="20" width="28" height="24" rx="7" fill="#dce8ff" stroke="#57d2ff" strokeWidth="1.5" />
-        <rect x="20" y="26" width="20" height="8" rx="3" fill="#070d20" />
-        <rect x="24" y="28.5" width="13" height="3" rx="1.5" fill={mood === 'alert' ? '#ff3e7f' : '#38f9d7'} />
-      </svg>
-    );
-  }
-  if (speaker === 'sentinel') {
-    return (
-      <svg viewBox="0 0 56 56" className={`w-14 h-14 shrink-0 rounded-lg bg-[#1d0a1a] border border-[#ff3e7f]/70 p-1 ${alertPulse} ${talkAnim}`}>
-        <circle cx="28" cy="28" r="18" fill="none" stroke="#e879f9" strokeWidth="1.6" strokeDasharray="4 3" />
-        <polygon points="28,10 38,22 34,36 28,46 22,36 18,22" fill="#231630" stroke="#ff3e7f" strokeWidth="1.8" />
-        <circle cx="28" cy="27" r="4.5" fill="#ff2a78" />
-      </svg>
-    );
-  }
-  if (speaker === 'perigee') {
-    // Perigee: a split, misaligned diamond — the voice that leaks into Helios' channel.
-    return (
-      <svg viewBox="0 0 56 56" className={`w-14 h-14 shrink-0 rounded-lg bg-[#170c24] border border-[#c084fc]/70 p-1 ${alertPulse} ${talkAnim}`}>
-        <polygon points="28,8 28,48 12,28" fill="#2a1442" stroke="#ff5ca8" strokeWidth="2" transform="translate(-2,1)" />
-        <polygon points="28,8 44,28 28,48" fill="#24123c" stroke="#c084fc" strokeWidth="2" transform="translate(2,-1)" />
-        <rect x="10" y="25" width="36" height="2" fill="#ff5ca8" opacity="0.7" />
-        <circle cx="28" cy="28" r="4" fill="#e9d5ff" />
-      </svg>
-    );
-  }
-  if (speaker === 'echo') {
-    // Echo: a recording from an earlier Nova unit — grey shell, bent antenna, cracked visor.
-    return (
-      <svg viewBox="0 0 56 56" className={`w-14 h-14 shrink-0 rounded-lg bg-[#10131c] border border-[#7d8aa8]/70 p-1 ${alertPulse} ${talkAnim}`}>
-        <line x1="28" y1="13" x2="22" y2="6" stroke="#6b7690" strokeWidth="2" />
-        <rect x="14" y="20" width="28" height="24" rx="7" fill="#8f9ab3" stroke="#5c6680" strokeWidth="1.5" />
-        <rect x="20" y="26" width="20" height="8" rx="3" fill="#070d20" />
-        <rect x="24" y="28.5" width="4" height="3" rx="1.5" fill="#57d2ff" opacity="0.6" />
-        <path d="M31 26 L34 30 L32 34" stroke="#c7d0e4" strokeWidth="1" fill="none" />
-      </svg>
-    );
-  }
-  if (speaker === 'system') {
-    return (
-      <svg viewBox="0 0 56 56" className={`w-14 h-14 shrink-0 rounded-lg bg-[#1c150c] border border-[#ffd166]/70 p-1 ${alertPulse} ${talkAnim}`}>
-        <polygon points="28,10 46,42 10,42" fill="#2b200e" stroke="#ffd166" strokeWidth="2" />
-        <rect x="26.5" y="21" width="3" height="11" rx="1.5" fill="#ffd166" />
-        <circle cx="28" cy="36.5" r="2" fill="#ffd166" />
-      </svg>
-    );
-  }
-  return (
-    <svg viewBox="0 0 56 56" className={`w-14 h-14 shrink-0 rounded-lg bg-[#0c1d28] border border-[#8affc8]/70 p-1 ${alertPulse} ${talkAnim}`}>
-      <polygon points="28,8 44,28 28,48 12,28" fill="#133342" stroke="#8affc8" strokeWidth="2" />
-      <circle cx="28" cy="28" r="6" fill={mood === 'alert' ? '#ff3e7f' : '#8affc8'} />
-      <circle cx="28" cy="28" r="11" fill="none" stroke="#57d2ff" strokeWidth="1.4" />
-    </svg>
-  );
-};
-
 const LETTER = /[A-Za-zÀ-ÿ]/;
-
-/** Lines made only of dots, ellipses and spaces are shown at once. */
-const isWordless = (text: string) => /^[\s.…]+$/.test(text);
 
 /**
  * Typing pace multiplier per speaker: the system is quick, Helios measured, Echo slow (old tape),
@@ -336,6 +257,34 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stepIdx, typedLen, sequence.id]);
 
+  // Speech bubble mode: when the speaker stands in the scene, follow it on screen every frame.
+  const bubbleRef = useRef<HTMLDivElement>(null);
+  const bubbleMode = step?.type === 'dialogue' && speakerAnchor(sim, sequence.id, step.speaker) !== null;
+  useEffect(() => {
+    if (!bubbleMode || !step || step.type !== 'dialogue' || !sim) return;
+    let raf = 0;
+    const follow = () => {
+      const el = bubbleRef.current;
+      const anchor = speakerAnchor(sim, sequence.id, step.speaker);
+      if (el && anchor) {
+        const p = worldToScreen(sim, anchor.x, anchor.y, window.innerWidth, window.innerHeight);
+        const w = el.offsetWidth;
+        const h = el.offsetHeight;
+        // Keep the bubble on screen; the tail slides so it still points at the speaker.
+        const left = Math.max(16 + w / 2, Math.min(window.innerWidth - 16 - w / 2, p.x));
+        const top = Math.max(64 + h, Math.min(window.innerHeight - 90, p.y));
+        el.style.left = `${left}px`;
+        el.style.top = `${top}px`;
+        el.style.setProperty('--tail-x', `${Math.max(18, Math.min(w - 18, w / 2 + (p.x - left)))}px`);
+        el.style.opacity = '1';
+      }
+      raf = requestAnimationFrame(follow);
+    };
+    raf = requestAnimationFrame(follow);
+    return () => cancelAnimationFrame(raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bubbleMode, stepIdx, sequence.id, sim]);
+
   if (!step) return null;
 
   const cgZone =
@@ -415,7 +364,7 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
           {resolvedMediaUrl ? (
             <img
               src={resolvedMediaUrl}
-              alt={step.title ?? 'Cutscene Artwork'}
+              alt={step.title ?? ''}
               style={panStyle}
               className="w-full h-full object-cover opacity-95"
             />
@@ -470,7 +419,7 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
         >
           <div key={stepIdx} className="max-w-xl p-8 rounded-2xl border border-[#3a4882] bg-[#070b1a]/80 shadow-2xl animate-gp-modal-in">
             <div className="text-xs font-mono-tabular uppercase tracking-[0.26em] mb-2" style={{ color: cgZone.accent }}>
-              {cgZone.name} · {cgZone.subtitle}
+              {zoneLabel(cgZone.id) || cgZone.name}
             </div>
             <h2 className="font-display text-3xl md:text-4xl font-bold text-white tracking-wide mb-3">
               {step.title}
@@ -539,31 +488,11 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
       {/* Bottom Cinema Bar + Expressive Dialogue */}
       <div className="relative z-10 bg-[#03050d]/95 border-t border-[#232d59] px-4 py-3.5 md:py-4 flex justify-center animate-gp-letterbox-bot">
         {step.type === 'dialogue' ? (
-          <div
-            key={stepIdx}
-            className={`w-full max-w-3xl flex items-start gap-4 p-4 rounded-xl bg-[#0b1128] border shadow-[0_12px_40px_rgba(2,4,12,0.85)] animate-gp-card-in ${
-              step.mood === 'alert'
-                ? 'border-[#ff3e7f]/80'
-                : step.mood === 'corrupted'
-                ? 'border-[#c08bff]/80'
-                : 'border-[#4b59a5]'
-            }`}
-          >
-            <SpeakerPortrait speaker={step.speaker} mood={step.mood} isTalking={typedLen < step.text.length} />
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center justify-between gap-2 mb-1">
-                <span className="font-display text-xs font-bold uppercase tracking-widest" style={{ color: SPEAKER_COLORS[step.speaker] }}>
-                  {step.name}
-                </span>
-                <span className="text-[10px] font-mono-tabular text-[#8d9ec9]">{t('cs.next')}</span>
-              </div>
-              <p className="text-sm md:text-base text-[#edf6ff] leading-relaxed min-h-[2.6rem]">
-                {step.text.slice(0, typedLen)}
-                {typedLen < step.text.length && <span className="inline-block w-2 h-4 bg-[#8affc8] ml-0.5 align-middle animate-pulse" />}
-              </p>
-            </div>
-            <ChevronRight className="w-5 h-5 text-[#8affc8] shrink-0 self-end animate-pulse" />
-          </div>
+          bubbleMode ? (
+            <div className="text-[11px] font-mono-tabular text-[#8d9ec9]">{t('cs.next')}</div>
+          ) : (
+            <DialogueBox key={stepIdx} step={step} typedLen={typedLen} />
+          )
         ) : (
           <div className="text-xs font-mono-tabular text-[#95a8d4]">
             {step.type === 'camera'
@@ -576,6 +505,8 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
           </div>
         )}
       </div>
+
+      {step.type === 'dialogue' && bubbleMode && <SpeechBubble key={`b${stepIdx}`} ref={bubbleRef} step={step} typedLen={typedLen} />}
     </div>
   );
 };
