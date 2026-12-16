@@ -2657,6 +2657,48 @@ test('Portals: after a warp, no portal takes Nova again for 2 seconds (no endles
   assert.equal(warps, 2, 'and the next one only once the 2 s are over');
 });
 
+test('Portals: Nova comes out beside the exit portal, so standing still never warps her back', () => {
+  const lvl = createEmptyLevel('Portal Exit', 0, 24, 12);
+  for (let c = 1; c < 23; c++) lvl.tiles[10][c] = TileType.SOLID;
+  lvl.tiles[9][5] = TileType.PORTAL_A;
+  lvl.tiles[9][16] = TileType.PORTAL_A;
+  // A floor portal against a wall on its right: the only free side is the left.
+  lvl.tiles[9][17] = TileType.SOLID;
+  const sim = new GameSimulation(lvl);
+  for (let i = 0; i < 5; i++) sim.step(1 / 60, idleInput);
+  sim.player.portalCd = 0;
+  sim.player.x = 5.5 * 64;
+  sim.player.y = 9.5 * 64;
+  sim.player.vx = 150; // walking right into it
+  sim.player.vy = 0;
+  sim.step(1 / 60, idleInput);
+  assert.ok(Math.abs(sim.player.x - 15.5 * 64) < 24, `beside the exit portal, on its free side (col 15); x=${sim.player.x}`);
+  // Standing still for 5 s (well past the 2 s recharge): no warp back.
+  for (let i = 0; i < 60 * 5; i++) sim.step(1 / 60, idleInput);
+  assert.ok(Math.abs(sim.player.x - 15.5 * 64) < 40, `still there; x=${sim.player.x}`);
+  assert.ok(sim.player.grounded, 'standing on the floor next to it');
+
+  // With no free cell around the exit, she is set on the portal, and it waits until she steps off it.
+  const boxed = createEmptyLevel('Portal Boxed', 0, 24, 12);
+  for (let c = 1; c < 23; c++) boxed.tiles[10][c] = TileType.SOLID;
+  boxed.tiles[9][5] = TileType.PORTAL_A;
+  boxed.tiles[9][16] = TileType.PORTAL_A;
+  boxed.tiles[9][15] = TileType.SOLID;
+  boxed.tiles[9][17] = TileType.SOLID;
+  boxed.tiles[8][16] = TileType.SOLID;
+  const s2 = new GameSimulation(boxed);
+  for (let i = 0; i < 5; i++) s2.step(1 / 60, idleInput);
+  s2.player.portalCd = 0;
+  s2.player.x = 5.5 * 64;
+  s2.player.y = 9.5 * 64;
+  s2.player.vx = 0;
+  s2.player.vy = 0;
+  s2.step(1 / 60, idleInput);
+  assert.ok(Math.abs(s2.player.x - 16.5 * 64) < 24, `on the boxed-in exit portal; x=${s2.player.x}`);
+  for (let i = 0; i < 60 * 4; i++) s2.step(1 / 60, idleInput);
+  assert.ok(Math.abs(s2.player.x - 16.5 * 64) < 24, `and not sent back while she stays; x=${s2.player.x}`);
+});
+
 test('Linked Portals warp player & crates across A<->B and A<->A, redirect exit momentum, and respect cooldown', () => {
   const lvl = createEmptyLevel('Portal Test', 0, 24, 12);
   for (let c = 1; c < 23; c++) lvl.tiles[10][c] = TileType.SOLID;
@@ -2674,7 +2716,7 @@ test('Linked Portals warp player & crates across A<->B and A<->A, redirect exit 
   sim.player.vy = 0;
   sim.step(1 / 60, idleInput);
 
-  assert.ok(Math.abs(sim.player.x - 16.5 * 64) < 32, `Player should warp to Portal B col 16; x=${sim.player.x}`);
+  assert.ok(Math.abs(sim.player.x - 17.5 * 64) < 32, `Player should come out beside Portal B (the cell it faces, col 17); x=${sim.player.x}`);
   assert.ok(Math.abs(sim.player.y - 6.5 * 64) < 32, `Player should warp to Portal B row 6; y=${sim.player.y}`);
   assert.ok(sim.player.vx >= 300, `Rotated Portal B (rot=1 Right) must launch player rightward; vx=${sim.player.vx}`);
   assert.ok(sim.player.portalCd > 0.25, 'Warp must apply portal cooldown to prevent ping-pong loop');
@@ -2685,7 +2727,7 @@ test('Linked Portals warp player & crates across A<->B and A<->A, redirect exit 
   crate.y = 9.5 * 64;
   crate.portalCd = 0;
   sim.step(1 / 60, idleInput);
-  assert.ok(Math.abs(crate.x - 16.5 * 64) < 40, `Crate must warp through Portal A -> B; x=${crate.x}`);
+  assert.ok(Math.abs(crate.x - 17.5 * 64) < 40, `Crate must warp through Portal A -> B and come out beside it; x=${crate.x}`);
 });
 
 test('Switch Blocks flip ON/OFF on Switch contact with anti-crush ghosting, and Editor places/rotates/serializes all new blocks', () => {

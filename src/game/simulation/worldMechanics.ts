@@ -364,19 +364,29 @@ export function findLinkedPortal(this: GameSimulation,
 /** Seconds before a portal can take Nova (or a crate) again: no endless bouncing between two portals. */
 export const PORTAL_COOLDOWN = 2;
 
+/** How close to a portal's centre Nova (or a crate) must be for it to take her. */
+const PORTAL_REACH = 28;
+
+/**
+ * Bodies a portal has just set down inside a portal's reach (only when there was no free cell beside
+ * it). A portal does not take them again until they have left it: standing still never warps.
+ */
+const portalLatched = new WeakSet<object>();
 export function tryPortalTeleport(this: GameSimulation, 
   ent: { x: number; y: number; w: number; h: number; vx: number; vy: number; portalCd: number; grounded?: boolean },
   isPlayer: boolean
 ): boolean {
-  if (ent.portalCd > 0) return false;
   const c = clamp(Math.floor(ent.x / TILE_SIZE), 0, this.level.cols - 1);
   const r = clamp(Math.floor(ent.y / TILE_SIZE), 0, this.level.rows - 1);
   const t = this.tiles[r][c];
-  if (t !== TileType.PORTAL_A && t !== TileType.PORTAL_B) return false;
-
   const pcx = (c + 0.5) * TILE_SIZE;
   const pcy = (r + 0.5) * TILE_SIZE;
-  if (Math.hypot(ent.x - pcx, ent.y - pcy) > 28) return false;
+  const inReach = (t === TileType.PORTAL_A || t === TileType.PORTAL_B) && Math.hypot(ent.x - pcx, ent.y - pcy) <= PORTAL_REACH;
+  if (!inReach) {
+    portalLatched.delete(ent);
+    return false;
+  }
+  if (ent.portalCd > 0 || portalLatched.has(ent)) return false;
 
   const dest = this.findLinkedPortal(c, r, t);
   if (!dest) return false;
@@ -393,15 +403,36 @@ export function tryPortalTeleport(this: GameSimulation,
 
   const destCx = (dest.col + 0.5) * TILE_SIZE;
   const destCy = (dest.row + 0.5) * TILE_SIZE;
-  const offset = dstRot === 0 ? 0 : 12;
-  let tx = destCx + nx * offset;
-  let ty = destCy + ny * offset;
-  // Keep inside non-solid bounds
-  const tCol = clamp(Math.floor(tx / TILE_SIZE), 1, this.level.cols - 2);
-  const tRow = clamp(Math.floor(ty / TILE_SIZE), 1, this.level.rows - 2);
-  if (this.isTileSolid(tCol, tRow, !isPlayer)) {
-    tx = destCx;
-    ty = destCy;
+  // Nova comes out BESIDE the exit portal (the free cell it faces; for a floor portal, the side she
+  // was heading to), never on it: standing still after a warp must not warp her back.
+  const heading =
+    Math.abs(ent.vx) > 20 ? Math.sign(ent.vx) : isPlayer ? (this.player.facing >= 0 ? 1 : -1) : 1;
+  const tries: Array<[number, number]> =
+    dstRot === 0
+      ? [[heading, 0], [-heading, 0], [0, -1]]
+      : dstRot === 2
+        ? [[0, 1], [heading, 0], [-heading, 0]]
+        : [[nx, 0], [nx, -1], [nx, 1], [0, -1]];
+  const freeCell = (col: number, row: number): boolean => {
+    if (col < 0 || row < 0 || col >= this.level.cols || row >= this.level.rows) return false;
+    const tile = this.tiles[row][col];
+    return tile !== TileType.PORTAL_A && tile !== TileType.PORTAL_B && !this.isTileSolid(col, row, !isPlayer);
+  };
+  let tx = destCx;
+  let ty = destCy;
+  let beside = false;
+  for (const [dc, dr] of tries) {
+    const col = dest.col + dc;
+    const row = dest.row + dr;
+    if (!freeCell(col, row)) continue;
+    tx = (col + 0.5) * TILE_SIZE;
+    ty = (row + 0.5) * TILE_SIZE;
+    // Beside a floor portal, stand on the floor rather than float at the cell's middle.
+    if (dr === 0 && row + 1 < this.level.rows && this.isTileSolid(col, row + 1, !isPlayer)) {
+      ty = (row + 1) * TILE_SIZE - ent.h / 2 - 0.5;
+    }
+    beside = true;
+    break;
   }
 
   const spd = Math.hypot(ent.vx, ent.vy);
@@ -424,6 +455,9 @@ export function tryPortalTeleport(this: GameSimulation,
   ent.x = tx;
   ent.y = ty;
   ent.portalCd = PORTAL_COOLDOWN;
+  // No free cell beside it: she is set on the portal, which waits until she has stepped off it.
+  if (beside) portalLatched.delete(ent);
+  else portalLatched.add(ent);
   if (ent.grounded !== undefined) ent.grounded = false;
   if (isPlayer) {
     this.player.prevX = tx;
