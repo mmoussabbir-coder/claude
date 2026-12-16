@@ -2155,14 +2155,14 @@ export class GravityAudioEngine {
     const t = this.ctx.currentTime;
     // `near` already falls off with distance (audio/windFalloff.ts). The top level is kept moderate,
     // and entering the stream only adds a little rush, faded in, never a jump.
-    this.windGain.gain.setTargetAtTime((level * 0.036 + (inside ? 0.022 * level : 0)) / 3, t, 0.3);
+    this.windGain.gain.setTargetAtTime((level * 0.018 + (inside ? 0.011 * level : 0)) / 3, t, 0.3);
     this.windFilter.frequency.setTargetAtTime(480 + 420 * level + (inside ? 260 : 0), t, 0.35);
-    this.windHumGain.gain.setTargetAtTime((Math.pow(level, 1.5) * 0.04) / 3, t, 0.3);
+    this.windHumGain.gain.setTargetAtTime((Math.pow(level, 1.5) * 0.02) / 3, t, 0.3);
   }
 
   /** Entering a wind stream. */
   public windGust(): void {
-    this.sweptNoise(0.34, 0.13 / 3, 380, 1700, 'bandpass', 1.1);
+    this.sweptNoise(0.34, 0.065 / 3, 380, 1700, 'bandpass', 1.1);
   }
 
   /**
