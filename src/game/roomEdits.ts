@@ -31,6 +31,8 @@ interface WorldEdits {
   removedCutscenes?: string[];
   /** Start room, when you changed it. */
   startRoomId?: string;
+  /** Where the game had each stored room when you edited it ([col, row]): if the game moves it later, your copy moves with it. */
+  basePos?: Record<string, [number, number]>;
 }
 
 type EditStore = Record<string, WorldEdits>;
@@ -87,6 +89,7 @@ export function codeBaseOf(world: WorldData): WorldCodeBase {
     rooms: Object.fromEntries(world.rooms.map((r) => [r.level.id, hashText(roomFingerprint(r))])),
     cutscenes: Object.fromEntries(world.cutscenes.map((c) => [c.id, hashText(stableJson(c))])),
     startRoomId: world.startRoomId,
+    pos: Object.fromEntries(world.rooms.map((r) => [r.level.id, [r.worldCol, r.worldRow] as [number, number]])),
   };
 }
 
@@ -117,30 +120,94 @@ export function applyTextEdits(world: WorldData): WorldData {
   return world;
 }
 
-/** Lays the stored edits over a freshly built world (in place) and returns it. */
+/** Rooms whose stored copy no longer fitted the game's plan at the last build, by world id (see applyRoomEdits). */
+const staleRoomEdits = new Map<string, string[]>();
+
+/** Edited rooms set aside at the last build of that world because they overlapped other rooms. */
+export function staleRoomEditsOf(worldId: string): string[] {
+  return staleRoomEdits.get(worldId) ?? [];
+}
+
+const overlaps = (a: WorldRoom, b: WorldRoom): boolean =>
+  a.worldCol < b.worldCol + b.level.cols &&
+  a.worldCol + a.level.cols > b.worldCol &&
+  a.worldRow < b.worldRow + b.level.rows &&
+  a.worldRow + a.level.rows > b.worldRow;
+
+/**
+ * Lays the stored edits over a freshly built world (in place) and returns it.
+ *
+ * - A stored room follows the game when the game moves it (it keeps its offset from where the game
+ *   had it when you edited it).
+ * - A stored copy that overlaps another room, where the game's own rooms do not overlap, no longer
+ *   fits the game's plan (the game was rebuilt around it, or it is a leftover of an old version).
+ *   Overlapping rooms lose walls and floors, so that copy is set aside and the game's room is used;
+ *   staleRoomEditsOf() names them for the studio.
+ */
 export function applyRoomEdits(world: WorldData): WorldData {
   const edits = readStore()[world.id];
+  staleRoomEdits.delete(world.id);
   if (!edits) return world;
   const removed = new Set(edits.removed ?? []);
-  const known = new Set(world.rooms.map((r) => r.level.id));
+  const gameRooms = new Map(world.rooms.map((r) => [r.level.id, r]));
+  const edited = new Set<string>();
+  const place = (room: WorldRoom, id: string): WorldRoom => {
+    const base = edits.basePos?.[id];
+    const game = gameRooms.get(id);
+    if (base && game) {
+      room.worldCol += game.worldCol - base[0];
+      room.worldRow += game.worldRow - base[1];
+    }
+    return room;
+  };
   world.rooms = world.rooms
     .filter((r) => !removed.has(r.level.id))
     .map((r) => {
       const edit = edits.rooms?.[r.level.id];
       if (!edit?.level) return r;
       // Keep the game's name and hint (they follow the language) unless you rewrote them.
-      const room = copy(edit);
+      const room = place(copy(edit), r.level.id);
       room.level.name = r.level.name;
       room.level.hint = r.level.hint;
+      edited.add(r.level.id);
       return room;
     });
   for (const [id, edit] of Object.entries(edits.rooms ?? {})) {
-    if (!known.has(id) && edit?.level) world.rooms.push(copy(edit));
+    if (!gameRooms.has(id) && edit?.level) {
+      world.rooms.push(copy(edit));
+      edited.add(id);
+    }
   }
+
+  // Overlap guard: set aside stored copies of game rooms that now overlap a room they did not overlap
+  // in the game's own plan, until none is left.
+  const stale: string[] = [];
+  for (let pass = 0; pass < world.rooms.length; pass++) {
+    let changed = false;
+    for (let i = 0; i < world.rooms.length; i++) {
+      const room = world.rooms[i];
+      const id = room.level.id;
+      const game = gameRooms.get(id);
+      if (!edited.has(id) || !game) continue;
+      const clash = world.rooms.some((other) => {
+        if (other === room || !overlaps(room, other)) return false;
+        const otherGame = gameRooms.get(other.level.id);
+        return !otherGame || !overlaps(game, otherGame);
+      });
+      if (!clash) continue;
+      const back = { ...game, level: { ...game.level } };
+      world.rooms[i] = back;
+      edited.delete(id);
+      stale.push(id);
+      changed = true;
+    }
+    if (!changed) break;
+  }
+  if (stale.length) staleRoomEdits.set(world.id, stale);
+
   if (edits.startRoomId && world.rooms.some((r) => r.level.id === edits.startRoomId)) world.startRoomId = edits.startRoomId;
   return applyTextEdits(world);
 }
-
 /**
  * Compares the edited world with the game's version and stores what differs (replacing the previous
  * edits of that world). Returns how many things differ, or -1 if the browser refused to store them.
@@ -155,10 +222,15 @@ export function storeRoomEdits(original: WorldData, edited: WorldData): number {
   const editedIds = new Set(edited.rooms.map((r) => r.level.id));
   const originalLabels = new Map(original.rooms.map((r) => [r.level.id, r.level]));
   const rooms: Record<string, WorldRoom> = {};
+  const basePos: Record<string, [number, number]> = {};
   const labels: Record<string, RoomLabel> = {};
   for (const room of edited.rooms) {
     const print = base.rooms[room.level.id];
-    if (!print || print !== hashText(roomFingerprint(room))) rooms[room.level.id] = copy(room);
+    if (!print || print !== hashText(roomFingerprint(room))) {
+      rooms[room.level.id] = copy(room);
+      const at = base.pos?.[room.level.id];
+      if (at) basePos[room.level.id] = at;
+    }
     // Names and hints follow the language: compare with the game's current text in that language.
     const gameLevel = originalLabels.get(room.level.id);
     if (print && gameLevel) {
@@ -183,6 +255,7 @@ export function storeRoomEdits(original: WorldData, edited: WorldData): number {
   if (Object.keys(cutscenes).length) entry.cutscenes = cutscenes;
   if (removedCutscenes.length) entry.removedCutscenes = removedCutscenes;
   if (startRoomId) entry.startRoomId = startRoomId;
+  if (Object.keys(basePos).length) entry.basePos = basePos;
   const count =
     Object.keys(rooms).length +
     removed.length +
@@ -210,6 +283,7 @@ export function discardRoomEdit(worldId: string, roomId: string): void {
   const edits = store[worldId];
   if (!edits) return;
   delete edits.rooms?.[roomId];
+  delete edits.basePos?.[roomId];
   delete edits.labels?.[roomId];
   edits.removed = (edits.removed ?? []).filter((id) => id !== roomId);
   const empty =

@@ -33,7 +33,7 @@ import {
   MousePointer,
   Trash2,
 } from 'lucide-react';
-import { worldContentPrint } from '../game/roomEdits';
+import { staleRoomEditsOf, worldContentPrint } from '../game/roomEdits';
 import type { DraftSummary, StudioWorldChoice } from '../game/studioWorlds';
 import { AutosaveChip, WorldAtlasPanel } from './WorldAtlasPanel';
 import { audioEngine } from '../game/audio';
@@ -931,6 +931,22 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
     }, 2600);
   };
 
+  // Saved copies of game rooms that no longer fitted the game's plan were set aside at load (they
+  // overlapped other rooms): say which, once, so a room that "changed by itself" is explained.
+  const staleWorldIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!workingWorld || staleWorldIdRef.current === workingWorld.id) return;
+    staleWorldIdRef.current = workingWorld.id;
+    const stale = staleRoomEditsOf(workingWorld.id);
+    if (stale.length === 0) return;
+    const names = stale.map((id) => workingWorld.rooms.find((r) => r.level.id === id)?.level.name ?? id);
+    const msg =
+      stale.length === 1
+        ? `Ta copie enregistrée de « ${names[0]} » chevauchait une autre salle (ancien plan du jeu) : elle est remise comme dans le jeu.`
+        : `${stale.length} copies enregistrées chevauchaient d’autres salles (ancien plan du jeu) : remises comme dans le jeu — ${names.join(', ')}.`;
+    setStatusNotice(msg);
+    window.setTimeout(() => setStatusNotice((prev) => (prev === msg ? null : prev)), 9000);
+  }, [workingWorld]);
   const commitLevel = (next: LevelData) => {
     const prev = levelRef.current;
     setHistory((h) => pushHistory(h, next));

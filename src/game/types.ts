@@ -628,6 +628,8 @@ export interface WorldCodeBase {
   rooms: Record<string, string>;
   cutscenes: Record<string, string>;
   startRoomId: string;
+  /** Where the game placed each room ([col, row]), so a stored copy can follow when the game moves it. */
+  pos?: Record<string, [number, number]>;
 }
 
 export interface RoomDeltaState {
