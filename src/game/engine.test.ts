@@ -2628,6 +2628,35 @@ test('Suspension Bridge Deck supports player with sag, allows drop-through, and 
   assert.equal(sim.player.grounded, true, 'Inverted player must land on rot=2 ceiling BRIDGE_DECK');
 });
 
+test('Portals: after a warp, no portal takes Nova again for 2 seconds (no endless loop)', () => {
+  // Two A portals facing up, each a warp to the other: standing in one used to bounce Nova back and forth.
+  const lvl = createEmptyLevel('Portal Loop', 0, 24, 12);
+  for (let c = 1; c < 23; c++) lvl.tiles[10][c] = TileType.SOLID;
+  lvl.tiles[9][5] = TileType.PORTAL_A;
+  lvl.tiles[9][16] = TileType.PORTAL_A;
+  const sim = new GameSimulation(lvl);
+  for (let i = 0; i < 5; i++) sim.step(1 / 60, idleInput);
+  sim.player.portalCd = 0;
+  sim.player.x = 5.5 * 64;
+  sim.player.y = 9.5 * 64;
+  sim.player.vx = 0;
+  sim.player.vy = 0;
+  let warps = 0;
+  let lastX = sim.player.x;
+  for (let i = 0; i < 60 * 3; i++) {
+    sim.step(1 / 60, idleInput);
+    if (Math.abs(sim.player.x - lastX) > 5 * 64) warps++;
+    lastX = sim.player.x;
+    // Keep her standing in whichever portal she is at, as a player waiting in it would.
+    const atCol = sim.player.x < 11 * 64 ? 5 : 16;
+    sim.player.x = (atCol + 0.5) * 64;
+    sim.player.y = 9.5 * 64;
+    lastX = sim.player.x;
+    if (i === 60 * 2 - 10) assert.equal(warps, 1, 'one warp in the first 2 seconds');
+  }
+  assert.equal(warps, 2, 'and the next one only once the 2 s are over');
+});
+
 test('Linked Portals warp player & crates across A<->B and A<->A, redirect exit momentum, and respect cooldown', () => {
   const lvl = createEmptyLevel('Portal Test', 0, 24, 12);
   for (let c = 1; c < 23; c++) lvl.tiles[10][c] = TileType.SOLID;

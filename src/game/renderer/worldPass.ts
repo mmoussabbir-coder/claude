@@ -4,6 +4,7 @@
 import { GameSimulation, MAX_PARTICLES } from '../simulation';
 import { Rotation, TILE_SIZE, TileType, ZoneTheme } from '../types';
 import { dreamEdgeMask } from './dreamEdges';
+import { PORTAL_COOLDOWN } from '../simulation/worldMechanics';
 import type { GravityRenderer } from '../renderer';
 import { clamp } from './helpers';
 import { drawFxEventsWorld } from './precisionOverlays';
@@ -134,7 +135,8 @@ export function drawWorldPass3(this: GravityRenderer,
           t === TileType.PORTAL_A,
           rot,
           sim.worldTime,
-          sim.portalFlashMap.get(idx) ?? 0
+          sim.portalFlashMap.get(idx) ?? 0,
+          sim.player.portalCd > 0 ? sim.player.portalCd / PORTAL_COOLDOWN : 0
         );
       } else if (t === TileType.SWITCH_TRIG) {
         this.drawSwitchTriggerTile(c, x, y, sim.switchBlockOn, sim.worldTime, sim.switchFlashTimer);

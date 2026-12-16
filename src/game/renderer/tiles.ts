@@ -471,7 +471,9 @@ export function drawPortalTile(this: GravityRenderer,
   isCyan: boolean,
   rot: Rotation,
   time: number,
-  flashTimer: number
+  flashTimer: number,
+  /** Share of Nova's portal cooldown still to run (1 → 0): the portal is dimmed and a ring refills. */
+  recharge = 0
 ): void {
   const primary = isCyan ? '#38f9d7' : '#e040fb';
   const secondary = isCyan ? '#57d2ff' : '#ff4ecd';
@@ -509,7 +511,8 @@ export function drawPortalTile(this: GravityRenderer,
   c.stroke();
   c.restore();
 
-  // 2. Swirling Quantum Event Horizon Vortex
+  // 2. Swirling Quantum Event Horizon Vortex (dimmed while recharging)
+  if (recharge > 0) c.globalAlpha = 0.38;
   const outerR = 23 + flash * 4;
   const vg = c.createRadialGradient(0, 0, 2, 0, 0, outerR);
   vg.addColorStop(0, flash > 0.2 ? '#ffffff' : '#e8ffff');
@@ -564,6 +567,23 @@ export function drawPortalTile(this: GravityRenderer,
     c.beginPath();
     c.arc(mx, my, 1.7, 0, Math.PI * 2);
     c.fill();
+  }
+
+  // Recharge ring: fills clockwise from the top as the cooldown runs out.
+  if (recharge > 0) {
+    c.globalAlpha = 0.35;
+    c.strokeStyle = '#ffffff';
+    c.lineWidth = 2;
+    c.beginPath();
+    c.arc(0, 0, 27, 0, Math.PI * 2);
+    c.stroke();
+    c.globalAlpha = 1;
+    c.strokeStyle = primary;
+    c.lineWidth = 3;
+    c.lineCap = 'round';
+    c.beginPath();
+    c.arc(0, 0, 27, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - recharge));
+    c.stroke();
   }
 
   c.restore();

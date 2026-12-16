@@ -361,6 +361,9 @@ export function findLinkedPortal(this: GameSimulation,
   return scanBounds(0, 0, this.level.cols, this.level.rows);
 }
 
+/** Seconds before a portal can take Nova (or a crate) again: no endless bouncing between two portals. */
+export const PORTAL_COOLDOWN = 2;
+
 export function tryPortalTeleport(this: GameSimulation, 
   ent: { x: number; y: number; w: number; h: number; vx: number; vy: number; portalCd: number; grounded?: boolean },
   isPlayer: boolean
@@ -420,7 +423,7 @@ export function tryPortalTeleport(this: GameSimulation,
 
   ent.x = tx;
   ent.y = ty;
-  ent.portalCd = 0.4;
+  ent.portalCd = PORTAL_COOLDOWN;
   if (ent.grounded !== undefined) ent.grounded = false;
   if (isPlayer) {
     this.player.prevX = tx;

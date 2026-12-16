@@ -1052,7 +1052,8 @@ export default function App() {
       else if (action === 'magnetRepel') inputRef.current.magnetRepel = true;
 
       if (!e.repeat) {
-        if (action === 'jump' || (action === 'up' && sim.hackedEnemyId === null)) {
+        // Only Space jumps: Up (W / Z / ↑) is a direction (aim a dash, read a terminal), never a jump.
+        if (action === 'jump') {
           inputRef.current.jumpHeld = true;
           sim.triggerJump(inputRef.current);
         } else if (action === 'flip') {
@@ -1090,10 +1091,8 @@ export default function App() {
       const action = resolveKeyboardAction(e.code, e.key, keyboardLayoutRef.current);
       if (action === 'left') inputRef.current.left = false;
       else if (action === 'right') inputRef.current.right = false;
-      else if (action === 'up') {
-        inputRef.current.up = false;
-        inputRef.current.jumpHeld = false;
-      } else if (action === 'down') inputRef.current.down = false;
+      else if (action === 'up') inputRef.current.up = false;
+      else if (action === 'down') inputRef.current.down = false;
       else if (action === 'magnetAttract') inputRef.current.magnetAttract = false;
       else if (action === 'magnetRepel') inputRef.current.magnetRepel = false;
       else if (action === 'jump') inputRef.current.jumpHeld = false;
