@@ -6,6 +6,7 @@
 
 import type { WorldData, ZoneId } from '../types';
 import { getLang, type Lang } from '../i18n';
+import { applyRoomEdits } from '../roomEdits';
 import { attachStory, buildStoryCutscene, chainRooms, compileAsciiRoom, type AsciiRoom } from './asciiRooms';
 import { CH1_ROOMS, CH2_ROOMS, CH3_ROOMS, CH4_ROOMS, CHAPTER_LABELS, ROOM_LABELS_EN, SPEAKER_NAMES, STORY } from './protocolRooms';
 
@@ -86,4 +87,9 @@ export function createProtocolWorld(): WorldData {
     isBuiltIn: true,
   };
   return applyProtocolLabels(attachStory(world, STORY, SPEAKER_NAMES));
+}
+
+/** The campaign as the player gets it: the game's rooms with your own room edits laid over them. */
+export function loadCampaignWorld(): WorldData {
+  return applyRoomEdits(createProtocolWorld());
 }

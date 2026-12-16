@@ -53,7 +53,8 @@ import {
   createGrandWorld,
   getRoomEdgeNeighbors,
 } from './game/worldSchema';
-import { createProtocolWorld, PROTOCOL_WORLD_ID, protocolRoomLabel, relabelProtocolWorld } from './game/worlds/protocolWorld';
+import { createProtocolWorld, loadCampaignWorld, PROTOCOL_WORLD_ID, protocolRoomLabel, relabelProtocolWorld } from './game/worlds/protocolWorld';
+import { discardRoomEdit, storeRoomEdits } from './game/roomEdits';
 import { useLang } from './game/i18n';
 import { isDevMode } from './game/devMode';
 import {
@@ -122,7 +123,7 @@ export default function App() {
   // Players get the Protocol campaign; developer mode (?dev=1) keeps the editable world library.
   const [devMode] = useState<boolean>(() => isDevMode());
   const [activeWorld, setActiveWorld] = useState<WorldData>(() =>
-    devMode ? getActiveWorldForPlay(loadWorlds()) : createProtocolWorld()
+    devMode ? getActiveWorldForPlay(loadWorlds()) : loadCampaignWorld()
   );
   const [worldSave, setWorldSave] = useState<MetroidvaniaSaveState | null>(() => loadMetroidvaniaSave(activeWorld.id));
 
@@ -774,7 +775,7 @@ export default function App() {
   const handleSelectChapter = useCallback((chapter: 'world' | 'ch1' | 'ch2' | 'ch3' | 'ch4' | 'ch5') => {
     const nextWorld =
       chapter === 'world'
-        ? createProtocolWorld()
+        ? loadCampaignWorld()
         : chapter === 'ch5'
         ? createChapterFiveWorld()
         : chapter === 'ch4'
@@ -1087,6 +1088,13 @@ export default function App() {
   };
 
   const handleSaveWorldData = useCallback((w: WorldData): WorldData => {
+    if (w.id === PROTOCOL_WORLD_ID) {
+      // The campaign itself: keep the edited rooms as your edits of the campaign, not as a new world.
+      storeRoomEdits(createProtocolWorld(), w);
+      const campaign = loadCampaignWorld();
+      setActiveWorld(cloneWorld(campaign));
+      return campaign;
+    }
     const nextList = saveWorld(w);
     setSavedWorlds(nextList);
     const saved = nextList.find((x) => x.name === w.name && x.rooms.length === w.rooms.length) ?? nextList[0] ?? w;
@@ -1100,7 +1108,8 @@ export default function App() {
     setPlayKind('standalone');
     setWorldMapOpen(false);
     setActiveCutscene(null);
-    const latestWorld = getActiveWorldForPlay(loadWorlds());
+    // As in the demo: the studio's last world in dev mode, otherwise the campaign.
+    const latestWorld = devMode ? getActiveWorldForPlay(loadWorlds()) : loadCampaignWorld();
     setActiveWorld(latestWorld);
     const savedMv = loadMetroidvaniaSave(latestWorld.id);
     setWorldSave(savedMv);
@@ -1111,7 +1120,7 @@ export default function App() {
       latestWorld.rooms[0];
     const titleLvl = resumeRoom ? cloneLevel(resumeRoom.level) : activeLevelRef.current;
     loadIntoSimulation(titleLvl, 'title');
-  }, [flushCampaignSave, loadIntoSimulation]);
+  }, [devMode, flushCampaignSave, loadIntoSimulation]);
 
   const handlePlayWorldFromRoom = useCallback(
     (w: WorldData, roomId: string) => {
@@ -1441,6 +1450,12 @@ export default function App() {
           onSaveWorld={handleSaveWorldData}
           onUpdateWorkingWorld={(w) => setActiveWorld(w)}
           onPlayWorldFromRoom={handlePlayWorldFromRoom}
+          campaignMode={editorWorldMode && activeWorld.id === PROTOCOL_WORLD_ID}
+          onRestoreRoom={(roomId) => {
+            discardRoomEdit(PROTOCOL_WORLD_ID, roomId);
+            const campaign = loadCampaignWorld();
+            return campaign.rooms.some((r) => r.level.id === roomId) ? campaign : null;
+          }}
         />
       )}
 

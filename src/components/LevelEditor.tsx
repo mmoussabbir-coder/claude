@@ -25,6 +25,7 @@ import {
   Copy,
   Sliders,
   Layers,
+  RotateCcw,
   RotateCw,
   Compass,
   Film,
@@ -32,6 +33,7 @@ import {
   MousePointer,
   Trash2,
 } from 'lucide-react';
+import { worldContentPrint } from '../game/roomEdits';
 import { WorldAtlasPanel } from './WorldAtlasPanel';
 import { audioEngine } from '../game/audio';
 import {
@@ -100,7 +102,13 @@ interface LevelEditorProps {
   onSaveWorld?: (world: WorldData) => WorldData;
   onUpdateWorkingWorld?: (world: WorldData) => void;
   onPlayWorldFromRoom?: (world: WorldData, roomId: string) => void;
+  /** Editing the campaign itself: saving keeps your room edits, and a room can go back to the game's version. */
+  campaignMode?: boolean;
+  /** Campaign mode: forgets your edits of a room and returns the campaign as the game builds it. */
+  onRestoreRoom?: (roomId: string) => WorldData | null;
 }
+
+const worldPrint = worldContentPrint;
 
 const CATEGORIES: Array<{ id: PaletteCategory; label: string }> = [
   { id: 'terrain', label: 'Terrain' },
@@ -607,10 +615,14 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
   onSaveWorld,
   onUpdateWorkingWorld,
   onPlayWorldFromRoom,
+  campaignMode = false,
+  onRestoreRoom,
 }) => {
   const [history, setHistory] = useState<EditorHistory>(() => createHistory(initialLevel));
   const level = history.present;
   const [workingWorld, setWorkingWorld] = useState<WorldData | null>(() => initialWorld ?? null);
+  // The world as last saved (campaign mode), to warn before leaving with unsaved changes.
+  const savedPrintRef = useRef<string | null>(initialWorld ? worldPrint(initialWorld) : null);
   const [studioView, setStudioView] = useState<'room' | 'atlas'>(() => (initialWorld ? initialStudioTab : 'room'));
   const [selectedLinkEntId, setSelectedLinkEntId] = useState<string | null>(null);
   const workingWorldRef = useRef<WorldData | null>(workingWorld);
@@ -1040,9 +1052,8 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
       }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
-        const saved = onSaveLevel(levelRef.current);
-        setHistory((h) => ({ ...h, present: cloneLevel(saved) }));
-        flashNotice('Saved to local library');
+        // Same as the Save button (a world is saved as a world, not as a loose level).
+        handleSaveRef.current();
         return;
       }
 
@@ -1331,12 +1342,42 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
     if (workingWorld && onSaveWorld) {
       const savedW = onSaveWorld(workingWorld);
       setWorkingWorld(savedW);
-      flashNotice(`Saved World "${savedW.name}"`);
+      savedPrintRef.current = worldPrint(savedW);
+      flashNotice(campaignMode ? 'Salle enregistrée dans la campagne' : `Saved World "${savedW.name}"`);
       return;
     }
     const saved = onSaveLevel(level);
     setHistory((h) => ({ ...h, present: cloneLevel(saved) }));
     flashNotice(`Saved "${saved.name}" to Local Library`);
+  };
+  const handleSaveRef = useRef(handleSave);
+  handleSaveRef.current = handleSave;
+
+  /** Campaign mode: puts the open room back as the game made it (your saved edits of it are dropped). */
+  const handleRestoreRoom = () => {
+    if (!onRestoreRoom || !workingWorld) return;
+    if (!window.confirm('Remettre cette salle comme dans le jeu ? Tes modifications de cette salle seront perdues.')) return;
+    const restored = onRestoreRoom(level.id);
+    const original = restored?.rooms.find((r) => r.level.id === level.id);
+    if (!restored || !original) {
+      flashNotice("Cette salle n'existe pas dans le jeu d'origine");
+      return;
+    }
+    // Only this room goes back; unsaved work in other rooms stays.
+    handleApplyWorldChange({
+      ...workingWorld,
+      rooms: workingWorld.rooms.map((r) => (r.level.id === level.id ? { ...original, level: cloneLevel(original.level) } : r)),
+    });
+    const savedRooms = new Map(restored.rooms.map((r) => [r.level.id, r]));
+    savedPrintRef.current = worldPrint({ ...workingWorld, rooms: workingWorld.rooms.map((r) => savedRooms.get(r.level.id) ?? r) });
+    flashNotice("Salle remise comme dans le jeu d'origine");
+  };
+
+  /** Leaving the campaign editor with unsaved changes asks first. */
+  const handleExitClick = () => {
+    const unsaved = campaignMode && workingWorld && savedPrintRef.current !== null && worldPrint(workingWorld) !== savedPrintRef.current;
+    if (unsaved && !window.confirm('Quitter sans enregistrer ? Tes modifications non enregistrées seront perdues.')) return;
+    onExitEditor();
   };
 
   const handlePlayTestClick = () => {
@@ -1407,7 +1448,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
         <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
-            onClick={onExitEditor}
+            onClick={handleExitClick}
             className="inline-flex items-center gap-1 px-2 h-8 rounded-md bg-[#141c3b] border border-[#324078] text-[11px] font-display font-semibold uppercase tracking-wider text-[#c9d8f8] hover:border-[#8affc8] hover:text-white cursor-pointer whitespace-nowrap"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
@@ -1623,6 +1664,18 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
                 <Save className="w-3.5 h-3.5" />
                 <span className="hidden lg:inline">Sauver</span>
               </button>
+
+              {campaignMode && onRestoreRoom && (
+                <button
+                  type="button"
+                  onClick={handleRestoreRoom}
+                  title="Remettre cette salle comme dans le jeu d'origine"
+                  className="inline-flex items-center gap-1 px-2 h-8 rounded-md bg-[#141c3b] border border-[#324078] text-[11px] font-display font-semibold uppercase tracking-wider text-[#c9d8f8] hover:border-[#ffd166] hover:text-[#ffd166] cursor-pointer whitespace-nowrap"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span className="hidden lg:inline">Original</span>
+                </button>
+              )}
             </>
           )}
 

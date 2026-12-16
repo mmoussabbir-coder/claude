@@ -9,6 +9,7 @@ import { GameSimulation, InputState } from './simulation';
 import { TILE_SIZE } from './types';
 import { setLang } from './i18n';
 import { speakerAnchor, worldToScreen } from './cutsceneAnchors';
+import { applyRoomEdits, discardRoomEdit, editedRoomIds, storeRoomEdits } from './roomEdits';
 import { isWordless, scrambleTail } from '../components/cutscene/DialogueParts';
 
 const idle: InputState = {
@@ -279,4 +280,50 @@ test('Cutscene text: Perigee scrambles the last letters while typing, wordless l
   assert.ok(!/[ow]/.test(s.slice(4)), 'tail letters are replaced');
   assert.equal(scrambleTail('Hello', 5, false), 'Hello', 'finished lines are clean');
   assert.ok(isWordless('…') && isWordless('. . .') && !isWordless('Oh…'));
+});
+
+test('Room edits: your changes to campaign rooms are laid over the game, untouched rooms follow the game', () => {
+  const mem = new Map<string, string>();
+  const g = globalThis as { localStorage?: unknown };
+  const previous = g.localStorage;
+  g.localStorage = {
+    getItem: (k: string) => mem.get(k) ?? null,
+    setItem: (k: string, v: string) => void mem.set(k, v),
+    removeItem: (k: string) => void mem.delete(k),
+  };
+  try {
+    const original = createProtocolWorld();
+    const id = original.id;
+    assert.equal(storeRoomEdits(original, createProtocolWorld()), 0, 'an unchanged campaign stores nothing');
+    const reordered = createProtocolWorld();
+    reordered.rooms = reordered.rooms.map((r) => ({ worldRow: r.worldRow, worldCol: r.worldCol, level: Object.fromEntries(Object.entries(r.level).reverse()) as typeof r.level }));
+    assert.equal(storeRoomEdits(original, reordered), 0, 'the studio reordering fields is not a change');
+    assert.deepEqual(editedRoomIds(id), []);
+
+    const edited = createProtocolWorld();
+    const [first, second, third] = edited.rooms;
+    first.level.tiles[1][1] = first.level.tiles[1][1] === 0 ? 1 : 0;
+    first.level.name = 'renamed in the studio';
+    edited.rooms = edited.rooms.filter((r) => r !== third);
+    edited.rooms.push({ ...JSON.parse(JSON.stringify(second)), level: { ...JSON.parse(JSON.stringify(second.level)), id: 'my_room' }, worldCol: 9999 });
+    assert.equal(storeRoomEdits(original, edited), 3, 'one edited, one added, one removed');
+
+    const campaign = applyRoomEdits(createProtocolWorld());
+    const room = campaign.rooms.find((r) => r.level.id === first.level.id)!;
+    assert.equal(room.level.tiles[1][1], first.level.tiles[1][1], 'the edited tile is there');
+    assert.equal(room.level.name, original.rooms[0].level.name, 'names still follow the game (and the language)');
+    assert.ok(!campaign.rooms.some((r) => r.level.id === third.level.id), 'removed room stays removed');
+    assert.ok(campaign.rooms.some((r) => r.level.id === 'my_room'), 'added room is there');
+    assert.equal(campaign.rooms.length, original.rooms.length);
+
+    discardRoomEdit(id, first.level.id);
+    const back = applyRoomEdits(createProtocolWorld()).rooms.find((r) => r.level.id === first.level.id)!;
+    assert.deepEqual(back.level.tiles, original.rooms[0].level.tiles, 'restored room is the game version');
+    discardRoomEdit(id, third.level.id);
+    discardRoomEdit(id, 'my_room');
+    assert.deepEqual(editedRoomIds(id), []);
+    assert.equal(mem.size === 0 || mem.get('gravity_protocol_room_edits_v1') === '{}', true, 'nothing left behind');
+  } finally {
+    g.localStorage = previous;
+  }
 });
