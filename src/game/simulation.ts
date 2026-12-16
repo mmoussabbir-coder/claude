@@ -1318,6 +1318,7 @@ export class GameSimulation {
           p.inZeroG = false;
           p.inHorizonZeroG = false;
           p.horizonInverted = false;
+          p.inDreamBlock = false;
           this.refillDash(true);
           p.dashTimer = 0;
           p.dashBuf = 0;
@@ -2036,7 +2037,7 @@ export class GameSimulation {
             flip: p.visualFlip,
             tilt: p.tiltAngle,
             alpha: 0.65,
-            tint: p.inDreamBlock ? '#c084fc' : undefined,
+            tint: p.inDreamBlock ? '#5eead4' : undefined,
           });
         }
         if (p.dashTimer <= 0 && !p.inDreamBlock) {

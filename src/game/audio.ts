@@ -2,6 +2,7 @@ import { CutsceneMood, CutsceneSpeakerId, FootstepMaterial, ZONES, ZoneId } from
 import { cueTracks, type MusicManifest } from './audio/musicCues';
 import { footstepPatch, landPatch, playPatch, SFX, type PatchOptions, type SfxName, type SfxPatch } from './audio/sfxPatches';
 import { WorldAmbience, type AudioFrame } from './audio/worldAmbience';
+import { startDreamHum, type DreamHumVoice } from './audio/dreamHum';
 
 export interface CutsceneVoiceProfile {
   baseHz: number;
@@ -628,6 +629,7 @@ export class GravityAudioEngine {
   private windFilter: BiquadFilterNode | null = null;
   private windHumGain: GainNode | null = null;
   private windLevel = { near: 0, inStream: false };
+  private dreamHum: DreamHumVoice | null = null;
   private timer: number | null = null;
   private step = 0;
   private zone: ZoneId = 4;
@@ -887,6 +889,7 @@ export class GravityAudioEngine {
 
   public setMuted(m: boolean): void {
     this.muted = m;
+    if (m) this.setDreamHum(false, true);
     if (this.master && this.ctx) {
       this.master.gain.setTargetAtTime(m ? 0 : 0.78, this.ctx.currentTime, 0.04);
     }
@@ -896,10 +899,29 @@ export class GravityAudioEngine {
     this.musicPaused = paused;
     if (paused) {
       this.setThrusterHum(false);
+      this.setDreamHum(false);
       this.setWindAmbience(0, false);
     }
     if (this.fileBus && this.ctx) {
       this.fileBus.gain.setTargetAtTime(this.fileMusicGain(), this.ctx.currentTime, 0.12);
+    }
+  }
+
+  /**
+   * Flying through a dream block: on at the entry, off at the exit (fast on a death). The voice
+   * speeds up the longer Nova stays inside (see audio/dreamHum.ts).
+   */
+  public setDreamHum(active: boolean, fast = false): void {
+    if (!active) {
+      this.dreamHum?.stop(fast);
+      this.dreamHum = null;
+      return;
+    }
+    if (this.dreamHum || !this.ctx || !this.sfxBus || this.muted || this.musicPaused) return;
+    try {
+      this.dreamHum = startDreamHum(this.ctx, this.sfxBus, this.noiseBuffer);
+    } catch {
+      this.dreamHum = null;
     }
   }
 

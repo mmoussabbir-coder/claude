@@ -199,10 +199,9 @@ export function drawWorldPass3(this: GravityRenderer,
           );
         }
       } else if (t === TileType.DREAM) {
-        const pCol = Math.floor(sim.player.x / TILE_SIZE);
-        const pRow = Math.floor(sim.player.y / TILE_SIZE);
-        const inside = sim.player.inDreamBlock && Math.abs(pCol - col) <= 1 && Math.abs(pRow - r) <= 1;
-        this.drawDreamBlockTile(c, x, y, sim.worldTime, inside, dreamEdgeMask(sim.tiles, col, r));
+        // Nova bends the field: fully while she flies through it, a little when she is beside it.
+        const well = { x: sim.player.x, y: sim.player.y, strength: sim.player.inDreamBlock ? 1 : 0.35 };
+        this.drawDreamBlockTile(c, x, y, sim.worldTime, dreamEdgeMask(sim.tiles, col, r), well);
       } else if (t === TileType.WIND) {
         this.drawWindTurbineTile(c, x, y, rot, sim.worldTime, waterFrozen);
       } else if (t === TileType.BEAT_A || t === TileType.BEAT_B) {

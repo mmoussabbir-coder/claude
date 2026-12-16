@@ -684,7 +684,7 @@ export function drawNeighborRoomsLive(this: GravityRenderer,
           ctx.fillStyle = nbTheme.danger;
           ctx.fillRect(x + 8, y + TILE_SIZE - 16, TILE_SIZE - 16, 16);
         } else if (t === TileType.DREAM) {
-          this.drawDreamBlockTile(ctx, x, y, sim.worldTime, false, dreamEdgeMask(nb.tiles, c, r));
+          this.drawDreamBlockTile(ctx, x, y, sim.worldTime, dreamEdgeMask(nb.tiles, c, r));
         } else if (t === TileType.WIND) {
           this.drawWindTurbineTile(ctx, x, y, rot, sim.worldTime, waterFrozen);
         } else if (t === TileType.BEAT_A || t === TileType.BEAT_B) {

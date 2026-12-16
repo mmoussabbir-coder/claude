@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Volume2, VolumeX, RotateCcw, Pause, ArrowLeft, Play, Wrench, SkipForward, Keyboard, Gamepad2 } from 'lucide-react';
 import { WorldMinimap } from './WorldMapModal';
-import { KeyboardLayout } from '../game/controls';
+import { KeyboardLayout, padKeyCap, type GamepadScheme, type PadFamily } from '../game/controls';
 import { AppMode, HudSnapshot, MetroidvaniaSaveState, RenderPipelineFlags, WireType, WorldData } from '../game/types';
 import { t, useLang } from '../game/i18n';
 import { abilityLabel } from '../game/abilityLabels';
@@ -27,6 +27,8 @@ interface GameHUDProps {
   cutsceneActive?: boolean;
   keyboardLayout: KeyboardLayout;
   gamepadName: string | null;
+  /** Set while the player is on a controller: key caps show its buttons. */
+  padInfo?: { family: PadFamily; scheme: GamepadScheme } | null;
   onChangeKeyboardLayout: (layout: KeyboardLayout) => void;
   musicVolume: number;
   sfxVolume: number;
@@ -144,6 +146,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   cutsceneActive = false,
   keyboardLayout,
   gamepadName,
+  padInfo = null,
   onChangeKeyboardLayout,
   musicVolume,
   sfxVolume,
@@ -350,7 +353,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         <div className="flex items-center gap-2.5 pl-1" role="group" aria-label={t('hud.powersAria')}>
           <AbilityChip
             label={hud.inZeroG ? t('hud.zeroG') : t('hud.gravity', { dir: hud.gravDir === 1 ? t('hud.gravityDown') : t('hud.gravityUp') })}
-            keyCap="F"
+            keyCap={padInfo ? padKeyCap(padInfo.family, padInfo.scheme, 'flip') : 'F'}
             ready={hud.abilities.gravityFlip || hud.inZeroG}
             active={hud.inZeroG || hud.gravDir === -1}
             ratio={1}
@@ -373,7 +376,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           {hud.abilities.dash && (
             <AbilityChip
               label={t('hud.dash', { state: hud.dashReady ? t('common.ready') : `${hud.dashCooldown.toFixed(1)}s` })}
-              keyCap="SH"
+              keyCap={padInfo ? padKeyCap(padInfo.family, padInfo.scheme, 'dash') : 'SH'}
               ready={hud.dashReady}
               ratio={dashRatio}
               accent="#38f9d7"
@@ -387,7 +390,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           {hud.abilities.freeze && (
             <AbilityChip
               label={`Cryo [E] ${hud.freezeActive > 0 ? `${hud.freezeActive.toFixed(1)}s` : hud.freezeReady ? t('common.ready') : `${hud.freezeCooldown.toFixed(1)}s`}`}
-              keyCap="E"
+              keyCap={padInfo ? padKeyCap(padInfo.family, padInfo.scheme, 'freeze') : 'E'}
               ready={hud.freezeReady}
               active={hud.freezeActive > 0}
               ratio={freezeRatio}
@@ -402,7 +405,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           {hud.abilities.slowTime && (
             <AbilityChip
               label={`Slow [${slowKey}] ${hud.slowActive > 0 ? `${hud.slowActive.toFixed(1)}s` : hud.slowReady ? t('common.ready') : `${hud.slowCooldown.toFixed(1)}s`}`}
-              keyCap={slowKey}
+              keyCap={padInfo ? padKeyCap(padInfo.family, padInfo.scheme, 'slowTime') : slowKey}
               ready={hud.slowReady}
               active={hud.slowActive > 0}
               ratio={slowRatio}
@@ -446,7 +449,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           {hud.abilities.hacking && (
             <AbilityChip
               label={`${t('hud.hack.link')} [H] ${hud.hackingActive ? `${hud.hackingBattery.toFixed(1)}s` : hud.hackingCooldown > 0 ? `${hud.hackingCooldown.toFixed(1)}s` : t('common.ready')}`}
-              keyCap="H"
+              keyCap={padInfo ? padKeyCap(padInfo.family, padInfo.scheme, 'hack') : 'H'}
               ready={hud.hackingCooldown <= 0}
               active={hud.hackingActive || hud.hackingReady}
               ratio={hackBarRatio}
@@ -796,7 +799,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   </span>
                 </div>
                 <div className="text-[#7c90be] leading-snug">
-                  {t('pause.padMap')}
+                  {t(padInfo?.scheme === 'classic' ? 'pause.padMapClassic' : 'pause.padMap')}
                 </div>
               </div>
 
@@ -878,6 +881,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             <div className="flex flex-col gap-2.5">
               <button
                 type="button"
+                data-start="true"
                 onClick={onResume}
                 className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-lg bg-[#8affc8] text-[#07131e] font-display font-bold text-sm uppercase tracking-wider hover:bg-[#a6ffd6] cursor-pointer"
               >

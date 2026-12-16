@@ -13,8 +13,12 @@ import {
   mergeControlInputs,
   pollBrowserGamepad,
   resolveKeyboardAction,
+  rumbleForHaptics,
   saveKeyboardLayout,
+  type GamepadScheme,
+  type PadFamily,
 } from './game/controls';
+import { PadMenuNavigator } from './game/padMenu';
 import { CAMPAIGN_LEVELS, cloneLevel, createEmptyLevel } from './game/levelSchema';
 import { GravityRenderer } from './game/renderer';
 import { GameSimulation, InputState } from './game/simulation';
@@ -174,6 +178,9 @@ export default function App() {
   const [sfxVolume, setSfxVolume] = useState(() => audioEngine.sfxVolume);
   const [keyboardLayout, setKeyboardLayout] = useState<KeyboardLayout>(() => loadKeyboardLayout());
   const [gamepadName, setGamepadName] = useState<string | null>(null);
+  // The controller in use: set when the player last touched it (not merely plugged in), cleared on a
+  // key press. The HUD shows its buttons instead of the keyboard's while set.
+  const [padInfo, setPadInfo] = useState<{ family: PadFamily; scheme: GamepadScheme } | null>(null);
 
   const [pipeline, setPipeline] = useState<RenderPipelineFlags>({
     parallax: true,
@@ -221,6 +228,8 @@ export default function App() {
   const keyboardLayoutRef = useRef(keyboardLayout);
   const gamepadNameRef = useRef<string | null>(gamepadName);
   const padButtonsRef = useRef<boolean[]>([]);
+  const padInfoRef = useRef(padInfo);
+  const padMenuRef = useRef<PadMenuNavigator | null>(null);
   const inputRef = useRef<InputState>({ ...IDLE_INPUT });
   const recordedOutcomeRef = useRef<string | null>(null);
 
@@ -346,26 +355,54 @@ export default function App() {
         return;
       }
 
-      // Poll W3C Gamepad API smoothly (supports Xbox / PlayStation / Switch / 8BitDo controllers)
-      const pad = pollBrowserGamepad(padButtonsRef.current);
+      // Poll W3C Gamepad API smoothly (supports Xbox / PlayStation / Switch / 8BitDo controllers).
+      // The campaign (precision rules) has its own layout: A jump, X dash, B gravity.
+      const scheme: GamepadScheme = sim.level.precision ? 'precision' : 'classic';
+      const pad = pollBrowserGamepad(padButtonsRef.current, scheme);
       padButtonsRef.current = pad.nextButtons;
       if (pad.connectedName !== gamepadNameRef.current) {
         gamepadNameRef.current = pad.connectedName;
         setGamepadName(pad.connectedName);
+        if (!pad.connectedName && padInfoRef.current) {
+          padInfoRef.current = null;
+          setPadInfo(null);
+        }
+      }
+      if (pad.active && (padInfoRef.current?.family !== pad.family || padInfoRef.current?.scheme !== scheme)) {
+        padInfoRef.current = { family: pad.family, scheme };
+        setPadInfo(padInfoRef.current);
       }
 
+      // Menus (title, pause, end screens): the D-pad / stick moves a highlight, A presses, B goes back.
+      const padMenu = (padMenuRef.current ??= new PadMenuNavigator());
+      const menuInput = {
+        up: pad.held.up,
+        down: pad.held.down,
+        left: pad.held.left,
+        right: pad.held.right,
+        confirm: pad.edges.confirm,
+        back: pad.edges.back,
+      };
       if (curMode === 'paused') {
-        if (pad.edges.pause || pad.edges.interact) {
+        if (pad.edges.pause || (pad.edges.back && !document.querySelector('[role="dialog"] [role="dialog"]'))) {
+          padMenu.reset();
           setMode('playing');
           scheduleNext(0);
           return;
         }
+        padMenu.update({ ...menuInput, back: false }, now);
       } else if (curMode === 'title') {
-        if (pad.edges.jump || pad.edges.pause) {
-          audioEngine.init();
+        if (pad.edges.confirm || pad.edges.pause) audioEngine.init();
+        if (pad.edges.pause) {
           const btn = document.querySelector<HTMLButtonElement>('[data-start="true"]');
           if (btn) btn.click();
+        } else if (pad.connectedName) {
+          padMenu.update(menuInput, now);
         }
+      } else if (curMode === 'gameover') {
+        if (pad.connectedName) padMenu.update(menuInput, now);
+      } else {
+        padMenu.reset();
       }
 
       if (curMode === 'paused' || curMode === 'gameover') {
@@ -382,6 +419,7 @@ export default function App() {
 
       if (curMode === 'title') {
         sim.step(rawDt, inputRef.current, true);
+        sim.haptics.length = 0;
       } else if (curMode === 'playing') {
         if (activeCutsceneRef.current) {
           if (pad.edges.jump) {
@@ -391,7 +429,7 @@ export default function App() {
           }
           sim.step(rawDt, IDLE_INPUT, false);
         } else if (worldMapOpenRef.current) {
-          if (pad.edges.map || pad.edges.pause || pad.edges.interact) {
+          if (pad.edges.map || pad.edges.pause || pad.edges.back) {
             setWorldMapOpen(false);
           }
         } else {
@@ -443,6 +481,12 @@ export default function App() {
             }
             sim.step(rawDt, merged, false);
           }
+        }
+
+        // Rumble: the game queues cues (dash, landing, bounce, death…); play them while on the controller.
+        if (sim.haptics.length > 0) {
+          if (padInfoRef.current && pad.connectedName) rumbleForHaptics(sim.haptics);
+          sim.haptics.length = 0;
         }
 
         // Sync Metroidvania events ONLY when an event occurred (zero allocations on steady frames!)
@@ -955,6 +999,12 @@ export default function App() {
     const onKeyDown = (e: KeyboardEvent) => {
       const curMode = modeRef.current;
       if (curMode === 'editor') return;
+      // A real key press: back to keyboard symbols (the pad's own synthetic Space / Escape do not count).
+      if (e.isTrusted && padInfoRef.current) {
+        padInfoRef.current = null;
+        setPadInfo(null);
+        padMenuRef.current?.reset();
+      }
 
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) {
         e.preventDefault();
@@ -1439,6 +1489,7 @@ export default function App() {
           cutsceneActive={Boolean(activeCutscene)}
           keyboardLayout={keyboardLayout}
           gamepadName={gamepadName}
+          padInfo={padInfo}
           onChangeKeyboardLayout={handleToggleKeyboardLayout}
           musicVolume={musicVolume}
           sfxVolume={sfxVolume}

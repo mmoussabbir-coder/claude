@@ -2,7 +2,7 @@
 // Methods of GravityRenderer, attached to its prototype in ../renderer.ts.
 
 import { LevelData, Rotation, TILE_SIZE, TileType, ZoneTheme } from '../types';
-import { DREAM_BOTTOM, DREAM_LEFT, DREAM_RIGHT, DREAM_TOP } from './dreamEdges';
+import { DREAM_BOTTOM, DREAM_LEFT, DREAM_RIGHT, DREAM_TOP, dreamEdgeMask, type DreamWell } from './dreamEdges';
 import type { GravityRenderer } from '../renderer';
 import { clamp, coordHash } from './helpers';
 import { artA, drawArtAOneWay } from './artA';
@@ -755,78 +755,192 @@ export function drawSwitchBlockTile(this: GravityRenderer,
 }
 
 /**
- * One cell of a dream block. Neighbouring dream cells join into a single block: a deep starfield with
- * a glowing rim only along the block's outer edge (`edges`, see dreamEdgeMask), cyan accents on its
- * outer corners. While Nova is inside, the rim near her turns cyan.
+ * One cell of a dream block, drawn as a "phase field": a patch of spacetime the dash can fly through.
+ * Neighbouring cells join into one block (edges: see dreamEdgeMask), so only the block's outer edge
+ * gets a rim. Inside, a cyan grid in world space ripples gently; motes drift up (the field ignores
+ * gravity). `well` is Nova: the grid sinks toward her, strongly while she flies through.
  */
 export function drawDreamBlockTile(this: GravityRenderer, 
   c: CanvasRenderingContext2D,
   x: number,
   y: number,
   time: number,
-  isInside: boolean,
-  edges = DREAM_TOP | DREAM_RIGHT | DREAM_BOTTOM | DREAM_LEFT
+  edges = DREAM_TOP | DREAM_RIGHT | DREAM_BOTTOM | DREAM_LEFT,
+  well: DreamWell | null = null
 ): void {
   const T = TILE_SIZE;
   const top = (edges & DREAM_TOP) !== 0;
   const right = (edges & DREAM_RIGHT) !== 0;
   const bottom = (edges & DREAM_BOTTOM) !== 0;
   const left = (edges & DREAM_LEFT) !== 0;
-  const x0 = left ? 2 : 0;
-  const y0 = top ? 2 : 0;
-  const x1 = right ? T - 2 : T;
-  const y1 = bottom ? T - 2 : T;
+  const x0 = x + (left ? 2 : 0);
+  const y0 = y + (top ? 2 : 0);
+  const x1 = x + (right ? T - 2 : T);
+  const y1 = y + (bottom ? T - 2 : T);
+  // The well only matters near Nova.
+  const w =
+    well && well.strength > 0 && Math.abs(well.x - (x + T / 2)) < 200 && Math.abs(well.y - (y + T / 2)) < 200 ? well : null;
+
   c.save();
-  c.translate(x, y);
-  // Deep void, continuous across the block.
-  c.fillStyle = isInside ? '#120f36' : '#0a0820';
+  c.beginPath();
+  c.rect(x0, y0, x1 - x0, y1 - y0);
+  c.clip();
+
+  // 1. Deep field.
+  c.fillStyle = '#071226';
   c.fillRect(x0, y0, x1 - x0, y1 - y0);
 
-  // Soft inner glow along the outer edge only (the middle of a big block stays dark and calm).
-  const glow = isInside ? 'rgba(56, 249, 215, 0.16)' : 'rgba(192, 132, 252, 0.14)';
-  const band = 12;
-  c.fillStyle = glow;
-  if (top) c.fillRect(x0, y0, x1 - x0, band);
-  if (bottom) c.fillRect(x0, y1 - band, x1 - x0, band);
-  if (left) c.fillRect(x0, y0, band, y1 - y0);
-  if (right) c.fillRect(x1 - band, y0, band, y1 - y0);
-
-  // Twinkling stars, seeded by the cell's place so the sky does not repeat tile by tile.
-  const seedBase = ((x * 73856093) ^ (y * 19349663)) >>> 0;
-  const starCols = ['#38f9d7', '#e879f9', '#fef08a', '#93c5fd', '#ffffff'];
-  for (let i = 0; i < 6; i++) {
-    const h = Math.imul(seedBase + i, 2654435761) >>> 0;
-    const sx = 4 + (h % (T - 8));
-    const sy = 4 + ((h >>> 9) % (T - 8));
-    const tw = 0.4 + 0.6 * Math.sin(time * (2.6 + (i % 3) * 1.3) + (h % 97) * 0.13);
-    const sz = i % 4 === 0 ? 2.4 : 1.4;
-    c.fillStyle = starCols[(h >>> 3) % starCols.length];
-    c.globalAlpha = Math.max(0, tw) * (isInside ? 1 : 0.8);
-    c.fillRect(sx - sz * 0.5, sy - sz * 0.5, sz, sz);
+  // 2. Lens glow around Nova (world-space gradient, so it runs on across cells).
+  if (w) {
+    const g = c.createRadialGradient(w.x, w.y, 0, w.x, w.y, 90);
+    g.addColorStop(0, `rgba(165, 243, 252, ${0.32 * w.strength})`);
+    g.addColorStop(1, 'rgba(165, 243, 252, 0)');
+    c.fillStyle = g;
+    c.fillRect(x0, y0, x1 - x0, y1 - y0);
   }
 
-  // Rim on the outer edges, gently breathing.
-  c.globalAlpha = 0.85 + 0.15 * Math.sin(time * 2.2);
-  c.strokeStyle = isInside ? '#38f9d7' : '#c084fc';
-  c.lineWidth = isInside ? 2.6 : 2;
-  c.lineCap = 'round';
-  c.beginPath();
-  if (top) { c.moveTo(x0, 2); c.lineTo(x1, 2); }
-  if (bottom) { c.moveTo(x0, T - 2); c.lineTo(x1, T - 2); }
-  if (left) { c.moveTo(2, y0); c.lineTo(2, y1); }
-  if (right) { c.moveTo(T - 2, y0); c.lineTo(T - 2, y1); }
-  c.stroke();
+  // 3. A slow bright wave rising through the field (world space: it runs on across cells).
+  const WAVE = 448;
+  const waveBase = ((time * 70) % WAVE + WAVE) % WAVE;
+  for (let k = Math.floor((y + waveBase) / WAVE); k <= Math.floor((y + T + waveBase + 60) / WAVE); k++) {
+    const wy = k * WAVE - waveBase;
+    if (wy + 40 < y || wy - 40 > y + T) continue;
+    const g = c.createLinearGradient(0, wy - 40, 0, wy + 40);
+    g.addColorStop(0, 'rgba(94, 234, 212, 0)');
+    g.addColorStop(0.5, 'rgba(94, 234, 212, 0.11)');
+    g.addColorStop(1, 'rgba(94, 234, 212, 0)');
+    c.fillStyle = g;
+    c.fillRect(x0, Math.max(y0, wy - 40), x1 - x0, 80);
+  }
 
-  // Cyan accents on the block's outer corners.
-  c.strokeStyle = '#38f9d7';
-  c.globalAlpha = 0.8;
-  c.lineWidth = 1.6;
-  const cl = 9;
+  // 4. Spacetime grid: lines every 32 px, set off the tile edges so no tile seam shows.
+  const disp = (px: number, py: number): [number, number] => {
+    let dx = 2.2 * Math.sin(py * 0.037 + time * 1.2);
+    let dy = 2.2 * Math.sin(px * 0.041 - time * 1.0);
+    if (w) {
+      const vx = w.x - px;
+      const vy = w.y - py;
+      const d = Math.hypot(vx, vy) + 0.001;
+      // Smooth at the centre (no knot): the pull fades to nothing right under Nova.
+      const pull = Math.min(d * 0.5, 30 * w.strength * Math.exp(-(d * d) / (2 * 58 * 58)) * (d / (d + 26)));
+      dx += (vx / d) * pull;
+      dy += (vy / d) * pull;
+    }
+    return [px + dx, py + dy];
+  };
+  const SEG = 6;
+  c.lineWidth = 1.4;
+  c.strokeStyle = 'rgba(45, 212, 191, 0.34)';
   c.beginPath();
-  if (top && left) { c.moveTo(5, 5 + cl); c.lineTo(5, 5); c.lineTo(5 + cl, 5); }
-  if (top && right) { c.moveTo(T - 5 - cl, 5); c.lineTo(T - 5, 5); c.lineTo(T - 5, 5 + cl); }
-  if (bottom && left) { c.moveTo(5, T - 5 - cl); c.lineTo(5, T - 5); c.lineTo(5 + cl, T - 5); }
-  if (bottom && right) { c.moveTo(T - 5 - cl, T - 5); c.lineTo(T - 5, T - 5); c.lineTo(T - 5, T - 5 - cl); }
+  for (let k = 0; k < 2; k++) {
+    const gy = y + 16 + k * 32;
+    const gx = x + 16 + k * 32;
+    for (let i = 0; i <= SEG; i++) {
+      const [px, py] = disp(x - 2 + ((T + 4) * i) / SEG, gy);
+      if (i === 0) c.moveTo(px, py);
+      else c.lineTo(px, py);
+    }
+    for (let i = 0; i <= SEG; i++) {
+      const [px, py] = disp(gx, y - 2 + ((T + 4) * i) / SEG);
+      if (i === 0) c.moveTo(px, py);
+      else c.lineTo(px, py);
+    }
+  }
+  c.stroke();
+  // A small node where the lines cross.
+  c.fillStyle = 'rgba(94, 234, 212, 0.55)';
+  for (let i = 0; i < 2; i++) {
+    for (let j = 0; j < 2; j++) {
+      const [px, py] = disp(x + 16 + i * 32, y + 16 + j * 32);
+      c.fillRect(px - 1.2, py - 1.2, 2.4, 2.4);
+    }
+  }
+  // Nova's lens lights up the grid around her (drawn over it, fading smoothly: no cell seams).
+  if (w) {
+    const g = c.createRadialGradient(w.x, w.y, 0, w.x, w.y, 70);
+    g.addColorStop(0, `rgba(207, 250, 254, ${0.22 * w.strength})`);
+    g.addColorStop(1, 'rgba(207, 250, 254, 0)');
+    c.fillStyle = g;
+    c.globalCompositeOperation = 'lighter';
+    c.fillRect(x0, y0, x1 - x0, y1 - y0);
+    c.globalCompositeOperation = 'source-over';
+  }
+
+  // 5. Motes drifting up, in lanes fixed per world column so they run on through stacked cells.
+  const col = Math.round(x / T);
+  const PERIOD = 288;
+  for (let lane = 0; lane < 3; lane++) {
+    const h = Math.imul(col * 3 + lane + 977, 2654435761) >>> 0;
+    const lx = x + 9 + lane * 21 + (h % 7);
+    const speed = 16 + ((h >>> 5) % 18);
+    const base = ((((h >>> 11) % PERIOD) - time * speed) % PERIOD + PERIOD) % PERIOD;
+    const m0 = Math.floor((y - base) / PERIOD);
+    for (let m = m0; m <= m0 + 1; m++) {
+      const my = base + m * PERIOD;
+      if (my < y - 6 || my > y + T + 6) continue;
+      const tw = 0.5 + 0.5 * Math.sin(time * 3 + lane * 2.1 + col);
+      c.globalAlpha = 0.35 + 0.45 * tw;
+      c.fillStyle = (h >>> 3) % 3 === 0 ? '#f0abfc' : '#a5f3fc';
+      c.fillRect(lx - 0.75, my - 3, 1.5, 6);
+    }
+  }
+  c.globalAlpha = 1;
+
+  // 6. Containment edge: an inner glow, a crisp line and a dashed field line circulating clockwise.
+  const band = 18;
+  const glowA = 0.28;
+  const edgeGlow = (gx0: number, gy0: number, gx1: number, gy1: number, rx: number, ry: number, rw: number, rh: number) => {
+    const g = c.createLinearGradient(gx0, gy0, gx1, gy1);
+    g.addColorStop(0, `rgba(45, 212, 191, ${glowA})`);
+    g.addColorStop(1, 'rgba(45, 212, 191, 0)');
+    c.fillStyle = g;
+    c.fillRect(rx, ry, rw, rh);
+  };
+  if (top) edgeGlow(0, y0, 0, y0 + band, x0, y0, x1 - x0, band);
+  if (bottom) edgeGlow(0, y1, 0, y1 - band, x0, y1 - band, x1 - x0, band);
+  if (left) edgeGlow(x0, 0, x0 + band, 0, x0, y0, band, y1 - y0);
+  if (right) edgeGlow(x1, 0, x1 - band, 0, x1 - band, y0, band, y1 - y0);
+  c.restore();
+
+  c.save();
+  c.lineCap = 'butt';
+  c.strokeStyle = '#5eead4';
+  c.lineWidth = 2.4;
+  c.beginPath();
+  if (top) { c.moveTo(x0, y + 2); c.lineTo(x1, y + 2); }
+  if (bottom) { c.moveTo(x0, y + T - 2); c.lineTo(x1, y + T - 2); }
+  if (left) { c.moveTo(x + 2, y0); c.lineTo(x + 2, y1); }
+  if (right) { c.moveTo(x + T - 2, y0); c.lineTo(x + T - 2, y1); }
+  c.stroke();
+  // Dashes 4 on / 4 off: 64 px is a whole number of periods, so they meet up across cells.
+  c.setLineDash([4, 4]);
+  c.lineWidth = 1.2;
+  c.globalAlpha = 0.75;
+  const flow = (time * 16) % 8;
+  const dashLine = (ax: number, ay: number, bx: number, by: number, offset: number) => {
+    c.lineDashOffset = offset;
+    c.beginPath();
+    c.moveTo(ax, ay);
+    c.lineTo(bx, by);
+    c.stroke();
+  };
+  const inset = 6;
+  if (top) dashLine(x, y + inset, x + T, y + inset, -flow);
+  if (bottom) dashLine(x + T, y + T - inset, x, y + T - inset, -flow);
+  if (right) dashLine(x + T - inset, y, x + T - inset, y + T, -flow);
+  if (left) dashLine(x + inset, y + T, x + inset, y, -flow);
+  c.setLineDash([]);
+
+  // Magenta brackets on the block's outer corners.
+  c.globalAlpha = 1;
+  c.strokeStyle = '#f0abfc';
+  c.lineWidth = 3;
+  const cl = 14;
+  c.beginPath();
+  if (top && left) { c.moveTo(x + 2, y + 2 + cl); c.lineTo(x + 2, y + 2); c.lineTo(x + 2 + cl, y + 2); }
+  if (top && right) { c.moveTo(x + T - 2 - cl, y + 2); c.lineTo(x + T - 2, y + 2); c.lineTo(x + T - 2, y + 2 + cl); }
+  if (bottom && left) { c.moveTo(x + 2, y + T - 2 - cl); c.lineTo(x + 2, y + T - 2); c.lineTo(x + 2 + cl, y + T - 2); }
+  if (bottom && right) { c.moveTo(x + T - 2 - cl, y + T - 2); c.lineTo(x + T - 2, y + T - 2); c.lineTo(x + T - 2, y + T - 2 - cl); }
   c.stroke();
   c.restore();
 }
@@ -2352,7 +2466,7 @@ export function drawSpecialTilesRange(this: GravityRenderer,
       } else if (t === TileType.KEY_DOOR) {
         this.drawKeyDoorTile(ctx, x, y, col, r, level.tiles, rot, undefined, timeSec);
       } else if (t === TileType.DREAM) {
-        this.drawDreamBlockTile(ctx, x, y, timeSec, false);
+        this.drawDreamBlockTile(ctx, x, y, timeSec, dreamEdgeMask(level.tiles, col, r));
       } else if (t === TileType.WIND) {
         this.drawWindTurbineTile(ctx, x, y, rot, timeSec, false);
       } else if (t === TileType.BEAT_A || t === TileType.BEAT_B) {

@@ -664,26 +664,33 @@ export function updateNewPlatformingBlocks(this: GameSimulation, dt: number, wor
     }
   }
   // Inside a dream block Nova flies straight; running into something solid in there breaks her.
+  // She stays "in" the block while she breaks apart: were the block solid for her again, the rest of
+  // this step would push her out (up into a ceiling, say), and the respawn, seeing her moved, would
+  // be called off, leaving her standing on the block. The respawn takes her out of it.
+  let dreamDeath = false;
   if (
     p.inDreamBlock &&
     nowInDream &&
     this.outcome === 'none' &&
+    !this.celesteRespawn &&
     ((Math.abs(p.dashDirX) > 0.2 && Math.abs(p.vx) < 1) || (Math.abs(p.dashDirY) > 0.2 && Math.abs(p.vy) < 1))
   ) {
-    p.inDreamBlock = false;
     p.dashTimer = 0;
     this.damagePlayer(true);
-    nowInDream = false;
+    dreamDeath = true;
   }
-  if (nowInDream && (p.dashTimer > 0 || p.inDreamBlock)) {
+  if (dreamDeath) {
+    // Nothing more: no exit boost, no dash refill.
+  } else if (nowInDream && (p.dashTimer > 0 || p.inDreamBlock)) {
     if (!p.inDreamBlock) {
       p.inDreamBlock = true;
       this.audio?.dreamPhase(false);
-      this.addShockwave(p.x, p.y, 64, '#c084fc', 360);
+      this.audio?.setDreamHum(true);
+      this.addShockwave(p.x, p.y, 64, '#5eead4', 360);
     }
     p.dashTimer = Math.max(p.dashTimer, 0.08);
     if (Math.random() < 0.7) {
-      this.spawnParticles(p.x, p.y, 1, Math.random() < 0.5 ? '#c084fc' : '#38f9d7', 90, 0.3, 2.8, 0, 'spark');
+      this.spawnParticles(p.x, p.y, 1, Math.random() < 0.3 ? '#f0abfc' : '#a5f3fc', 90, 0.3, 2.8, 0, 'spark');
     }
   } else if (p.inDreamBlock && !nowInDream) {
     p.inDreamBlock = false;
@@ -694,9 +701,10 @@ export function updateNewPlatformingBlocks(this: GameSimulation, dt: number, wor
     p.vy = p.dashDirY * 540 - (Math.abs(p.dashDirY) < 0.2 ? 190 * p.gravDir : 0);
     p.airMomentumTimer = 0.52;
     p.bounceLockTimer = 0.2;
+    this.audio?.setDreamHum(false);
     this.audio?.dreamPhase(true);
-    this.addShockwave(p.x, p.y, 82, '#c084fc', 440);
-    this.spawnParticles(p.x, p.y, 16, '#c084fc', 220, 0.36, 3.4, 0, 'spark');
+    this.addShockwave(p.x, p.y, 82, '#5eead4', 440);
+    this.spawnParticles(p.x, p.y, 16, '#a5f3fc', 220, 0.36, 3.4, 0, 'spark');
   }
 
   // 7. Wind Turbines (4-way directional 5-tile airflow cone — Cryo Freeze [E] stops blades!)

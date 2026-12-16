@@ -299,3 +299,10 @@
   }
 }
 
+/* Controller highlight in menus (see game/padMenu.ts). */
+.gp-pad-focus {
+  outline: 2px solid #38f9d7 !important;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 5px rgba(56, 249, 215, 0.18), 0 0 22px rgba(56, 249, 215, 0.35) !important;
+  transition: outline-offset 0.12s ease, box-shadow 0.12s ease;
+}

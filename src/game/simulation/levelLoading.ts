@@ -102,6 +102,7 @@ export function createInitialPlayer(this: GameSimulation): PlayerState {
 }
 
 export function loadLevel(this: GameSimulation, level: LevelData, fullReset = true, worldOpts?: WorldLoadOptions): void {
+  this.audio?.setDreamHum(false, true);
   this.level = cloneLevel(level);
   if (worldOpts?.unlockedAbilities) {
     this.level.abilities = { ...worldOpts.unlockedAbilities };
@@ -1426,6 +1427,7 @@ export function smartRespawn(this: GameSimulation): void {
   this.player.dashBuf = 0;
   this.player.slamming = false;
   this.player.inDreamBlock = false;
+  this.audio?.setDreamHum(false, true);
   this.player.wallSlideDir = 0;
   this.player.wallCoyoteTimer = 0;
   this.player.wallCoyoteDir = 0;
@@ -1574,6 +1576,7 @@ export function triggerCelesteRespawn(this: GameSimulation, restoreFullHp: boole
   p.dropThroughTimer = 0;
   p.invuln = 0.95;
   this.audio?.setThrusterHum(false);
+  this.audio?.setDreamHum(false, true);
   this.audio?.celesteDeath();
   this.addShockwave(p.x, p.y, 135, theme.danger, 440);
   this.spawnParticles(p.x, p.y, 26, theme.danger, 260, 0.45, 3.8, 0);

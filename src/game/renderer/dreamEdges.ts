@@ -17,3 +17,10 @@ export function dreamEdgeMask(tiles: number[][], col: number, row: number): numb
     (isDream(col - 1, row) ? 0 : DREAM_LEFT)
   );
 }
+
+/** Nova's pull on a dream block's grid: strength 1 while she flies through it, less when beside it. */
+export interface DreamWell {
+  x: number;
+  y: number;
+  strength: number;
+}

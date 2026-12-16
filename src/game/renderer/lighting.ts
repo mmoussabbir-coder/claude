@@ -277,7 +277,7 @@ export function collectSimLights(this: GravityRenderer,
       } else if (t === TileType.CRACK) {
         this.pushLight((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, 95, '#ff8a5c', 0.28);
       } else if (t === TileType.DREAM) {
-        this.pushLight((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, 130, '#c084fc', 0.36);
+        this.pushLight((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, 130, '#2dd4bf', 0.3);
       } else if (t === TileType.BEAT_A && sim.beatPhaseOn) {
         this.pushLight((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, 110, '#38f9d7', 0.36);
       } else if (t === TileType.BEAT_B && !sim.beatPhaseOn) {

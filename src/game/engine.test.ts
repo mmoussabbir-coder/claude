@@ -27,7 +27,8 @@ import {
 } from './editorLogic';
 import { GameSimulation, InputState } from './simulation';
 import { computeDialogueCharAudio, getBiomeMusicProfile, getCutsceneVoiceProfile } from './audio';
-import { evaluateGamepadSnapshot, mergeControlInputs, resolveKeyboardAction } from './controls';
+import { evaluateGamepadSnapshot, mergeControlInputs, padFamilyOf, padKeyCap, resolveKeyboardAction } from './controls';
+import { pickInDirection } from './padMenu';
 import { computeRoomPreviewSignature } from './renderer';
 import { PALETTE_ITEMS, TILE_SIZE, TileType, WireType } from './types';
 import {
@@ -4680,6 +4681,63 @@ test('controls resolve both AZERTY (ZQSD + A Slow) and QWERTY layouts plus W3C G
   assert.equal(merged.jumpHeld, true);
 });
 
+test('Controller in the campaign: A jumps, X or RT dashes, B or LT flips; the stick reads 8 clean directions', () => {
+  const btns = (on: number[]) => Array.from({ length: 17 }, (_, i) => ({ pressed: on.includes(i), value: on.includes(i) ? 1 : 0 }));
+  const pad = (on: number[], axes = [0, 0, 0, 0]) => ({ connected: true, id: 'Xbox Wireless Controller', axes, buttons: btns(on) });
+
+  const x = evaluateGamepadSnapshot(pad([2]), [], 'precision');
+  assert.equal(x.edges.dash, true, 'X dashes');
+  assert.equal(x.edges.flip, false);
+  assert.equal(x.held.dashHeld, true);
+  const b = evaluateGamepadSnapshot(pad([1]), [], 'precision');
+  assert.equal(b.edges.flip, true, 'B flips gravity');
+  assert.equal(b.edges.interact, false);
+  assert.equal(b.edges.back, true, 'and is "back" in menus');
+  assert.equal(evaluateGamepadSnapshot(pad([7]), [], 'precision').edges.dash, true, 'RT dashes too');
+  assert.equal(evaluateGamepadSnapshot(pad([6]), [], 'precision').edges.flip, true, 'LT flips too');
+  assert.equal(evaluateGamepadSnapshot(pad([6]), [], 'precision').edges.hack, false, 'no sandbox power in the campaign');
+  const a = evaluateGamepadSnapshot(pad([0]), [], 'precision');
+  assert.equal(a.edges.jump && a.edges.confirm, true, 'A jumps / confirms');
+  // Classic scheme unchanged: X flips, B interacts.
+  assert.equal(evaluateGamepadSnapshot(pad([2]), [], 'classic').edges.flip, true);
+  assert.equal(evaluateGamepadSnapshot(pad([1]), [], 'classic').edges.interact, true);
+
+  // Stick: small drift is ignored; a push 15° off horizontal is still straight right (no diagonal dash).
+  const held = (ax: number, ay: number) => evaluateGamepadSnapshot(pad([], [ax, ay, 0, 0]), [], 'precision').held;
+  assert.deepEqual([held(0.2, 0.15).left, held(0.2, 0.15).right, held(0.2, 0.15).up, held(0.2, 0.15).down], [false, false, false, false]);
+  const r15 = held(Math.cos(Math.PI / 12), -Math.sin(Math.PI / 12));
+  assert.equal(r15.right && !r15.up && !r15.down, true, 'right, not up-right');
+  const diag = held(0.7, -0.7);
+  assert.equal(diag.right && diag.up, true, 'a real diagonal is a diagonal');
+  assert.equal(held(0, 0.9).down && !held(0, 0.9).left && !held(0, 0.9).right, true);
+  assert.equal(evaluateGamepadSnapshot(pad([], [0, 0, 0, 0]), [], 'precision').active, false);
+  assert.equal(evaluateGamepadSnapshot(pad([], [0.8, 0, 0, 0]), [], 'precision').active, true);
+
+  // Button symbols follow the controller family.
+  assert.equal(padFamilyOf('Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)'), 'playstation');
+  assert.equal(padFamilyOf('Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)'), 'nintendo');
+  assert.equal(padKeyCap('xbox', 'precision', 'dash'), 'X');
+  assert.equal(padKeyCap('playstation', 'precision', 'flip'), '○');
+  assert.equal(padKeyCap('nintendo', 'classic', 'dash'), 'ZR');
+});
+
+test('Menus with a controller: the D-pad moves to the nearest button in that direction', () => {
+  const items = [
+    { item: 'continue', x: 100, y: 100 },
+    { item: 'chapters', x: 100, y: 150 },
+    { item: 'new', x: 100, y: 200 },
+    { item: 'fr', x: 300, y: 260 },
+    { item: 'en', x: 360, y: 260 },
+  ];
+  const from = (name: string) => items.find((i) => i.item === name)!;
+  const others = (name: string) => items.filter((i) => i.item !== name);
+  assert.equal(pickInDirection(from('continue'), 'down', others('continue')), 'chapters');
+  assert.equal(pickInDirection(from('new'), 'up', others('new')), 'chapters');
+  assert.equal(pickInDirection(from('new'), 'down', others('new')), 'fr');
+  assert.equal(pickInDirection(from('fr'), 'right', others('fr')), 'en');
+  assert.equal(pickInDirection(from('continue'), 'up', others('continue')), null, 'nothing above: stays put');
+});
+
 test('audio engine defines 6 distinct 16-step biome soundtracks plus intensified Boss Overdrive profile', () => {
   const seenLabels = new Set<string>();
   const seenBassSigs = new Set<string>();
@@ -6682,6 +6740,27 @@ test('Dream block: running into a wall inside it breaks Nova', () => {
   sim.triggerDash({ ...idleInput, right: true });
   for (let i = 0; i < 40; i++) sim.step(1 / 60, idleInput);
   assert.equal(sim.deaths, 1, 'the wall inside the dream is fatal');
+});
+
+test('Dream block: dashing up into the ceiling over a dream block respawns Nova, she is not left on top', () => {
+  // A dream block hanging from the ceiling, right above Nova (the case a player found).
+  const sim = flatRoomSim((t) => {
+    for (const c of [9, 10, 11]) {
+      t[4][c] = TileType.SOLID;
+      for (const r of [5, 6, 7, 8]) t[r][c] = TileType.DREAM;
+    }
+  }, 10.5);
+  const floorY = sim.player.y;
+  sim.triggerDash({ ...idleInput, up: true });
+  let diedAt = -1;
+  for (let i = 0; i < 90; i++) {
+    sim.step(1 / 60, idleInput);
+    if (diedAt < 0 && sim.deaths > 0) diedAt = i;
+  }
+  assert.equal(sim.deaths, 1, 'the ceiling inside the dream is fatal');
+  assert.equal(sim.celesteRespawn, null, 'the respawn has finished');
+  assert.equal(sim.player.inDreamBlock, false);
+  assert.ok(Math.abs(sim.player.y - floorY) < 4, `back on the floor (y ${(sim.player.y / TILE_SIZE).toFixed(2)})`);
 });
 
 test('Optional story: walking past a terminal does not start it; Up in front of it does', () => {
