@@ -2,7 +2,7 @@
 // best-run records, and a CSV export for playtest sessions.
 // A chapter is a run of consecutive rooms (in world order) that share a zone.
 
-import type { LevelData, MetroidvaniaSaveState, RoomDeltaState, WorldData, ZoneId } from './types';
+import type { EntityKind, LevelData, MetroidvaniaSaveState, RoomDeltaState, WorldData, ZoneId } from './types';
 import { TILE_SIZE, TileType } from './types';
 
 export interface ChapterInfo {
@@ -271,13 +271,60 @@ export function exportRoomStatsCsv(world: WorldData, save: MetroidvaniaSaveState
   return lines.join('\n');
 }
 
-/** Where Nova starts in a room: its spawn marker, else the lowest open spot on the left edge. */
+/** Floors Nova can safely stand on when she appears (no hazards, nothing that crumbles, toggles or launches). */
+const SAFE_FLOORS = new Set<TileType>([
+  TileType.SOLID,
+  TileType.ONEWAY,
+  TileType.ICE,
+  TileType.STICKY,
+  TileType.CONVEY_L,
+  TileType.CONVEY_R,
+  TileType.CRACK,
+  TileType.BRIDGE,
+  TileType.BRIDGE_DECK,
+  TileType.THIN_SOLID,
+  TileType.GLASS,
+  TileType.KINETIC_MEM,
+]);
+
+/** Entities Nova must not appear on top of. */
+const UNSAFE_ENTITIES = new Set<EntityKind>([
+  'sentinel', 'drone', 'turret', 'jumper', 'shield', 'blinker', 'shooter', 'parasite', 'alarm', 'magnet', 'manta', 'cutter',
+  'lens', 'coil', 'tether', 'lattice', 'horizon', 'pendulum', 'glaive', 'dredge', 'boss', 'crate', 'float_crate',
+]);
+
+/**
+ * Where Nova starts in a room: its spawn marker; else the room's entrance (the lowest safe spot just
+ * inside an opening on the left edge, where the corridor comes in); else its first checkpoint; else
+ * the safe spot nearest the left. A safe spot is two free cells above a solid, harmless floor.
+ */
 export function roomSpawnPoint(level: LevelData): { x: number; y: number } {
+  const at = (col: number, row: number) => ({ x: (col + 0.5) * TILE_SIZE, y: (row + 1) * TILE_SIZE - 23 - 1 });
   const sp = level.entities.find((e) => e.kind === 'spawn');
-  if (sp) return { x: (sp.col + 0.5) * TILE_SIZE, y: (sp.row + 1) * TILE_SIZE - 23 - 1 };
-  const open = (c: number, r: number) => (level.tiles[r]?.[c] ?? TileType.SOLID) === TileType.AIR;
+  if (sp) return at(sp.col, sp.row);
+
+  const tile = (c: number, r: number) => level.tiles[r]?.[c] ?? TileType.SOLID;
+  const occupied = new Set(level.entities.filter((e) => UNSAFE_ENTITIES.has(e.kind)).map((e) => `${e.col},${e.row}`));
+  const safe = (c: number, r: number) =>
+    r >= 1 &&
+    tile(c, r) === TileType.AIR &&
+    tile(c, r - 1) === TileType.AIR &&
+    SAFE_FLOORS.has(tile(c, r + 1)) &&
+    !occupied.has(`${c},${r}`) &&
+    !occupied.has(`${c},${r - 1}`);
+
+  // Entrance: an opening in the left wall, then the first safe spot just inside it.
   for (let r = level.rows - 2; r >= 1; r--) {
-    if (open(0, r) && open(1, r) && open(1, r - 1) && !open(1, r + 1)) return { x: 96, y: (r + 1) * TILE_SIZE - 23 - 1 };
+    if (tile(0, r) !== TileType.AIR) continue;
+    for (let c = 1; c <= 3; c++) {
+      if (tile(c, r) !== TileType.AIR) break;
+      if (safe(c, r)) return at(c, r);
+    }
+  }
+  const cp = level.entities.find((e) => e.kind === 'checkpoint' && safe(e.col, e.row));
+  if (cp) return at(cp.col, cp.row);
+  for (let c = 1; c < level.cols - 1; c++) {
+    for (let r = level.rows - 2; r >= 1; r--) if (safe(c, r)) return at(c, r);
   }
   return { x: 160, y: (level.rows - 3) * TILE_SIZE };
 }

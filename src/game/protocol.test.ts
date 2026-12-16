@@ -9,6 +9,7 @@ import { GameSimulation, InputState } from './simulation';
 import { TILE_SIZE } from './types';
 import { setLang } from './i18n';
 import { speakerAnchor, worldToScreen } from './cutsceneAnchors';
+import { roomSpawnPoint } from './chapterStats';
 import { applyRoomEdits, discardRoomEdit, editedRoomIds, storeRoomEdits } from './roomEdits';
 import { isWordless, scrambleTail } from '../components/cutscene/DialogueParts';
 
@@ -326,4 +327,22 @@ test('Room edits: your changes to campaign rooms are laid over the game, untouch
   } finally {
     g.localStorage = previous;
   }
+});
+
+test('Testing the world from any campaign room: Nova appears on a safe floor, never inside walls', () => {
+  const world = createProtocolWorld();
+  for (const { level } of world.rooms) {
+    const p = roomSpawnPoint(level);
+    const col = Math.floor(p.x / 64);
+    const row = Math.floor((p.y + 24) / 64) - 1;
+    assert.equal(level.tiles[row]?.[col], 0, `${level.id}: body cell is free`);
+    assert.equal(level.tiles[row - 1]?.[col], 0, `${level.id}: head cell is free`);
+    assert.ok(![0, 9, 10, 11, 12, 13, 14, 26, 27, 28].includes(level.tiles[row + 1]?.[col]), `${level.id}: floor is solid and harmless`);
+  }
+  const walled = { ...world.rooms[0].level, entities: [], tiles: world.rooms[0].level.tiles.map((r) => r.map(() => 1)) };
+  walled.tiles[5][1] = 0;
+  walled.tiles[4][1] = 0;
+  walled.tiles[5][0] = 0;
+  const p = roomSpawnPoint(walled);
+  assert.deepEqual([Math.floor(p.x / 64), Math.floor((p.y + 24) / 64) - 1], [1, 5], 'finds the entrance in the left wall');
 });

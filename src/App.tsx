@@ -91,17 +91,32 @@ const IDLE_INPUT: InputState = {
   magnetRepel: false,
 };
 
+/** The world's starting powers plus every power picked up in the rooms that come before `roomId`. */
+function abilitiesBeforeRoom(world: WorldData, roomId: string) {
+  const abilities = cloneAbilities(world.startAbilities);
+  for (const room of world.rooms) {
+    if (room.level.id === roomId) break;
+    for (const e of room.level.entities) {
+      if (e.kind === 'ability_pickup' && e.abilityKey && e.abilityKey in abilities) abilities[e.abilityKey] = true;
+    }
+  }
+  return abilities;
+}
+
 function makeFreshWorldSave(world: WorldData, overrideRoomId?: string): MetroidvaniaSaveState {
   const roomId = overrideRoomId && world.rooms.some((r) => r.level.id === overrideRoomId) ? overrideRoomId : world.startRoomId;
   const room = world.rooms.find((r) => r.level.id === roomId) ?? world.rooms[0];
-  const sp = room?.level.entities.find((e) => e.kind === 'spawn');
+  // The room's spawn marker, else its real entrance (most campaign rooms have no marker: a fixed
+  // fallback put Nova inside the walls when testing the world from such a room).
+  const spawn = room ? roomSpawnPoint(room.level) : { x: 2.5 * 64, y: 11 * 64 };
   return {
     worldId: world.id,
     currentRoomId: roomId,
     saveRoomId: roomId,
-    saveSpawnX: sp ? (sp.col + 0.5) * 64 : 2.5 * 64,
-    saveSpawnY: sp ? (sp.row + 1) * 64 - 24 : 11 * 64,
-    unlockedAbilities: cloneAbilities(world.startAbilities),
+    saveSpawnX: spawn.x,
+    saveSpawnY: spawn.y,
+    // Testing from a later room: Nova has the powers picked up in the rooms before it.
+    unlockedAbilities: abilitiesBeforeRoom(world, roomId),
     hp: 5,
     maxHp: 5,
     keysHeld: 0,

@@ -30,6 +30,7 @@ import {
   ZONES,
 } from './types';
 import { computeWiringPower } from './wiring';
+import { roomSpawnPoint } from './chapterStats';
 
 export interface SeamlessConnectionSpan {
   key: string;
@@ -1437,9 +1438,10 @@ export function compileWorldToContinuousPlayfield(
 
     if (lvl.id === targetStartRoomId) {
       startRegion = wr;
-      const sp = lvl.entities.find((e) => e.kind === 'spawn');
-      spawnCol = c0 + (sp ? sp.col : 2);
-      spawnRow = r0 + (sp ? sp.row : Math.max(1, lvl.rows - 3));
+      // The room's spawn marker, else its real entrance (a fixed fallback put Nova inside walls).
+      const sp = roomSpawnPoint(lvl);
+      spawnCol = c0 + Math.floor(sp.x / TILE_SIZE);
+      spawnRow = r0 + Math.floor((sp.y + 24) / TILE_SIZE) - 1;
     }
 
     for (let lr = 0; lr < lvl.rows; lr++) {
