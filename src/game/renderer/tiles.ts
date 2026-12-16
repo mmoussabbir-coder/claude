@@ -1832,68 +1832,119 @@ export function drawFallTile(this: GravityRenderer,
   timeSec = 0,
   col = 0
 ): void {
-  // Interlocking jagged Voronoi stalactite stone polygons (flat top deck y=0, jagged stone underside y=15..25)
-  const shards: Array<Array<[number, number]>> = [
-    [[0, 0], [18, 0], [12, 13], [4, 15], [0, 9]],
-    [[18, 0], [34, 0], [27, 14], [12, 13]],
-    [[34, 0], [50, 0], [45, 11], [27, 14]],
-    [[50, 0], [64, 0], [64, 12], [56, 20], [45, 11]],
-    [[4, 15], [12, 13], [27, 14], [21, 24], [10, 21]],
-    [[27, 14], [45, 11], [56, 20], [40, 23], [21, 24]],
-  ];
-
+  // Industrial catwalk panel: a grated steel deck (y 0..14) on a hazard-striped rail (y 14..18),
+  // hung from a light truss (to y 26). Bolted in 64 px sections, so a row of them reads as one
+  // walkway. The amber stripe and the slow LED say "temporary": it shakes, loses its bolts and drops.
+  const T = TILE_SIZE;
   c.save();
   c.translate(x, y);
 
   if (ghostOnly) {
-    c.globalAlpha = 0.25;
-    c.strokeStyle = '#e29362';
+    // Where a fallen panel will come back: its outline.
+    c.globalAlpha = 0.28;
+    c.strokeStyle = '#f2b134';
     c.lineWidth = 1.2;
     c.setLineDash([4, 4]);
+    c.strokeRect(1, 0.5, T - 2, 17);
     c.beginPath();
-    c.moveTo(0, 0);
-    c.lineTo(64, 0);
-    c.lineTo(56, 20);
-    c.lineTo(40, 22);
-    c.lineTo(21, 23);
-    c.lineTo(4, 15);
-    c.closePath();
+    c.moveTo(8, 18);
+    c.lineTo(T / 2, 26);
+    c.lineTo(T - 8, 18);
     c.stroke();
     c.setLineDash([]);
     c.restore();
     return;
   }
 
-  c.globalAlpha = alpha;
-  const pulse = shaking
-    ? 0.92 + 0.08 * Math.sin(timeSec * 32)
-    : 0.65 + 0.35 * Math.sin(timeSec * 3.8 + col * 0.8);
   const falling = alpha < 0.99;
+  const drop = 1 - alpha;
+  c.globalAlpha = alpha;
+  if (shaking) {
+    // Rattling on loosening bolts.
+    c.translate(Math.sin(timeSec * 46 + col) * 1.2, 0.8 + Math.abs(Math.cos(timeSec * 39 + col)) * 1.1);
+  } else if (falling) {
+    // Tips over one end as it drops (alternating ends along the walkway).
+    const dir = col % 2 === 0 ? 1 : -1;
+    c.translate(T / 2, drop * 10);
+    c.rotate(dir * drop * 0.32);
+    c.translate(-T / 2, 0);
+  }
 
-  this.drawVoronoiShards(
-    c,
-    shards,
-    shaking ? '#ffb703' : '#df9060',
-    shaking ? '#fff2c2' : '#ffd8b4',
-    pulse,
-    '#1e2438',
-    '#29314b',
-    '#131826',
-    (i) => {
-      if (shaking) {
-        return [Math.sin(timeSec * 44 + i * 2.1) * 1.3, (i >= 4 ? 1.8 : 0.6) + Math.cos(timeSec * 38 + i) * 1.1];
-      }
-      if (falling) {
-        const spread = (i - 2.5) * (1 - alpha) * 9;
-        return [spread, (1 - alpha) * (i % 2 === 0 ? 12 : 4)];
-      }
-      return [0, 0];
-    }
-  );
+  // Truss underneath: two diagonals to a centre bolt, and a lower chord.
+  c.strokeStyle = '#2b3550';
+  c.lineWidth = 2.4;
+  c.lineCap = 'round';
+  c.beginPath();
+  c.moveTo(6, 17);
+  c.lineTo(T / 2, 25);
+  c.lineTo(T - 6, 17);
+  c.moveTo(14, 21);
+  c.lineTo(T - 14, 21);
+  c.stroke();
+  c.fillStyle = '#4a5878';
+  c.beginPath();
+  c.arc(T / 2, 25, 2.2, 0, Math.PI * 2);
+  c.fill();
 
-  // Crisp straight illuminated top bridge deck lip
-  c.fillStyle = shaking ? '#ffd166' : '#edb08a';
-  c.fillRect(0, 0, TILE_SIZE, 1.8);
+  // Deck plate.
+  const deck = c.createLinearGradient(0, 0, 0, 14);
+  deck.addColorStop(0, '#6f7f9c');
+  deck.addColorStop(0.35, '#4c5a77');
+  deck.addColorStop(1, '#2f3a52');
+  c.fillStyle = deck;
+  c.fillRect(0, 0, T, 14);
+
+  // Grating: dark slots through the plate.
+  c.fillStyle = '#141a2a';
+  for (let gx = 9; gx <= T - 12; gx += 6) c.fillRect(gx, 4.5, 2.6, 7);
+  // Top edge highlight (what Nova stands on) and the section seams.
+  c.fillStyle = shaking ? '#ffe3a1' : '#a9b8d4';
+  c.fillRect(0, 0, T, 1.6);
+  c.fillStyle = '#1b2235';
+  c.fillRect(0, 0, 1, 14);
+  c.fillRect(T - 1, 0, 1, 14);
+
+  // Hazard-striped rail.
+  c.save();
+  c.beginPath();
+  c.rect(0, 14, T, 4);
+  c.clip();
+  c.fillStyle = '#1c2232';
+  c.fillRect(0, 14, T, 4);
+  c.fillStyle = shaking ? '#ffc94d' : '#d99a2b';
+  for (let sx = -8; sx < T + 8; sx += 8) {
+    c.beginPath();
+    c.moveTo(sx, 18);
+    c.lineTo(sx + 4, 14);
+    c.lineTo(sx + 8, 14);
+    c.lineTo(sx + 4, 18);
+    c.closePath();
+    c.fill();
+  }
+  c.restore();
+
+  // Bolts at both ends: steel at rest, glowing hot and backing out while it shakes.
+  const boltOut = shaking ? 1.2 + Math.abs(Math.sin(timeSec * 30 + col)) * 1.4 : 0;
+  for (const bx of [4.5, T - 4.5]) {
+    c.fillStyle = shaking ? '#ff9f43' : '#8796b4';
+    c.beginPath();
+    c.arc(bx, 7.5 - boltOut, 2.1, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = shaking ? '#fff2c2' : '#c6d2ea';
+    c.beginPath();
+    c.arc(bx - 0.6, 6.9 - boltOut, 0.8, 0, Math.PI * 2);
+    c.fill();
+  }
+
+  // Status LED in the middle of the rail: a slow amber breath, a fast red blink once it gives way.
+  const led = shaking ? (Math.sin(timeSec * 26) > 0 ? 1 : 0.25) : 0.45 + 0.35 * Math.sin(timeSec * 2.6 + col * 0.9);
+  c.fillStyle = '#1c2232';
+  c.fillRect(T / 2 - 3.5, 13.5, 7, 5);
+  c.globalAlpha = alpha * led;
+  c.fillStyle = shaking ? '#ff4d4d' : '#ffb347';
+  c.beginPath();
+  c.arc(T / 2, 16, 1.7, 0, Math.PI * 2);
+  c.fill();
 
   c.restore();
 }

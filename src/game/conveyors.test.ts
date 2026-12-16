@@ -127,3 +127,41 @@ test('Portal trips as the player is told: two-way, loop, one way, exit only', ()
   assert.equal(trip(28), 'oneWay', 'it leads to an exit-only portal: no way back through it');
   assert.equal(trip(33), 'exitOnly');
 });
+
+/** A floor of Mag-Grip (or plain solid) from col 1 to 40, Nova standing on it at col 4. */
+function gripRoom(sticky: boolean): GameSimulation {
+  const lvl = createEmptyLevel('Grip', 0, 44, 14);
+  for (let c = 1; c < 43; c++) lvl.tiles[12][c] = sticky ? TileType.STICKY : TileType.SOLID;
+  for (let c = 1; c < 43; c++) lvl.tiles[13][c] = TileType.SOLID;
+  lvl.entities = lvl.entities.filter((e) => e.kind !== 'spawn' && e.kind !== 'exit');
+  lvl.entities.push({ id: 'sp', kind: 'spawn', col: 4, row: 11 });
+  return new GameSimulation(lvl);
+}
+
+test('Mag-Grip glue: a slow walk, speed grabbed on landing, a shorter jump', () => {
+  const sim = gripRoom(true);
+  for (let i = 0; i < 60; i++) sim.step(1 / 60, input(true));
+  assert.ok(Math.abs(sim.player.vx - 140) < 1, `walk held to 140 (${Math.round(sim.player.vx)})`);
+
+  sim.player.y -= 64;
+  sim.player.vx = 520;
+  sim.player.grounded = false;
+  for (let i = 0; i < 40 && !sim.player.grounded; i++) sim.step(1 / 60, input(true));
+  assert.ok(sim.player.grounded && Math.abs(sim.player.vx) <= 141, `landing grabs her speed (${Math.round(sim.player.vx)})`);
+
+  const apex = (sticky: boolean) => {
+    const s = gripRoom(sticky);
+    for (let i = 0; i < 20; i++) s.step(1 / 60, input());
+    const y0 = s.player.y;
+    s.player.jumpBuf = 0.1;
+    let top = y0;
+    for (let i = 0; i < 50; i++) {
+      s.step(1 / 60, { ...input(), jumpHeld: true });
+      top = Math.min(top, s.player.y);
+    }
+    return y0 - top;
+  };
+  const normal = apex(false);
+  const glued = apex(true);
+  assert.ok(glued < normal * 0.85 && glued > normal * 0.6, `shorter jump (${Math.round(glued)} vs ${Math.round(normal)} px)`);
+});

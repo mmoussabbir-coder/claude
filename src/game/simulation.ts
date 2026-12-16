@@ -895,6 +895,9 @@ const BELT_CARRY_EASE = 0.002;
 const WIND_CARRY_EASE = 0.06;
 /** Conducteur Tesla: how fast Nova rides a wire as electricity (px/s). */
 const TESLA_SURF_SPEED = 1250;
+/** Mag-Grip: the glue holds Nova to a slow walk, grabs her speed as she lands, and shortens her jump. */
+const STICKY_SPEED = 140;
+const STICKY_JUMP_VY = 560;
 
 export class GameSimulation {
   public level: LevelData;
@@ -1576,14 +1579,15 @@ export class GameSimulation {
         if (Math.random() < 0.35) {
           this.spawnParticles(
             (cr.col + 0.2 + Math.random() * 0.6) * TILE_SIZE,
-            (cr.row + 0.92) * TILE_SIZE,
+            (cr.row + 0.3) * TILE_SIZE,
             1,
-            theme.wallEdge,
-            55,
-            0.38,
-            2.5,
-            280,
-            'shard'
+            // Metal catwalk losing its bolts: amber sparks, not stone dust.
+            '#ffb347',
+            70,
+            0.3,
+            2.2,
+            240,
+            'spark'
           );
         }
         if (cr.timer <= 0) {
@@ -2121,7 +2125,7 @@ export class GameSimulation {
       }
       const underMagnetPull = maxMagRatio > 0;
 
-      const maxSpd = p.onSurface === 'sticky' ? 210 : p.onSurface === 'ice' ? 390 : 325;
+      const maxSpd = p.onSurface === 'sticky' ? STICKY_SPEED : p.onSurface === 'ice' ? 390 : 325;
       const baseAcc = p.grounded
         ? p.onSurface === 'ice'
           ? 780
@@ -2236,7 +2240,8 @@ export class GameSimulation {
             // Jumping with speed a wind stream gave her: it stays for the whole jump.
             p.airMomentumTimer = INHERITED_MOMENTUM_TIME;
           }
-          p.vy = -650 * p.gravDir + inheritedVy;
+          // Mag-Grip glue holds her back: a shorter jump (about three quarters of the height).
+          p.vy = (p.onSurface === 'sticky' ? -STICKY_JUMP_VY : -650) * p.gravDir + inheritedVy;
           p.ridingPlatVx = 0;
           p.ridingPlatVy = 0;
           p.grounded = false;
@@ -2447,6 +2452,10 @@ export class GameSimulation {
         p.onSurface = 'ice';
       } else if (hitInfo.touchedFloorTile === TileType.STICKY) {
         p.onSurface = 'sticky';
+        // The glue grabs her: any speed above a sticky walk is gone (belt or wind carry included).
+        p.vx = clamp(p.vx, -STICKY_SPEED, STICKY_SPEED);
+        p.beltCarry = false;
+        p.windCarry = false;
       } else if (hitInfo.touchedFloorTile === TileType.CONVEY_L || hitInfo.touchedFloorTile === TileType.CONVEY_R) {
         // Belt speed is set per belt in the studio (1 = normal).
         const beltVx =
