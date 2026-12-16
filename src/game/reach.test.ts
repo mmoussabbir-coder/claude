@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { applyBrushAt, rotateCellAt } from './editorLogic';
 import { cloneLevel, createEmptyLevel, parseLevelJson, serializeLevelJson } from './levelSchema';
+import { WIND_HEAR_TILES, windNearness } from './audio/windFalloff';
 import { PISTON_REACH, WIND_REACH, tileReach, withReach } from './reach';
 import { GameSimulation, type InputState } from './simulation';
 import { PALETTE_ITEMS, TileType, type LevelData } from './types';
@@ -121,4 +122,21 @@ test('Speed from a wind stream is kept after it, not cut to a run in one frame',
 
   const air = windRun(true);
   assert.ok(Math.min(...air.slice(30, 65)) > 520, 'in the air she keeps it for the whole jump');
+});
+
+test('A turbine gets louder steadily as Nova walks up to it, never in a jump', () => {
+  assert.equal(windNearness(Infinity), 0);
+  assert.equal(windNearness(WIND_HEAR_TILES), 0, 'silent from its hearing range');
+  assert.ok(windNearness(WIND_HEAR_TILES - 2) > 0, 'heard from far away');
+  assert.equal(windNearness(1), 1, 'loudest right next to it');
+  let prev = 0;
+  for (let d = WIND_HEAR_TILES; d >= 1; d -= 0.25) {
+    const v = windNearness(d);
+    assert.ok(v >= prev - 1e-9, `louder as she gets closer (${d} tiles)`);
+    assert.ok(v - prev < 0.09, `no jump over a quarter tile (${d} tiles: ${prev.toFixed(2)} → ${v.toFixed(2)})`);
+    prev = v;
+  }
+  // The old ramp went from silent at 8 tiles to full at 2; now 8 tiles is still clearly audible.
+  assert.ok(windNearness(8) > 0.2 && windNearness(8) < 0.45, `8 tiles: ${windNearness(8).toFixed(2)}`);
+  assert.ok(Math.abs(windNearness(4) - 0.5) < 0.05, 'half as loud at 4 tiles');
 });

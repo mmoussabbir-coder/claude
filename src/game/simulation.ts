@@ -893,6 +893,8 @@ const INHERITED_MOMENTUM_TIME = 2.5;
 const BELT_CARRY_EASE = 0.002;
 /** Same for speed from a wind stream, gentler: about a quarter is left half a second after it starts easing. */
 const WIND_CARRY_EASE = 0.06;
+/** Conducteur Tesla: how fast Nova rides a wire as electricity (px/s). */
+const TESLA_SURF_SPEED = 1250;
 
 export class GameSimulation {
   public level: LevelData;
@@ -1883,7 +1885,7 @@ export class GameSimulation {
         this.addShockwave(p.x, p.y, 88, '#38f9d7', 460);
         this.spawnParticles(p.x, p.y, 18, '#38f9d7', 240, 0.36, 3.4, 0, 'spark');
       } else {
-        let remDist = 940 * playerDt;
+        let remDist = TESLA_SURF_SPEED * playerDt;
         let safety = 0;
         while (remDist > 0 && this.teslaSurf && safety++ < 8) {
           const curTs = this.teslaSurf;
@@ -1958,8 +1960,8 @@ export class GameSimulation {
           }
         }
         if (this.teslaSurf) {
-          p.vx = this.teslaSurf.dirX * 940;
-          p.vy = this.teslaSurf.dirY * 940;
+          p.vx = this.teslaSurf.dirX * TESLA_SURF_SPEED;
+          p.vy = this.teslaSurf.dirY * TESLA_SURF_SPEED;
           if (this.teslaSurf.dirX !== 0) p.facing = this.teslaSurf.dirX > 0 ? 1 : -1;
           p.grounded = false;
           p.invuln = Math.max(p.invuln, 0.12);

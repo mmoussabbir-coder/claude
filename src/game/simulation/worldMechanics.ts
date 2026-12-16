@@ -8,6 +8,7 @@ import { clamp } from './helpers';
 import { conveyorSpeed } from '../conveyors';
 import { buildPortalNetwork, collectPortals, isPortalTile, PORTAL_CHANNELS, readPortal, type PortalNetwork, type PortalNode } from '../portals';
 import { WIND_REACH, tileReach } from '../reach';
+import { windNearness } from '../audio/windFalloff';
 
 /** Speed from a horizontal wind stream lasts the whole flight once she leaves it (landing ends it). */
 const WIND_AIR_CARRY_TIME = 2.5;
@@ -1219,6 +1220,6 @@ export function updateWindSound(this: GameSimulation, inStream: boolean, dt: num
     const pr = this.player.y / TILE_SIZE;
     for (const [c, r] of this.windTileCache.cells) nearest = Math.min(nearest, Math.hypot(c + 0.5 - pc, r + 0.5 - pr));
   }
-  const near = nearest === Infinity ? 0 : Math.max(0, Math.min(1, (8 - nearest) / 6));
+  const near = windNearness(nearest);
   this.audio.setWindAmbience(near, inStream);
 }

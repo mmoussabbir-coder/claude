@@ -2150,12 +2150,14 @@ export class GravityAudioEngine {
     if (!this.ctx || !this.windGain || !this.windFilter || !this.windHumGain) return;
     const level = this.muted || this.musicPaused ? 0 : Math.max(0, Math.min(1, near));
     const inside = inStream && level > 0;
-    if (Math.abs(level - this.windLevel.near) < 0.02 && inside === this.windLevel.inStream) return;
+    if (Math.abs(level - this.windLevel.near) < 0.01 && inside === this.windLevel.inStream) return;
     this.windLevel = { near: level, inStream: inside };
     const t = this.ctx.currentTime;
-    this.windGain.gain.setTargetAtTime((level * 0.05 + (inside ? 0.085 : 0)) / 3, t, 0.12);
-    this.windFilter.frequency.setTargetAtTime(inside ? 1350 : 520 + 260 * level, t, 0.15);
-    this.windHumGain.gain.setTargetAtTime((level * level * 0.06) / 3, t, 0.15);
+    // `near` already falls off with distance (audio/windFalloff.ts). The top level is kept moderate,
+    // and entering the stream only adds a little rush, faded in, never a jump.
+    this.windGain.gain.setTargetAtTime((level * 0.036 + (inside ? 0.022 * level : 0)) / 3, t, 0.3);
+    this.windFilter.frequency.setTargetAtTime(480 + 420 * level + (inside ? 260 : 0), t, 0.35);
+    this.windHumGain.gain.setTargetAtTime((Math.pow(level, 1.5) * 0.04) / 3, t, 0.3);
   }
 
   /** Entering a wind stream. */
@@ -2347,3 +2349,7 @@ export class GravityAudioEngine {
 }
 
 export const audioEngine = new GravityAudioEngine();
+
+// Development only: a hot update of this file would make a second engine while the running game keeps
+// the first one, never started, and every sound would go silent until a reload. Reload the page.
+if (import.meta.hot) import.meta.hot.accept(() => window.location.reload());

@@ -22,7 +22,7 @@ export function startTeslaCurrent(ctx: AudioContext, out: AudioNode, noise: Audi
 
   const master = ctx.createGain();
   master.gain.setValueAtTime(0.0001, t);
-  master.gain.exponentialRampToValueAtTime(0.1, t + 0.06);
+  master.gain.exponentialRampToValueAtTime(0.17, t + 0.06);
   master.connect(out);
 
   // Flow: soft band of noise, its centre drifting with a slow LFO.
