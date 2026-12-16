@@ -31,6 +31,7 @@ import {
   ZONES,
 } from './types';
 import { computeWiringPower } from './wiring';
+import { isPortalTile, levelPortalNetwork } from './portals';
 import { roomSpawnPoint } from './chapterStats';
 
 export interface SeamlessConnectionSpan {
@@ -1929,8 +1930,8 @@ export function computeWorldOptimalPath(world: WorldData): WorldOptimalPathResul
     const hasFloatCrate = lvl.entities.some((e) => e.kind === 'float_crate');
 
     // Collect portal positions, gate/bridge targets & switch/tube coordinates in room
-    const portalACells: Array<{ c: number; r: number }> = [];
-    const portalBCells: Array<{ c: number; r: number }> = [];
+    // Portal links of this room on its own (world portals lead out of it, so they add no path here).
+    const roomPortals = levelPortalNetwork(lvl);
     const switchTrigCells: Array<{ c: number; r: number }> = [];
     const wireSwitchCells: Array<{ c: number; r: number }> = [];
     const wireTubeCells: Array<{ c: number; r: number }> = [];
@@ -1945,9 +1946,7 @@ export function computeWorldOptimalPath(world: WorldData): WorldOptimalPathResul
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
         const t = lvl.tiles[r][c];
-        if (t === TileType.PORTAL_A) portalACells.push({ c, r });
-        else if (t === TileType.PORTAL_B) portalBCells.push({ c, r });
-        else if (t === TileType.SWITCH_TRIG) switchTrigCells.push({ c, r });
+        if (t === TileType.SWITCH_TRIG) switchTrigCells.push({ c, r });
         else if (t === TileType.E_GATE || t === TileType.BRIDGE) wireTargetCells.push({ c, r });
         const wt = lvl.wires[r]?.[c] ?? WireType.NONE;
         if (wt === WireType.SOURCE) wireSourceCells.push({ col: c, row: r });
@@ -2171,15 +2170,10 @@ export function computeWorldOptimalPath(world: WorldData): WorldOptimalPathResul
         }
 
         // Portal warps
-        if (tHere === TileType.PORTAL_A && portalACells.length > 1) {
-          for (const p of portalACells) {
-            if (p.c !== c || p.r !== r) pushCell(p.c, p.r, d + 2, idx);
-          }
-        }
-        if (tHere === TileType.PORTAL_B && portalBCells.length > 1) {
-          for (const p of portalBCells) {
-            if (p.c !== c || p.r !== r) pushCell(p.c, p.r, d + 2, idx);
-          }
+        if (isPortalTile(tHere)) {
+          const from = roomPortals.at(c, r);
+          const to = from && !from.settings.world ? roomPortals.destinationOf(from) : null;
+          if (to) pushCell(to.col, to.row, d + 2, idx);
         }
 
         // Anti-gravity chamber allows free 4-way movement + stepping up onto rim ledges
@@ -2404,7 +2398,7 @@ export function computeWorldOptimalPath(world: WorldData): WorldOptimalPathResul
         const hasRegularCrate = lvl.entities.some((e) => e.kind === 'crate');
         const hasWaterInRoom = lvl.tiles.some((row) => row.some((t) => t === TileType.WATER));
         const hasPortalOrTrapdoor =
-          portalACells.length >= 2 || portalBCells.length >= 2 || switchTrigCells.length > 0;
+          roomPortals.nodes.some((n) => !n.settings.world && roomPortals.destinationOf(n) !== null) || switchTrigCells.length > 0;
         const canTriggerPlates =
           hasMagnet ||
           (!hasPlasma && !hasFloatCrate && hasRegularCrate && (!hasWaterInRoom || hasFreeze)) ||

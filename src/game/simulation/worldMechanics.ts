@@ -5,6 +5,7 @@ import { Rotation, TILE_SIZE, TileType, WireType, ZONES } from '../types';
 import { computeWiringPower, getCellPortMask, PORT_D, PORT_L, PORT_R, PORT_U } from '../wiring';
 import type { GameSimulation, InputState } from '../simulation';
 import { clamp } from './helpers';
+import { buildPortalNetwork, collectPortals, isPortalTile, PORTAL_CHANNELS, readPortal, type PortalNetwork, type PortalNode } from '../portals';
 
 export function shatterCrackedAt(this: GameSimulation, col: number, row: number): boolean {
   if (col <= 0 || col >= this.level.cols - 1 || row <= 0 || row >= this.level.rows - 1) return false;
@@ -313,54 +314,46 @@ export function triggerSwitchBlocks(this: GameSimulation, hitCol: number, hitRow
   this.showToast(this.switchBlockOn ? 'SWITCH ON — Blocs Cyan [A] actifs' : 'SWITCH OFF — Blocs Magenta [B] actifs');
 }
 
-export function findLinkedPortal(this: GameSimulation, 
-  col: number,
-  row: number,
-  kind: TileType.PORTAL_A | TileType.PORTAL_B
-): { col: number; row: number; rot: Rotation; kind: TileType.PORTAL_A | TileType.PORTAL_B } | null {
-  const otherKind: TileType.PORTAL_A | TileType.PORTAL_B =
-    kind === TileType.PORTAL_A ? TileType.PORTAL_B : TileType.PORTAL_A;
+/** Portal networks of the current playfield, rebuilt when its tiles change (portals never move in play). */
+const portalNetworkCache = new WeakMap<number[][], { rev: number; regions: unknown; rotations: unknown; net: PortalNetwork }>();
 
-  const scanBounds = (c0: number, r0: number, c1: number, r1: number) => {
-    const same: Array<{ col: number; row: number; rot: Rotation; kind: TileType.PORTAL_A | TileType.PORTAL_B }> = [];
-    const other: Array<{ col: number; row: number; rot: Rotation; kind: TileType.PORTAL_A | TileType.PORTAL_B }> = [];
-    for (let r = r0; r < r1; r++) {
-      for (let c = c0; c < c1; c++) {
-        const t = this.tiles[r][c];
-        if (t === kind) {
-          same.push({ col: c, row: r, rot: ((this.rotations[r]?.[c] ?? 0) & 3) as Rotation, kind });
-        } else if (t === otherKind) {
-          other.push({ col: c, row: r, rot: ((this.rotations[r]?.[c] ?? 0) & 3) as Rotation, kind: otherKind });
-        }
-      }
-    }
-    if (same.length >= 2) {
-      const idx = same.findIndex((pt) => pt.col === col && pt.row === row);
-      if (idx >= 0) return same[(idx + 1) % same.length];
-    }
-    if (other.length >= 1) {
-      return other[0];
-    }
-    return null;
-  };
-
-  // In continuous open worlds, link portals inside the current room first so each room can host independent portal puzzles!
-  if (this.continuousRegions.length > 0) {
-    const reg = this.getRegionAtPixel((col + 0.5) * TILE_SIZE, (row + 0.5) * TILE_SIZE);
-    if (reg) {
-      const localDest = scanBounds(
-        reg.localCol0,
-        reg.localRow0,
-        Math.min(this.level.cols, reg.localCol0 + reg.cols),
-        Math.min(this.level.rows, reg.localRow0 + reg.rows)
-      );
-      if (localDest) return localDest;
-    }
+/** The portal network of the playfield: one area per room in a world, else the whole level. */
+export function portalNetwork(this: GameSimulation): PortalNetwork {
+  const hit = portalNetworkCache.get(this.tiles);
+  if (hit && hit.rev === this.tilesRevision && hit.regions === this.continuousRegions && hit.rotations === this.rotations) {
+    return hit.net;
   }
-
-  return scanBounds(0, 0, this.level.cols, this.level.rows);
+  const nodes: PortalNode[] = [];
+  if (this.continuousRegions.length > 0) {
+    this.continuousRegions.forEach((reg, index) => {
+      nodes.push(
+        ...collectPortals(this.tiles, this.rotations, {
+          id: reg.id,
+          index,
+          col0: reg.localCol0,
+          row0: reg.localRow0,
+          cols: reg.cols,
+          rows: reg.rows,
+        })
+      );
+    });
+  } else {
+    nodes.push(...collectPortals(this.tiles, this.rotations, { id: null, index: 0, col0: 0, row0: 0, cols: this.level.cols, rows: this.level.rows }));
+  }
+  const net = buildPortalNetwork(nodes);
+  portalNetworkCache.set(this.tiles, { rev: this.tilesRevision, regions: this.continuousRegions, rotations: this.rotations, net });
+  return net;
 }
 
+/**
+ * Where entering the portal at (col, row) sends you (see portals.ts): the next portal of its loop, its
+ * channel in its room, or for a world portal, the world portals of its channel in every room.
+ */
+export function findLinkedPortal(this: GameSimulation, col: number, row: number): PortalNode | null {
+  const net = this.portalNetwork();
+  const from = net.at(col, row);
+  return from ? net.destinationOf(from) : null;
+}
 /** Seconds before a portal can take Nova (or a crate) again: no endless bouncing between two portals. */
 export const PORTAL_COOLDOWN = 2;
 
@@ -381,18 +374,20 @@ export function tryPortalTeleport(this: GameSimulation,
   const t = this.tiles[r][c];
   const pcx = (c + 0.5) * TILE_SIZE;
   const pcy = (r + 0.5) * TILE_SIZE;
-  const inReach = (t === TileType.PORTAL_A || t === TileType.PORTAL_B) && Math.hypot(ent.x - pcx, ent.y - pcy) <= PORTAL_REACH;
+  const inReach = isPortalTile(t) && Math.hypot(ent.x - pcx, ent.y - pcy) <= PORTAL_REACH;
   if (!inReach) {
     portalLatched.delete(ent);
     return false;
   }
   if (ent.portalCd > 0 || portalLatched.has(ent)) return false;
 
-  const dest = this.findLinkedPortal(c, r, t);
+  // An exit-only portal, or one alone in its loop, takes no one.
+  const dest = this.findLinkedPortal(c, r);
   if (!dest) return false;
+  const src = readPortal(t, this.rotations[r]?.[c]);
 
-  const srcRot = ((this.rotations[r]?.[c] ?? 0) & 3) as Rotation;
-  const dstRot = dest.rot;
+  const srcRot = src.rot;
+  const dstRot = dest.settings.rot;
   const normalFor = (rot: Rotation): [number, number] => {
     if (rot === 1) return [1, 0];
     if (rot === 2) return [0, 1];
@@ -416,7 +411,7 @@ export function tryPortalTeleport(this: GameSimulation,
   const freeCell = (col: number, row: number): boolean => {
     if (col < 0 || row < 0 || col >= this.level.cols || row >= this.level.rows) return false;
     const tile = this.tiles[row][col];
-    return tile !== TileType.PORTAL_A && tile !== TileType.PORTAL_B && !this.isTileSolid(col, row, !isPlayer);
+    return !isPortalTile(tile) && !this.isTileSolid(col, row, !isPlayer);
   };
   let tx = destCx;
   let ty = destCy;
@@ -471,17 +466,22 @@ export function tryPortalTeleport(this: GameSimulation,
   this.portalFlashMap.set(srcIdx, 0.44);
   this.portalFlashMap.set(dstIdx, 0.44);
 
-  const srcCol = t === TileType.PORTAL_A ? '#38f9d7' : '#e040fb';
-  const dstCol = dest.kind === TileType.PORTAL_A ? '#38f9d7' : '#e040fb';
+  const srcCol = PORTAL_CHANNELS[src.channel].primary;
+  const dstCol = PORTAL_CHANNELS[dest.settings.channel].primary;
   if (isPlayer) {
     this.portalWarpAnim = { x: tx, y: ty, color: dstCol, timer: 0, dur: 0.28, kind: 'out' };
     this.chromaticFlash = Math.max(this.chromaticFlash, 0.32);
+    // A world portal can send her to another room, far away: cut the camera there instead of panning.
+    if (dest.area !== null && this.continuousRegions.length > 0) {
+      const from = this.portalNetwork().at(c, r);
+      if (from && from.area !== dest.area) this.snapCamera();
+    }
   }
   this.addShockwave(pcx, pcy, 74, srcCol, 420);
   this.addShockwave(destCx, destCy, 86, dstCol, 460);
   this.spawnParticles(pcx, pcy, 16, srcCol, 200, 0.34, 3.4, 0, 'spark');
   this.spawnParticles(destCx, destCy, 20, dstCol, 230, 0.38, 3.6, 0, 'spark');
-  this.audio?.portalWarp(dest.kind === TileType.PORTAL_A);
+  this.audio?.portalWarp(dest.settings.channel % 2 === 0);
   return true;
 }
 

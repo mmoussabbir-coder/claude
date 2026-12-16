@@ -1,6 +1,7 @@
 import { cloneLevel, ensureRotationsGrid, nextEntityId } from './levelSchema';
 import { LevelData, PaletteItem, PlacedEntity, Rotation, TileType, WireType } from './types';
 import { isElectricTube } from './wiring';
+import { isPortalTile, withRotation } from './portals';
 
 export interface EditorHistory {
   past: LevelData[];
@@ -88,7 +89,7 @@ export function applyBrushAt(
   col: number,
   row: number,
   item: PaletteItem,
-  rotation: Rotation = 0,
+  rotation: number = 0,
   allowBorderEdit = false,
   entityOverrides?: Partial<PlacedEntity>
 ): LevelData {
@@ -101,12 +102,16 @@ export function applyBrushAt(
   return next;
 }
 
+/**
+ * Same as applyBrushAt, on the level itself. otation is the cell's rotation value: 0–3, or for a
+ * portal its packed settings (channel, exit only, world: see portals.ts).
+ */
 export function applyBrushInPlace(
   level: LevelData,
   col: number,
   row: number,
   item: PaletteItem,
-  rotation: Rotation = 0,
+  rotation: number = 0,
   allowBorderEdit = false,
   entityOverrides?: Partial<PlacedEntity>
 ): void {
@@ -153,7 +158,7 @@ export function applyBrushInPlace(
       kind,
       col,
       row,
-      rotation: item.rotatable ? rotation : 0,
+      rotation: item.rotatable ? ((rotation & 3) as Rotation) : 0,
       ...(item.abilityKey ? { abilityKey: item.abilityKey } : {}),
     });
     // Ensure spawn/exit/objects are not buried inside solid rock (keep ANTIGRAV intact!)
@@ -204,7 +209,7 @@ export function rotateCellAt(
   // 2. Rotate Electric Conduit Tube on cell
   const w = next.wires[row][col];
   if (isElectricTube(w)) {
-    const nextRot = (((next.rotations[row][col] ?? 0) + 1) % 4) as Rotation;
+    const nextRot = ((((next.rotations[row][col] ?? 0) & 3) + 1) % 4) as Rotation;
     next.rotations[row][col] = nextRot;
     next.updatedAt = Date.now();
     return { level: next, rotated: true, label: `Electric Tube → ${nextRot * 90}°` };
@@ -222,8 +227,9 @@ export function rotateCellAt(
     };
   }
   if (isRotatableTile(t)) {
-    const nextRot = (((next.rotations[row][col] ?? 0) + 1) % 4) as Rotation;
-    next.rotations[row][col] = nextRot;
+    const nextRot = ((((next.rotations[row][col] ?? 0) & 3) + 1) % 4) as Rotation;
+    // withRotation keeps a portal's channel and settings (upper bits).
+    next.rotations[row][col] = withRotation(next.rotations[row][col], nextRot);
     next.updatedAt = Date.now();
     return { level: next, rotated: true, label: `Tile → ${nextRot * 90}°` };
   }
@@ -268,7 +274,7 @@ export function applyRectFill(
   c1: number,
   r1: number,
   item: PaletteItem,
-  rotation: Rotation = 0,
+  rotation: number = 0,
   allowBorderEdit = false,
   entityOverrides?: Partial<PlacedEntity>
 ): LevelData {
@@ -298,7 +304,7 @@ export function applyFloodFill(
   startCol: number,
   startRow: number,
   item: PaletteItem,
-  rotation: Rotation = 0,
+  rotation: number = 0,
   allowBorderEdit = false
 ): LevelData {
   if (isLockedEdgeCell(level, startCol, startRow, allowBorderEdit)) return level;
@@ -356,7 +362,10 @@ export function pickPaletteIdAt(
 
   const t = level.tiles[row][col];
   if (t !== TileType.AIR) {
-    const match = palette.find((p) => p.layer === 'tile' && p.tileType === t);
+    // Every portal (old A / B ones too) is the one Portail item; its channel comes from the cell.
+    const match = isPortalTile(t)
+      ? palette.find((p) => p.layer === 'tile' && p.tileType === TileType.PORTAL_A)
+      : palette.find((p) => p.layer === 'tile' && p.tileType === t);
     if (match) return match.id;
   }
 

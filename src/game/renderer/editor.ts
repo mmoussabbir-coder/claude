@@ -1,7 +1,8 @@
 // Level editor rendering.
 // Methods of GravityRenderer, attached to its prototype in ../renderer.ts.
 
-import { TILE_SIZE, TileType, ZONES } from '../types';
+import { LevelData, TILE_SIZE, TileType, ZONES } from '../types';
+import { levelPortalNetwork, PORTAL_CHANNELS, type PortalNode } from '../portals';
 import { isElectricTube } from '../wiring';
 import type { GravityRenderer, EditorRenderOverlay } from '../renderer';
 
@@ -204,10 +205,11 @@ export function renderEditor(this: GravityRenderer,
     ctx.restore();
   }
 
-  // Animated dashed signal preview links in Editor (Portals A<->A, B<->B, SwitchTrig->A/B, Plate->Laser)
+  // Portal links: always shown, a portal's destination is part of reading the room.
+  drawEditorPortalLinks(ctx, level, overlay.portalTargets, zoom, timeSec);
+
+  // Animated dashed signal preview links in Editor (SwitchTrig->A/B, Plate->Laser)
   if (showWiring) {
-    const pA: Array<{ x: number; y: number }> = [];
-    const pB: Array<{ x: number; y: number }> = [];
     const sTrig: Array<{ x: number; y: number }> = [];
     const sBlocks: Array<{ x: number; y: number }> = [];
     const lasers: Array<{ x: number; y: number }> = [];
@@ -216,9 +218,7 @@ export function renderEditor(this: GravityRenderer,
         const t = level.tiles[r]?.[c];
         const cx = (c + 0.5) * TILE_SIZE;
         const cy = (r + 0.5) * TILE_SIZE;
-        if (t === TileType.PORTAL_A) pA.push({ x: cx, y: cy });
-        else if (t === TileType.PORTAL_B) pB.push({ x: cx, y: cy });
-        else if (t === TileType.SWITCH_TRIG) sTrig.push({ x: cx, y: cy });
+        if (t === TileType.SWITCH_TRIG) sTrig.push({ x: cx, y: cy });
         else if (t === TileType.SWITCH_A || t === TileType.SWITCH_B) sBlocks.push({ x: cx, y: cy });
         else if (t === TileType.LASER_GATE) lasers.push({ x: cx, y: cy });
       }
@@ -227,22 +227,7 @@ export function renderEditor(this: GravityRenderer,
     ctx.lineCap = 'round';
     ctx.setLineDash([8, 6]);
     ctx.lineDashOffset = -timeSec * 45;
-    const drawPairs = (pts: Array<{ x: number; y: number }>, col: string) => {
-      if (pts.length < 2) return;
-      ctx.strokeStyle = col;
-      ctx.globalAlpha = 0.42;
-      ctx.lineWidth = 2 / zoom;
-      for (let i = 0; i < pts.length - 1; i++) {
-        const a = pts[i];
-        const b = pts[i + 1];
-        ctx.beginPath();
-        ctx.moveTo(a.x, a.y);
-        ctx.quadraticCurveTo((a.x + b.x) * 0.5, Math.min(a.y, b.y) - 42, b.x, b.y);
-        ctx.stroke();
-      }
-    };
-    drawPairs(pA, '#38f9d7');
-    drawPairs(pB, '#e040fb');
+
     if (sTrig.length > 0 && sBlocks.length > 0) {
       ctx.strokeStyle = '#a78bfa';
       ctx.globalAlpha = 0.28;
@@ -396,4 +381,122 @@ export function renderEditor(this: GravityRenderer,
     }
     this.renderPass4Lightmap(ctx, camX, camY, viewW, viewH, theme.ambientLight, zoom);
   }
+}
+
+/**
+ * Portal links in the studio (see portals.ts): an arrow from each portal to where it sends, its place
+ * in its loop, "SORTIE" on an exit-only portal, a warning on one with nowhere to go, and on a world
+ * portal the room it leads to.
+ */
+function drawEditorPortalLinks(
+  ctx: CanvasRenderingContext2D,
+  level: LevelData,
+  worldTargets: Map<string, string> | undefined,
+  zoom: number,
+  timeSec: number
+): void {
+  const net = levelPortalNetwork(level);
+  if (net.nodes.length === 0) return;
+  const centre = (n: PortalNode) => ({ x: (n.col + 0.5) * TILE_SIZE, y: (n.row + 0.5) * TILE_SIZE });
+  const px = 1 / zoom;
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // Arrows (bent to the left of their direction, so a back-and-forth pair shows two arcs).
+  for (const n of net.nodes) {
+    if (n.settings.world) continue;
+    const d = net.destinationOf(n);
+    if (!d || d === n) continue;
+    const a = centre(n);
+    const b = centre(d);
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const bend = Math.min(90, 26 + len * 0.18);
+    const cx = (a.x + b.x) / 2 + (dy / len) * bend;
+    const cy = (a.y + b.y) / 2 - (dx / len) * bend;
+    // Start and stop at the portals' rims.
+    const sA = 30 / Math.hypot(cx - a.x, cy - a.y);
+    const sB = 30 / Math.hypot(cx - b.x, cy - b.y);
+    const ax = a.x + (cx - a.x) * sA;
+    const ay = a.y + (cy - a.y) * sA;
+    const bx = b.x + (cx - b.x) * sB;
+    const by = b.y + (cy - b.y) * sB;
+    const col = PORTAL_CHANNELS[n.settings.channel].primary;
+    ctx.strokeStyle = col;
+    ctx.globalAlpha = 0.75;
+    ctx.lineWidth = 2.2 * px;
+    ctx.setLineDash([8 * px, 6 * px]);
+    ctx.lineDashOffset = -timeSec * 40 * px;
+    ctx.beginPath();
+    ctx.moveTo(ax, ay);
+    ctx.quadraticCurveTo(cx, cy, bx, by);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    // Arrowhead along the curve's end tangent.
+    const ang = Math.atan2(by - cy, bx - cx);
+    const h = 11 * px;
+    ctx.globalAlpha = 0.95;
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.moveTo(bx, by);
+    ctx.lineTo(bx - Math.cos(ang - 0.45) * h, by - Math.sin(ang - 0.45) * h);
+    ctx.lineTo(bx - Math.cos(ang + 0.45) * h, by - Math.sin(ang + 0.45) * h);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Badges and labels.
+  ctx.globalAlpha = 1;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const label = (text: string, x: number, y: number, color: string) => {
+    ctx.font = `700 ${10 * px}px "JetBrains Mono", monospace`;
+    const w = ctx.measureText(text).width + 8 * px;
+    const h = 14 * px;
+    ctx.fillStyle = 'rgba(7, 12, 26, 0.9)';
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1 * px;
+    ctx.beginPath();
+    ctx.roundRect(x - w / 2, y - h / 2, w, h, 3 * px);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.fillText(text, x, y + 0.5 * px);
+  };
+  for (const n of net.nodes) {
+    const { x, y } = centre(n);
+    const style = PORTAL_CHANNELS[n.settings.channel];
+    const badgeX = x + 24;
+    const badgeY = y - 24;
+    if (n.settings.world) {
+      const target = worldTargets?.get(`${n.col},${n.row}`);
+      const text = n.settings.exitOnly ? 'MONDE · SORTIE' : target ? `MONDE → ${target}` : 'MONDE → aucune';
+      label(text, x, y - 40, target || n.settings.exitOnly ? style.primary : '#ff6a98');
+      continue;
+    }
+    const loop = net.loopOf(n);
+    const lonely = !n.settings.exitOnly && net.destinationOf(n) === null;
+    if (lonely) {
+      ctx.fillStyle = '#ff3e7f';
+      ctx.beginPath();
+      ctx.arc(badgeX, badgeY, 8 * px, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `800 ${11 * px}px "JetBrains Mono", monospace`;
+      ctx.fillText('!', badgeX, badgeY + 0.5 * px);
+      label('seul', x, y + 40, '#ff6a98');
+    } else if (loop.length >= 2) {
+      ctx.fillStyle = style.primary;
+      ctx.beginPath();
+      ctx.arc(badgeX, badgeY, 8 * px, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#07131e';
+      ctx.font = `800 ${10 * px}px "JetBrains Mono", monospace`;
+      ctx.fillText(String(loop.indexOf(n) + 1), badgeX, badgeY + 0.5 * px);
+    }
+    if (n.settings.exitOnly) label('SORTIE', x, y + 40, style.primary);
+  }
+  ctx.restore();
 }

@@ -34,6 +34,22 @@ import {
   Trash2,
 } from 'lucide-react';
 import { staleRoomEditsOf, worldContentPrint } from '../game/roomEdits';
+import {
+  buildPortalNetwork,
+  collectPortals,
+  isPortalTile,
+  levelPortalNetwork,
+  movePortalInLoop,
+  numberNewPortals,
+  packPortal,
+  PORTAL_CHANNEL_COUNT,
+  PORTAL_CHANNELS,
+  readPortal,
+  upgradeLegacyPortal,
+  withRotation,
+  type PortalNetwork,
+} from '../game/portals';
+import { PortalChannelSwatch, PortalSettingsControls, portalLoopSummary, type PortalBrushSettings } from './PortalSettings';
 import type { DraftSummary, StudioWorldChoice } from '../game/studioWorlds';
 import { AutosaveChip, WorldAtlasPanel } from './WorldAtlasPanel';
 import { audioEngine } from '../game/audio';
@@ -204,11 +220,12 @@ const PaletteIcon: React.FC<{ item: PaletteItem }> = ({ item }) => {
       {item.id === 'tile_antigrav' && (
         <rect x="5" y="5" width="18" height="18" rx="2" fill="rgba(138,255,200,0.16)" stroke={c} strokeWidth="1.5" strokeDasharray="3 2" />
       )}
-      {(item.id === 'tile_portal_a' || item.id === 'tile_portal_b') && (
+      {item.id === 'tile_portal' && (
         <>
-          <circle cx="14" cy="14" r="8" fill={item.id === 'tile_portal_a' ? '#072a30' : '#2a0730'} stroke={c} strokeWidth="2.2" strokeDasharray="8 3" />
-          <circle cx="14" cy="14" r="4.2" fill="none" stroke="#ffffff" strokeWidth="1.3" opacity="0.85" />
-          <circle cx="14" cy="14" r="1.8" fill={c} />
+          <circle cx="14" cy="14" r="9" fill="#072a30" stroke="#38f9d7" strokeWidth="2.2" strokeDasharray="8 3" />
+          <path d="M14 3.6a10.4 10.4 0 0 1 10.4 10.4" fill="none" stroke="#e040fb" strokeWidth="2.2" strokeLinecap="round" />
+          <path d="M14 24.4A10.4 10.4 0 0 1 3.6 14" fill="none" stroke="#ffd166" strokeWidth="2.2" strokeLinecap="round" />
+          <circle cx="14" cy="14" r="3" fill="#ffffff" />
         </>
       )}
       {item.id === 'tile_switch_trig' && (
@@ -657,6 +674,10 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
   const [selectedId, setSelectedId] = useState<string>('tile_solid');
   const [tool, setTool] = useState<EditorTool>('brush');
   const [brushRotation, setBrushRotation] = useState<Rotation>(0);
+  // Settings the Portail brush gives the portals it places (see portals.ts).
+  const [portalBrush, setPortalBrush] = useState<PortalBrushSettings>({ channel: 0, exitOnly: false, world: false });
+  // Where each world portal of this room leads ("col,row" → room name, '' = nowhere), for the map overlay.
+  const portalTargetsRef = useRef<Map<string, string>>(new Map());
   const [showGrid, setShowGrid] = useState(true);
   const [showWiring, setShowWiring] = useState(true);
   const [showLighting, setShowLighting] = useState(false);
@@ -734,6 +755,44 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
     () => PALETTE_ITEMS.find((p) => p.id === selectedId) ?? PALETTE_ITEMS[0],
     [selectedId]
   );
+  const isPortalBrush = selectedItem.layer === 'tile' && selectedItem.tileType === TileType.PORTAL_A;
+  // What the brush writes in a cell's rotation: the rotation, or for a portal its packed settings.
+  const brushValue = isPortalBrush ? packPortal({ rot: brushRotation, ...portalBrush }) : brushRotation;
+
+  // World portals link across rooms: read every room of the world (this one as it is being edited).
+  const worldPortalNet = useMemo<PortalNetwork | null>(() => {
+    if (!workingWorld) return null;
+    const nodes = workingWorld.rooms.flatMap((room, index) => {
+      const lv = room.level.id === level.id ? level : room.level;
+      return collectPortals(lv.tiles, lv.rotations, {
+        id: room.level.id,
+        index,
+        col0: 0,
+        row0: 0,
+        cols: lv.cols,
+        rows: lv.rows,
+        offCol: room.worldCol,
+        offRow: room.worldRow,
+      });
+    });
+    return buildPortalNetwork(nodes);
+  }, [workingWorld, level]);
+  const roomShortName = (id: string | null): string => {
+    const name = workingWorld?.rooms.find((r) => r.level.id === id)?.level.name ?? id ?? '';
+    return name.includes('—') ? name.split('—').slice(1).join('—').trim() : name;
+  };
+  useEffect(() => {
+    const targets = new Map<string, string>();
+    const room = workingWorld?.rooms.find((r) => r.level.id === level.id);
+    if (worldPortalNet && room) {
+      for (const n of worldPortalNet.nodes) {
+        if (n.area !== level.id || !n.settings.world) continue;
+        const d = worldPortalNet.destinationOf(n);
+        targets.set(`${n.col - room.worldCol},${n.row - room.worldRow}`, d ? (d.area === level.id ? 'cette salle' : roomShortName(d.area)) : '');
+      }
+    }
+    portalTargetsRef.current = targets;
+  }, [worldPortalNet, workingWorld, level.id]);
   // A room of a world is entered from its neighbours: it needs no spawn marker of its own.
   const inWorld = workingWorld !== null;
   const validationIssues = useMemo(() => validateLevel(level, { inWorld }), [level, inWorld]);
@@ -947,7 +1006,13 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
     setStatusNotice(msg);
     window.setTimeout(() => setStatusNotice((prev) => (prev === msg ? null : prev)), 9000);
   }, [workingWorld]);
-  const commitLevel = (next: LevelData) => {
+  const commitLevel = (input: LevelData) => {
+    // A newly placed portal joins the end of its loop (see numberNewPortals).
+    let next = input;
+    if (next.rotations && next.tiles.some((row) => row.some(isPortalTile))) {
+      const numbered = { ...next, rotations: next.rotations.map((row) => [...row]) };
+      if (numberNewPortals(numbered)) next = numbered;
+    }
     const prev = levelRef.current;
     setHistory((h) => pushHistory(h, next));
     syncCommittedBorderCells(prev, next);
@@ -1082,6 +1147,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
           worldCol: worldOriginRef.current?.worldCol,
           worldRow: worldOriginRef.current?.worldRow,
           edgeNeighbors: worldNeighborsRef.current,
+          portalTargets: portalTargetsRef.current,
         },
         viewW,
         viewH,
@@ -1147,6 +1213,10 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
         audioEngine.init();
         audioEngine.tubeRotate();
         setBrushRotation((r) => (((r + 1) & 3) as Rotation));
+      } else if (k === 'c' && selectedItemRef.current?.layer === 'tile' && selectedItemRef.current.tileType === TileType.PORTAL_A) {
+        audioEngine.init();
+        audioEngine.tubeRotate();
+        setPortalBrush((b) => ({ ...b, channel: (b.channel + 1) % PORTAL_CHANNEL_COUNT }));
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
@@ -1254,6 +1324,11 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
         } else if (item?.rotatable) {
           const rot = ((levelRef.current.rotations?.[cell.row]?.[cell.col] ?? 0) & 3) as Rotation;
           setBrushRotation(rot);
+          const pickedTile = levelRef.current.tiles[cell.row]?.[cell.col] ?? TileType.AIR;
+          if (isPortalTile(pickedTile)) {
+            const s = readPortal(pickedTile, levelRef.current.rotations?.[cell.row]?.[cell.col]);
+            setPortalBrush({ channel: s.channel, exitOnly: s.exitOnly, world: s.world });
+          }
         }
         setSelectedCell(null);
         setBrushPanelDismissed(false);
@@ -1264,7 +1339,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
     }
 
     if (tool === 'fill') {
-      const filled = applyFloodFill(levelRef.current, cell.col, cell.row, selectedItem, brushRotation, allowBorder);
+      const filled = applyFloodFill(levelRef.current, cell.col, cell.row, selectedItem, brushValue, allowBorder);
       commitLevel(filled);
       audioEngine.editorPlace();
       return;
@@ -1293,7 +1368,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
       cell.col,
       cell.row,
       selectedItem,
-      brushRotation,
+      brushValue,
       allowBorder,
       getBrushEntityOverrides(selectedItem)
     );
@@ -1342,7 +1417,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
         cell.col,
         cell.row,
         selectedItem,
-        brushRotation,
+        brushValue,
         allowBorder,
         getBrushEntityOverrides(selectedItem)
       );
@@ -1371,7 +1446,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
         c1,
         r1,
         selectedItem,
-        brushRotation,
+        brushValue,
         allowBorder,
         getBrushEntityOverrides(selectedItem)
       );
@@ -2277,7 +2352,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
                 if (!next.rotations) {
                   next.rotations = Array.from({ length: next.rows }, () => Array(next.cols).fill(0));
                 }
-                next.rotations[sr][sc] = nextRot;
+                next.rotations[sr][sc] = withRotation(next.rotations[sr][sc], nextRot);
               }
               next.updatedAt = Date.now();
               audioEngine.tubeRotate();
@@ -2311,6 +2386,102 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
                     Case vide. Cliquez sur un bloc, un câble ou une plateforme pour régler ses paramètres sans rien écraser.
                   </p>
                 )}
+
+                {isPortalTile(tile) && (() => {
+                  const portal = readPortal(tile, level.rotations?.[sr]?.[sc]);
+                  const roomNet = levelPortalNetwork(level);
+                  const node = roomNet.at(sc, sr);
+                  if (!node) return null;
+                  const loop = portal.world ? [] : roomNet.loopOf(node);
+                  const place = loop.indexOf(node);
+                  const accent = PORTAL_CHANNELS[portal.channel].primary;
+                  // Changing the channel or the scope moves it to the end of its new loop.
+                  const applySettings = (v: PortalBrushSettings) => {
+                    if (isLockedCell) return;
+                    const next = cloneLevel(level);
+                    const keepPlace = v.channel === portal.channel && v.world === portal.world;
+                    next.rotations![sr][sc] = packPortal({ rot: portal.rot, ...v, place: keepPlace ? portal.place : 0 });
+                    next.updatedAt = Date.now();
+                    audioEngine.tubeRotate();
+                    commitLevel(next);
+                  };
+                  const move = (delta: -1 | 1) => {
+                    if (isLockedCell) return;
+                    const next = cloneLevel(level);
+                    if (portal.legacy) next.rotations![sr][sc] = upgradeLegacyPortal(tile, next.rotations![sr][sc]);
+                    if (!movePortalInLoop(next, sc, sr, delta)) return;
+                    next.updatedAt = Date.now();
+                    audioEngine.tubeRotate();
+                    commitLevel(next);
+                  };
+                  let destination: string;
+                  if (portal.exitOnly) destination = 'personne : sortie seule (on y arrive par le portail d’avant)';
+                  else if (portal.world) {
+                    const room = workingWorld?.rooms.find((r) => r.level.id === level.id);
+                    const wNode = room ? worldPortalNet?.at(sc + room.worldCol, sr + room.worldRow) ?? null : null;
+                    const d = wNode ? worldPortalNet!.destinationOf(wNode) : null;
+                    const dRoom = d ? workingWorld?.rooms.find((r) => r.level.id === d.area) : undefined;
+                    destination = !workingWorld
+                      ? 'un portail de monde ne sert que dans un monde'
+                      : d && dRoom
+                        ? `${d.area === level.id ? 'cette salle' : roomShortName(d.area)} (${d.col - dRoom.worldCol}, ${d.row - dRoom.worldRow})`
+                        : `nulle part : pose un autre portail de monde ${PORTAL_CHANNELS[portal.channel].name} dans une salle`;
+                  } else {
+                    const d = roomNet.destinationOf(node);
+                    destination = d ? `(${d.col}, ${d.row})` : `nulle part : pose un 2e portail ${PORTAL_CHANNELS[portal.channel].name}`;
+                  }
+                  return (
+                    <div className="space-y-2.5 pt-2 border-t border-[#222e5c]">
+                      <PortalSettingsControls
+                        value={{ channel: portal.channel, exitOnly: portal.exitOnly, world: portal.world }}
+                        onChange={applySettings}
+                        disabled={isLockedCell}
+                      />
+                      <div className="text-[11px] font-mono-tabular text-[#c9d8f8] leading-snug">
+                        Envoie vers : <span style={{ color: accent }}>{destination}</span>
+                      </div>
+                      {loop.length >= 2 && (
+                        <div>
+                          <div className="text-[11px] font-mono-tabular text-[#c9d8f8] mb-1">Ordre de la boucle</div>
+                          <ol className="space-y-1">
+                            {loop.map((n, i) => (
+                              <li
+                                key={`${n.col},${n.row}`}
+                                className="flex items-center gap-2 px-2 py-1 rounded border text-[10px] font-mono-tabular text-[#c9d8f8]"
+                                style={{ borderColor: n === node ? accent : '#2c386e' }}
+                              >
+                                <span className="w-4 text-right text-[#8d9ec9]">{i + 1}.</span>
+                                <PortalChannelSwatch channel={n.settings.channel} size={14} hollow={n.settings.exitOnly} />
+                                <span>
+                                  ({n.col}, {n.row}){n.settings.exitOnly ? ' · sortie seule' : ''}
+                                  {n === node ? ' · ce portail' : ''}
+                                </span>
+                              </li>
+                            ))}
+                          </ol>
+                          <div className="grid grid-cols-2 gap-1 mt-1.5">
+                            <button
+                              type="button"
+                              disabled={isLockedCell || place <= 0}
+                              onClick={() => move(-1)}
+                              className="py-1 rounded text-[10px] font-mono-tabular border bg-[#121a38] border-[#2c386e] text-[#a9bce6] hover:text-white cursor-pointer disabled:opacity-35 disabled:cursor-default"
+                            >
+                              ↑ Plus tôt
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isLockedCell || place >= loop.length - 1}
+                              onClick={() => move(1)}
+                              className="py-1 rounded text-[10px] font-mono-tabular border bg-[#121a38] border-[#2c386e] text-[#a9bce6] hover:text-white cursor-pointer disabled:opacity-35 disabled:cursor-default"
+                            >
+                              Plus tard ↓
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 {isHoverHV && ent && (
                   <div className="space-y-2.5 pt-2 border-t border-[#222e5c]">
@@ -2754,6 +2925,27 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
                   </div>
                 )}
 
+                {isPortalBrush && (() => {
+                  // How the portals of the chosen channel link, where the next one will go.
+                  const scope = portalBrush.world
+                    ? (worldPortalNet?.nodes ?? []).filter((n) => n.settings.world)
+                    : levelPortalNetwork(level).nodes.filter((n) => !n.settings.world);
+                  const same = scope.filter((n) => n.settings.channel === portalBrush.channel);
+                  const name = PORTAL_CHANNELS[portalBrush.channel].name;
+                  return (
+                    <div className="space-y-2 pt-2 border-t border-[#222e5c]">
+                      <PortalSettingsControls value={portalBrush} onChange={setPortalBrush} />
+                      <p className="text-[10px] text-[#a9bce6] leading-snug">
+                        <span className="text-[#c9d8f8]">
+                          {portalBrush.world ? 'Dans le monde' : 'Dans cette salle'} : {same.length} portail{same.length > 1 ? 's' : ''} {name}
+                          {portalBrush.world ? ' de monde' : ''}.
+                        </span>{' '}
+                        {portalLoopSummary(same.length, same.filter((n) => !n.settings.exitOnly).length)}
+                      </p>
+                    </div>
+                  );
+                })()}
+
                 {selectedItem.rotatable &&
                   selectedItem.tileType !== TileType.CONVEY_L &&
                   selectedItem.tileType !== TileType.CONVEY_R && (
@@ -2828,7 +3020,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
             )}
 
           {/* SMART SEAMLESS NEIGHBORS & STORY TRIGGERS STRIP */}
-          {workingWorld && (currentNeighbors.length > 0 || specialLinks.length > 0) && (
+          {workingWorld && (
             <div className="absolute bottom-10 right-3 z-20 flex flex-col items-end gap-2 max-w-lg pointer-events-auto">
               {selectedSpecial && selectedSpecial.kind === 'story_trigger' && (
                 <div className="w-80 p-3 rounded-xl bg-[#0c132b]/95 border border-[#c08bff]/80 shadow-2xl space-y-2 text-xs">

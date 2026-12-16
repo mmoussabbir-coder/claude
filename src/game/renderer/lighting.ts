@@ -2,6 +2,7 @@
 // Methods of GravityRenderer, attached to its prototype in ../renderer.ts.
 
 import { ABILITY_LABELS, GameSimulation } from '../simulation';
+import { PORTAL_CHANNELS, readPortal } from '../portals';
 import { Rotation, TILE_SIZE, TileType, WireType, ZONES, ZoneTheme } from '../types';
 import { getCellPortMask, isElectricTube, PORT_D, PORT_L, PORT_R, PORT_U } from '../wiring';
 import type { GravityRenderer } from '../renderer';
@@ -265,7 +266,7 @@ export function collectSimLights(this: GravityRenderer,
         const boosted = (sim.bounceAnimMap.get(idx) ?? 0) > 0;
         this.pushLight((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, boosted ? 175 : 135, '#00d4ff', boosted ? 0.72 : 0.52);
       } else if (t === TileType.PORTAL_A || t === TileType.PORTAL_B) {
-        const pCol = t === TileType.PORTAL_A ? '#38f9d7' : '#e040fb';
+        const pCol = PORTAL_CHANNELS[readPortal(t, sim.rotations[r]?.[c]).channel].primary;
         const flash = (sim.portalFlashMap.get(idx) ?? 0) > 0;
         this.pushLight((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, flash ? 210 : 165, pCol, flash ? 0.78 : 0.62);
       } else if (t === TileType.SWITCH_TRIG) {
@@ -548,7 +549,7 @@ export function drawSimEmissive(this: GravityRenderer,
         c.fillStyle = theme.accent;
         c.fillRect(col * TILE_SIZE, r * TILE_SIZE, TILE_SIZE, 7);
       } else if (t === TileType.PORTAL_A || t === TileType.PORTAL_B) {
-        c.strokeStyle = t === TileType.PORTAL_A ? '#38f9d7' : '#e040fb';
+        c.strokeStyle = PORTAL_CHANNELS[readPortal(t, sim.rotations[r]?.[col]).channel].primary;
         c.lineWidth = 4.5;
         c.beginPath();
         c.arc((col + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, 19, 0, Math.PI * 2);

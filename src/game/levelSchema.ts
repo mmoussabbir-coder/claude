@@ -1,3 +1,4 @@
+import { levelPortalNetwork, normalizeRotationValue, PORTAL_CHANNELS, type PortalNode } from './portals';
 import {
   EntityKind,
   LevelAbilities,
@@ -84,7 +85,8 @@ export function ensureRotationsGrid(level: LevelData): number[][] {
     level.rotations.length === level.rows &&
     level.rotations.every((row) => Array.isArray(row) && row.length === level.cols)
   ) {
-    return level.rotations.map((row) => row.map((v) => ((Number(v) || 0) % 4 + 4) % 4));
+    // normalizeRotationValue keeps a portal's settings (stored above the rotation bits, see portals.ts).
+    return level.rotations.map((row) => row.map((v) => normalizeRotationValue(v)));
   }
   return Array.from({ length: level.rows }, () => Array(level.cols).fill(0));
 }
@@ -295,7 +297,6 @@ export function validateLevel(level: LevelData, opts: { inWorld?: boolean } = {}
   let hasPowerSource = false;
   let hasLaser = false;
   let hasWater = false;
-  let portalCount = 0;
   let hasSwitchBlocks = false;
   let hasSwitchTrig = false;
   for (let r = 0; r < level.rows; r++) {
@@ -306,7 +307,6 @@ export function validateLevel(level: LevelData, opts: { inWorld?: boolean } = {}
       if (t === TileType.E_GATE || t === TileType.BRIDGE) hasEGateOrBridge = true;
       if (t === TileType.LASER_GATE) hasLaser = true;
       if (t === TileType.WATER) hasWater = true;
-      if (t === TileType.PORTAL_A || t === TileType.PORTAL_B) portalCount++;
       if (t === TileType.SWITCH_A || t === TileType.SWITCH_B) hasSwitchBlocks = true;
       if (t === TileType.SWITCH_TRIG) hasSwitchTrig = true;
       if (w === WireType.SOURCE) hasPowerSource = true;
@@ -327,8 +327,20 @@ export function validateLevel(level: LevelData, opts: { inWorld?: boolean } = {}
   if (hasWater && !level.abilities.freeze) {
     issues.push({ severity: 'warning', message: 'Deep Water placed while Cryo Freeze [E] ability is disabled.' });
   }
-  if (portalCount === 1) {
-    issues.push({ severity: 'warning', message: 'Single Portal placed — add a second Portal (A or B) to link warps.' });
+  // Portals: every room loop needs somewhere to go (world portals link with other rooms, checked there).
+  const portals = levelPortalNetwork(level);
+  const seenLoops = new Set<PortalNode[]>();
+  for (const node of portals.nodes) {
+    if (node.settings.world) continue;
+    const loop = portals.loopOf(node);
+    if (seenLoops.has(loop)) continue;
+    seenLoops.add(loop);
+    const name = PORTAL_CHANNELS[node.settings.channel].name;
+    if (loop.length === 1 && portals.destinationOf(node) === null) {
+      issues.push({ severity: 'warning', message: `${name} portal has no partner — add a second ${name} portal to link it.` });
+    } else if (loop.length >= 2 && loop.every((n) => n.settings.exitOnly)) {
+      issues.push({ severity: 'warning', message: `${name} portals are all exit-only — no portal of that channel can be entered.` });
+    }
   }
   if (hasSwitchBlocks && !hasSwitchTrig) {
     issues.push({ severity: 'warning', message: 'Switch Blocks placed without an ON/OFF Switch trigger.' });
@@ -471,7 +483,7 @@ export function parseLevelJson(raw: string): { ok: true; level: LevelData } | { 
       Array.isArray(obj.rotations) && obj.rotations.length === rows
         ? obj.rotations.map((row: unknown) =>
             Array.isArray(row) && row.length === cols
-              ? row.map((v: unknown) => ((((Number(v) || 0) % 4) + 4) % 4))
+              ? row.map((v: unknown) => normalizeRotationValue(v))
               : Array(cols).fill(0)
           )
         : Array.from({ length: rows }, () => Array(cols).fill(0));

@@ -6,6 +6,8 @@ import { DREAM_BOTTOM, DREAM_LEFT, DREAM_RIGHT, DREAM_TOP, dreamEdgeMask, type D
 import type { GravityRenderer } from '../renderer';
 import { clamp, coordHash } from './helpers';
 import { artA, drawArtAOneWay } from './artA';
+import { PORTAL_CHANNELS, readPortal } from '../portals';
+import { tracePortalSymbol } from './portalSymbols';
 
 /* =========================================================================
    HIGH-CRAFT PROCEDURAL TILE RENDERERS (Shared by Playtest & Level Editor)
@@ -463,21 +465,30 @@ export function drawBridgeDeckTile(this: GravityRenderer,
   c.restore();
 }
 
-/** Linked Quantum Warp Portal (Portal A = Cyan, Portal B = Magenta, supports 4-way exit rotation) */
+/**
+ * Linked warp portal: colour and centre symbol of its channel, exit direction from its rotation (see
+ * portals.ts). An exit-only portal has a hollow symbol and still rings; a world portal has an outer
+ * orbit of four sparks.
+ */
 export function drawPortalTile(this: GravityRenderer, 
   c: CanvasRenderingContext2D,
   x: number,
   y: number,
-  isCyan: boolean,
-  rot: Rotation,
+  tile: number,
+  /** The cell's rotation value (exit direction + portal settings). */
+  value: number | undefined,
   time: number,
   flashTimer: number,
   /** Share of Nova's portal cooldown still to run (1 → 0): the portal is dimmed and a ring refills. */
   recharge = 0
 ): void {
-  const primary = isCyan ? '#38f9d7' : '#e040fb';
-  const secondary = isCyan ? '#57d2ff' : '#ff4ecd';
-  const deep = isCyan ? '#052a30' : '#2a0630';
+  const portal = readPortal(tile, value);
+  const style = PORTAL_CHANNELS[portal.channel];
+  const rot = portal.rot;
+  const isCyan = portal.channel % 2 === 0;
+  // An exit-only portal's rings stand still: nothing is drawn in.
+  const spin = portal.exitOnly ? 0 : time;
+  const { primary, secondary, deep } = style;
   const flash = flashTimer > 0 ? Math.min(1, flashTimer / 0.44) : 0;
 
   c.save();
@@ -526,7 +537,7 @@ export function drawPortalTile(this: GravityRenderer,
 
   // Counter-rotating segmented containment rings
   c.save();
-  c.rotate(time * (isCyan ? 2.4 : -2.4));
+  c.rotate(spin * (isCyan ? 2.4 : -2.4));
   c.strokeStyle = primary;
   c.lineWidth = 2.6;
   for (let i = 0; i < 3; i++) {
@@ -538,7 +549,7 @@ export function drawPortalTile(this: GravityRenderer,
   c.restore();
 
   c.save();
-  c.rotate(-time * (isCyan ? 3.8 : -3.8));
+  c.rotate(-spin * (isCyan ? 3.8 : -3.8));
   c.strokeStyle = secondary;
   c.lineWidth = 1.6;
   for (let i = 0; i < 4; i++) {
@@ -549,14 +560,24 @@ export function drawPortalTile(this: GravityRenderer,
   }
   c.restore();
 
-  // Inner bright singularity rim + channel tag dot
+  // Core with the channel's symbol (hollow on an exit-only portal: it can't be entered)
   c.fillStyle = '#070c1a';
   c.beginPath();
-  c.arc(0, 0, 6.5, 0, Math.PI * 2);
+  c.arc(0, 0, 9.5, 0, Math.PI * 2);
   c.fill();
-  c.strokeStyle = '#ffffff';
+  c.strokeStyle = primary;
   c.lineWidth = 1.4;
   c.stroke();
+  tracePortalSymbol(c, style.symbol, 6.2);
+  if (portal.exitOnly) {
+    c.strokeStyle = '#ffffff';
+    c.lineWidth = 1.5;
+    c.lineJoin = 'round';
+    c.stroke();
+  } else {
+    c.fillStyle = '#ffffff';
+    c.fill();
+  }
 
   // Orbiting motes
   for (let i = 0; i < 3; i++) {
@@ -567,6 +588,35 @@ export function drawPortalTile(this: GravityRenderer,
     c.beginPath();
     c.arc(mx, my, 1.7, 0, Math.PI * 2);
     c.fill();
+  }
+
+  // World portal: four sparks on a slow outer orbit (it leads to another room).
+  if (portal.world) {
+    c.save();
+    c.globalAlpha = 0.85;
+    c.strokeStyle = secondary;
+    c.lineWidth = 1;
+    c.setLineDash([2, 5]);
+    c.beginPath();
+    c.arc(0, 0, 30, 0, Math.PI * 2);
+    c.stroke();
+    c.setLineDash([]);
+    c.fillStyle = secondary;
+    for (let i = 0; i < 4; i++) {
+      const a = time * 0.9 + (i * Math.PI) / 2;
+      c.save();
+      c.translate(Math.cos(a) * 30, Math.sin(a) * 30);
+      c.rotate(a);
+      c.beginPath();
+      c.moveTo(0, -3);
+      c.lineTo(2.2, 0);
+      c.lineTo(0, 3);
+      c.lineTo(-2.2, 0);
+      c.closePath();
+      c.fill();
+      c.restore();
+    }
+    c.restore();
   }
 
   // Recharge ring: fills clockwise from the top as the cooldown runs out.
@@ -2463,7 +2513,7 @@ export function drawSpecialTilesRange(this: GravityRenderer,
       } else if (t === TileType.CRACK) {
         this.drawCrackedWallTile(ctx, x, y, col, r, level.tiles, theme, timeSec);
       } else if (t === TileType.PORTAL_A || t === TileType.PORTAL_B) {
-        this.drawPortalTile(ctx, x, y, t === TileType.PORTAL_A, rot, timeSec, 0);
+        this.drawPortalTile(ctx, x, y, t, level.rotations?.[r]?.[col], timeSec, 0);
       } else if (t === TileType.SWITCH_TRIG) {
         this.drawSwitchTriggerTile(ctx, x, y, true, timeSec, 0);
       } else if (t === TileType.SWITCH_A || t === TileType.SWITCH_B) {

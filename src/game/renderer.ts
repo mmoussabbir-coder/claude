@@ -56,6 +56,8 @@ export interface EditorRenderOverlay {
   worldCol?: number;
   worldRow?: number;
   edgeNeighbors?: EdgeNeighborRoom[];
+  /** World portals of the room: "col,row" → the room they lead to ('' = nowhere). */
+  portalTargets?: Map<string, string>;
 }
 
 export interface AmbientParticle {

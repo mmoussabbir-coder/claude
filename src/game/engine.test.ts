@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { packPortal, readPortal } from './portals';
 import {
   buildFromAscii,
   CAMPAIGN_LEVELS,
@@ -2739,14 +2740,14 @@ test('Switch Blocks flip ON/OFF on Switch contact with anti-crush ghosting, and 
   lvl = applyBrushAt(lvl, 6, 9, getItem('tile_switch_trig'), 0);
   lvl = applyBrushAt(lvl, 9, 9, getItem('tile_switch_a'), 0);
   lvl = applyBrushAt(lvl, 12, 9, getItem('tile_switch_b'), 0);
-  lvl = applyBrushAt(lvl, 15, 9, getItem('tile_portal_a'), 1);
-  lvl = applyBrushAt(lvl, 18, 9, getItem('tile_portal_b'), 3);
+  lvl = applyBrushAt(lvl, 15, 9, getItem('tile_portal'), packPortal({ rot: 1, channel: 0 }));
+  lvl = applyBrushAt(lvl, 18, 9, getItem('tile_portal'), packPortal({ rot: 3, channel: 0 }));
   lvl = applyBrushAt(lvl, 11, 7, getItem('tile_bridge_deck'), 0);
   lvl = applyBrushAt(lvl, 13, 7, getItem('tile_oneway'), 1);
   lvl = applyBrushAt(lvl, 14, 9, getItem('tile_bounce'), 3);
 
   assert.equal(pickPaletteIdAt(lvl, 6, 9, PALETTE_ITEMS), 'tile_switch_trig');
-  assert.equal(pickPaletteIdAt(lvl, 15, 9, PALETTE_ITEMS), 'tile_portal_a');
+  assert.equal(pickPaletteIdAt(lvl, 15, 9, PALETTE_ITEMS), 'tile_portal');
   const rotRes = rotateCellAt(lvl, 13, 7);
   assert.equal(rotRes.rotated, true, 'One-Way tile must rotate in Editor');
   assert.equal(rotRes.level.rotations![7][13], 2);
@@ -2759,7 +2760,8 @@ test('Switch Blocks flip ON/OFF on Switch contact with anti-crush ghosting, and 
   assert.equal(parsed.level.tiles[9][9], TileType.SWITCH_A);
   assert.equal(parsed.level.tiles[9][12], TileType.SWITCH_B);
   assert.equal(parsed.level.tiles[9][15], TileType.PORTAL_A);
-  assert.equal(parsed.level.rotations![9][15], 1);
+  assert.equal(readPortal(TileType.PORTAL_A, parsed.level.rotations![9][15]).rot, 1, 'portal exit direction survives the JSON round-trip');
+  assert.equal(readPortal(TileType.PORTAL_A, parsed.level.rotations![9][18]).rot, 3);
   assert.equal(parsed.level.tiles[7][11], TileType.BRIDGE_DECK);
 
   // Gameplay: Initially ON -> Switch Block A solid, Switch Block B intangible
