@@ -140,3 +140,22 @@ test('A turbine gets louder steadily as Nova walks up to it, never in a jump', (
   assert.ok(windNearness(8) > 0.2 && windNearness(8) < 0.45, `8 tiles: ${windNearness(8).toFixed(2)}`);
   assert.ok(Math.abs(windNearness(4) - 0.5) < 0.05, 'half as loud at 4 tiles');
 });
+
+test('A turbine is a solid block: Nova stands on it and cannot walk through it', () => {
+  const lvl = createEmptyLevel('Solid', 0, 24, 14);
+  for (let c = 1; c < 23; c++) lvl.tiles[12][c] = TileType.SOLID;
+  lvl.tiles[11][10] = TileType.WIND;
+  lvl.rotations![11][10] = 2; // blowing down, so its stream does not lift her
+  lvl.entities = lvl.entities.filter((e) => e.kind !== 'spawn' && e.kind !== 'exit');
+  lvl.entities.push({ id: 'sp', kind: 'spawn', col: 5, row: 11 });
+  const sim = new GameSimulation(lvl);
+  assert.equal(sim.isTileSolid(10, 11), true);
+  for (let i = 0; i < 120; i++) sim.step(1 / 60, { ...idle, right: true });
+  assert.ok(sim.player.x < 10 * 64, `walking right she is stopped by it (x ${Math.round(sim.player.x)})`);
+
+  sim.player.x = 10.5 * 64;
+  sim.player.y = 9.5 * 64;
+  sim.player.vy = 0;
+  for (let i = 0; i < 60; i++) sim.step(1 / 60, idle);
+  assert.ok(sim.player.grounded && sim.player.y < 11 * 64, 'dropped on it, she lands on top');
+});

@@ -8,6 +8,7 @@ import { dreamEdgeMask } from './dreamEdges';
 import type { GravityRenderer } from '../renderer';
 import { coordHash } from './helpers';
 import { tileReach } from '../reach';
+import { staticWindCells } from './tiles';
 
 export function traceChamfer(this: GravityRenderer, 
   ctx: CanvasRenderingContext2D,
@@ -688,7 +689,7 @@ export function drawNeighborRoomsLive(this: GravityRenderer,
         } else if (t === TileType.DREAM) {
           this.drawDreamBlockTile(ctx, x, y, sim.worldTime, dreamEdgeMask(nb.tiles, c, r));
         } else if (t === TileType.WIND) {
-          this.drawWindTurbineTile(ctx, x, y, rot, sim.worldTime, waterFrozen);
+          this.drawWindTurbineTile(ctx, x, y, rot, sim.worldTime, waterFrozen, staticWindCells(nb.tiles, nb.rotations, c, r));
         } else if (t === TileType.BEAT_A || t === TileType.BEAT_B) {
           const isA = t === TileType.BEAT_A;
           const solid = isA ? sim.beatPhaseOn : !sim.beatPhaseOn;

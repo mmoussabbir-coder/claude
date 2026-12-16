@@ -56,6 +56,7 @@ export function isTileSolid(this: GameSimulation, c: number, r: number, forCrate
       nt === TileType.CRACK ||
       nt === TileType.SWITCH_TRIG ||
       nt === TileType.FALL ||
+      nt === TileType.WIND ||
       (nt === TileType.WATER && this.isWaterFrozen())
     );
   }
@@ -70,7 +71,9 @@ export function isTileSolid(this: GameSimulation, c: number, r: number, forCrate
     t === TileType.CRACK ||
     t === TileType.SWITCH_TRIG ||
     t === TileType.ELECTRO_WALL ||
-    t === TileType.CRYO_PISTON
+    t === TileType.CRYO_PISTON ||
+    // A wind turbine is a solid block; its stream blows from its face.
+    t === TileType.WIND
   ) {
     return true;
   }

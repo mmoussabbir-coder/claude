@@ -250,7 +250,6 @@ class DistanceFields {
       t === TileType.CONVEY_R ||
       t === TileType.BRIDGE_DECK ||
       t === TileType.ANTIGRAV ||
-      t === TileType.WIND ||
       t === TileType.BEAT_A ||
       t === TileType.BEAT_B ||
       t === TileType.FALL ||

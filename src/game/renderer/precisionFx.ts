@@ -356,16 +356,10 @@ export function drawZeroGFieldsUnlit(
   }
 }
 
-/** Air stream in front of a wind turbine (its reach, stopped by solid, ice or another turbine). */
+/** Air stream in front of a wind turbine: its reach, stopped by the first block that stops the wind in play. */
 export function drawWindStream(this: GravityRenderer, c: CanvasRenderingContext2D, sim: GameSimulation, col: number, row: number, time: number): void {
   const [dx, dy] = ([[0, -1], [1, 0], [0, 1], [-1, 0]] as const)[(sim.rotations[row]?.[col] ?? 0) & 3];
-  const reachCells = tileReach(TileType.WIND, sim.rotations[row]?.[col]);
-  let len = 0;
-  for (let i = 1; i <= reachCells; i++) {
-    const tile = sim.tiles[row + dy * i]?.[col + dx * i];
-    if (tile === undefined || tile === TileType.SOLID || tile === TileType.ICE || tile === TileType.WIND) break;
-    len = i;
-  }
+  const len = windStreamCells(sim, col, row);
   if (!len) return;
   const T = TILE_SIZE;
   const x = dx === 0 ? col * T : dx > 0 ? (col + 1) * T : (col - len) * T;
@@ -406,4 +400,22 @@ export function drawWindStream(this: GravityRenderer, c: CanvasRenderingContext2
     c.stroke();
   }
   c.globalAlpha = 1;
+}
+
+/**
+ * Cells of air a turbine's stream covers in play: its reach, stopped by the first block that stops
+ * the wind in the physics (switch blocks, gates, doors, piston ice, another turbine…), so nothing is
+ * drawn behind a blocker.
+ */
+export function windStreamCells(sim: GameSimulation, col: number, row: number): number {
+  const [dx, dy] = ([[0, -1], [1, 0], [0, 1], [-1, 0]] as const)[(sim.rotations[row]?.[col] ?? 0) & 3];
+  const reach = tileReach(TileType.WIND, sim.rotations[row]?.[col]);
+  let len = 0;
+  for (let i = 1; i <= reach; i++) {
+    const c2 = col + dx * i;
+    const r2 = row + dy * i;
+    if (sim.tiles[r2]?.[c2] === undefined || sim.isTileSolid(c2, r2, false)) break;
+    len = i;
+  }
+  return len;
 }

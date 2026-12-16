@@ -1022,17 +1022,19 @@ export function drawWindTurbineTile(this: GravityRenderer,
   y: number,
   rot: Rotation,
   time: number,
-  frozen: boolean
+  frozen: boolean,
+  streamTiles = 4
 ): void {
   const cx = x + TILE_SIZE * 0.5;
   const cy = y + TILE_SIZE * 0.5;
   const dirX = rot === 1 ? 1 : rot === 3 ? -1 : 0;
   const dirY = rot === 0 ? -1 : rot === 2 ? 1 : 0;
 
-  // 1. Directional airflow stream extending 4.5 tiles out when active (not frozen)
-  if (!frozen) {
+  // 1. Directional airflow haze over the cells the wind really reaches (`streamTiles`: its reach, cut
+  //    by the first blocking block), when active (not frozen). Nothing is drawn past a blocker.
+  if (!frozen && streamTiles > 0) {
     c.save();
-    const streamLen = TILE_SIZE * 4.5;
+    const streamLen = TILE_SIZE * streamTiles - 4;
     const perpX = -dirY;
     const perpY = dirX;
     // Soft translucent wind tunnel haze
@@ -1059,7 +1061,7 @@ export function drawWindTurbineTile(this: GravityRenderer,
     for (let i = 0; i < 6; i++) {
       const lane = ((i % 3) - 1) * 16 + Math.sin(time * 3 + i) * 3;
       const prog = ((time * 1.9 + i * 0.17) % 1);
-      const startDist = TILE_SIZE * 0.45 + prog * (streamLen - 34);
+      const startDist = TILE_SIZE * 0.45 + prog * Math.max(0, streamLen - 34);
       const segLen = 24 + (i % 2) * 14;
       const alpha = Math.sin(prog * Math.PI) * 0.62;
       c.globalAlpha = alpha;
@@ -2550,9 +2552,10 @@ export function drawSpecialTilesRange(this: GravityRenderer,
       } else if (t === TileType.DREAM) {
         this.drawDreamBlockTile(ctx, x, y, timeSec, dreamEdgeMask(level.tiles, col, r));
       } else if (t === TileType.WIND) {
-        this.drawWindTurbineTile(ctx, x, y, rot, timeSec, false);
         const windReach = tileReach(t, level.rotations?.[r]?.[col]);
-        drawStudioReachPreview(ctx, col, r, rot, studioReachCells(level.tiles, col, r, rot, windReach, WIND_STOPS), windReach, '186, 230, 253');
+        const windCells = studioReachCells(level.tiles, col, r, rot, windReach, WIND_STOPS);
+        this.drawWindTurbineTile(ctx, x, y, rot, timeSec, false, windCells);
+        drawStudioReachPreview(ctx, col, r, rot, windCells, windReach, '186, 230, 253');
       } else if (t === TileType.BEAT_A || t === TileType.BEAT_B) {
         const isA = t === TileType.BEAT_A;
         this.drawBeatBlockTile(ctx, x, y, isA, isA, false, timeSec, 0, 1.6);
@@ -2574,8 +2577,20 @@ export function drawSpecialTilesRange(this: GravityRenderer,
   }
 }
 
-/** What ends a wind stream (as drawn in play) and a piston's ice (as the piston checks it). */
-const WIND_STOPS: ReadonlySet<number> = new Set([TileType.SOLID, TileType.ICE, TileType.WIND]);
+/** What ends a wind stream when the room starts (blocks solid at that moment), and a piston's ice. */
+const WIND_STOPS: ReadonlySet<number> = new Set([
+  TileType.SOLID,
+  TileType.ICE,
+  TileType.WIND,
+  TileType.CRACK,
+  TileType.SWITCH_TRIG,
+  TileType.ELECTRO_WALL,
+  TileType.CRYO_PISTON,
+  TileType.GLASS,
+  TileType.KEY_DOOR,
+  TileType.E_GATE,
+  TileType.SWITCH_A,
+]);
 const PISTON_STOPS: ReadonlySet<number> = new Set([
   TileType.SOLID,
   TileType.ICE,
@@ -2644,4 +2659,10 @@ function drawStudioReachPreview(
   ctx.fillStyle = cells < reach ? '#fbbf24' : `rgb(${rgb})`;
   ctx.fillText(label, ex, ey + 0.5);
   ctx.restore();
+}
+
+/** Cells a turbine's stream covers when the room starts (static: no switch or gate states). */
+export function staticWindCells(tiles: number[][], rotations: number[][] | undefined, col: number, row: number): number {
+  const value = rotations?.[row]?.[col];
+  return studioReachCells(tiles, col, row, ((value ?? 0) & 3) as Rotation, tileReach(TileType.WIND, value), WIND_STOPS);
 }

@@ -1996,7 +1996,8 @@ export function computeWorldOptimalPath(world: WorldData): WorldOptimalPathResul
         t === TileType.FALL ||
         t === TileType.GLASS ||
         t === TileType.ELECTRO_WALL ||
-        t === TileType.CRYO_PISTON
+        t === TileType.CRYO_PISTON ||
+        t === TileType.WIND
       ) {
         return true;
       }
@@ -2056,6 +2057,7 @@ export function computeWorldOptimalPath(world: WorldData): WorldOptimalPathResul
         t === TileType.GLASS ||
         t === TileType.ELECTRO_WALL ||
         t === TileType.CRYO_PISTON ||
+        t === TileType.WIND ||
         t === TileType.DREAM ||
         t === TileType.BEAT_A ||
         t === TileType.BEAT_B ||

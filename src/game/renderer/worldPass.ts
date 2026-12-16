@@ -11,6 +11,7 @@ import type { GravityRenderer } from '../renderer';
 import { clamp } from './helpers';
 import { drawFxEventsWorld } from './precisionOverlays';
 import { tileReach } from '../reach';
+import { windStreamCells } from './precisionFx';
 
 export function drawWorldPass3(this: GravityRenderer, 
   c: CanvasRenderingContext2D,
@@ -208,7 +209,7 @@ export function drawWorldPass3(this: GravityRenderer,
         const well = { x: sim.player.x, y: sim.player.y, strength: sim.player.inDreamBlock ? 1 : 0.35 };
         this.drawDreamBlockTile(c, x, y, sim.worldTime, dreamEdgeMask(sim.tiles, col, r), well);
       } else if (t === TileType.WIND) {
-        this.drawWindTurbineTile(c, x, y, rot, sim.worldTime, waterFrozen);
+        this.drawWindTurbineTile(c, x, y, rot, sim.worldTime, waterFrozen, windStreamCells(sim, col, r));
       } else if (t === TileType.BEAT_A || t === TileType.BEAT_B) {
         const isA = t === TileType.BEAT_A;
         const solid = isA ? sim.beatPhaseOn : !sim.beatPhaseOn;
