@@ -272,18 +272,20 @@ export const CH5_ROOMS: ChainedRoom[] = [
   {
     id: 'pw_g11_laminoir',
     name: 'LA FONDERIE — Le Laminoir',
+    // The cyan door (col 22) closes the way to the exit until the selector swaps it for the bridge:
+    // without it a jump and a dash from the cyan ledge reached the exit and skipped the selector.
     hint: 'Le ressort te lance, ton dash finit le travail. Puis le sélecteur.',
     entry: 11,
     exit: 5,
     map: [
       '############################',
       '############################',
-      '#..........................#',
-      '#..........................#',
-      '#..........................#',
-      '#...........................',
-      '#...............Z...........',
-      '#...........................',
+      '#.....................X....#',
+      '#.....................X....#',
+      '#.....................X....#',
+      '#.....................X.....',
+      '#...............Z.....X.....',
+      '#.....................X.....',
       '#...............YYYYYYY#####',
       '#...........IXXX.......#####',
       '#......................#####',
