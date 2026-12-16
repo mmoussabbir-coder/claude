@@ -1,6 +1,6 @@
 // Chapter 5 — La Fonderie: every room has a recorded solution, found by the room solver with the real
-// engine (scripts/solve-foundry.ts), and it must still reach the exit when replayed. If a room or the
-// physics changes, run `npx tsx scripts/solve-foundry.ts <room ids>` to prove it again.
+// engine (scripts/solve-rooms.ts), and it must still reach the exit when replayed. If a room or the
+// physics changes, run `npx tsx scripts/solve-rooms.ts foundry <room ids>` to prove it again.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -28,9 +28,7 @@ test('La Fonderie: 13 rooms in zone 5, entered from the left at a safe spot', ()
     const sp = roomSpawnPoint(level);
     assert.ok(sp.x < 3 * 64, `${level.id}: Nova enters at the left opening`);
   }
-  // The campaign now ends in the assembly bay, not at Zero Point.
-  const exits = world.rooms.filter((r) => r.level.entities.some((e) => e.kind === 'exit')).map((r) => r.level.id);
-  assert.deepEqual(exits, ['pw_g13_baie']);
+  // The Assembly Bay opens onto the Abyss (chapter 6): the campaign no longer ends here.
 });
 
 test('La Fonderie: selector blocks stay clear of the doorways (they reset when a room is entered)', () => {
@@ -49,7 +47,7 @@ test('La Fonderie: selector blocks stay clear of the doorways (they reset when a
 for (const def of CH5_ROOMS) {
   test(`La Fonderie: ${def.id} is beatable (recorded solution replays to the exit)`, () => {
     const moves = solutions[def.id];
-    assert.ok(moves?.length, `no recorded solution for ${def.id}: run scripts/solve-foundry.ts`);
+    assert.ok(moves?.length, `no recorded solution for ${def.id}: run scripts/solve-rooms.ts foundry`);
     const room = world.rooms.find((r) => r.level.id === def.id)!;
     assert.equal(replayPath(room, optsFor(def.id), moves), true, `${def.id}: the recorded path no longer reaches the exit`);
   });

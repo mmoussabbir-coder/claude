@@ -6650,3 +6650,55 @@ test('Selector: pushing against one fires it once; leaving and coming back fires
   assert.equal(run({ ...idleInput, left: true }, 20), 0, 'walking away does nothing');
   assert.equal(run({ ...idleInput, right: true }, 60), 1, 'coming back: one more toggle');
 });
+
+test('Dream block: a dash carries Nova through and gives the dash back; walking into it does nothing', () => {
+  const dream = (t: number[][]) => {
+    for (const r of [8, 9]) for (const c of [12, 13, 14]) t[r][c] = TileType.DREAM;
+  };
+  const walker = flatRoomSim(dream, 10.5);
+  for (let i = 0; i < 60; i++) walker.step(1 / 60, { ...idleInput, right: true });
+  assert.ok(walker.player.x < 12 * TILE_SIZE, 'without a dash the block is solid');
+
+  const sim = flatRoomSim(dream, 10.8);
+  sim.triggerDash({ ...idleInput, right: true });
+  let wasInside = false;
+  for (let i = 0; i < 40; i++) {
+    sim.step(1 / 60, idleInput);
+    wasInside ||= sim.player.inDreamBlock;
+  }
+  assert.ok(wasInside, 'Nova went inside the block');
+  assert.ok(sim.player.x > 15 * TILE_SIZE, 'and came out the other side');
+  assert.equal(sim.player.airDashUsed, false, 'with her dash back');
+  assert.equal(sim.deaths, 0);
+});
+
+test('Dream block: running into a wall inside it breaks Nova', () => {
+  const sim = flatRoomSim((t) => {
+    for (const r of [8, 9]) {
+      for (const c of [12, 13, 14]) t[r][c] = TileType.DREAM;
+      t[r][15] = TileType.SOLID;
+    }
+  }, 10.8);
+  sim.triggerDash({ ...idleInput, right: true });
+  for (let i = 0; i < 40; i++) sim.step(1 / 60, idleInput);
+  assert.equal(sim.deaths, 1, 'the wall inside the dream is fatal');
+});
+
+test('Optional story: walking past a terminal does not start it; Up in front of it does', () => {
+  const lvl = createEmptyLevel('Story', 0, 30, 12);
+  for (let c = 1; c < 29; c++) lvl.tiles[10][c] = TileType.SOLID;
+  lvl.entities.push({ id: 'st', kind: 'story_trigger', col: 8, row: 9, cutsceneId: 'cs_log', prop: 'terminal', optional: true });
+  const sim = new GameSimulation(lvl);
+  for (let i = 0; i < 10; i++) sim.step(1 / 60, idleInput);
+  sim.player.x = 4 * TILE_SIZE;
+  sim.player.y = 10 * TILE_SIZE - sim.player.h * 0.5 - 0.01;
+  for (let i = 0; i < 120; i++) sim.step(1 / 60, { ...idleInput, right: true });
+  assert.equal(sim.pendingCutsceneTrigger, null, 'running past it plays nothing');
+
+  sim.player.x = 8.5 * TILE_SIZE + 56; // in front of the prop
+  sim.player.vx = 0;
+  for (let i = 0; i < 5; i++) sim.step(1 / 60, idleInput);
+  assert.equal(sim.readableStoryId, 'st', 'the Read prompt shows');
+  sim.step(1 / 60, { ...idleInput, up: true });
+  assert.equal(sim.pendingCutsceneTrigger, 'cs_log', 'Up reads it');
+});

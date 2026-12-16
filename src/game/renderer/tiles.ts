@@ -2,6 +2,7 @@
 // Methods of GravityRenderer, attached to its prototype in ../renderer.ts.
 
 import { LevelData, Rotation, TILE_SIZE, TileType, ZoneTheme } from '../types';
+import { DREAM_BOTTOM, DREAM_LEFT, DREAM_RIGHT, DREAM_TOP } from './dreamEdges';
 import type { GravityRenderer } from '../renderer';
 import { clamp, coordHash } from './helpers';
 import { artA, drawArtAOneWay } from './artA';
@@ -753,60 +754,82 @@ export function drawSwitchBlockTile(this: GravityRenderer,
   c.restore();
 }
 
+/**
+ * One cell of a dream block. Neighbouring dream cells join into a single block: a deep starfield with
+ * a glowing rim only along the block's outer edge (`edges`, see dreamEdgeMask), cyan accents on its
+ * outer corners. While Nova is inside, the rim near her turns cyan.
+ */
 export function drawDreamBlockTile(this: GravityRenderer, 
   c: CanvasRenderingContext2D,
   x: number,
   y: number,
   time: number,
-  isInside: boolean
+  isInside: boolean,
+  edges = DREAM_TOP | DREAM_RIGHT | DREAM_BOTTOM | DREAM_LEFT
 ): void {
+  const T = TILE_SIZE;
+  const top = (edges & DREAM_TOP) !== 0;
+  const right = (edges & DREAM_RIGHT) !== 0;
+  const bottom = (edges & DREAM_BOTTOM) !== 0;
+  const left = (edges & DREAM_LEFT) !== 0;
+  const x0 = left ? 2 : 0;
+  const y0 = top ? 2 : 0;
+  const x1 = right ? T - 2 : T;
+  const y1 = bottom ? T - 2 : T;
   c.save();
   c.translate(x, y);
-  // Deep cosmic indigo-void fill
-  c.fillStyle = isInside ? '#121038' : '#09071a';
-  c.fillRect(1, 1, TILE_SIZE - 2, TILE_SIZE - 2);
+  // Deep void, continuous across the block.
+  c.fillStyle = isInside ? '#120f36' : '#0a0820';
+  c.fillRect(x0, y0, x1 - x0, y1 - y0);
 
-  // Subtle cosmic nebula wash
-  const g = c.createLinearGradient(0, 0, TILE_SIZE, TILE_SIZE);
-  g.addColorStop(0, isInside ? 'rgba(56, 249, 215, 0.24)' : 'rgba(139, 92, 246, 0.16)');
-  g.addColorStop(1, 'rgba(232, 121, 249, 0.14)');
-  c.fillStyle = g;
-  c.fillRect(2, 2, TILE_SIZE - 4, TILE_SIZE - 4);
+  // Soft inner glow along the outer edge only (the middle of a big block stays dark and calm).
+  const glow = isInside ? 'rgba(56, 249, 215, 0.16)' : 'rgba(192, 132, 252, 0.14)';
+  const band = 12;
+  c.fillStyle = glow;
+  if (top) c.fillRect(x0, y0, x1 - x0, band);
+  if (bottom) c.fillRect(x0, y1 - band, x1 - x0, band);
+  if (left) c.fillRect(x0, y0, band, y1 - y0);
+  if (right) c.fillRect(x1 - band, y0, band, y1 - y0);
 
-  // Deterministic twinkling starfield seeded by tile coords
+  // Twinkling stars, seeded by the cell's place so the sky does not repeat tile by tile.
   const seedBase = ((x * 73856093) ^ (y * 19349663)) >>> 0;
   const starCols = ['#38f9d7', '#e879f9', '#fef08a', '#93c5fd', '#ffffff'];
-  for (let i = 0; i < 8; i++) {
-    const h = (seedBase + i * 2654435761) >>> 0;
-    const sx = 7 + (h % (TILE_SIZE - 14));
-    const sy = 7 + ((h >>> 8) % (TILE_SIZE - 14));
-    const tw = 0.45 + 0.55 * Math.sin(time * (3.2 + (i % 3) * 1.4) + i * 1.7);
-    const sz = i % 3 === 0 ? 2.4 : 1.5;
-    c.fillStyle = starCols[i % starCols.length];
-    c.globalAlpha = tw * (isInside ? 1 : 0.85);
+  for (let i = 0; i < 6; i++) {
+    const h = Math.imul(seedBase + i, 2654435761) >>> 0;
+    const sx = 4 + (h % (T - 8));
+    const sy = 4 + ((h >>> 9) % (T - 8));
+    const tw = 0.4 + 0.6 * Math.sin(time * (2.6 + (i % 3) * 1.3) + (h % 97) * 0.13);
+    const sz = i % 4 === 0 ? 2.4 : 1.4;
+    c.fillStyle = starCols[(h >>> 3) % starCols.length];
+    c.globalAlpha = Math.max(0, tw) * (isInside ? 1 : 0.8);
     c.fillRect(sx - sz * 0.5, sy - sz * 0.5, sz, sz);
   }
 
-  // Crisp luminous phase border
-  c.globalAlpha = 1;
+  // Rim on the outer edges, gently breathing.
+  c.globalAlpha = 0.85 + 0.15 * Math.sin(time * 2.2);
   c.strokeStyle = isInside ? '#38f9d7' : '#c084fc';
   c.lineWidth = isInside ? 2.6 : 2;
-  c.strokeRect(2, 2, TILE_SIZE - 4, TILE_SIZE - 4);
-
-  // Inner cyan corner accents
-  c.strokeStyle = '#38f9d7';
-  c.globalAlpha = 0.72;
-  c.lineWidth = 1.6;
-  const cl = 8;
+  c.lineCap = 'round';
   c.beginPath();
-  c.moveTo(4, 4 + cl); c.lineTo(4, 4); c.lineTo(4 + cl, 4);
-  c.moveTo(TILE_SIZE - 4 - cl, 4); c.lineTo(TILE_SIZE - 4, 4); c.lineTo(TILE_SIZE - 4, 4 + cl);
-  c.moveTo(4, TILE_SIZE - 4 - cl); c.lineTo(4, TILE_SIZE - 4); c.lineTo(4 + cl, TILE_SIZE - 4);
-  c.moveTo(TILE_SIZE - 4 - cl, TILE_SIZE - 4); c.lineTo(TILE_SIZE - 4, TILE_SIZE - 4); c.lineTo(TILE_SIZE - 4, TILE_SIZE - 4 - cl);
+  if (top) { c.moveTo(x0, 2); c.lineTo(x1, 2); }
+  if (bottom) { c.moveTo(x0, T - 2); c.lineTo(x1, T - 2); }
+  if (left) { c.moveTo(2, y0); c.lineTo(2, y1); }
+  if (right) { c.moveTo(T - 2, y0); c.lineTo(T - 2, y1); }
+  c.stroke();
+
+  // Cyan accents on the block's outer corners.
+  c.strokeStyle = '#38f9d7';
+  c.globalAlpha = 0.8;
+  c.lineWidth = 1.6;
+  const cl = 9;
+  c.beginPath();
+  if (top && left) { c.moveTo(5, 5 + cl); c.lineTo(5, 5); c.lineTo(5 + cl, 5); }
+  if (top && right) { c.moveTo(T - 5 - cl, 5); c.lineTo(T - 5, 5); c.lineTo(T - 5, 5 + cl); }
+  if (bottom && left) { c.moveTo(5, T - 5 - cl); c.lineTo(5, T - 5); c.lineTo(5 + cl, T - 5); }
+  if (bottom && right) { c.moveTo(T - 5 - cl, T - 5); c.lineTo(T - 5, T - 5); c.lineTo(T - 5, T - 5 - cl); }
   c.stroke();
   c.restore();
 }
-
 export function drawWindTurbineTile(this: GravityRenderer, 
   c: CanvasRenderingContext2D,
   x: number,

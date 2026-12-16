@@ -6,6 +6,7 @@ import type { GameSimulation } from '../simulation';
 import { StoryProp, TILE_SIZE, TileType, ZONES } from '../types';
 import type { GravityRenderer } from '../renderer';
 import { clamp } from './helpers';
+import { t as tr } from '../i18n';
 
 /* ------------------------------------------------------------ crystals */
 
@@ -247,7 +248,52 @@ export function drawPrecisionScenery(this: GravityRenderer, c: CanvasRenderingCo
   for (const st of sim.storyTriggers) {
     if (!st.prop || st.x < vx0 || st.x > vx1 || st.y < vy0 || st.y > vy1) continue;
     this.drawStoryProp(c, sim, st.prop, st.x + 56, st.y + 32, st.triggered);
+    if (st.id === sim.readableStoryId) this.drawReadPrompt(c, st.x + 56, st.y + 32 - (st.prop === 'terminal' ? 104 : 62), sim.worldTime);
   }
+}
+
+/** "↑ READ" key cap above an optional story prop while Nova stands at it. */
+export function drawReadPrompt(this: GravityRenderer, c: CanvasRenderingContext2D, x: number, y: number, time: number): void {
+  const label = tr('prompt.read');
+  c.save();
+  c.font = '700 13px "Rajdhani", "Segoe UI", sans-serif';
+  const w = Math.ceil(c.measureText(label).width) + 40;
+  const bob = Math.sin(time * 4) * 2;
+  const left = x - w / 2;
+  const top = y - 13 + bob;
+  c.fillStyle = 'rgba(8, 12, 28, 0.86)';
+  c.strokeStyle = 'rgba(138, 255, 200, 0.75)';
+  c.lineWidth = 1.5;
+  c.beginPath();
+  c.roundRect(left, top, w, 26, 7);
+  c.fill();
+  c.stroke();
+  // Key cap with the Up arrow.
+  c.fillStyle = 'rgba(138, 255, 200, 0.16)';
+  c.beginPath();
+  c.roundRect(left + 5, top + 4, 18, 18, 4);
+  c.fill();
+  c.fillStyle = '#8affc8';
+  c.beginPath();
+  c.moveTo(left + 14, top + 8);
+  c.lineTo(left + 19, top + 15);
+  c.lineTo(left + 9, top + 15);
+  c.closePath();
+  c.fill();
+  c.fillRect(left + 12.5, top + 14, 3, 5);
+  c.fillStyle = '#e9fff5';
+  c.textAlign = 'left';
+  c.textBaseline = 'middle';
+  c.fillText(label, left + 29, top + 13.5);
+  // Small tail toward the prop.
+  c.fillStyle = 'rgba(8, 12, 28, 0.86)';
+  c.beginPath();
+  c.moveTo(x - 5, top + 26);
+  c.lineTo(x + 5, top + 26);
+  c.lineTo(x, top + 32);
+  c.closePath();
+  c.fill();
+  c.restore();
 }
 
 /* -------------------------------------------- zero-G and wind (unlit) */

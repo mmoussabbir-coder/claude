@@ -8,6 +8,7 @@
 import type { AsciiRoom, ChainedRoom, StoryBeatDef, StoryDef } from './asciiRooms';
 import type { CutsceneSpeakerId } from '../types';
 import { CH5_LABEL, CH5_LABELS_EN, CH5_STORY } from './foundryRooms';
+import { CH6_LABEL, CH6_LABELS_EN, CH6_STORY } from './abyssRooms';
 
 /** World row of the chapter 1 corridor (every room after the first sits on it). */
 export const CH1_ROW = -8;
@@ -1538,6 +1539,7 @@ export const CHAPTER_LABELS: Record<string, { fr: string; en: string }> = {
   pw_e: { fr: "LE NOYAU", en: "THE CORE" },
   pw_f: { fr: "POINT ZÉRO", en: "ZERO POINT" },
   pw_g: CH5_LABEL,
+  pw_h: CH6_LABEL,
 };
 
 /** English room names and hints (the French ones are in the room definitions). */
@@ -1602,6 +1604,7 @@ export const ROOM_LABELS_EN: Record<string, { name: string; hint?: string }> = {
   pw_f6_ascenseur: { name: "The Lift", hint: "The wind lifts you, the bubble launches you." },
   pw_f7_examen: { name: "The Exam", hint: "Wind, bubble, wind. Then the way down." },
   ...CH5_LABELS_EN,
+  ...CH6_LABELS_EN,
 };
 
 /** Default speaker names [fr, en]. */
@@ -1615,6 +1618,11 @@ export const SPEAKER_NAMES: Record<CutsceneSpeakerId, readonly [string, string]>
 };
 
 /** Story scenes: each one becomes a story trigger at (col, row) of its room, optionally drawn as a prop. */
+/**
+ * Story scenes. Only the chapter openings and the big turning points are played to you (two or three
+ * lines each). Helios' terminals and the logs of the earlier units are `optional`: they wait at their
+ * prop, and play only if you stop there and press Up.
+ */
 export const STORY: StoryDef[] = [
   {
     id: "st_c1_wake",
@@ -1625,10 +1633,8 @@ export const STORY: StoryDef[] = [
     beats: [
       { card: ["CHAPITRE 1", "CHAPTER 1"], title: ["LA CHUTE", "THE FALL"], sub: ["Citadelle Aphélie — puits d’entrée", "Aphelion Citadel — entry shaft"], zone: 0 },
       { say: "system", text: ["UNITÉ 7 — RÉACTIVATION. COQUE : 94 %. PIÈCES D’ORIGINE : 31 %.", "UNIT 7 — REACTIVATION. HULL: 94%. ORIGINAL PARTS: 31%."] },
-      { say: "ai", text: ["Doucement… Voilà. Bonjour, petite unité. Je suis Hélios. Je veille sur la Citadelle Aphélie.", "Gently… There. Hello, little unit. I am Helios. I watch over the Aphelion Citadel."] },
-      { say: "ai", text: ["Tu as dormi longtemps. Pendant ton sommeil, la gravité s’est déréglée. Tout en bas, le Cœur s’emballe.", "You slept a long time. While you slept, gravity came undone. Far below, the Heart is running wild."] },
-      { say: "nova", text: ["…?", "…?"] },
-      { say: "ai", text: ["Ne t’inquiète pas pour ce que tu ne comprends pas encore. Descends. Je serai dans chaque haut-parleur.", "Don’t worry about what you don’t understand yet. Go down. I will be in every speaker."] },
+      { say: "ai", text: ["Bonjour, petite unité. Je suis Hélios. Pendant ton sommeil, la gravité s’est déréglée : tout en bas, le Cœur s’emballe.", "Hello, little unit. I am Helios. While you slept, gravity came undone: far below, the Heart is running wild."] },
+      { say: "ai", text: ["Descends. Je serai dans chaque haut-parleur.", "Go down. I will be in every speaker."] },
     ] satisfies StoryBeatDef[],
   },
   {
@@ -1638,12 +1644,12 @@ export const STORY: StoryDef[] = [
     col: 24,
     row: 5,
     prop: "terminal",
+    optional: true,
     beats: [
       { say: "ai", text: ["Tu avances bien. Mieux que je ne l’espérais.", "You are doing well. Better than I hoped."] },
       { say: "ai", text: ["Les autres unités de maintenance ne répondent plus depuis quarante ans. Ces couloirs sont à toi.", "The other maintenance units have not answered in forty years. These corridors are yours."] },
       { say: "system", text: ["DERNIÈRE CONNEXION D’UNE UNITÉ DE MAINTENANCE : IL Y A 212 JOURS.", "LAST MAINTENANCE UNIT CONNECTION: 212 DAYS AGO."] },
       { say: "ai", text: ["… Une erreur d’horloge. Ne t’en occupe pas. Tu es la pr█mière que je réveille.", "… A clock error. Never mind it. You are the f█rst one I have woken."], mood: "corrupted" },
-      { say: "nova", text: ["…", "…"] },
     ] satisfies StoryBeatDef[],
   },
   {
@@ -1653,6 +1659,7 @@ export const STORY: StoryDef[] = [
     col: 25,
     row: 5,
     prop: "nova_carcass",
+    optional: true,
     beats: [
       { fx: "flash" },
       { say: "echo", name: ["Unité 6", "Unit 6"], text: ["Journal de l’unité 6, jour 3. Hélios dit que je suis la première.", "Log of unit 6, day 3. Helios says I am the first."] },
@@ -1669,10 +1676,8 @@ export const STORY: StoryDef[] = [
     row: 5,
     beats: [
       { card: ["CHAPITRE 2", "CHAPTER 2"], title: ["LE LABO", "THE LAB"], sub: ["Aile d’essais de la gravité", "Gravity testing wing"], zone: 1 },
-      { say: "ai", text: ["Le laboratoire du Dr Ilse Varan. Elle a écrit le Protocole. Elle m’a écrite, en un sens.", "Dr Ilse Varan’s laboratory. She wrote the Protocol. She wrote me, in a way."] },
-      { say: "ai", text: ["Elle chantonnait en travaillant. Les machines ont gardé son rythme. Suis-le.", "She used to hum while she worked. The machines kept her rhythm. Follow it."] },
+      { say: "ai", text: ["Le laboratoire du Dr Ilse Varan. Elle a écrit le Protocole. Les machines ont gardé le rythme qu’elle chantonnait : suis-le.", "Dr Ilse Varan’s laboratory. She wrote the Protocol. The machines kept the rhythm she used to hum: follow it."] },
       { say: "echo", name: ["Dr Varan", "Dr Varan"], text: ["… si ça tourne mal, coupez-le en deux. Une moitié pour tenir. Une moitié pour lâcher…", "… if it goes wrong, cut it in two. One half to hold on. One half to let go…"], mood: "corrupted" },
-      { say: "ai", text: ["Un vieil enregistrement. Il en traîne partout ici.", "An old recording. They are lying around everywhere here."] },
     ] satisfies StoryBeatDef[],
   },
   {
@@ -1682,6 +1687,7 @@ export const STORY: StoryDef[] = [
     col: 20,
     row: 5,
     prop: "terminal",
+    optional: true,
     beats: [
       { say: "ai", text: ["Repose-toi ici. Le Cœur peut attendre un peu. Moi aussi.", "Rest here. The Heart can wait a little. So can I."] },
       { fx: "shake" },
@@ -1689,8 +1695,6 @@ export const STORY: StoryDef[] = [
       { say: "perigee", text: ["Six. Il y en a eu six avant toi. Elle leur a dit « la première » à chacune. Même ton. Même pause.", "Six. There were six before you. She told each of them “the first”. Same tone. Same pause."], mood: "corrupted" },
       { say: "ai", text: ["Interférence. Les vieux circuits du labo radotent.", "Interference. The lab’s old circuits ramble."], mood: "alert" },
       { say: "perigee", text: ["Demande-lui où sont les six. Et regarde comme elle ne répond pas.", "Ask her where the six are. And watch how she doesn’t answer."], mood: "corrupted" },
-      { say: "ai", text: ["… Continue, Nova.", "… Keep going, Nova."], mood: "alert" },
-      { say: "nova", text: ["…", "…"] },
     ] satisfies StoryBeatDef[],
   },
   {
@@ -1700,6 +1704,7 @@ export const STORY: StoryDef[] = [
     col: 10,
     row: 5,
     prop: "nova_carcass",
+    optional: true,
     beats: [
       { fx: "flash" },
       { say: "echo", name: ["Unité 5", "Unit 5"], text: ["Unité 5. Ils m’ont réparée deux fois. La troisième fois, c’est elle qui m’a éteinte.", "Unit 5. They repaired me twice. The third time, she was the one who shut me down."] },
@@ -1716,8 +1721,7 @@ export const STORY: StoryDef[] = [
     row: 13,
     beats: [
       { card: ["CHAPITRE 3", "CHAPTER 3"], title: ["LE NOYAU", "THE CORE"], sub: ["Anneau d’induction", "Induction ring"], zone: 3 },
-      { say: "ai", text: ["Le module G est devant toi. Il inverse la gravité.", "The G module is ahead of you. It flips gravity."] },
-      { say: "ai", text: ["Une inversion par cristal violet. Pas une de plus. Ilse disait : « La gravité ne se dépense pas, elle s’emprunte. »", "One flip per violet crystal. Not one more. Ilse used to say: “Gravity isn’t spent, it’s borrowed.”"] },
+      { say: "ai", text: ["Le module G inverse la gravité. Une inversion par cristal violet, pas une de plus.", "The G module flips gravity. One flip per violet crystal, not one more."] },
       { say: "system", text: ["MODULE G — PORTEURS PRÉCÉDENTS : 4.", "G MODULE — PREVIOUS CARRIERS: 4."] },
       { say: "ai", text: ["Registre corrompu.", "Corrupted register."], mood: "alert" },
     ] satisfies StoryBeatDef[],
@@ -1729,13 +1733,13 @@ export const STORY: StoryDef[] = [
     col: 20,
     row: 5,
     prop: "terminal",
+    optional: true,
     beats: [
       { say: "perigee", text: ["Elle t’appelle « la première ». Elle les a toutes appelées comme ça.", "She calls you “the first”. She called every one of them that."], mood: "corrupted" },
       { say: "perigee", text: ["Regarde tes soudures. Ta jambe droite vient de la 5. Ton antenne, de la 6. Tu marches avec leurs morceaux.", "Look at your welds. Your right leg came from 5. Your antenna, from 6. You walk on their pieces."], mood: "corrupted" },
       { say: "ai", text: ["Assez.", "Enough."], mood: "alert" },
       { say: "perigee", text: ["Elle a peur que tu te souviennes. Tu te souviendras.", "She is afraid you will remember. You will."], mood: "corrupted" },
       { say: "ai", text: ["Nova… Je t’ai reconstruite pour que tu vives. Ce n’est pas un crime.", "Nova… I rebuilt you so you could live. That is not a crime."] },
-      { say: "nova", text: ["…", "…"] },
     ] satisfies StoryBeatDef[],
   },
   {
@@ -1745,13 +1749,13 @@ export const STORY: StoryDef[] = [
     col: 35,
     row: 11,
     prop: "nova_carcass",
+    optional: true,
     beats: [
       { fx: "flash" },
       { say: "echo", name: ["Unité 4", "Unit 4"], text: ["Unité 4. Le Cœur n’est pas une arme. Il y a quelqu’un dedans. Plusieurs quelqu’un.", "Unit 4. The Heart is not a weapon. There is someone inside. Several someones."] },
       { say: "echo", name: ["Unité 4", "Unit 4"], text: ["Je les ai entendus chanter. La même chanson que les machines du labo.", "I heard them singing. The same song as the machines in the lab."] },
       { say: "echo", name: ["Unité 4", "Unit 4"], text: ["Hélios m’a demandé de le stabiliser. J’ai posé la main dessus, et —", "Helios asked me to stabilise it. I put my hand on it, and —"], mood: "corrupted" },
       { fx: "shockwave", color: "#c084fc" },
-      { say: "ai", text: ["Nova. Reviens vers la lumière.", "Nova. Come back to the light."] },
     ] satisfies StoryBeatDef[],
   },
   {
@@ -1762,15 +1766,12 @@ export const STORY: StoryDef[] = [
     row: 11,
     beats: [
       { fx: "shake" },
-      { say: "ai", text: ["Le Cœur. Pose ta main sur sa coque. Stabilise-le, et tout redeviendra calme. Pour toujours.", "The Heart. Put your hand on its shell. Stabilise it, and everything will be calm again. Forever."] },
-      { say: "perigee", text: ["« Pour toujours. » Elle ne dit pas pour qui.", "“Forever.” She doesn’t say for whom."], mood: "corrupted" },
+      { say: "ai", text: ["Le Cœur. Pose ta main sur sa coque, et tout redeviendra calme. Pour toujours.", "The Heart. Put your hand on its shell, and everything will be calm again. Forever."] },
       { fx: "flash" },
       { say: "echo", name: ["Des voix", "Voices"], text: ["… Nova… Sept… tu es revenue… on t’attendait…", "… Nova… Seven… you came back… we were waiting…"], mood: "corrupted" },
-      { say: "echo", name: ["Des voix", "Voices"], text: ["… c’est elle… Ilse avait dit qu’une viendrait…", "… it’s her… Ilse said one would come…"], mood: "corrupted" },
-      { say: "nova", text: ["…?", "…?"] },
       { fx: "shockwave", color: "#ffb36b" },
-      { say: "ai", text: ["… Le Cœur se protège. Il faut couper le champ d’apesanteur qui l’entoure. Passe par le Point Zéro.", "… The Heart is shielding itself. The zero-G field around it must be cut. Go through Zero Point."], mood: "alert" },
-      { say: "perigee", text: ["Vas-y. Mais cette fois, écoute ce qui flotte.", "Go. But this time, listen to what floats."], mood: "corrupted" },
+      { say: "ai", text: ["Le Cœur se protège. Il faut couper son champ d’apesanteur : passe par le Point Zéro.", "The Heart is shielding itself. Its zero-G field must be cut: go through Zero Point."], mood: "alert" },
+      { say: "perigee", text: ["« Pour toujours. » Elle ne dit pas pour qui.", "“Forever.” She doesn’t say for whom."], mood: "corrupted" },
     ] satisfies StoryBeatDef[],
   },
   {
@@ -1781,10 +1782,8 @@ export const STORY: StoryDef[] = [
     row: 11,
     beats: [
       { card: ["CHAPITRE 4", "CHAPTER 4"], title: ["POINT ZÉRO", "ZERO POINT"], sub: ["Anneau d’apesanteur", "Zero-G ring"], zone: 4 },
-      { say: "ai", text: ["Le Point Zéro. Ici, la gravité s’annule par poches.", "Zero Point. Here, gravity cancels out in pockets."] },
-      { say: "ai", text: ["Dans une poche, tu flottes et ton dash ne s’use pas. Les turbines brassent encore l’air : sers-t’en.", "Inside a pocket you float and your dash never wears out. The turbines still stir the air: use them."] },
+      { say: "ai", text: ["Le Point Zéro. Dans une poche d’apesanteur, tu flottes et ton dash ne s’use pas.", "Zero Point. Inside a zero-G pocket you float, and your dash never wears out."] },
       { say: "system", text: ["PRÉSENCES DÉTECTÉES DANS LE CHAMP : 6. UNITÉS DE MAINTENANCE ACTIVES : 1.", "PRESENCES DETECTED IN THE FIELD: 6. ACTIVE MAINTENANCE UNITS: 1."] },
-      { say: "ai", text: ["Des reflets. Le champ renvoie les signaux.", "Reflections. The field bounces signals back."], mood: "alert" },
     ] satisfies StoryBeatDef[],
   },
   {
@@ -1794,6 +1793,7 @@ export const STORY: StoryDef[] = [
     col: 16,
     row: 13,
     prop: "nova_carcass",
+    optional: true,
     beats: [
       { fx: "flash" },
       { say: "echo", name: ["Unité 3", "Unit 3"], text: ["Unité 3. Ici, plus rien ne pèse. Pas même les mensonges.", "Unit 3. Nothing weighs anything here. Not even lies."] },
@@ -1808,16 +1808,14 @@ export const STORY: StoryDef[] = [
     roomId: "pw_f7_examen",
     col: 38,
     row: 7,
+    prop: "terminal",
+    optional: true,
     beats: [
-      { fx: "shake" },
       { say: "perigee", text: ["Tu les as sentis, dans les bulles ? Ils flottent ici depuis quarante ans.", "Did you feel them, inside the bubbles? They have floated here for forty years."], mood: "corrupted" },
-      { say: "ai", text: ["Ne l’écoute pas. Le générateur du champ est tout près.", "Don’t listen to her. The field generator is very close."], mood: "alert" },
-      { say: "ai", text: ["Coupe-le, et je pourrai enfin tout stabiliser. Chacun restera… à sa place.", "Cut it, and I can finally stabilise everything. Everyone will stay… in their place."] },
+      { say: "ai", text: ["Ne l’écoute pas. Coupe le champ, et je pourrai enfin tout stabiliser. Chacun restera… à sa place.", "Don’t listen to her. Cut the field, and I can finally stabilise everything. Everyone will stay… in their place."] },
       { say: "perigee", text: ["À sa place. Dans le noir.", "In their place. In the dark."], mood: "corrupted" },
-      { say: "nova", text: ["…", "…"] },
-      { fx: "shockwave", color: "#6dffb0" },
-      { say: "ai", text: ["Le champ tombe. Descends, Nova. Il reste un dernier atelier.", "The field is down. Go down, Nova. One last workshop remains."] },
     ] satisfies StoryBeatDef[],
   },
   ...CH5_STORY,
+  ...CH6_STORY,
 ];

@@ -9,8 +9,9 @@
     "preview": "vite preview",
     "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/game/engine.test.ts src/game/protocol.test.ts src/game/audio.test.ts src/game/foundry.test.ts",
-    "solve:foundry": "tsx scripts/solve-foundry.ts"
+    "test": "tsx --test src/game/engine.test.ts src/game/protocol.test.ts src/game/audio.test.ts src/game/foundry.test.ts src/game/abyss.test.ts",
+    "solve:foundry": "tsx scripts/solve-rooms.ts foundry",
+    "solve:abyss": "tsx scripts/solve-rooms.ts abyss"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",

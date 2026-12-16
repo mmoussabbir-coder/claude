@@ -3,6 +3,7 @@
 
 import { GameSimulation, MAX_PARTICLES } from '../simulation';
 import { Rotation, TILE_SIZE, TileType, ZoneTheme } from '../types';
+import { dreamEdgeMask } from './dreamEdges';
 import type { GravityRenderer } from '../renderer';
 import { clamp } from './helpers';
 import { drawFxEventsWorld } from './precisionOverlays';
@@ -201,7 +202,7 @@ export function drawWorldPass3(this: GravityRenderer,
         const pCol = Math.floor(sim.player.x / TILE_SIZE);
         const pRow = Math.floor(sim.player.y / TILE_SIZE);
         const inside = sim.player.inDreamBlock && Math.abs(pCol - col) <= 1 && Math.abs(pRow - r) <= 1;
-        this.drawDreamBlockTile(c, x, y, sim.worldTime, inside);
+        this.drawDreamBlockTile(c, x, y, sim.worldTime, inside, dreamEdgeMask(sim.tiles, col, r));
       } else if (t === TileType.WIND) {
         this.drawWindTurbineTile(c, x, y, rot, sim.worldTime, waterFrozen);
       } else if (t === TileType.BEAT_A || t === TileType.BEAT_B) {

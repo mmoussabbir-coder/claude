@@ -3,6 +3,7 @@
 
 import { GameSimulation } from '../simulation';
 import { LevelData, Rotation, TILE_SIZE, TileType, ZONES, ZoneTheme } from '../types';
+import { dreamEdgeMask } from './dreamEdges';
 import type { GravityRenderer } from '../renderer';
 import { coordHash } from './helpers';
 
@@ -683,7 +684,7 @@ export function drawNeighborRoomsLive(this: GravityRenderer,
           ctx.fillStyle = nbTheme.danger;
           ctx.fillRect(x + 8, y + TILE_SIZE - 16, TILE_SIZE - 16, 16);
         } else if (t === TileType.DREAM) {
-          this.drawDreamBlockTile(ctx, x, y, sim.worldTime, false);
+          this.drawDreamBlockTile(ctx, x, y, sim.worldTime, false, dreamEdgeMask(nb.tiles, c, r));
         } else if (t === TileType.WIND) {
           this.drawWindTurbineTile(ctx, x, y, rot, sim.worldTime, waterFrozen);
         } else if (t === TileType.BEAT_A || t === TileType.BEAT_B) {

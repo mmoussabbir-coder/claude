@@ -125,6 +125,9 @@ function movesFor(frames: number, canFlip: boolean): SolverMove[] {
     list.push({ dx, dy: 0, jump: 'none', dash: false, flip: false, frames });
     if (canFlip) list.push({ dx, dy: 0, jump: 'none', dash: false, flip: true, frames });
   }
+  // Waiting half a second in one move: rooms with tempo blocks or lifts are often about the right moment,
+  // and twenty short waits in a row rank too low for the search to reach them.
+  list.push({ dx: 0, dy: 0, jump: 'none', dash: false, flip: false, frames: 30 });
   for (const dx of [1, 0, -1] as const) {
     for (const dy of [-1, 0, 1] as const) {
       if (dx === 0 && dy === 0) continue;
@@ -218,6 +221,7 @@ function stateKey(sim: GameSimulation, timePhase: boolean): string {
     p.grounded ? 1 : 0,
     p.airDashUsed ? 1 : 0,
     p.dashTimer > 0 ? 1 : 0,
+    p.inDreamBlock ? 1 : 0,
     p.gravDir,
     p.gravCharge,
     sim.switchBlockOn ? 1 : 0,
@@ -250,7 +254,8 @@ class DistanceFields {
       t === TileType.BEAT_A ||
       t === TileType.BEAT_B ||
       t === TileType.FALL ||
-      t === TileType.CRACK
+      t === TileType.CRACK ||
+      t === TileType.DREAM
     );
   }
 
@@ -450,6 +455,10 @@ export interface SolutionTrace {
   flips: number;
   crystals: number;
   springs: number;
+  /** Dream blocks crossed (entered while dashing). */
+  dreams: number;
+  /** Turbo arrow launches. */
+  arrows: number;
 }
 
 /** True if a tile of this type is in the 3×3 cells around Nova (a spring launch happens on its contact). */
@@ -466,7 +475,7 @@ export function traceSolution(room: WorldRoom, opts: SolveOptions, moves: Solver
   Math.random = deterministicRandom;
   try {
     const sim = makeRoomSim(room, opts);
-    const trace: SolutionTrace = { reached: false, switchToggles: 0, beltFrames: 0, platformFrames: 0, dashes: 0, flips: 0, crystals: 0, springs: 0 };
+    const trace: SolutionTrace = { reached: false, switchToggles: 0, beltFrames: 0, platformFrames: 0, dashes: 0, flips: 0, crystals: 0, springs: 0, dreams: 0, arrows: 0 };
     let f = 0;
     for (const move of moves) {
       const input: InputState = { ...IDLE, left: move.dx < 0, right: move.dx > 0, up: move.dy < 0, down: move.dy > 0 };
@@ -476,7 +485,7 @@ export function traceSolution(room: WorldRoom, opts: SolveOptions, moves: Solver
         rngCall = 0;
         input.jumpHeld = i < holdFrames;
         const p = sim.player;
-        const before = { sw: sim.switchBlockOn, grav: p.gravDir, dash: p.dashTimer, vy: p.vy, crystals: sim.dashCrystals.filter((d) => d.active).length };
+        const before = { sw: sim.switchBlockOn, grav: p.gravDir, dash: p.dashTimer, vy: p.vy, dream: p.inDreamBlock, bumperCd: p.bumperCd, crystals: sim.dashCrystals.filter((d) => d.active).length };
         if (i === 0) {
           if (move.jump === 'press') sim.triggerJump(input);
           if (move.dash) sim.triggerDash({ ...input, dashHeld: true });
@@ -488,6 +497,8 @@ export function traceSolution(room: WorldRoom, opts: SolveOptions, moves: Solver
         if (before.dash <= 0 && p.dashTimer > 0) trace.dashes++;
         if (sim.dashCrystals.filter((d) => d.active).length < before.crystals) trace.crystals++;
         if (p.vy * p.gravDir <= -900 && before.vy * p.gravDir > -900 && nearTile(sim, TileType.BOUNCE)) trace.springs++;
+        if (!before.dream && p.inDreamBlock) trace.dreams++;
+        if (before.bumperCd <= 0 && p.bumperCd > 0) trace.arrows++;
         if (p.grounded && p.underfootMaterial === 'conveyor') trace.beltFrames++;
         if (p.grounded && p.underfootMaterial === 'hover') trace.platformFrames++;
       }
@@ -497,6 +508,39 @@ export function traceSolution(room: WorldRoom, opts: SolveOptions, moves: Solver
   } finally {
     Math.random = realRandom;
   }
+}
+
+export interface TimingTolerance {
+  /** Share of the path's inputs that can come this many frames early or late and still win (0–1). */
+  at2: number;
+  at4: number;
+}
+
+/**
+ * How forgiving a path is: each input in turn is pressed 2 (then 4) frames early and late, the rest of
+ * the path unchanged, and the share of those variants that still reach the exit is returned. A room
+ * whose path survives being 4 frames (1/15 s) off almost everywhere is lenient; one where most inputs
+ * must be exact is demanding. The path is one the solver found, so this is a ceiling on difficulty:
+ * a player may find a gentler line.
+ */
+export function timingTolerance(room: WorldRoom, opts: SolveOptions, moves: SolverMove[]): TimingTolerance {
+  const share = (shift: number) => {
+    let ok = 0;
+    let total = 0;
+    for (let i = 1; i < moves.length; i++) {
+      for (const d of [-shift, shift]) {
+        const prev = moves[i - 1];
+        const frames = prev.frames + d;
+        if (frames < 1) continue;
+        const variant = moves.slice();
+        variant[i - 1] = { ...prev, frames, holdFrames: prev.holdFrames === undefined ? undefined : Math.min(prev.holdFrames, frames) };
+        total++;
+        if (replayPath(room, opts, variant)) ok++;
+      }
+    }
+    return total ? ok / total : 1;
+  };
+  return { at2: share(2), at4: share(4) };
 }
 
 /** Replays a path from a fresh start; true if it still reaches the exit (the path is real). */

@@ -1,5 +1,5 @@
 // Gravity Protocol — the campaign world of the Windows demo (chapters 1–4, precision rules)
-// Chapter 5 (La Fonderie) is ours, after the demo: see foundryRooms.ts.
+// Chapters 5 (La Fonderie) and 6 (L’Abîme) are ours, after the demo: see foundryRooms.ts, abyssRooms.ts.
 //
 // Layout: chapter 1 sits on a fixed corridor; chapter 2 starts right after it; chapters 3 and 4 are
 // each pushed 12 columns further right, and the gap between two chapters is crossed by an airlock
@@ -7,10 +7,11 @@
 
 import type { WorldData, ZoneId } from '../types';
 import { getLang, type Lang } from '../i18n';
-import { applyRoomEdits, applyTextEdits } from '../roomEdits';
+import { applyRoomEdits, applyTextEdits, codeBaseOf } from '../roomEdits';
 import { attachStory, buildStoryCutscene, chainRooms, compileAsciiRoom, type AsciiRoom } from './asciiRooms';
 import { CH1_ROOMS, CH2_ROOMS, CH3_ROOMS, CH4_ROOMS, CHAPTER_LABELS, ROOM_LABELS_EN, SPEAKER_NAMES, STORY } from './protocolRooms';
 import { CH5_ROOMS } from './foundryRooms';
+import { CH6_ROOMS } from './abyssRooms';
 
 export const PROTOCOL_WORLD_ID = 'world_protocol_c1';
 
@@ -30,18 +31,22 @@ function layoutRooms(): Array<{ room: AsciiRoom; zone: ZoneId }> {
   const ch4End = lastOf(ch4);
   // Chapter 5 (ours, after the demo): its entrance lines up with Zero Point's last opening (row 5).
   const ch5 = chainRooms(CH5_ROOMS, rightEdge(ch4End) + CHAPTER_GAP, ch4End.y + 5);
+  const ch5End = lastOf(ch5);
+  // Chapter 6: its entrance lines up with the Assembly Bay's exit (row 11).
+  const ch6 = chainRooms(CH6_ROOMS, rightEdge(ch5End) + CHAPTER_GAP, ch5End.y + 11);
   return [
     ...CH1_ROOMS.map((room) => ({ room, zone: 0 as ZoneId })),
     ...ch2.map((room) => ({ room, zone: 1 as ZoneId })),
     ...ch3.map((room) => ({ room, zone: 3 as ZoneId })),
     ...ch4.map((room) => ({ room, zone: 4 as ZoneId })),
     ...ch5.map((room) => ({ room, zone: 5 as ZoneId })),
+    ...ch6.map((room) => ({ room, zone: 2 as ZoneId })),
   ];
 }
 
 /** French title (after the "—") and hint of every campaign room, from the room definitions. */
 const FR_LABELS = new Map<string, { title: string; hint: string }>(
-  [...CH1_ROOMS, ...CH2_ROOMS, ...CH3_ROOMS, ...CH4_ROOMS, ...CH5_ROOMS].map((r) => [
+  [...CH1_ROOMS, ...CH2_ROOMS, ...CH3_ROOMS, ...CH4_ROOMS, ...CH5_ROOMS, ...CH6_ROOMS].map((r) => [
     r.id,
     { title: r.name.includes('—') ? r.name.split('—').slice(1).join('—').trim() : r.name, hint: r.hint ?? '' },
   ])
@@ -98,5 +103,10 @@ export function createProtocolWorld(): WorldData {
 
 /** The campaign as the player gets it: the game's rooms with your own room edits laid over them. */
 export function loadCampaignWorld(): WorldData {
-  return applyRoomEdits(createProtocolWorld());
+  const game = createProtocolWorld();
+  // Remember the game's version this copy is built from: your edits are what differs from it.
+  const codeBase = codeBaseOf(game);
+  const world = applyRoomEdits(game);
+  world.codeBase = codeBase;
+  return world;
 }

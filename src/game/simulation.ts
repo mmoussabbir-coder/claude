@@ -834,6 +834,8 @@ export interface StoryTriggerRuntime {
   cutsceneId?: string;
   triggered: boolean;
   prop?: StoryProp;
+  /** Read on demand (Up at the prop) instead of firing when Nova walks past. */
+  optional?: boolean;
 }
 
 export interface WorldLoadOptions {
@@ -1073,6 +1075,9 @@ export class GameSimulation {
   public pendingTransition: RoomTransitionRequest | null = null;
   public pendingAbilityUnlock: AbilityKey | null = null;
   public pendingCutsceneTrigger: string | null = null;
+  /** Optional story trigger Nova is standing at (the renderer shows the Read prompt). */
+  public readableStoryId: string | null = null;
+  private readUpHeld = true;
   public lastCheckpointSaved: { id: string; x: number; y: number } | null = null;
   public doorTransitionCd = 0;
   entryEdgeSuppress: EdgeDirection | null = null;
@@ -3541,8 +3546,24 @@ export class GameSimulation {
     }
 
     // In-Engine Story Triggers (defer if Nova is plummeting fast down a vertical shaft so cutscenes don't freeze mid-drop)
+    // Optional ones (terminals, carcasses) wait for Up while Nova stands at the prop.
+    this.readableStoryId = null;
+    const upPressed = input.up && !this.readUpHeld;
+    this.readUpHeld = input.up;
     for (const st of this.storyTriggers) {
-      if (st.triggered || !st.cutsceneId) continue;
+      if (!st.cutsceneId) continue;
+      if (st.optional) {
+        if (this.outcome !== 'none' || !p.grounded) continue;
+        if (Math.abs(p.x - (st.x + 56)) > 60 || Math.abs(p.y - st.y) > 70) continue;
+        this.readableStoryId = st.id;
+        if (upPressed) {
+          st.triggered = true;
+          this.playedCutsceneIds.add(st.cutsceneId);
+          this.pendingCutsceneTrigger = st.cutsceneId;
+        }
+        continue;
+      }
+      if (st.triggered) continue;
       if (Math.hypot(p.x - st.x, p.y - st.y) < 46) {
         if (!p.grounded && !p.inZeroG && Math.abs(p.vy) > 220) continue;
         st.triggered = true;

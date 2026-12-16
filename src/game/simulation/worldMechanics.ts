@@ -642,9 +642,39 @@ export function updateNewPlatformingBlocks(this: GameSimulation, dt: number, wor
   }
 
   // 6. Dream Blocks (phase through while dashing -> exit boost + Dash & Double Jump reset!)
+  // Nova is "in" a dream block as soon as her body overlaps one (not only her centre): a dash that
+  // reaches the edge carries her in instead of stopping half inside and being pushed back out.
   const pCol = clamp(Math.floor(p.x / TILE_SIZE), 0, this.level.cols - 1);
   const pRow = clamp(Math.floor(p.y / TILE_SIZE), 0, this.level.rows - 1);
-  const nowInDream = this.tiles[pRow]?.[pCol] === TileType.DREAM;
+  let nowInDream = false;
+  {
+    const hw = p.w * 0.5 - 3;
+    const hh = p.h * 0.5 - 3;
+    const c0 = clamp(Math.floor((p.x - hw) / TILE_SIZE), 0, this.level.cols - 1);
+    const c1 = clamp(Math.floor((p.x + hw) / TILE_SIZE), 0, this.level.cols - 1);
+    const r0 = clamp(Math.floor((p.y - hh) / TILE_SIZE), 0, this.level.rows - 1);
+    const r1 = clamp(Math.floor((p.y + hh) / TILE_SIZE), 0, this.level.rows - 1);
+    for (let r = r0; r <= r1 && !nowInDream; r++) {
+      for (let c = c0; c <= c1; c++) {
+        if (this.tiles[r]?.[c] === TileType.DREAM) {
+          nowInDream = true;
+          break;
+        }
+      }
+    }
+  }
+  // Inside a dream block Nova flies straight; running into something solid in there breaks her.
+  if (
+    p.inDreamBlock &&
+    nowInDream &&
+    this.outcome === 'none' &&
+    ((Math.abs(p.dashDirX) > 0.2 && Math.abs(p.vx) < 1) || (Math.abs(p.dashDirY) > 0.2 && Math.abs(p.vy) < 1))
+  ) {
+    p.inDreamBlock = false;
+    p.dashTimer = 0;
+    this.damagePlayer(true);
+    nowInDream = false;
+  }
   if (nowInDream && (p.dashTimer > 0 || p.inDreamBlock)) {
     if (!p.inDreamBlock) {
       p.inDreamBlock = true;

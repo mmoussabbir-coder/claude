@@ -278,6 +278,8 @@ export interface PlacedEntity {
   abilityKey?: AbilityKey;
   cutsceneId?: string;
   prop?: StoryProp;
+  /** Story trigger read only on demand: Nova stands at its prop and presses Up. */
+  optional?: boolean;
   moveDist?: number;
   moveSpeed?: number;
   arcDeg?: number;
@@ -613,6 +615,18 @@ export interface WorldData {
   cutscenes: CutsceneSequence[];
   isBuiltIn?: boolean;
   updatedAt?: number;
+  /**
+   * For the game's own world: fingerprints of the game's version of every room and cutscene when this
+   * copy was built. Your edits are what differs from these, so a game update arriving while the studio
+   * is open is never mistaken for an edit of yours (see roomEdits.ts).
+   */
+  codeBase?: WorldCodeBase;
+}
+
+export interface WorldCodeBase {
+  rooms: Record<string, string>;
+  cutscenes: Record<string, string>;
+  startRoomId: string;
 }
 
 export interface RoomDeltaState {

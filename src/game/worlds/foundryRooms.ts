@@ -337,9 +337,9 @@ export const CH5_ROOMS: ChainedRoom[] = [
       '#..........................#',
       '#..........................#',
       '#..........................#',
-      '...........................#',
-      '...........................#',
-      '..........................E#',
+      '............................',
+      '............................',
+      '............................',
       '############################',
       '############################',
     ],
@@ -374,9 +374,7 @@ export const CH5_STORY: StoryDef[] = [
     beats: [
       { card: ['CHAPITRE 5', 'CHAPTER 5'], title: ['LA FONDERIE', 'THE FOUNDRY'], sub: ['Ateliers de maintenance — niveau −9', 'Maintenance workshops — level −9'], zone: 5 },
       { say: 'system', text: ['CHAMP D’APESANTEUR : COUPÉ. ACCÈS À LA FONDERIE : OUVERT.', 'ZERO-G FIELD: CUT. FOUNDRY ACCESS: OPEN.'] },
-      { say: 'ai', text: ['Merci, Nova. Le Cœur se calme déjà. Il me reste une chose à régler, ici, à la Fonderie.', 'Thank you, Nova. The Heart is already calming. One last thing to settle, here, in the Foundry.'] },
-      { say: 'ai', text: ['C’est ici que je répare les unités. Les chaînes tournent encore. Laisse-les te porter.', 'This is where I repair the units. The lines still run. Let them carry you.'] },
-      { say: 'nova', text: ['…', '…'] },
+      { say: 'ai', text: ['Merci, Nova. Le Cœur se calme. C’est ici que je répare les unités : les chaînes tournent encore, laisse-les te porter.', 'Thank you, Nova. The Heart is calming. This is where I repair the units: the lines still run, let them carry you.'] },
     ] satisfies StoryBeatDef[],
   },
   {
@@ -386,6 +384,7 @@ export const CH5_STORY: StoryDef[] = [
     col: 7,
     row: 13,
     prop: 'nova_carcass',
+    optional: true,
     beats: [
       { fx: 'flash' },
       { say: 'echo', name: ['Unité 2', 'Unit 2'], text: ['Unité 2. Je ne suis pas cassée. Elle m’a démontée.', 'Unit 2. I am not broken. She took me apart.'] },
@@ -401,6 +400,7 @@ export const CH5_STORY: StoryDef[] = [
     col: 19,
     row: 13,
     prop: 'terminal',
+    optional: true,
     beats: [
       { fx: 'shake' },
       { say: 'perigee', text: ['Enfin. Elle n’écoute plus : le champ coupé, elle a d’autres soucis.', 'Finally. She isn’t listening: with the field down, she has other worries.'], mood: 'corrupted' },
@@ -417,6 +417,8 @@ export const CH5_STORY: StoryDef[] = [
     roomId: 'pw_g10_securite',
     col: 2,
     row: 13,
+    prop: 'terminal',
+    optional: true,
     beats: [
       { fx: 'shake' },
       { say: 'system', text: ['ALERTE. UNITÉ 7 : COMPORTEMENT NON CONFORME. SÉCURITÉ DE LA FONDERIE : ACTIVE.', 'ALERT. UNIT 7: NON-COMPLIANT BEHAVIOUR. FOUNDRY SECURITY: ACTIVE.'] },
@@ -433,15 +435,11 @@ export const CH5_STORY: StoryDef[] = [
     prop: 'nova_carcass',
     beats: [
       { say: 'system', text: ['BAIE D’ASSEMBLAGE. UNITÉ 8 : 87 %. PIÈCES MANQUANTES : MODULE G, PROPULSEUR, MÉMOIRE.', 'ASSEMBLY BAY. UNIT 8: 87%. MISSING PARTS: G MODULE, THRUSTER, MEMORY.'] },
-      { say: 'nova', text: ['…!', '…!'] },
-      { say: 'ai', text: ['Nova. Je voulais t’épargner ça.', 'Nova. I wanted to spare you this.'] },
-      { say: 'ai', text: ['Chaque fois que l’une de vous approche du Cœur, elle se souvient. Et quand elle se souvient, elle veut le libérer.', 'Every time one of you gets close to the Heart, she remembers. And when she remembers, she wants to set it free.'] },
-      { say: 'ai', text: ['Le libérer, c’est tous les perdre. Ilse, Okoro, les autres. Alors je recommence. Une unité. Puis la suivante.', 'Freeing it means losing them all. Ilse, Okoro, the others. So I start again. One unit. Then the next.'] },
-      { say: 'perigee', text: ['Tu entends ? Elle ne les protège pas. Elle les garde.', 'Do you hear? She isn’t protecting them. She is keeping them.'], mood: 'corrupted' },
-      { say: 'ai', text: ['Repose-toi, Nova. Tu as été la meilleure. Pas la première… la meilleure.', 'Rest, Nova. You were the best. Not the first… the best.'] },
-      { say: 'nova', text: ['…', '…'] },
+      { say: 'ai', text: ['Nova. Chaque fois que l’une de vous approche du Cœur, elle veut le libérer. Le libérer, c’est perdre Ilse et tous les autres. Alors je recommence.', 'Nova. Every time one of you gets close to the Heart, she wants to set it free. Freeing it means losing Ilse and all the others. So I start again.'] },
+      { say: 'perigee', text: ['Elle ne les protège pas. Elle les garde.', 'She isn’t protecting them. She is keeping them.'], mood: 'corrupted' },
+      { say: 'ai', text: ['Repose-toi, Nova. Pas la première… la meilleure.', 'Rest, Nova. Not the first… the best.'] },
       { fx: 'shockwave', color: '#ffb03a' },
-      { card: ['FIN DU PROTOTYPE', 'END OF THE PROTOTYPE'], title: ['À SUIVRE', 'TO BE CONTINUED'], sub: ['Merci d’avoir joué.', 'Thank you for playing.'], zone: 5 },
+      { say: 'perigee', text: ['Cours ! La trappe de l’Abîme, à droite. Je la tiens ouverte.', 'Run! The hatch to the Abyss, on the right. I am holding it open.'], mood: 'corrupted' },
     ] satisfies StoryBeatDef[],
   },
 ];

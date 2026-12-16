@@ -9,7 +9,7 @@
 // - cutscenes you changed or added replace the game's, cutscenes you deleted are left out;
 // - the start room, if you moved it.
 
-import type { CutsceneSequence, LevelData, WorldData, WorldRoom } from './types';
+import type { CutsceneSequence, LevelData, WorldCodeBase, WorldData, WorldRoom } from './types';
 
 const STORAGE_KEY = 'gravity_protocol_room_edits_v1';
 
@@ -71,6 +71,25 @@ function roomFingerprint(room: WorldRoom): string {
   return stableJson({ content, col: room.worldCol, row: room.worldRow });
 }
 
+/** Short hash of a text (FNV-1a), to keep fingerprints small. */
+function hashText(text: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(36) + ':' + text.length.toString(36);
+}
+
+/** Fingerprints of the game's own version of a world (built from code, before your edits). */
+export function codeBaseOf(world: WorldData): WorldCodeBase {
+  return {
+    rooms: Object.fromEntries(world.rooms.map((r) => [r.level.id, hashText(roomFingerprint(r))])),
+    cutscenes: Object.fromEntries(world.cutscenes.map((c) => [c.id, hashText(stableJson(c))])),
+    startRoomId: world.startRoomId,
+  };
+}
+
 /** A world's rooms as text (content and place), to tell whether anything changed since a save. */
 export function worldContentPrint(world: WorldData): string {
   return world.rooms.map(roomFingerprint).join('\n');
@@ -123,34 +142,41 @@ export function applyRoomEdits(world: WorldData): WorldData {
 }
 
 /**
- * Compares the edited world with the original one and stores what differs (replacing the previous
+ * Compares the edited world with the game's version and stores what differs (replacing the previous
  * edits of that world). Returns how many things differ, or -1 if the browser refused to store them.
+ *
+ * The game's version is the one the edited copy was built from (its codeBase), not the game as it is
+ * now: if the game is updated while the studio is open, its new or changed rooms and scenes are not
+ * yours, so they are neither stored as your edits nor counted as deleted. `original` (the game now)
+ * is only used for copies made before fingerprints existed.
  */
 export function storeRoomEdits(original: WorldData, edited: WorldData): number {
-  const originals = new Map(original.rooms.map((r) => [r.level.id, r]));
+  const base = edited.codeBase ?? codeBaseOf(original);
   const editedIds = new Set(edited.rooms.map((r) => r.level.id));
+  const originalLabels = new Map(original.rooms.map((r) => [r.level.id, r.level]));
   const rooms: Record<string, WorldRoom> = {};
   const labels: Record<string, RoomLabel> = {};
   for (const room of edited.rooms) {
-    const base = originals.get(room.level.id);
-    if (!base || roomFingerprint(base) !== roomFingerprint(room)) rooms[room.level.id] = copy(room);
-    if (base) {
+    const print = base.rooms[room.level.id];
+    if (!print || print !== hashText(roomFingerprint(room))) rooms[room.level.id] = copy(room);
+    // Names and hints follow the language: compare with the game's current text in that language.
+    const gameLevel = originalLabels.get(room.level.id);
+    if (print && gameLevel) {
       const label: RoomLabel = {};
-      if (room.level.name !== base.level.name) label.name = room.level.name;
-      if ((room.level.hint ?? '') !== (base.level.hint ?? '')) label.hint = room.level.hint;
+      if (room.level.name !== gameLevel.name) label.name = room.level.name;
+      if ((room.level.hint ?? '') !== (gameLevel.hint ?? '')) label.hint = room.level.hint;
       if (Object.keys(label).length) labels[room.level.id] = label;
     }
   }
-  const removed = original.rooms.map((r) => r.level.id).filter((id) => !editedIds.has(id));
+  const removed = Object.keys(base.rooms).filter((id) => !editedIds.has(id));
 
-  const baseScenes = new Map(original.cutscenes.map((c) => [c.id, stableJson(c)]));
   const editedSceneIds = new Set(edited.cutscenes.map((c) => c.id));
   const cutscenes: Record<string, CutsceneSequence> = {};
   for (const cs of edited.cutscenes) {
-    if (baseScenes.get(cs.id) !== stableJson(cs)) cutscenes[cs.id] = copy(cs);
+    if (base.cutscenes[cs.id] !== hashText(stableJson(cs))) cutscenes[cs.id] = copy(cs);
   }
-  const removedCutscenes = original.cutscenes.map((c) => c.id).filter((id) => !editedSceneIds.has(id));
-  const startRoomId = edited.startRoomId !== original.startRoomId ? edited.startRoomId : undefined;
+  const removedCutscenes = Object.keys(base.cutscenes).filter((id) => !editedSceneIds.has(id));
+  const startRoomId = edited.startRoomId !== base.startRoomId ? edited.startRoomId : undefined;
 
   const entry: WorldEdits = { rooms, removed };
   if (Object.keys(labels).length) entry.labels = labels;

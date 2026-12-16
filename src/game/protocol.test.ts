@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createProtocolWorld, loadCampaignWorld, protocolRoomLabel, PROTOCOL_WORLD_ID, relabelProtocolWorld } from './worlds/protocolWorld';
 import { accumulateRoomStats, buildChapterClear, chapterOfRoom, chaptersOf, formatDuration, shardTotal, summarizeChapters } from './chapterStats';
-import { compileWorldToContinuousPlayfield, parseWorldJson, serializeWorldJson, validateWorld } from './worldSchema';
+import { cloneWorld, compileWorldToContinuousPlayfield, parseWorldJson, serializeWorldJson, validateWorld } from './worldSchema';
 import { validateLevel } from './levelSchema';
 import { getPortalSeams } from './portalSeams';
 import { GameSimulation, InputState } from './simulation';
@@ -35,17 +35,17 @@ function startCampaign(): GameSimulation {
   return sim;
 }
 
-test('Protocol world: 72 precision rooms in 5 chapters (the demo’s 4 + La Fonderie), 18 story scenes, no overlaps', () => {
+test('Protocol world: 85 precision rooms in 6 chapters (the demo’s 4 + La Fonderie + L’Abîme), 21 story scenes, no overlaps', () => {
   setLang('fr');
   const world = createProtocolWorld();
   assert.equal(world.id, PROTOCOL_WORLD_ID);
-  assert.equal(world.rooms.length, 72);
-  assert.equal(world.cutscenes.length, 18);
+  assert.equal(world.rooms.length, 85);
+  assert.equal(world.cutscenes.length, 21);
   assert.equal(world.startRoomId, 'pw_c1_eveil');
   assert.equal(world.startAbilities.dash, true);
   assert.equal(world.startAbilities.gravityFlip, false, 'Gravity is earned in chapter 3');
 
-  const zoneByPrefix: Record<string, number> = { pw_c: 0, pw_d: 1, pw_e: 3, pw_f: 4, pw_g: 5 };
+  const zoneByPrefix: Record<string, number> = { pw_c: 0, pw_d: 1, pw_e: 3, pw_f: 4, pw_g: 5, pw_h: 2 };
   const counts: Record<number, number> = {};
   const ids = new Set<string>();
   for (const { level } of world.rooms) {
@@ -55,7 +55,7 @@ test('Protocol world: 72 precision rooms in 5 chapters (the demo’s 4 + La Fond
     ids.add(level.id);
     counts[level.zone] = (counts[level.zone] ?? 0) + 1;
   }
-  assert.deepEqual(counts, { 0: 10, 1: 22, 3: 20, 4: 7, 5: 13 });
+  assert.deepEqual(counts, { 0: 10, 1: 22, 2: 13, 3: 20, 4: 7, 5: 13 });
 
   // Rooms never overlap in world space.
   for (let i = 0; i < world.rooms.length; i++) {
@@ -80,8 +80,15 @@ test('Protocol world: 72 precision rooms in 5 chapters (the demo’s 4 + La Fond
     assert.ok(scene.steps.length > 0);
   }
   const props = world.rooms.flatMap((r) => r.level.entities.filter((e) => e.prop).map((e) => e.prop));
-  assert.equal(props.length, 10);
+  assert.equal(props.length, 13);
   assert.ok(props.every((p) => p === 'terminal' || p === 'nova_carcass'));
+  // Only chapter openings and turning points are played to you; logs and terminals wait for Up.
+  const forced = world.rooms.flatMap((r) => r.level.entities.filter((e) => e.kind === 'story_trigger' && !e.optional).map((e) => e.cutsceneId));
+  assert.deepEqual(forced, ['st_c1_wake', 'st_c2_lab', 'st_c3_core', 'st_c3_finale', 'st_c4_zero', 'st_c5_foundry', 'st_c5_finale', 'st_c6_abyss', 'st_c6_finale']);
+  for (const id of forced) {
+    const lines = world.cutscenes.find((c) => c.id === id)!.steps.filter((s) => s.type === 'dialogue').length;
+    assert.ok(lines <= 5, `${id}: a scene you must watch stays short (${lines} lines)`);
+  }
 });
 
 test('Protocol world: room names follow the language', () => {
@@ -99,10 +106,10 @@ test('Protocol world: room names follow the language', () => {
 test('Protocol world: compiled playfield keeps precision and links each chapter by an airlock', () => {
   const sim = startCampaign();
   assert.equal(sim.level.precision, true, 'The continuous playfield must keep precision rules');
-  assert.equal(sim.continuousRegions.length, 72);
+  assert.equal(sim.continuousRegions.length, 85);
   const seams = getPortalSeams(sim);
   const links = new Set(seams.map((s) => `${s.a.zone}->${s.b.zone}`));
-  for (const link of ['0->1', '1->3', '3->4', '4->5']) assert.ok(links.has(link), `missing airlock ${link} (have ${[...links].join(', ')})`);
+  for (const link of ['0->1', '1->3', '3->4', '4->5', '5->2']) assert.ok(links.has(link), `missing airlock ${link} (have ${[...links].join(', ')})`);
   for (const s of seams) {
     assert.equal(s.a.side, 'right');
     assert.equal(s.b.side, 'left');
@@ -188,19 +195,19 @@ test('Air dash: one per jump, refilled by landing or a dash crystal', () => {
   assert.ok(p.dashTimer > 0, 'Refilled dash fires again');
 });
 
-test('Protocol chapters: 5 groups in order, shard totals add up, locked until reached', () => {
+test('Protocol chapters: 6 groups in order, shard totals add up, locked until reached', () => {
   setLang('fr');
   const world = createProtocolWorld();
   const chapters = chaptersOf(world);
-  assert.deepEqual(chapters.map((c) => c.index), [1, 2, 3, 4, 5]);
-  assert.deepEqual(chapters.map((c) => c.roomIds.length), [10, 22, 20, 7, 13]);
+  assert.deepEqual(chapters.map((c) => c.index), [1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(chapters.map((c) => c.roomIds.length), [10, 22, 20, 7, 13, 13]);
   assert.equal(chapters[0].firstRoomId, world.startRoomId);
   const perChapter = chapters.reduce((sum, c) => sum + shardTotal(world, c), 0);
   assert.equal(perChapter, shardTotal(world, null));
   assert.equal(chapterOfRoom(chapters, chapters[2].roomIds[3])?.index, 3);
 
   const summary = summarizeChapters(world, null, {});
-  assert.deepEqual(summary.map((c) => c.unlocked), [true, false, false, false, false]);
+  assert.deepEqual(summary.map((c) => c.unlocked), [true, false, false, false, false, false]);
   assert.ok(summary.every((c) => !c.cleared && c.deaths === 0));
 });
 
@@ -247,7 +254,7 @@ test('Protocol language switch renames rooms and rebuilds cutscenes in place', (
   assert.notEqual(world.rooms[0].level.name, frName);
   assert.equal(world.rooms[0].level.name, protocolRoomLabel(world.rooms[0].level.id, 'en')?.name);
   assert.notDeepEqual(firstLine(), frLine);
-  assert.equal(world.cutscenes.length, 18);
+  assert.equal(world.cutscenes.length, 21);
   setLang('fr');
   relabelProtocolWorld(world);
   assert.equal(world.rooms[0].level.name, frName);
@@ -449,4 +456,36 @@ test('Testing the world from any campaign room: Nova appears on a safe floor, ne
   walled.tiles[5][0] = 0;
   const p = roomSpawnPoint(walled);
   assert.deepEqual([Math.floor(p.x / 64), Math.floor((p.y + 24) / 64) - 1], [1, 5], 'finds the entrance in the left wall');
+});
+
+test('Game world edits: a game update arriving while the studio is open is not taken for your edits', () => {
+  const mem = new Map<string, string>();
+  const g = globalThis as { localStorage?: unknown };
+  const previous = g.localStorage;
+  g.localStorage = {
+    getItem: (k: string) => mem.get(k) ?? null,
+    setItem: (k: string, v: string) => void mem.set(k, v),
+    removeItem: (k: string) => void mem.delete(k),
+  };
+  try {
+    // The studio opened the game as it was...
+    const opened = loadCampaignWorld();
+    assert.ok(opened.codeBase, 'the copy remembers the game version it came from');
+    const studio = cloneWorld(opened);
+    assert.ok(studio.codeBase, 'and keeps it when copied');
+    studio.rooms = studio.rooms.slice(0, -1); // (as if the last room did not exist yet)
+    studio.codeBase = { ...studio.codeBase!, rooms: Object.fromEntries(Object.entries(studio.codeBase!.rooms).filter(([id]) => studio.rooms.some((r) => r.level.id === id))) };
+    // ...then the game changed: a room was added and a scene rewritten.
+    const updated = createProtocolWorld();
+    const scene = updated.cutscenes[0].steps.find((s) => s.type === 'dialogue');
+    if (scene?.type === 'dialogue') scene.text = 'New line from the update.';
+    assert.equal(storeRoomEdits(updated, studio), 0, 'nothing of the update is stored as yours');
+    assert.deepEqual(editedRoomIds(opened.id), []);
+
+    // A real edit made in that same studio is still stored.
+    studio.rooms[0].level.tiles[1][1] = studio.rooms[0].level.tiles[1][1] === 0 ? 1 : 0;
+    assert.equal(storeRoomEdits(updated, studio), 1, 'your own change is kept');
+  } finally {
+    g.localStorage = previous;
+  }
 });

@@ -78,6 +78,7 @@ export const TILE_LEGEND: Record<string, { t: TileType; rot?: number }> = {
   X: { t: TileType.SWITCH_A },
   Y: { t: TileType.SWITCH_B },
   Z: { t: TileType.SWITCH_TRIG },
+  '%': { t: TileType.DREAM },
 };
 
 export const ENTITY_LEGEND: Record<string, { kind: EntityKind; rotation?: 0 | 1 | 2 | 3 }> = {
@@ -198,6 +199,8 @@ export interface StoryDef {
   col: number;
   row: number;
   prop?: StoryProp;
+  /** Read only if the player stops at the prop and presses Up (needs a prop); never forced on them. */
+  optional?: boolean;
   beats: StoryBeatDef[];
 }
 
@@ -238,6 +241,7 @@ export function attachStory(world: WorldData, stories: StoryDef[], speakerNames:
       rotation: 0,
       cutsceneId: story.id,
       prop: story.prop,
+      optional: story.optional && story.prop ? true : undefined,
     });
     world.cutscenes.push(buildStoryCutscene(story, speakerNames));
   }

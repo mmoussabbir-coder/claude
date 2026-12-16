@@ -393,6 +393,7 @@ export function loadLevel(this: GameSimulation, level: LevelData, fullReset = tr
           cutsceneId: e.cutsceneId,
           triggered: Boolean(e.cutsceneId && this.playedCutsceneIds.has(e.cutsceneId)),
           prop: e.prop,
+          optional: e.optional,
         });
         break;
       case 'plate':

@@ -79,6 +79,7 @@ export function cloneWorld(world: WorldData): WorldData {
     cutscenes: (world.cutscenes ?? []).map(cloneCutscene),
     isBuiltIn: world.isBuiltIn,
     updatedAt: world.updatedAt ?? Date.now(),
+    ...(world.codeBase ? { codeBase: world.codeBase } : {}),
   };
 }
 
