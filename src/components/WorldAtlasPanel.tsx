@@ -56,6 +56,7 @@ import {
   syncWorldBordersDetailed,
   toggleSeamPassageBetweenRooms,
   validateWorld,
+  roomNavigation,
 } from '../game/worldSchema';
 import {
   CutsceneMood,
@@ -483,6 +484,23 @@ export const WorldAtlasPanel: React.FC<WorldAtlasPanelProps> = ({
   useEffect(() => {
     void listCutsceneMedia().then(setMediaItems);
   }, []);
+
+  /** Selects a room and centres the atlas on it (used by Previous / Next and the neighbour list). */
+  const selectAndCentreRoom = (roomId: string) => {
+    const room = worldRef.current.rooms.find((r) => r.level.id === roomId);
+    if (!room) return;
+    setHasSelection(true);
+    onSelectRoom(roomId, false);
+    const el = viewportElRef.current;
+    if (el) {
+      const rect = el.getBoundingClientRect();
+      const ppt = BASE_PX_PER_TILE * atlasZoomRef.current;
+      setPan({
+        x: Math.round(rect.width * 0.5 - (room.worldCol + room.level.cols / 2) * ppt),
+        y: Math.round(rect.height * 0.5 - (room.worldRow + room.level.rows / 2) * ppt),
+      });
+    }
+  };
 
   const flash = (msg: string) => {
     setNotice(msg);
@@ -1878,6 +1896,37 @@ export const WorldAtlasPanel: React.FC<WorldAtlasPanelProps> = ({
                   </button>
                 </div>
 
+                {(() => {
+                  const nav = roomNavigation(world, rLvl.id);
+                  const short = (name: string) => name.replace(/^[^—]+—\s*/, '');
+                  const cls =
+                    'min-w-0 inline-flex items-center gap-1 py-1.5 px-2 rounded bg-[#131b38] border border-[#2d3869] text-[11px] font-mono-tabular text-[#d5e3ff] hover:border-[#8affc8] disabled:opacity-40 disabled:cursor-default cursor-pointer';
+                  return (
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        disabled={!nav.prev}
+                        title={nav.prev ? `Salle précédente : ${nav.prev.name}` : 'Première salle'}
+                        onClick={() => nav.prev && selectAndCentreRoom(nav.prev.roomId)}
+                        className={`${cls} justify-start`}
+                      >
+                        <span className="shrink-0">‹</span>
+                        <span className="truncate">{nav.prev ? short(nav.prev.name) : 'Précédente'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!nav.next}
+                        title={nav.next ? `Salle suivante : ${nav.next.name}` : 'Dernière salle'}
+                        onClick={() => nav.next && selectAndCentreRoom(nav.next.roomId)}
+                        className={`${cls} justify-end`}
+                      >
+                        <span className="truncate">{nav.next ? short(nav.next.name) : 'Suivante'}</span>
+                        <span className="shrink-0">›</span>
+                      </button>
+                    </div>
+                  );
+                })()}
+
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
@@ -1934,12 +1983,17 @@ export const WorldAtlasPanel: React.FC<WorldAtlasPanelProps> = ({
                     </div>
                     {touchingNeighbors.map(({ room: nb, side, openCount }) => (
                       <div key={nb.level.id} className="p-2 rounded bg-[#080d1e] border border-[#253162] flex items-center justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="text-[11px] font-semibold text-white truncate">{nb.level.name}</div>
+                        <button
+                          type="button"
+                          title={`Aller à « ${nb.level.name} »`}
+                          onClick={() => selectAndCentreRoom(nb.level.id)}
+                          className="min-w-0 text-left cursor-pointer group"
+                        >
+                          <div className="text-[11px] font-semibold text-white truncate group-hover:text-[#8affc8]">{nb.level.name}</div>
                           <div className="text-[9.5px] font-mono-tabular text-[#8d9ec9]">
                             {side} · {openCount > 0 ? <span className="text-[#8affc8]">Ouvert ({openCount}c)</span> : <span className="text-[#ff6a98]">Mur fermé</span>}
                           </div>
-                        </div>
+                        </button>
                         <button
                           type="button"
                           onClick={() => {

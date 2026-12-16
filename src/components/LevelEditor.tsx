@@ -70,6 +70,8 @@ import { GravityRenderer } from '../game/renderer';
 import {
   autoAlignNeighborBorders,
   getRoomEdgeNeighbors,
+  roomNavigation,
+  ROOM_NAV_ARROW,
   resizeWorldRoom,
   syncCellAcrossTouchingBorder,
 } from '../game/worldSchema';
@@ -662,6 +664,8 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
 
   const [resizeCols, setResizeCols] = useState(level.cols);
   const [resizeRows, setResizeRows] = useState(level.rows);
+  // Asked on Apply Resize: which side the added (or removed) columns and rows go on.
+  const [resizeAsk, setResizeAsk] = useState<{ x: 'left' | 'right'; y: 'top' | 'bottom' } | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [jsonModalOpen, setJsonModalOpen] = useState(false);
   const [jsonText, setJsonText] = useState('');
@@ -1958,19 +1962,111 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
                 </div>
                 <button
                   type="button"
-                  onClick={() => {
-                    if (workingWorld) {
-                      handleApplyWorldChange(resizeWorldRoom(workingWorld, level.id, resizeCols, resizeRows));
-                      flashNotice(`Zone redimensionnée (${resizeCols}×${resizeRows}) — passages préservés & voisins décalés`);
-                    } else {
-                      commitLevel(resizeLevel(level, resizeCols, resizeRows));
-                      flashNotice(`Resized grid to ${resizeCols}×${resizeRows}`);
-                    }
-                  }}
+                  disabled={resizeCols === level.cols && resizeRows === level.rows}
+                  onClick={() => setResizeAsk({ x: 'right', y: 'bottom' })}
                   className="w-full py-1.5 rounded-md bg-[#18234a] border border-[#3f4e8c] text-xs font-display font-semibold uppercase tracking-wider text-white hover:border-[#8affc8] cursor-pointer"
                 >
                   Apply Resize
                 </button>
+                {resizeAsk && (() => {
+                  const cols = Math.max(MIN_COLS, Math.min(MAX_COLS, Math.round(resizeCols)));
+                  const rows = Math.max(MIN_ROWS, Math.min(MAX_ROWS, Math.round(resizeRows)));
+                  const dC = cols - level.cols;
+                  const dR = rows - level.rows;
+                  const apply = () => {
+                    const sides = { x: resizeAsk.x, y: resizeAsk.y };
+                    if (workingWorld) {
+                      handleApplyWorldChange(resizeWorldRoom(workingWorld, level.id, cols, rows, sides));
+                    } else {
+                      commitLevel(resizeLevel(level, cols, rows, sides));
+                    }
+                    const where = [
+                      dC !== 0 ? `${Math.abs(dC)} col. ${sides.x === 'left' ? 'à gauche' : 'à droite'}` : '',
+                      dR !== 0 ? `${Math.abs(dR)} lig. ${sides.y === 'top' ? 'en haut' : 'en bas'}` : '',
+                    ].filter(Boolean).join(', ');
+                    flashNotice(`Salle ${cols}×${rows} (${dC >= 0 && dR >= 0 ? 'ajout' : 'modif.'} : ${where})`);
+                    setResizeAsk(null);
+                  };
+                  const choice = (active: boolean) =>
+                    `flex-1 py-1.5 rounded border text-[11px] font-display font-semibold cursor-pointer ${
+                      active ? 'bg-[#8affc8] border-[#8affc8] text-[#07131e]' : 'bg-[#101630] border-[#2d3869] text-[#c5d4f5] hover:border-[#8affc8]'
+                    }`;
+                  // Little map of the room: the current part, and a green band where space is added (red: removed).
+                  const W = 120;
+                  const H = 72;
+                  const sx = W / Math.max(cols, level.cols);
+                  const sy = H / Math.max(rows, level.rows);
+                  const oldX = resizeAsk.x === 'left' && dC > 0 ? dC * sx : 0;
+                  const oldY = resizeAsk.y === 'top' && dR > 0 ? dR * sy : 0;
+                  const newX = resizeAsk.x === 'left' && dC < 0 ? -dC * sx : 0;
+                  const newY = resizeAsk.y === 'top' && dR < 0 ? -dR * sy : 0;
+                  return (
+                    <div role="dialog" aria-label="Où redimensionner la salle" className="mt-2 p-2.5 rounded-lg bg-[#0b1024] border border-[#8affc8]/60 space-y-2">
+                      <div className="text-[11px] font-display font-bold text-white">
+                        {level.cols}×{level.rows} → {cols}×{rows}
+                      </div>
+                      {dC !== 0 && (
+                        <div className="space-y-1">
+                          <div className="text-[10.5px] text-[#9bb0dc]">
+                            {dC > 0 ? `Ajouter ${dC} colonne${dC > 1 ? 's' : ''}` : `Retirer ${-dC} colonne${-dC > 1 ? 's' : ''}`} :
+                          </div>
+                          <div className="flex gap-1.5">
+                            <button type="button" className={choice(resizeAsk.x === 'left')} onClick={() => setResizeAsk({ ...resizeAsk, x: 'left' })}>
+                              ← À gauche
+                            </button>
+                            <button type="button" className={choice(resizeAsk.x === 'right')} onClick={() => setResizeAsk({ ...resizeAsk, x: 'right' })}>
+                              À droite →
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                      {dR !== 0 && (
+                        <div className="space-y-1">
+                          <div className="text-[10.5px] text-[#9bb0dc]">
+                            {dR > 0 ? `Ajouter ${dR} ligne${dR > 1 ? 's' : ''}` : `Retirer ${-dR} ligne${-dR > 1 ? 's' : ''}`} :
+                          </div>
+                          <div className="flex gap-1.5">
+                            <button type="button" className={choice(resizeAsk.y === 'top')} onClick={() => setResizeAsk({ ...resizeAsk, y: 'top' })}>
+                              ↑ En haut
+                            </button>
+                            <button type="button" className={choice(resizeAsk.y === 'bottom')} onClick={() => setResizeAsk({ ...resizeAsk, y: 'bottom' })}>
+                              En bas ↓
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                      <svg viewBox={`-2 -2 ${W + 4} ${H + 4}`} className="w-full h-16" aria-hidden="true">
+                        {/* green: added, red: removed, blue: what stays */}
+                        <rect x={newX} y={newY} width={cols * sx} height={rows * sy} fill="rgba(138,255,200,0.35)" stroke="#8affc8" strokeWidth="1" strokeDasharray="3 2" />
+                        <rect x={oldX} y={oldY} width={level.cols * sx} height={level.rows * sy} fill="rgba(255,62,127,0.35)" stroke="#57d2ff" strokeWidth="1" />
+                        <rect
+                          x={Math.max(oldX, newX)}
+                          y={Math.max(oldY, newY)}
+                          width={Math.min(oldX + level.cols * sx, newX + cols * sx) - Math.max(oldX, newX)}
+                          height={Math.min(oldY + level.rows * sy, newY + rows * sy) - Math.max(oldY, newY)}
+                          fill="#18244d"
+                        />
+                      </svg>
+                      <div className="flex gap-1.5">
+                        <button
+                          type="button"
+                          data-start="true"
+                          onClick={apply}
+                          className="flex-1 py-1.5 rounded bg-[#8affc8] text-[#07131e] text-[11px] font-display font-bold uppercase cursor-pointer hover:bg-[#a6ffd6]"
+                        >
+                          Appliquer
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setResizeAsk(null)}
+                          className="flex-1 py-1.5 rounded bg-[#141a36] border border-[#323e73] text-[#c5d4f5] text-[11px] font-display font-semibold uppercase cursor-pointer hover:text-white"
+                        >
+                          Annuler
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* Abilities */}
@@ -2771,20 +2867,42 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
                     Sync Borders
                   </button>
                 )}
-                {currentNeighbors.map((nb) => {
-                  const shortNb = nb.roomName.includes('—') ? nb.roomName.split('—').slice(1).join('—').trim() : nb.roomName;
+                {(() => {
+                  // Previous / next in the world's order (across chapter airlocks too), then any other
+                  // touching room, each with the arrow of the side it is on.
+                  const nav = roomNavigation(workingWorld, level.id);
+                  const shortName = (name: string) => (name.includes('—') ? name.split('—').slice(1).join('—').trim() : name);
+                  const go = (id: string) => loadRoomIntoEditor(workingWorld, id, true);
+                  const navCls =
+                    'px-2 py-0.5 rounded bg-[#142042] border border-[#57d2ff]/50 text-[10px] font-mono-tabular text-[#c8eaff] hover:border-[#8affc8] cursor-pointer max-w-[170px] truncate disabled:opacity-35 disabled:cursor-default';
                   return (
-                    <button
-                      key={nb.roomId}
-                      type="button"
-                      title={nb.roomName}
-                      onClick={() => loadRoomIntoEditor(workingWorld, nb.roomId, true)}
-                      className="px-2 py-0.5 rounded bg-[#142042] border border-[#57d2ff]/50 text-[10px] font-mono-tabular text-[#c8eaff] hover:border-[#8affc8] cursor-pointer max-w-[140px] truncate"
-                    >
-                      → {shortNb}
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        disabled={!nav.prev}
+                        title={nav.prev ? `Salle précédente : ${nav.prev.name}` : 'Première salle'}
+                        onClick={() => nav.prev && go(nav.prev.roomId)}
+                        className={navCls}
+                      >
+                        ‹ {nav.prev ? shortName(nav.prev.name) : 'Précédente'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!nav.next}
+                        title={nav.next ? `Salle suivante : ${nav.next.name}` : 'Dernière salle'}
+                        onClick={() => nav.next && go(nav.next.roomId)}
+                        className={navCls}
+                      >
+                        {nav.next ? shortName(nav.next.name) : 'Suivante'} ›
+                      </button>
+                      {nav.others.map((nb) => (
+                        <button key={nb.roomId} type="button" title={nb.name} onClick={() => go(nb.roomId)} className={navCls}>
+                          {nb.dir ? ROOM_NAV_ARROW[nb.dir] : '⇢'} {shortName(nb.name)}
+                        </button>
+                      ))}
+                    </>
                   );
-                })}
+                })()}
                 {specialLinks.map((ent) => {
                   const active = selectedLinkEntId === ent.id;
                   return (

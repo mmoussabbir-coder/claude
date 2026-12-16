@@ -4,6 +4,7 @@ import {
   nextEntityId,
   parseLevelJson,
   resizeLevel,
+  type ResizeSides,
   serializeLevelJson,
   validateLevel,
 } from './levelSchema';
@@ -152,6 +153,51 @@ export function getRoomEdgeNeighbors(world: WorldData, roomId: string): EdgeNeig
     }
   }
   return out;
+}
+
+export type RoomNavDir = 'left' | 'right' | 'up' | 'down';
+
+export interface RoomNavLink {
+  roomId: string;
+  name: string;
+  /** Side of the current room it touches; null when it does not touch (across a chapter airlock). */
+  dir: RoomNavDir | null;
+}
+
+/** The arrow for a side, for buttons. */
+export const ROOM_NAV_ARROW: Record<RoomNavDir, string> = { left: '←', right: '→', up: '↑', down: '↓' };
+
+/**
+ * Where the editor can go from a room: the previous and next rooms in the world's order (the campaign
+ * order, so across chapter airlocks too) and every other room touching it, each with its side.
+ */
+export function roomNavigation(
+  world: WorldData,
+  roomId: string
+): { prev: RoomNavLink | null; next: RoomNavLink | null; others: RoomNavLink[] } {
+  const idx = world.rooms.findIndex((r) => r.level.id === roomId);
+  if (idx < 0) return { prev: null, next: null, others: [] };
+  const cur = world.rooms[idx];
+  const sideOf = (r: WorldRoom): RoomNavDir | null => {
+    const rowsMeet = cur.worldRow < r.worldRow + r.level.rows && cur.worldRow + cur.level.rows > r.worldRow;
+    const colsMeet = cur.worldCol < r.worldCol + r.level.cols && cur.worldCol + cur.level.cols > r.worldCol;
+    if (rowsMeet && cur.worldCol + cur.level.cols === r.worldCol) return 'right';
+    if (rowsMeet && r.worldCol + r.level.cols === cur.worldCol) return 'left';
+    if (colsMeet && cur.worldRow + cur.level.rows === r.worldRow) return 'down';
+    if (colsMeet && r.worldRow + r.level.rows === cur.worldRow) return 'up';
+    return null;
+  };
+  const link = (r: WorldRoom | undefined): RoomNavLink | null =>
+    r ? { roomId: r.level.id, name: r.level.name, dir: sideOf(r) } : null;
+  const prev = link(world.rooms[idx - 1]);
+  const next = link(world.rooms[idx + 1]);
+  const others: RoomNavLink[] = [];
+  for (const r of world.rooms) {
+    if (r === cur || r.level.id === prev?.roomId || r.level.id === next?.roomId) continue;
+    const dir = sideOf(r);
+    if (dir) others.push({ roomId: r.level.id, name: r.level.name, dir });
+  }
+  return { prev, next, others };
 }
 
 /** Resolves an exact continuous border crossing from activeRoom across exitEdge at global pixel (globalX, globalY). */
@@ -321,14 +367,17 @@ export function syncCellAcrossTouchingBorder(
 }
 
 /**
- * Resizes a room inside World Studio WITHOUT sealing carved border openings,
- * shifting connected East/South rooms by (dCols, dRows) so seams stay flush & open.
+ * Resizes a room inside World Studio WITHOUT sealing carved border openings. Columns go on the side
+ * `sides.x` names and rows on `sides.y` (right / bottom by default). The room's world position follows
+ * (growing on the left moves its left edge left), and the rooms beyond that edge shift by the same
+ * amount so seams stay flush & open.
  */
 export function resizeWorldRoom(
   world: WorldData,
   roomId: string,
   newCols: number,
-  newRows: number
+  newRows: number,
+  sides: ResizeSides = {}
 ): WorldData {
   const next = cloneWorld(world);
   const idx = next.rooms.findIndex((r) => r.level.id === roomId);
@@ -337,32 +386,45 @@ export function resizeWorldRoom(
   const target = next.rooms[idx];
   const prevCols = target.level.cols;
   const prevRows = target.level.rows;
+  const prevLeft = target.worldCol;
+  const prevTop = target.worldRow;
   const prevRight = target.worldCol + prevCols;
   const prevBottom = target.worldRow + prevRows;
 
   const resized = resizeLevel(target.level, newCols, newRows, {
     preserveOpenBorders: true,
     worldMode: true,
+    ...sides,
   });
   const dCols = resized.cols - prevCols;
   const dRows = resized.rows - prevRows;
   target.level = resized;
 
   if (dCols !== 0) {
-    for (let i = 0; i < next.rooms.length; i++) {
-      if (i === idx) continue;
-      const r = next.rooms[i];
-      if (r.worldCol >= prevRight) {
-        r.worldCol += dCols;
+    if (sides.x === 'left') {
+      target.worldCol -= dCols;
+      for (let i = 0; i < next.rooms.length; i++) {
+        const r = next.rooms[i];
+        if (i !== idx && r.worldCol + r.level.cols <= prevLeft) r.worldCol -= dCols;
+      }
+    } else {
+      for (let i = 0; i < next.rooms.length; i++) {
+        const r = next.rooms[i];
+        if (i !== idx && r.worldCol >= prevRight) r.worldCol += dCols;
       }
     }
   }
   if (dRows !== 0) {
-    for (let i = 0; i < next.rooms.length; i++) {
-      if (i === idx) continue;
-      const r = next.rooms[i];
-      if (r.worldRow >= prevBottom) {
-        r.worldRow += dRows;
+    if (sides.y === 'top') {
+      target.worldRow -= dRows;
+      for (let i = 0; i < next.rooms.length; i++) {
+        const r = next.rooms[i];
+        if (i !== idx && r.worldRow + r.level.rows <= prevTop) r.worldRow -= dRows;
+      }
+    } else {
+      for (let i = 0; i < next.rooms.length; i++) {
+        const r = next.rooms[i];
+        if (i !== idx && r.worldRow >= prevBottom) r.worldRow += dRows;
       }
     }
   }
@@ -370,7 +432,6 @@ export function resizeWorldRoom(
   next.updatedAt = Date.now();
   return autoAlignNeighborBorders(next, roomId);
 }
-
 /**
  * Smart 1-click Hollow Knight Room Expander: appends a room flush against `side` of `sourceRoomId`
  * and carves a matching open walkable corridor/shaft right through both touching walls.

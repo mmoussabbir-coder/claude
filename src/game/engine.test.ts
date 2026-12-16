@@ -28,6 +28,7 @@ import {
 import { GameSimulation, InputState } from './simulation';
 import { computeDialogueCharAudio, getBiomeMusicProfile, getCutsceneVoiceProfile } from './audio';
 import { evaluateGamepadSnapshot, mergeControlInputs, padFamilyOf, padKeyCap, resolveKeyboardAction } from './controls';
+import { createProtocolWorld } from './worlds/protocolWorld';
 import { pickInDirection } from './padMenu';
 import { computeRoomPreviewSignature } from './renderer';
 import { PALETTE_ITEMS, TILE_SIZE, TileType, WireType } from './types';
@@ -50,6 +51,7 @@ import {
   importLevelIntoWorld,
   parseWorldJson,
   resizeWorldRoom,
+  roomNavigation,
   roomsOverlap,
   serializeWorldJson,
   syncCellAcrossTouchingBorder,
@@ -3966,6 +3968,57 @@ test('resizeWorldRoom keeps open passages unsealed and shifts touching neighbor 
     conns.some((c) => c.roomAId === r1After.level.id && c.roomBId === r2After.level.id && c.openCount > 0),
     'Room 1 <-> Room 2 open passage must stay aligned & open after resizing Room 1'
   );
+});
+
+test('Resizing a room: you choose the side; growing on the left or the top shifts the content over', () => {
+  const lvl = createEmptyLevel('Sides', 0, 20, 12);
+  lvl.tiles[5][7] = TileType.CRACK;
+  lvl.entities = [{ id: 'sp', kind: 'spawn', col: 3, row: 9 }, { id: 'sh', kind: 'shard', col: 7, row: 4 }];
+  // Default: right / bottom, nothing moves.
+  const plain = resizeLevel(lvl, 24, 15);
+  assert.equal(plain.tiles[5][7], TileType.CRACK);
+  // Left / top: everything moves by the added amount.
+  const lt = resizeLevel(lvl, 24, 15, { x: 'left', y: 'top' });
+  assert.equal(lt.cols, 24);
+  assert.equal(lt.rows, 15);
+  assert.equal(lt.tiles[5 + 3][7 + 4], TileType.CRACK, 'tile moved with the content');
+  assert.deepEqual(lt.entities.find((e) => e.id === 'sh')!, { id: 'sh', kind: 'shard', col: 11, row: 7 });
+  assert.equal(lt.tiles[1][1], TileType.AIR, 'the added space is empty');
+  assert.equal(lt.tiles[0][5], TileType.SOLID, 'and walled on its new edge');
+  // Shrinking from the left takes the columns off the left side.
+  const cut = resizeLevel(lvl, 16, 12, { x: 'left' });
+  assert.equal(cut.tiles[5][3], TileType.CRACK);
+  assert.equal(cut.entities.find((e) => e.id === 'sh')!.col, 3);
+
+  // In a world, the room grows toward the chosen side and the rooms beyond that edge follow.
+  const world = createStarterWorld();
+  const [r1, r2] = world.rooms;
+  const grown = resizeWorldRoom(world, r2.level.id, r2.level.cols + 5, r2.level.rows + 3, { x: 'left', y: 'top' });
+  const r2After = grown.rooms.find((r) => r.level.id === r2.level.id)!;
+  const r1After = grown.rooms.find((r) => r.level.id === r1.level.id)!;
+  assert.equal(r2After.worldCol, r2.worldCol - 5, 'its left edge moved left');
+  assert.equal(r2After.worldRow, r2.worldRow - 3, 'its top edge moved up');
+  assert.equal(r1After.worldCol + r1After.level.cols, r2After.worldCol, 'the room on its left still touches it');
+  // A world room without a spawn does not get one (it used to land inside the floor).
+  const campaign = createProtocolWorld();
+  const dashRoom = campaign.rooms.find((r) => r.level.id === 'pw_c3_dash')!;
+  assert.equal(dashRoom.level.entities.some((e) => e.kind === 'spawn'), false);
+  const taller = resizeWorldRoom(campaign, 'pw_c3_dash', dashRoom.level.cols, dashRoom.level.rows + 4, { y: 'top' });
+  assert.equal(taller.rooms.find((r) => r.level.id === 'pw_c3_dash')!.level.entities.some((e) => e.kind === 'spawn'), false);
+});
+
+test('Editor navigation: previous and next room in the world order, across chapter airlocks too', () => {
+  const world = createProtocolWorld();
+  const shaft = roomNavigation(world, 'pw_h11_puits');
+  assert.equal(shaft.prev?.roomId, 'pw_h10_verrou');
+  assert.equal(shaft.next?.roomId, 'pw_h12_examen');
+  assert.ok(shaft.prev?.dir, 'the previous room touches it, with a side');
+  const edge = roomNavigation(world, 'pw_h1_lisiere');
+  assert.equal(edge.prev?.roomId, 'pw_g13_baie', 'the chapter before, through the airlock');
+  assert.equal(edge.prev?.dir, null, 'not touching: across the airlock');
+  const first = roomNavigation(world, world.rooms[0].level.id);
+  assert.equal(first.prev, null);
+  assert.equal(first.next?.roomId, world.rooms[1].level.id);
 });
 
 test('compileWorldToContinuousPlayfield runs entire world in one real-time simulation with zero room reloads', () => {

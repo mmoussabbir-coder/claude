@@ -108,11 +108,22 @@ export function cloneLevel(level: LevelData): LevelData {
   };
 }
 
+/** Which edge a resize adds columns / rows to (or takes them from when shrinking). */
+export interface ResizeSides {
+  x?: 'left' | 'right';
+  y?: 'top' | 'bottom';
+}
+
+/**
+ * Resizes a level. Columns are added to (or removed from) the side `opts.x` names, rows the side
+ * `opts.y` names; right and bottom by default. The content, entities and open border passages move
+ * with it, so growing on the left or the top shifts everything over.
+ */
 export function resizeLevel(
   level: LevelData,
   newCols: number,
   newRows: number,
-  opts?: { preserveOpenBorders?: boolean; worldMode?: boolean }
+  opts?: { preserveOpenBorders?: boolean; worldMode?: boolean } & ResizeSides
 ): LevelData {
   const cols = Math.max(MIN_COLS, Math.min(MAX_COLS, Math.round(newCols)));
   const rows = Math.max(MIN_ROWS, Math.min(MAX_ROWS, Math.round(newRows)));
@@ -121,12 +132,17 @@ export function resizeLevel(
   const wires: number[][] = [];
   const rotations: number[][] = [];
   const preserveBorders = Boolean(opts?.preserveOpenBorders);
+  // Offset of the old grid inside the new one.
+  const offC = opts?.x === 'left' ? cols - level.cols : 0;
+  const offR = opts?.y === 'top' ? rows - level.rows : 0;
 
   for (let r = 0; r < rows; r++) {
     const tRow: number[] = [];
     const wRow: number[] = [];
     const rRow: number[] = [];
+    const sr = r - offR;
     for (let c = 0; c < cols; c++) {
+      const sc = c - offC;
       const isCorner = (r === 0 || r === rows - 1) && (c === 0 || c === cols - 1);
       const isNewBorder = r === 0 || r === rows - 1 || c === 0 || c === cols - 1;
       if (isNewBorder) {
@@ -134,19 +150,20 @@ export function resizeLevel(
         let keptWire: number = WireType.NONE;
         let keptRot = 0;
         if (preserveBorders && !isCorner) {
+          // The old border cell on the same side, level with this one.
           let srcR = -1;
           let srcC = -1;
-          if (c === 0 && r > 0 && r < level.rows - 1) {
+          if (c === 0 && sr > 0 && sr < level.rows - 1) {
             srcC = 0;
-            srcR = r;
-          } else if (c === cols - 1 && r > 0 && r < level.rows - 1) {
+            srcR = sr;
+          } else if (c === cols - 1 && sr > 0 && sr < level.rows - 1) {
             srcC = level.cols - 1;
-            srcR = r;
-          } else if (r === 0 && c > 0 && c < level.cols - 1) {
-            srcC = c;
+            srcR = sr;
+          } else if (r === 0 && sc > 0 && sc < level.cols - 1) {
+            srcC = sc;
             srcR = 0;
-          } else if (r === rows - 1 && c > 0 && c < level.cols - 1) {
-            srcC = c;
+          } else if (r === rows - 1 && sc > 0 && sc < level.cols - 1) {
+            srcC = sc;
             srcR = level.rows - 1;
           }
           if (srcR >= 0 && srcC >= 0 && isPassableBorderTile(level.tiles[srcR][srcC])) {
@@ -158,10 +175,10 @@ export function resizeLevel(
         tRow.push(keptTile);
         wRow.push(keptWire);
         rRow.push(keptRot);
-      } else if (r < level.rows - 1 && c < level.cols - 1 && r > 0 && c > 0) {
-        tRow.push(level.tiles[r][c]);
-        wRow.push(level.wires[r][c]);
-        rRow.push(srcRot[r][c]);
+      } else if (sr > 0 && sc > 0 && sr < level.rows - 1 && sc < level.cols - 1) {
+        tRow.push(level.tiles[sr][sc]);
+        wRow.push(level.wires[sr][sc]);
+        rRow.push(srcRot[sr][sc]);
       } else {
         tRow.push(TileType.AIR);
         wRow.push(WireType.NONE);
@@ -174,12 +191,24 @@ export function resizeLevel(
   }
 
   const entities = level.entities
-    .filter((e) => e.col >= 1 && e.col <= cols - 2 && e.row >= 1 && e.row <= rows - 2)
-    .map((e) => ({ ...e }));
+    .map((e) => ({ ...e, col: e.col + offC, row: e.row + offR }))
+    .filter((e) => e.col >= 1 && e.col <= cols - 2 && e.row >= 1 && e.row <= rows - 2);
 
-  // Keep Spawn and (in standalone mode) Exit inside bounds if they were clipped
-  if (!entities.some((e) => e.kind === 'spawn')) {
-    entities.push({ id: nextEntityId('spawn'), kind: 'spawn', col: 2, row: Math.max(1, rows - 3) });
+  // Keep Spawn and (in standalone mode) Exit inside bounds if they were clipped. A world room only
+  // gets a spawn back if it had one (the start room): the others have none and must not get one.
+  const hadSpawn = level.entities.some((e) => e.kind === 'spawn');
+  if ((!opts?.worldMode || hadSpawn) && !entities.some((e) => e.kind === 'spawn')) {
+    // First free cell standing on something solid, from the left; else the old default spot.
+    let spot = { col: 2, row: Math.max(1, rows - 3) };
+    search: for (let c = 2; c < cols - 1; c++) {
+      for (let r = rows - 3; r >= 1; r--) {
+        if (tiles[r][c] === TileType.AIR && tiles[r - 1]?.[c] === TileType.AIR && tiles[r + 1][c] === TileType.SOLID) {
+          spot = { col: c, row: r };
+          break search;
+        }
+      }
+    }
+    entities.push({ id: nextEntityId('spawn'), kind: 'spawn', ...spot });
   }
   if (!opts?.worldMode && !entities.some((e) => e.kind === 'exit')) {
     entities.push({ id: nextEntityId('exit'), kind: 'exit', col: Math.max(1, cols - 3), row: Math.max(1, rows - 3) });
@@ -196,7 +225,6 @@ export function resizeLevel(
     updatedAt: Date.now(),
   };
 }
-
 function isPassableBorderTile(t: number): boolean {
   return (
     t === TileType.AIR ||
