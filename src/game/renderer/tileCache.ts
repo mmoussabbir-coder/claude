@@ -7,6 +7,7 @@ import { LevelData, Rotation, TILE_SIZE, TileType, ZONES, ZoneTheme } from '../t
 import { dreamEdgeMask } from './dreamEdges';
 import type { GravityRenderer } from '../renderer';
 import { coordHash } from './helpers';
+import { tileReach } from '../reach';
 
 export function traceChamfer(this: GravityRenderer, 
   ctx: CanvasRenderingContext2D,
@@ -701,7 +702,7 @@ export function drawNeighborRoomsLive(this: GravityRenderer,
         } else if (t === TileType.TESLA_NODE) {
           this.drawTeslaNodeTile(ctx, x, y, sim.worldTime, false);
         } else if (t === TileType.CRYO_PISTON) {
-          this.drawCryoPistonTile(ctx, x, y, rot, waterFrozen ? 1 : 0, 3, sim.worldTime, false);
+          this.drawCryoPistonTile(ctx, x, y, rot, waterFrozen ? 1 : 0, tileReach(t, nb.rotations?.[r]?.[c]), sim.worldTime, false);
         } else if (t === TileType.KINETIC_MEM) {
           this.drawKineticMemTile(ctx, x, y, sim.worldTime, null);
         }

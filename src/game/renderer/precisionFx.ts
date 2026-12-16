@@ -7,6 +7,7 @@ import { StoryProp, TILE_SIZE, TileType, ZONES } from '../types';
 import type { GravityRenderer } from '../renderer';
 import { clamp } from './helpers';
 import { t as tr } from '../i18n';
+import { WIND_REACH, tileReach } from '../reach';
 
 /* ------------------------------------------------------------ crystals */
 
@@ -317,14 +318,16 @@ export function drawZeroGFieldsUnlit(
   const r1 = Math.min(rows - 1, Math.ceil((camY + viewH) / TILE_SIZE) + 1);
   const t = sim.worldTime;
   const isEdge = (v: number | undefined) => v !== TileType.ANTIGRAV && v !== TileType.SOLID;
-  for (let r = r0; r <= r1; r++) {
-    for (let col = c0; col <= c1; col++) {
+  // Turbines just off screen still blow into it: look as far out as the longest reach.
+  const m = WIND_REACH.max;
+  for (let r = Math.max(0, r0 - m); r <= Math.min(rows - 1, r1 + m); r++) {
+    for (let col = Math.max(0, c0 - m); col <= Math.min(cols - 1, c1 + m); col++) {
       const tile = tiles[r][col];
       if (tile === TileType.WIND) {
         this.drawWindStream(c, sim, col, r, t);
         continue;
       }
-      if (tile !== TileType.ANTIGRAV) continue;
+      if (tile !== TileType.ANTIGRAV || r < r0 || r > r1 || col < c0 || col > c1) continue;
       const x = col * TILE_SIZE;
       const y = r * TILE_SIZE;
       const pulse = 0.5 + 0.5 * Math.sin(t * 2.4 + (col + r) * 0.35);
@@ -353,11 +356,12 @@ export function drawZeroGFieldsUnlit(
   }
 }
 
-/** Air stream in front of a wind turbine (up to 4 tiles, stopped by solid, ice or another turbine). */
+/** Air stream in front of a wind turbine (its reach, stopped by solid, ice or another turbine). */
 export function drawWindStream(this: GravityRenderer, c: CanvasRenderingContext2D, sim: GameSimulation, col: number, row: number, time: number): void {
   const [dx, dy] = ([[0, -1], [1, 0], [0, 1], [-1, 0]] as const)[(sim.rotations[row]?.[col] ?? 0) & 3];
+  const reachCells = tileReach(TileType.WIND, sim.rotations[row]?.[col]);
   let len = 0;
-  for (let i = 1; i <= 4; i++) {
+  for (let i = 1; i <= reachCells; i++) {
     const tile = sim.tiles[row + dy * i]?.[col + dx * i];
     if (tile === undefined || tile === TileType.SOLID || tile === TileType.ICE || tile === TileType.WIND) break;
     len = i;
@@ -382,7 +386,8 @@ export function drawWindStream(this: GravityRenderer, c: CanvasRenderingContext2
   c.strokeStyle = 'rgba(214, 240, 255, 0.6)';
   c.lineWidth = 1.6;
   c.lineCap = 'round';
-  for (let i = 0; i < 5; i++) {
+  const streaks = Math.max(5, Math.round(len * 1.25));
+  for (let i = 0; i < streaks; i++) {
     const lane = 12 + ((i * 37) % 40);
     const d = (time * 260 + i * 53) % reach;
     c.globalAlpha = 0.25 + 0.6 * (1 - d / reach);

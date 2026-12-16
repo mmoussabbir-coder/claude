@@ -7,6 +7,7 @@ import { LatticeShardState, TetherNodeState } from '../enemyRendererNew';
 import type { GameSimulation, PlayerState, Checkpoint, WorldLoadOptions } from '../simulation';
 import { MAX_PARTICLES } from '../simulation';
 import { clamp } from './helpers';
+import { tileReach } from '../reach';
 
 export function createInitialPlayer(this: GameSimulation): PlayerState {
   return {
@@ -104,6 +105,7 @@ export function createInitialPlayer(this: GameSimulation): PlayerState {
 
 export function loadLevel(this: GameSimulation, level: LevelData, fullReset = true, worldOpts?: WorldLoadOptions): void {
   this.audio?.setDreamHum(false, true);
+  this.audio?.setTeslaCurrent(false, true);
   this.level = cloneLevel(level);
   if (worldOpts?.unlockedAbilities) {
     this.level.abilities = { ...worldOpts.unlockedAbilities };
@@ -318,7 +320,7 @@ export function loadLevel(this: GameSimulation, level: LevelData, fullReset = tr
         this.glassBlocks.push({ col: c, row: r, state: 'solid', timer: 0 });
       } else if (t === TileType.CRYO_PISTON) {
         const rot = ((this.rotations[r]?.[c] ?? 0) & 3) as Rotation;
-        this.cryoPistons.push({ col: c, row: r, rot, maxCells: 3, extProg: 0 });
+        this.cryoPistons.push({ col: c, row: r, rot, maxCells: tileReach(t, this.rotations[r]?.[c]), extProg: 0 });
       } else if (t === TileType.BEAT_A || t === TileType.BEAT_B) {
         this.hasBeatBlocks = true;
       } else if (t === TileType.E_GATE) {
@@ -1429,6 +1431,7 @@ export function smartRespawn(this: GameSimulation): void {
   this.player.slamming = false;
   this.player.inDreamBlock = false;
   this.audio?.setDreamHum(false, true);
+  this.audio?.setTeslaCurrent(false, true);
   this.player.wallSlideDir = 0;
   this.player.wallCoyoteTimer = 0;
   this.player.wallCoyoteDir = 0;
@@ -1578,6 +1581,7 @@ export function triggerCelesteRespawn(this: GameSimulation, restoreFullHp: boole
   p.invuln = 0.95;
   this.audio?.setThrusterHum(false);
   this.audio?.setDreamHum(false, true);
+  this.audio?.setTeslaCurrent(false, true);
   this.audio?.celesteDeath();
   this.addShockwave(p.x, p.y, 135, theme.danger, 440);
   this.spawnParticles(p.x, p.y, 26, theme.danger, 260, 0.45, 3.8, 0);

@@ -33,6 +33,7 @@ import {
 import { computeWiringPower } from './wiring';
 import { isPortalTile, levelPortalNetwork } from './portals';
 import { roomSpawnPoint } from './chapterStats';
+import { WIND_REACH, tileReach } from './reach';
 
 export interface SeamlessConnectionSpan {
   key: string;
@@ -2028,7 +2029,8 @@ export function computeWorldOptimalPath(world: WorldData): WorldOptimalPathResul
         for (let pc = 0; pc < cols; pc++) {
           if (lvl.tiles[pr][pc] !== TileType.CRYO_PISTON) continue;
           const [dx, dy] = pDirs[(lvl.rotations?.[pr]?.[pc] ?? 0) & 3];
-          for (let s = 1; s <= 3; s++) {
+          const reach = tileReach(TileType.CRYO_PISTON, lvl.rotations?.[pr]?.[pc]);
+          for (let s = 1; s <= reach; s++) {
             const nc = pc + dx * s;
             const nr = pr + dy * s;
             if (nc < 0 || nc >= cols || nr < 0 || nr >= rows) break;
@@ -2198,11 +2200,20 @@ export function computeWorldOptimalPath(world: WorldData): WorldOptimalPathResul
         }
 
         // Wind Turbine updraft, Turbo Bumper launch, Dream Block boost, Zip-Track ride & Dash Crystal/Grapple mid-air support
-        const inWindUpdraft =
-          (tHere === TileType.WIND && ((lvl.rotations?.[r]?.[c] ?? 0) & 3) === 0) ||
-          (r + 1 < rows && lvl.tiles[r + 1][c] === TileType.WIND && ((lvl.rotations?.[r + 1]?.[c] ?? 0) & 3) === 0) ||
-          (r + 2 < rows && lvl.tiles[r + 2][c] === TileType.WIND && ((lvl.rotations?.[r + 2]?.[c] ?? 0) & 3) === 0) ||
-          (r + 3 < rows && lvl.tiles[r + 3][c] === TileType.WIND && ((lvl.rotations?.[r + 3]?.[c] ?? 0) & 3) === 0);
+        // An up-turbine below lifts Nova from this cell when the cell is within its reach, less one
+        // (the old fixed reach of 4 looked 3 cells down). Walls between stop the stream.
+        let inWindUpdraft = false;
+        for (let k = 0; k <= WIND_REACH.max - 1 && r + k < rows; k++) {
+          const wt = lvl.tiles[r + k][c];
+          if (wt === TileType.WIND && ((lvl.rotations?.[r + k]?.[c] ?? 0) & 3) === 0) {
+            if (k <= tileReach(TileType.WIND, lvl.rotations?.[r + k]?.[c]) - 1) {
+              inWindUpdraft = true;
+              break;
+            }
+          } else if (k > 0 && !isPassable(c, r + k, sAOpen, sBOpen, gOpen)) {
+            break;
+          }
+        }
         if (inWindUpdraft && r - 1 >= 0 && isPassable(c, r - 1, sAOpen, sBOpen, gOpen)) {
           pushCell(c, r - 1, d + 1, idx);
         }

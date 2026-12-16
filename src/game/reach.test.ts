@@ -1,0 +1,93 @@
+// Reach of wind turbines and cryo pistons: a per-cell studio setting; unset = the old fixed reach.
+
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { applyBrushAt, rotateCellAt } from './editorLogic';
+import { cloneLevel, createEmptyLevel, parseLevelJson, serializeLevelJson } from './levelSchema';
+import { PISTON_REACH, WIND_REACH, tileReach, withReach } from './reach';
+import { GameSimulation, type InputState } from './simulation';
+import { PALETTE_ITEMS, TileType, type LevelData } from './types';
+
+const idle: InputState = { left: false, right: false, up: false, down: false, jumpHeld: false };
+
+test('Reach is stored per cell, kept by the brush, rotation and saves; unset is the old reach', () => {
+  assert.equal(tileReach(TileType.WIND, 0), 4, 'a turbine from before the setting pushes 4 blocks');
+  assert.equal(tileReach(TileType.CRYO_PISTON, 2), 3, 'a piston from before the setting pushes 3 blocks');
+  for (let n = WIND_REACH.min; n <= WIND_REACH.max; n++) assert.equal(tileReach(TileType.WIND, withReach(TileType.WIND, 1, n)), n);
+  for (let n = PISTON_REACH.min; n <= PISTON_REACH.max; n++)
+    assert.equal(tileReach(TileType.CRYO_PISTON, withReach(TileType.CRYO_PISTON, 3, n)), n);
+  assert.equal(withReach(TileType.WIND, 3, 9) & 3, 3, 'the rotation bits are untouched');
+  assert.equal(withReach(TileType.WIND, 2, 4), 2, 'the default is stored as unset');
+  assert.equal(tileReach(TileType.CRYO_PISTON, withReach(TileType.CRYO_PISTON, 0, 99)), PISTON_REACH.max, 'clamped');
+
+  const item = PALETTE_ITEMS.find((p) => p.id === 'tile_wind')!;
+  let lvl = createEmptyLevel('Wind', 0, 20, 10);
+  lvl = applyBrushAt(lvl, 5, 7, item, withReach(TileType.WIND, 0, 9));
+  assert.equal(tileReach(TileType.WIND, lvl.rotations![7][5]), 9, 'the brush stamps the reach');
+  const turned = rotateCellAt(lvl, 5, 7).level;
+  assert.equal(turned.rotations![7][5] & 3, 1, 'the rotate tool turns the turbine');
+  assert.equal(tileReach(TileType.WIND, turned.rotations![7][5]), 9, 'and keeps its reach');
+  assert.equal(tileReach(TileType.WIND, cloneLevel(turned).rotations![7][5]), 9);
+  const parsed = parseLevelJson(serializeLevelJson(turned));
+  assert.ok(parsed.ok);
+  if (parsed.ok) assert.equal(tileReach(TileType.WIND, parsed.level.rotations![7][5]), 9, 'JSON keeps it');
+});
+
+/** An up-turbine on the floor at col 10; Nova held still `above` cells over it. */
+function windLift(reach: number | null, above: number): number {
+  const lvl = createEmptyLevel('Wind', 0, 24, 20);
+  for (let c = 1; c < 23; c++) lvl.tiles[18][c] = TileType.SOLID;
+  lvl.tiles[17][10] = TileType.WIND;
+  lvl.rotations![17][10] = reach === null ? 0 : withReach(TileType.WIND, 0, reach);
+  lvl.entities = lvl.entities.filter((e) => e.kind !== 'spawn' && e.kind !== 'exit');
+  lvl.entities.push({ id: 'sp', kind: 'spawn', col: 3, row: 16 });
+  const sim = new GameSimulation(lvl);
+  sim.step(1 / 60, idle);
+  let vy = 0;
+  for (let i = 0; i < 6; i++) {
+    sim.player.x = 10.5 * 64;
+    sim.player.y = (17 - above + 0.5) * 64;
+    sim.player.vx = 0;
+    sim.player.vy = 0;
+    sim.step(1 / 60, idle);
+    vy = sim.player.vy;
+  }
+  return vy;
+}
+
+test('A turbine pushes Nova over exactly its reach', () => {
+  assert.ok(windLift(null, 4) < 0, 'default: lifted 4 blocks up');
+  assert.ok(windLift(null, 5) > 0, 'default: not 5 blocks up (falls)');
+  assert.ok(windLift(8, 8) < 0, 'reach 8: lifted 8 blocks up');
+  assert.ok(windLift(8, 9) > 0, 'reach 8: not 9');
+  assert.ok(windLift(2, 2) < 0, 'reach 2: lifted 2 blocks up');
+  assert.ok(windLift(2, 3) > 0, 'reach 2: not 3');
+});
+
+/** An up-piston at (10, 17); returns how many cells above it are ice once Cryo is on. */
+function pistonIce(reach: number | null, ceilingRow?: number): number {
+  const lvl: LevelData = createEmptyLevel('Piston', 0, 24, 20);
+  for (let c = 1; c < 23; c++) lvl.tiles[18][c] = TileType.SOLID;
+  lvl.tiles[17][10] = TileType.CRYO_PISTON;
+  lvl.rotations![17][10] = reach === null ? 0 : withReach(TileType.CRYO_PISTON, 0, reach);
+  if (ceilingRow !== undefined) lvl.tiles[ceilingRow][10] = TileType.SOLID;
+  lvl.abilities.freeze = true;
+  lvl.entities = lvl.entities.filter((e) => e.kind !== 'spawn' && e.kind !== 'exit');
+  lvl.entities.push({ id: 'sp', kind: 'spawn', col: 3, row: 16 });
+  const sim = new GameSimulation(lvl);
+  for (let i = 0; i < 40; i++) {
+    sim.player.freezeTimer = 2;
+    sim.step(1 / 60, idle);
+  }
+  let n = 0;
+  for (let r = 16; r >= 1 && sim.cryoPistonSolidSet.has(r * lvl.cols + 10); r--) n++;
+  return n;
+}
+
+test('A cryo piston pushes out as many ice blocks as its reach, stopped by a wall', () => {
+  assert.equal(pistonIce(null), 3, 'default: 3 blocks');
+  assert.equal(pistonIce(1), 1);
+  assert.equal(pistonIce(6), 6);
+  assert.equal(pistonIce(8), 8);
+  assert.equal(pistonIce(6, 13), 3, 'a wall 4 cells up leaves room for 3');
+});

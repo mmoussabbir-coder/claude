@@ -3,6 +3,7 @@ import { cueTracks, type MusicManifest } from './audio/musicCues';
 import { footstepPatch, landPatch, playPatch, SFX, type PatchOptions, type SfxName, type SfxPatch } from './audio/sfxPatches';
 import { WorldAmbience, type AudioFrame } from './audio/worldAmbience';
 import { startDreamHum, type DreamHumVoice } from './audio/dreamHum';
+import { startTeslaCurrent, type TeslaCurrentVoice } from './audio/teslaCurrent';
 
 export interface CutsceneVoiceProfile {
   baseHz: number;
@@ -630,6 +631,7 @@ export class GravityAudioEngine {
   private windHumGain: GainNode | null = null;
   private windLevel = { near: 0, inStream: false };
   private dreamHum: DreamHumVoice | null = null;
+  private teslaCurrent: TeslaCurrentVoice | null = null;
   private timer: number | null = null;
   private step = 0;
   private zone: ZoneId = 4;
@@ -889,7 +891,10 @@ export class GravityAudioEngine {
 
   public setMuted(m: boolean): void {
     this.muted = m;
-    if (m) this.setDreamHum(false, true);
+    if (m) {
+      this.setDreamHum(false, true);
+      this.setTeslaCurrent(false, true);
+    }
     if (this.master && this.ctx) {
       this.master.gain.setTargetAtTime(m ? 0 : 0.78, this.ctx.currentTime, 0.04);
     }
@@ -900,6 +905,7 @@ export class GravityAudioEngine {
     if (paused) {
       this.setThrusterHum(false);
       this.setDreamHum(false);
+      this.setTeslaCurrent(false);
       this.setWindAmbience(0, false);
     }
     if (this.fileBus && this.ctx) {
@@ -922,6 +928,24 @@ export class GravityAudioEngine {
       this.dreamHum = startDreamHum(this.ctx, this.sfxBus, this.noiseBuffer);
     } catch {
       this.dreamHum = null;
+    }
+  }
+
+  /**
+   * Nova as electricity on a Conducteur Tesla wire: on at the entry, off at the exit (fast on a death
+   * or a reload). See audio/teslaCurrent.ts.
+   */
+  public setTeslaCurrent(active: boolean, fast = false): void {
+    if (!active) {
+      this.teslaCurrent?.stop(fast);
+      this.teslaCurrent = null;
+      return;
+    }
+    if (this.teslaCurrent || !this.ctx || !this.sfxBus || this.muted || this.musicPaused) return;
+    try {
+      this.teslaCurrent = startTeslaCurrent(this.ctx, this.sfxBus, this.noiseBuffer);
+    } catch {
+      this.teslaCurrent = null;
     }
   }
 
@@ -1939,13 +1963,16 @@ export class GravityAudioEngine {
     this.noise(0.09, 0.075, 4600);
   }
 
+  /** Joining a wire: a rising zap, then the current's voice holds until teslaExit. */
   public teslaEnter(): void {
+    this.setTeslaCurrent(true);
     this.softTone(320, 1480, 0.14, 'sawtooth', 0.11, 0, 0.003);
     this.softTone(640, 2100, 0.12, 'triangle', 0.09, 0.02, 0.002);
     this.noise(0.08, 0.07, 4200);
   }
 
   public teslaExit(): void {
+    this.setTeslaCurrent(false);
     this.softTone(920, 1860, 0.16, 'triangle', 0.12, 0, 0.003);
     this.softTone(460, 1180, 0.18, 'sine', 0.095, 0.025, 0.003);
     this.noise(0.11, 0.075, 3400);

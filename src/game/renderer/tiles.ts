@@ -9,6 +9,7 @@ import { clamp, coordHash } from './helpers';
 import { artA, drawArtAOneWay } from './artA';
 import { PORTAL_CHANNELS, readPortal } from '../portals';
 import { tracePortalSymbol } from './portalSymbols';
+import { tileReach } from '../reach';
 
 /* =========================================================================
    HIGH-CRAFT PROCEDURAL TILE RENDERERS (Shared by Playtest & Level Editor)
@@ -1486,16 +1487,21 @@ export function drawTeslaNodeTile(this: GravityRenderer,
   c.restore();
 }
 
-/** Piston Cryo-Dilatant: solid emitter housing + 3x crystalline ice shaft when Cryo Freeze [E] is active */
+/**
+ * Piston Cryo-Dilatant: solid emitter housing + crystalline ice shaft when Cryo Freeze [E] is active.
+ * `reach` = ice blocks it pushes out (one dot each); in the studio `previewCells` outlines where the
+ * ice will go (the reach, cut short by a wall).
+ */
 export function drawCryoPistonTile(this: GravityRenderer, 
   c: CanvasRenderingContext2D,
   x: number,
   y: number,
   rot: Rotation,
   extProg: number,
-  maxCells: number,
+  reach: number,
   time: number,
-  editorPreview = false
+  editorPreview = false,
+  previewCells = reach
 ): void {
   const cx = x + 32;
   const cy = y + 32;
@@ -1503,14 +1509,14 @@ export function drawCryoPistonTile(this: GravityRenderer,
   c.translate(cx, cy);
   c.rotate((rot & 3) * Math.PI * 0.5);
 
-  // Editor 3-tile expansion preview outline
-  if (editorPreview) {
+  // Editor expansion preview outline
+  if (editorPreview && previewCells > 0) {
     c.strokeStyle = 'rgba(125, 211, 252, 0.45)';
     c.fillStyle = 'rgba(56, 189, 248, 0.08)';
     c.lineWidth = 1.6;
     c.setLineDash([6, 5]);
     c.beginPath();
-    c.roundRect(-24, -32 - 3 * TILE_SIZE + 4, 48, 3 * TILE_SIZE - 6, 8);
+    c.roundRect(-24, -32 - previewCells * TILE_SIZE + 4, 48, previewCells * TILE_SIZE - 6, 8);
     c.fill();
     c.stroke();
     c.setLineDash([]);
@@ -1550,11 +1556,14 @@ export function drawCryoPistonTile(this: GravityRenderer,
   c.closePath();
   c.fill();
 
-  // 3x indicator dots at bottom
-  for (let i = -1; i <= 1; i++) {
+  // One indicator dot per ice block of reach, at the bottom
+  const dots = Math.max(1, Math.round(reach));
+  const gap = dots > 1 ? Math.min(11, 40 / (dots - 1)) : 0;
+  const dotR = dots > 5 ? 2.2 : 3;
+  for (let i = 0; i < dots; i++) {
     c.fillStyle = extProg > 0.05 ? '#7dd3fc' : '#1e3a5f';
     c.beginPath();
-    c.arc(i * 11, 21, 3, 0, Math.PI * 2);
+    c.arc((i - (dots - 1) / 2) * gap, 21, dotR, 0, Math.PI * 2);
     c.fill();
   }
 
@@ -2542,6 +2551,8 @@ export function drawSpecialTilesRange(this: GravityRenderer,
         this.drawDreamBlockTile(ctx, x, y, timeSec, dreamEdgeMask(level.tiles, col, r));
       } else if (t === TileType.WIND) {
         this.drawWindTurbineTile(ctx, x, y, rot, timeSec, false);
+        const windReach = tileReach(t, level.rotations?.[r]?.[col]);
+        drawStudioReachPreview(ctx, col, r, rot, studioReachCells(level.tiles, col, r, rot, windReach, WIND_STOPS), windReach, '186, 230, 253');
       } else if (t === TileType.BEAT_A || t === TileType.BEAT_B) {
         const isA = t === TileType.BEAT_A;
         this.drawBeatBlockTile(ctx, x, y, isA, isA, false, timeSec, 0, 1.6);
@@ -2554,10 +2565,83 @@ export function drawSpecialTilesRange(this: GravityRenderer,
       } else if (t === TileType.TESLA_NODE) {
         this.drawTeslaNodeTile(ctx, x, y, timeSec, false);
       } else if (t === TileType.CRYO_PISTON) {
-        this.drawCryoPistonTile(ctx, x, y, rot, 0, 3, timeSec, true);
+        const pistonReach = tileReach(t, level.rotations?.[r]?.[col]);
+        this.drawCryoPistonTile(ctx, x, y, rot, 0, pistonReach, timeSec, true, studioReachCells(level.tiles, col, r, rot, pistonReach, PISTON_STOPS));
       } else if (t === TileType.KINETIC_MEM) {
         this.drawKineticMemTile(ctx, x, y, timeSec, null);
       }
     }
   }
+}
+
+/** What ends a wind stream (as drawn in play) and a piston's ice (as the piston checks it). */
+const WIND_STOPS: ReadonlySet<number> = new Set([TileType.SOLID, TileType.ICE, TileType.WIND]);
+const PISTON_STOPS: ReadonlySet<number> = new Set([
+  TileType.SOLID,
+  TileType.ICE,
+  TileType.CRACK,
+  TileType.SWITCH_TRIG,
+  TileType.ELECTRO_WALL,
+  TileType.CRYO_PISTON,
+  TileType.STICKY,
+]);
+
+/** Cells a turbine or piston at (col, row) really covers in the studio: its reach, cut by a wall. */
+function studioReachCells(tiles: number[][], col: number, row: number, rot: Rotation, reach: number, stops: ReadonlySet<number>): number {
+  const [dx, dy] = ([[0, -1], [1, 0], [0, 1], [-1, 0]] as const)[rot & 3];
+  let n = 0;
+  for (let s = 1; s <= reach; s++) {
+    const t = tiles[row + dy * s]?.[col + dx * s];
+    if (t === undefined || stops.has(t)) break;
+    n = s;
+  }
+  return n;
+}
+
+/**
+ * Studio outline of a turbine's stream: a dashed lane over the cells it reaches, with the count at
+ * its end ("4", or "2/4" when a wall cuts it short).
+ */
+function drawStudioReachPreview(
+  ctx: CanvasRenderingContext2D,
+  col: number,
+  row: number,
+  rot: Rotation,
+  cells: number,
+  reach: number,
+  rgb: string
+): void {
+  const [dx, dy] = ([[0, -1], [1, 0], [0, 1], [-1, 0]] as const)[rot & 3];
+  const T = TILE_SIZE;
+  ctx.save();
+  if (cells > 0) {
+    const x = dx === 0 ? col * T : dx > 0 ? (col + 1) * T : (col - cells) * T;
+    const y = dy === 0 ? row * T : dy > 0 ? (row + 1) * T : (row - cells) * T;
+    const w = dx === 0 ? T : cells * T;
+    const h = dy === 0 ? T : cells * T;
+    ctx.fillStyle = `rgba(${rgb}, 0.06)`;
+    ctx.strokeStyle = `rgba(${rgb}, 0.5)`;
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([6, 5]);
+    ctx.beginPath();
+    ctx.roundRect(x + 6, y + 6, w - 12, h - 12, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  // The count, at the far end of the lane.
+  const ex = (col + 0.5 + dx * (cells + (cells > 0 ? 0 : 0.62))) * T;
+  const ey = (row + 0.5 + dy * (cells + (cells > 0 ? 0 : 0.62))) * T;
+  const label = cells < reach ? `${cells}/${reach}` : `${reach}`;
+  ctx.font = 'bold 13px ui-monospace, monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const tw = ctx.measureText(label).width + 10;
+  ctx.fillStyle = 'rgba(7, 19, 30, 0.82)';
+  ctx.beginPath();
+  ctx.roundRect(ex - tw / 2, ey - 10, tw, 20, 6);
+  ctx.fill();
+  ctx.fillStyle = cells < reach ? '#fbbf24' : `rgb(${rgb})`;
+  ctx.fillText(label, ex, ey + 0.5);
+  ctx.restore();
 }

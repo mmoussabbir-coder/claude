@@ -7,6 +7,7 @@ import type { GameSimulation, InputState } from '../simulation';
 import { clamp } from './helpers';
 import { conveyorSpeed } from '../conveyors';
 import { buildPortalNetwork, collectPortals, isPortalTile, PORTAL_CHANNELS, readPortal, type PortalNetwork, type PortalNode } from '../portals';
+import { WIND_REACH, tileReach } from '../reach';
 
 export function shatterCrackedAt(this: GameSimulation, col: number, row: number): boolean {
   if (col <= 0 || col >= this.level.cols - 1 || row <= 0 || row >= this.level.rows - 1) return false;
@@ -750,7 +751,7 @@ export function updateNewPlatformingBlocks(this: GameSimulation, dt: number, wor
     this.spawnParticles(p.x, p.y, 16, '#a5f3fc', 220, 0.36, 3.4, 0, 'spark');
   }
 
-  // 7. Wind Turbines (4-way directional 5-tile airflow cone — Cryo Freeze [E] stops blades!)
+  // 7. Wind Turbines (4-way directional airflow over the turbine's reach, 4 blocks unless set in the studio — Cryo Freeze [E] stops blades!)
   let inWindStream = false;
   if (!this.isWaterFrozen() && this.outcome === 'none' && p.dashTimer <= 0 && !p.slamming && !this.grappleActive) {
     const windDirs: ReadonlyArray<[number, number, number]> = [
@@ -761,12 +762,17 @@ export function updateNewPlatformingBlocks(this: GameSimulation, dt: number, wor
     ];
     let windApplied = false;
     for (const [dx, dy, rotMatch] of windDirs) {
-      for (let step = 0; step <= 4; step++) {
+      for (let step = 0; step <= WIND_REACH.max; step++) {
         const sc = pCol - dx * step;
         const sr = pRow - dy * step;
         if (sc < 0 || sc >= this.level.cols || sr < 0 || sr >= this.level.rows) break;
         const st = this.tiles[sr][sc];
-        if (st === TileType.WIND && ((this.rotations[sr]?.[sc] ?? 0) & 3) === rotMatch) {
+        // A turbine pushes the blocks of its reach (its own cell is step 0); a farther one may still.
+        if (
+          st === TileType.WIND &&
+          ((this.rotations[sr]?.[sc] ?? 0) & 3) === rotMatch &&
+          step <= tileReach(TileType.WIND, this.rotations[sr]?.[sc])
+        ) {
           if (dx === 0 && dy === -1) {
             p.vy = clamp(p.vy - 2150 * playerDt, -460, 420);
             p.grounded = false;
@@ -834,7 +840,7 @@ export function updateNewPlatformingBlocks(this: GameSimulation, dt: number, wor
     }
   }
 
-  // 9. Cryo-Dilating Pistons (TileType.CRYO_PISTON — expand up to 3 solid crystal-ice tiles when Cryo Freeze [E] is active!)
+  // 9. Cryo-Dilating Pistons (reach set in the studio, 3 by default) (TileType.CRYO_PISTON — expand up to 3 solid crystal-ice tiles when Cryo Freeze [E] is active!)
   if (this.cryoPistons.length > 0) {
     this.cryoPistonSolidSet.clear();
     const frozen = this.isWaterFrozen();
@@ -847,7 +853,8 @@ export function updateNewPlatformingBlocks(this: GameSimulation, dt: number, wor
     for (const cp of this.cryoPistons) {
       const [dx, dy] = pDirs[cp.rot & 3];
       let avail = 0;
-      for (let s = 1; s <= 3; s++) {
+      const reach = tileReach(TileType.CRYO_PISTON, this.rotations[cp.row]?.[cp.col]);
+      for (let s = 1; s <= reach; s++) {
         const nc = cp.col + dx * s;
         const nr = cp.row + dy * s;
         if (nc < 0 || nc >= this.level.cols || nr < 0 || nr >= this.level.rows) break;
@@ -1024,6 +1031,10 @@ export function updateNewPlatformingBlocks(this: GameSimulation, dt: number, wor
       }
     }
   }
+
+  // The current's voice follows the wire ride every frame, so a win, a death or a reload mid-ride
+  // never leaves it buzzing (teslaEnter/teslaExit start and stop it at the right moment).
+  if (this.outcome !== 'none' || !this.teslaSurf) this.audio?.setTeslaCurrent(false);
 
   // 11. Bloc Mémoire Cinétique (TileType.KINETIC_MEM — Pass 1 records velocity vector; Pass 2 / downstream block replays it!)
   if (this.kineticWave) {

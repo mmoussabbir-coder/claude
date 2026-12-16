@@ -10,6 +10,7 @@ import { PORTAL_COOLDOWN } from '../simulation/worldMechanics';
 import type { GravityRenderer } from '../renderer';
 import { clamp } from './helpers';
 import { drawFxEventsWorld } from './precisionOverlays';
+import { tileReach } from '../reach';
 
 export function drawWorldPass3(this: GravityRenderer, 
   c: CanvasRenderingContext2D,
@@ -236,7 +237,7 @@ export function drawWorldPass3(this: GravityRenderer,
         this.drawTeslaNodeTile(c, x, y, sim.worldTime, energized);
       } else if (t === TileType.CRYO_PISTON) {
         const cp = sim.cryoPistons.find((p2) => p2.col === col && p2.row === r);
-        this.drawCryoPistonTile(c, x, y, rot, cp ? cp.extProg : 0, cp ? cp.maxCells : 3, sim.worldTime, false);
+        this.drawCryoPistonTile(c, x, y, rot, cp ? cp.extProg : 0, tileReach(t, sim.rotations[r]?.[col]), sim.worldTime, false);
       } else if (t === TileType.KINETIC_MEM) {
         this.drawKineticMemTile(c, x, y, sim.worldTime, sim.kineticWave);
       }
@@ -248,7 +249,8 @@ export function drawWorldPass3(this: GravityRenderer,
     if (cp.extProg <= 0.02 || cp.maxCells <= 0) continue;
     const cpx = cp.col * TILE_SIZE;
     const cpy = cp.row * TILE_SIZE;
-    if (cpx < vx0 - 220 || cpx > vx1 + 220 || cpy < vy0 - 220 || cpy > vy1 + 220) continue;
+    const shaftReach = (cp.maxCells + 1) * TILE_SIZE;
+    if (cpx < vx0 - shaftReach || cpx > vx1 + shaftReach || cpy < vy0 - shaftReach || cpy > vy1 + shaftReach) continue;
     this.drawCryoPistonShaft(c, cp.col, cp.row, cp.rot, cp.extProg, cp.maxCells, sim.worldTime);
   }
 

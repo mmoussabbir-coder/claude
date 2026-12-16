@@ -50,6 +50,7 @@ import {
   type PortalNetwork,
 } from '../game/portals';
 import { CONVEYOR_SPEEDS, conveyorSpeedCode, withConveyorSpeed } from '../game/conveyors';
+import { PISTON_REACH, WIND_REACH, reachSpec, tileReach, withReach, type ReachSpec } from '../game/reach';
 import { PortalChannelSwatch, PortalSettingsControls, portalLoopSummary, type PortalBrushSettings } from './PortalSettings';
 import type { DraftSummary, StudioWorldChoice } from '../game/studioWorlds';
 import { AutosaveChip, WorldAtlasPanel } from './WorldAtlasPanel';
@@ -679,6 +680,9 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
   const [portalBrush, setPortalBrush] = useState<PortalBrushSettings>({ channel: 0, exitOnly: false, world: false });
   // Speed code the conveyor brush gives the belts it places (see conveyors.ts; 0 = normal).
   const [conveyorBrushSpeed, setConveyorBrushSpeed] = useState(0);
+  // Reach of the wind turbine / cryo piston brush (blocks pushed by the wind, ice blocks pushed out).
+  const [windBrushReach, setWindBrushReach] = useState(WIND_REACH.def);
+  const [pistonBrushReach, setPistonBrushReach] = useState(PISTON_REACH.def);
   // Where each world portal of this room leads ("col,row" → room name, '' = nowhere), for the map overlay.
   const portalTargetsRef = useRef<Map<string, string>>(new Map());
   const [showGrid, setShowGrid] = useState(true);
@@ -762,11 +766,16 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
   // What the brush writes in a cell's rotation: the rotation, or for a portal its packed settings.
   const isConveyorBrush =
     selectedItem.layer === 'tile' && (selectedItem.tileType === TileType.CONVEY_L || selectedItem.tileType === TileType.CONVEY_R);
+  const brushTile = selectedItem.layer === 'tile' ? selectedItem.tileType : undefined;
   const brushValue = isPortalBrush
     ? packPortal({ rot: brushRotation, ...portalBrush })
     : isConveyorBrush
       ? withConveyorSpeed(brushRotation, conveyorBrushSpeed)
-      : brushRotation;
+      : brushTile === TileType.WIND
+        ? withReach(brushTile, brushRotation, windBrushReach)
+        : brushTile === TileType.CRYO_PISTON
+          ? withReach(brushTile, brushRotation, pistonBrushReach)
+          : brushRotation;
 
   // World portals link across rooms: read every room of the world (this one as it is being edited).
   const worldPortalNet = useMemo<PortalNetwork | null>(() => {
@@ -1339,6 +1348,10 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
             setPortalBrush({ channel: s.channel, exitOnly: s.exitOnly, world: s.world });
           } else if (pickedTile === TileType.CONVEY_L || pickedTile === TileType.CONVEY_R) {
             setConveyorBrushSpeed(conveyorSpeedCode(levelRef.current.rotations?.[cell.row]?.[cell.col]));
+          } else if (pickedTile === TileType.WIND) {
+            setWindBrushReach(tileReach(pickedTile, levelRef.current.rotations?.[cell.row]?.[cell.col]));
+          } else if (pickedTile === TileType.CRYO_PISTON) {
+            setPistonBrushReach(tileReach(pickedTile, levelRef.current.rotations?.[cell.row]?.[cell.col]));
           }
         }
         setSelectedCell(null);
@@ -2733,6 +2746,28 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
                   </div>
                 )}
 
+                {(tile === TileType.WIND || tile === TileType.CRYO_PISTON) && (
+                  <div className="pt-2 border-t border-[#222e5c]">
+                    <div className="text-[11px] font-mono-tabular text-[#c9d8f8] mb-1.5">
+                      {tile === TileType.WIND ? 'Portée du vent' : 'Blocs de glace'}
+                    </div>
+                    <ReachPicker
+                      spec={reachSpec(tile)!}
+                      value={tileReach(tile, level.rotations?.[sr]?.[sc])}
+                      unit={tile === TileType.WIND ? 'pousse' : 'glace'}
+                      disabled={isLockedCell}
+                      onPick={(n) => {
+                        if (isLockedCell) return;
+                        const next = cloneLevel(level);
+                        next.rotations![sr][sc] = withReach(tile, next.rotations![sr][sc], n);
+                        next.updatedAt = Date.now();
+                        audioEngine.tubeRotate();
+                        commitLevel(next);
+                      }}
+                    />
+                  </div>
+                )}
+
                 {ent && ent.kind === 'ability_pickup' && (
                   <div className="pt-2 border-t border-[#222e5c]">
                     <label className="block text-[11px] font-mono-tabular text-[#c9d8f8] mb-1">
@@ -3039,6 +3074,25 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
                   </div>
                 )}
 
+                {(selectedItem.tileType === TileType.WIND || selectedItem.tileType === TileType.CRYO_PISTON) && selectedItem.layer === 'tile' && (
+                  <div className="space-y-1.5 pt-2 border-t border-[#222e5c]">
+                    <div className="text-[11px] font-mono-tabular text-[#c9d8f8]">
+                      {selectedItem.tileType === TileType.WIND ? 'Portée du vent' : 'Blocs de glace'}
+                    </div>
+                    <ReachPicker
+                      spec={selectedItem.tileType === TileType.WIND ? WIND_REACH : PISTON_REACH}
+                      value={selectedItem.tileType === TileType.WIND ? windBrushReach : pistonBrushReach}
+                      unit={selectedItem.tileType === TileType.WIND ? 'pousse' : 'glace'}
+                      onPick={(n) => {
+                        audioEngine.init();
+                        audioEngine.tubeRotate();
+                        if (selectedItem.tileType === TileType.WIND) setWindBrushReach(n);
+                        else setPistonBrushReach(n);
+                      }}
+                    />
+                  </div>
+                )}
+
                 <p className="text-[10px] text-[#8d9ec9] leading-snug pt-1 border-t border-[#222e5c]">
                   Réglez avant de poser, ou cliquez molette sur la carte pour inspecter un bloc existant.
                 </p>
@@ -3305,6 +3359,76 @@ function ConveyorSpeedPicker({ code, onPick, disabled = false }: { code: number;
           </button>
         );
       })}
+    </div>
+  );
+}
+
+/**
+ * Reach of a wind turbine or cryo piston (studio brush and inspector): − / + around the count, and a
+ * strip of blocks to click (lit up to the reach). The default reach is marked.
+ */
+function ReachPicker({
+  spec,
+  value,
+  unit,
+  onPick,
+  disabled = false,
+}: {
+  spec: ReachSpec;
+  value: number;
+  unit: 'pousse' | 'glace';
+  onPick: (n: number) => void;
+  disabled?: boolean;
+}) {
+  const accent = unit === 'pousse' ? '#7dd3fc' : '#bae6fd';
+  const step = (d: number) => {
+    const n = Math.max(spec.min, Math.min(spec.max, value + d));
+    if (n !== value) onPick(n);
+  };
+  const btn =
+    'w-7 h-7 rounded border text-[14px] font-bold cursor-pointer disabled:cursor-default disabled:opacity-40 bg-[#121a38] border-[#2c386e] text-[#a9bce6] hover:text-white';
+  const cells = Array.from({ length: spec.max - spec.min + 1 }, (_, i) => spec.min + i);
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center gap-1.5">
+        <button type="button" className={btn} disabled={disabled || value <= spec.min} onClick={() => step(-1)} aria-label="Un bloc de moins">
+          −
+        </button>
+        <div className="flex-1 text-center text-[12px] font-mono-tabular text-white" aria-live="polite">
+          <span className="font-bold" style={{ color: accent }}>
+            {value}
+          </span>{' '}
+          {value > 1 ? 'blocs' : 'bloc'}
+          {value === spec.def && <span className="text-[10px] text-[#8d9ec9]"> · par défaut</span>}
+        </div>
+        <button type="button" className={btn} disabled={disabled || value >= spec.max} onClick={() => step(1)} aria-label="Un bloc de plus">
+          +
+        </button>
+      </div>
+      <div className="flex gap-[3px]" role="radiogroup" aria-label={unit === 'pousse' ? 'Portée du vent' : 'Blocs de glace'}>
+        {cells.map((n) => (
+          <button
+            key={n}
+            type="button"
+            role="radio"
+            aria-checked={n === value}
+            disabled={disabled}
+            title={`${n} ${n > 1 ? 'blocs' : 'bloc'}${n === spec.def ? ' (par défaut)' : ''}`}
+            onClick={() => n !== value && onPick(n)}
+            className="flex-1 h-3.5 rounded-[3px] border cursor-pointer disabled:cursor-default"
+            style={{
+              background: n <= value ? accent : '#121a38',
+              borderColor: n === spec.def ? '#ffffff88' : n <= value ? accent : '#2c386e',
+              opacity: n <= value ? 0.35 + 0.65 * (n / value) : 1,
+            }}
+          />
+        ))}
+      </div>
+      <p className="text-[10px] text-[#8d9ec9] leading-snug">
+        {unit === 'pousse'
+          ? 'Nombre de blocs devant la turbine où le vent pousse Nova.'
+          : 'Nombre de blocs de glace que le piston fait sortir avec Cryo [E].'}
+      </p>
     </div>
   );
 }
