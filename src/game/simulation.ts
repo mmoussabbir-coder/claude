@@ -384,6 +384,8 @@ export interface PlayerState {
   airMomentumTimer: number;
   /** Her speed above a run comes from a belt or a moving platform: it eases back to a run at landing. */
   beltCarry: boolean;
+  /** Her speed above a run comes from a wind stream: kept once she leaves it, easing back on the ground. */
+  windCarry: boolean;
   wallSlideDir: -1 | 0 | 1;
   wallCoyoteTimer: number;
   wallCoyoteDir: -1 | 0 | 1;
@@ -889,6 +891,8 @@ export const ABILITY_LABELS: Record<AbilityKey, { title: string; subtitle: strin
 const INHERITED_MOMENTUM_TIME = 2.5;
 /** Share of belt / platform speed above a run that is left one second after landing (it eases away). */
 const BELT_CARRY_EASE = 0.002;
+/** Same for speed from a wind stream, gentler: about a quarter is left half a second after it starts easing. */
+const WIND_CARRY_EASE = 0.06;
 
 export class GameSimulation {
   public level: LevelData;
@@ -2142,11 +2146,16 @@ export class GameSimulation {
           // Preserve horizontal bounce / platform jump / bunny-hop momentum when steering with the launch
         } else if ((p.bounceLockTimer > 0 || p.airMomentumTimer > 0) && Math.abs(p.vx) > maxSpd) {
           p.vx += ix * acc * (p.airMomentumTimer > 0 ? 0.72 : 0.42) * dt;
-        } else if (p.beltCarry && Math.abs(p.vx) > maxSpd && Math.sign(ix) === Math.sign(p.vx)) {
-          // Speed from a belt or a moving platform, once its timer has run out (at landing): ease back
-          // to a run instead of being cut to it in one frame.
+        } else if (
+          (p.beltCarry || (p.windCarry && !this.windStreamPrev)) &&
+          Math.abs(p.vx) > maxSpd &&
+          Math.sign(ix) === Math.sign(p.vx)
+        ) {
+          // Speed from a belt, a moving platform or a wind stream, once its timer has run out (at
+          // landing): ease back to a run instead of being cut to it in one frame. Inside a stream the
+          // wind keeps its usual push.
           const excess = Math.abs(p.vx) - maxSpd;
-          p.vx = Math.sign(p.vx) * (maxSpd + excess * Math.pow(BELT_CARRY_EASE, dt));
+          p.vx = Math.sign(p.vx) * (maxSpd + excess * Math.pow(p.beltCarry ? BELT_CARRY_EASE : WIND_CARRY_EASE, dt));
         } else {
           p.vx = clamp(p.vx + ix * acc * dt, -maxSpd, maxSpd);
         }
@@ -2165,7 +2174,10 @@ export class GameSimulation {
         p.vx -= Math.sign(p.vx) * fric * dt;
       }
 
-      if (Math.abs(p.vx) <= maxSpd || p.dashTimer > 0) p.beltCarry = false;
+      if (Math.abs(p.vx) <= maxSpd || p.dashTimer > 0) {
+        p.beltCarry = false;
+        p.windCarry = false;
+      }
       const vyCap = p.bounceLockTimer > 0 ? 980 : 860;
       p.vy = clamp(p.vy + 1460 * p.gravDir * dt, -vyCap, vyCap);
 
@@ -2218,6 +2230,9 @@ export class GameSimulation {
             this.spawnParticles(p.x, p.y + p.gravDir * 20, 8, '#38f9d7', 140, 0.26, 2.6, 40, 'spark');
           } else if (p.onSurface === 'ice' && Math.abs(p.vx) > 330) {
             p.airMomentumTimer = 0.52;
+          } else if (p.windCarry && Math.abs(p.vx) > maxSpd) {
+            // Jumping with speed a wind stream gave her: it stays for the whole jump.
+            p.airMomentumTimer = INHERITED_MOMENTUM_TIME;
           }
           p.vy = -650 * p.gravDir + inheritedVy;
           p.ridingPlatVx = 0;

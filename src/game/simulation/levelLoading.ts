@@ -76,6 +76,7 @@ export function createInitialPlayer(this: GameSimulation): PlayerState {
     bounceLockTimer: 0,
     airMomentumTimer: 0,
     beltCarry: false,
+    windCarry: false,
     wallSlideDir: 0,
     wallCoyoteTimer: 0,
     wallCoyoteDir: 0,

@@ -1,11 +1,11 @@
 // The sound of Nova as electricity, riding a Conducteur Tesla wire: a held voice from the moment she
 // joins the wire to the moment she leaves it.
 //
-// Three layers:
-// - a buzz: two detuned sawtooths a fifth apart, band-passed, chopped by a fast flutter (the hum of
-//   current in a line);
-// - a thin high whine with a quick vibrato;
-// - crackle: short high-passed noise ticks at random moments, scheduled a little ahead.
+// Kept soft so a long ride never grates. Three layers:
+// - flow: a breath of band-passed noise whose colour drifts slowly, the rush of the ride;
+// - hum: a quiet fifth (two sines, slightly detuned) gliding up a little as she gathers speed, with
+//   a slow, smooth pulse;
+// - sparks: sparse, short crystal pings on a pentatonic set, at random moments.
 // Leaving fades it out in a few hundredths of a second; the exit zap is a separate one-shot.
 
 export interface TeslaCurrentVoice {
@@ -13,101 +13,97 @@ export interface TeslaCurrentVoice {
   stop(fast?: boolean): void;
 }
 
+/** Spark pitches (Hz): a major pentatonic, so random picks always sound in tune together. */
+const SPARKS = [1760, 1975.5, 2217.5, 2637, 2960, 3520];
+
 export function startTeslaCurrent(ctx: AudioContext, out: AudioNode, noise: AudioBuffer | null): TeslaCurrentVoice {
   const t = ctx.currentTime;
   const sources: AudioScheduledSourceNode[] = [];
 
   const master = ctx.createGain();
   master.gain.setValueAtTime(0.0001, t);
-  master.gain.exponentialRampToValueAtTime(0.1, t + 0.04);
+  master.gain.exponentialRampToValueAtTime(0.1, t + 0.06);
   master.connect(out);
 
-  // Buzz, chopped by a flutter so it sounds like current rather than a synth note.
-  const flutter = ctx.createGain();
-  flutter.gain.value = 0.62;
-  const flutterLfo = ctx.createOscillator();
-  flutterLfo.type = 'square';
-  flutterLfo.frequency.value = 31;
-  const flutterDepth = ctx.createGain();
-  flutterDepth.gain.value = 0.3;
-  flutterLfo.connect(flutterDepth);
-  flutterDepth.connect(flutter.gain);
-  sources.push(flutterLfo);
-
-  const band = ctx.createBiquadFilter();
-  band.type = 'bandpass';
-  band.frequency.value = 1500;
-  band.Q.value = 2.4;
-  band.connect(flutter);
-  flutter.connect(master);
-  const buzz: Array<[number, number, number]> = [
-    [110, -9, 0.42],
-    [110, 11, 0.34],
-    [164.8, 0, 0.26],
-  ];
-  for (const [hz, cents, vol] of buzz) {
-    const o = ctx.createOscillator();
-    o.type = 'sawtooth';
-    o.frequency.value = hz;
-    o.detune.value = cents;
-    const g = ctx.createGain();
-    g.gain.value = vol;
-    o.connect(g);
-    g.connect(band);
-    sources.push(o);
-  }
-
-  // Whine, with a quick vibrato.
-  const whine = ctx.createOscillator();
-  whine.type = 'sine';
-  whine.frequency.value = 2350;
-  const vib = ctx.createOscillator();
-  vib.frequency.value = 9;
-  const vibDepth = ctx.createGain();
-  vibDepth.gain.value = 38;
-  vib.connect(vibDepth);
-  vibDepth.connect(whine.frequency);
-  const whineGain = ctx.createGain();
-  whineGain.gain.value = 0.07;
-  whine.connect(whineGain);
-  whineGain.connect(master);
-  sources.push(whine, vib);
-
-  // Crackle: a noise loop behind a gate opened by short random ticks.
-  let crackleTimer: number | null = null;
+  // Flow: soft band of noise, its centre drifting with a slow LFO.
   if (noise) {
     const n = ctx.createBufferSource();
     n.buffer = noise;
     n.loop = true;
-    const hp = ctx.createBiquadFilter();
-    hp.type = 'highpass';
-    hp.frequency.value = 3200;
-    const gate = ctx.createGain();
-    gate.gain.value = 0;
-    n.connect(hp);
-    hp.connect(gate);
-    gate.connect(master);
-    sources.push(n);
-    const WINDOW = 0.07;
-    let ahead = t;
-    const schedule = () => {
-      const now = ctx.currentTime;
-      if (ahead < now) ahead = now;
-      const until = now + WINDOW * 2;
-      while (ahead < until) {
-        const at = ahead + Math.random() * WINDOW;
-        const peak = 0.25 + Math.random() * 0.45;
-        const len = 0.006 + Math.random() * 0.018;
-        gate.gain.setValueAtTime(0, at);
-        gate.gain.linearRampToValueAtTime(peak, at + 0.002);
-        gate.gain.exponentialRampToValueAtTime(0.0001, at + len);
-        gate.gain.setValueAtTime(0, at + len + 0.001);
-        ahead += WINDOW / (1 + Math.floor(Math.random() * 3));
-      }
-    };
-    schedule();
-    crackleTimer = window.setInterval(schedule, WINDOW * 1000);
+    const band = ctx.createBiquadFilter();
+    band.type = 'bandpass';
+    band.Q.value = 0.9;
+    band.frequency.setValueAtTime(900, t);
+    band.frequency.exponentialRampToValueAtTime(1500, t + 0.5);
+    const drift = ctx.createOscillator();
+    drift.frequency.value = 0.7;
+    const driftDepth = ctx.createGain();
+    driftDepth.gain.value = 260;
+    drift.connect(driftDepth);
+    driftDepth.connect(band.frequency);
+    const g = ctx.createGain();
+    g.gain.value = 0.32;
+    n.connect(band);
+    band.connect(g);
+    g.connect(master);
+    sources.push(n, drift);
   }
+
+  // Hum: a fifth of sines through a gentle tremolo, gliding up as she gathers speed.
+  const trem = ctx.createGain();
+  trem.gain.value = 0.75;
+  const tremLfo = ctx.createOscillator();
+  tremLfo.type = 'sine';
+  tremLfo.frequency.value = 6.5;
+  const tremDepth = ctx.createGain();
+  tremDepth.gain.value = 0.22;
+  tremLfo.connect(tremDepth);
+  tremDepth.connect(trem.gain);
+  trem.connect(master);
+  sources.push(tremLfo);
+  const hum: Array<[number, number, number]> = [
+    [220, -4, 0.3],
+    [330, 5, 0.2],
+    [660, 0, 0.05],
+  ];
+  for (const [hz, cents, vol] of hum) {
+    const o = ctx.createOscillator();
+    o.type = 'sine';
+    o.detune.value = cents;
+    o.frequency.setValueAtTime(hz, t);
+    o.frequency.exponentialRampToValueAtTime(hz * 1.12, t + 0.6);
+    const g = ctx.createGain();
+    g.gain.value = vol;
+    o.connect(g);
+    g.connect(trem);
+    sources.push(o);
+  }
+
+  // Sparks: a few soft pings, scheduled a little ahead.
+  const LOOKAHEAD = 0.25;
+  let nextSpark = t + 0.08 + Math.random() * 0.1;
+  const schedule = () => {
+    const now = ctx.currentTime;
+    if (nextSpark < now) nextSpark = now + 0.02;
+    while (nextSpark < now + LOOKAHEAD) {
+      const at = nextSpark;
+      const o = ctx.createOscillator();
+      o.type = 'sine';
+      o.frequency.value = SPARKS[Math.floor(Math.random() * SPARKS.length)];
+      const g = ctx.createGain();
+      const peak = 0.12 + Math.random() * 0.1;
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.exponentialRampToValueAtTime(peak, at + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + 0.09);
+      o.connect(g);
+      g.connect(master);
+      o.start(at);
+      o.stop(at + 0.1);
+      nextSpark += 0.11 + Math.random() * 0.16;
+    }
+  };
+  schedule();
+  const sparkTimer = window.setInterval(schedule, 100);
 
   for (const s of sources) s.start(t);
 
@@ -116,9 +112,9 @@ export function startTeslaCurrent(ctx: AudioContext, out: AudioNode, noise: Audi
     stop(fast = false) {
       if (stopped) return;
       stopped = true;
-      if (crackleTimer !== null) window.clearInterval(crackleTimer);
+      window.clearInterval(sparkTimer);
       const now = ctx.currentTime;
-      const tail = fast ? 0.02 : 0.06;
+      const tail = fast ? 0.02 : 0.08;
       master.gain.cancelScheduledValues(now);
       master.gain.setValueAtTime(Math.max(0.0001, master.gain.value), now);
       master.gain.exponentialRampToValueAtTime(0.0001, now + tail);
@@ -129,7 +125,7 @@ export function startTeslaCurrent(ctx: AudioContext, out: AudioNode, noise: Audi
           // Already stopped.
         }
       }
-      window.setTimeout(() => master.disconnect(), (tail + 0.1) * 1000);
+      window.setTimeout(() => master.disconnect(), (tail + 0.15) * 1000);
     },
   };
 }

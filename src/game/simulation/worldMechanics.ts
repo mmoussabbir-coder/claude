@@ -9,6 +9,9 @@ import { conveyorSpeed } from '../conveyors';
 import { buildPortalNetwork, collectPortals, isPortalTile, PORTAL_CHANNELS, readPortal, type PortalNetwork, type PortalNode } from '../portals';
 import { WIND_REACH, tileReach } from '../reach';
 
+/** Speed from a horizontal wind stream lasts the whole flight once she leaves it (landing ends it). */
+const WIND_AIR_CARRY_TIME = 2.5;
+
 export function shatterCrackedAt(this: GameSimulation, col: number, row: number): boolean {
   if (col <= 0 || col >= this.level.cols - 1 || row <= 0 || row >= this.level.rows - 1) return false;
   if (this.tiles[row][col] !== TileType.CRACK) return false;
@@ -780,7 +783,10 @@ export function updateNewPlatformingBlocks(this: GameSimulation, dt: number, wor
             p.vy = clamp(p.vy + 1250 * playerDt, -540, 760);
           } else {
             p.vx = clamp(p.vx + dx * 1450 * playerDt, -540, 540);
-            p.airMomentumTimer = Math.max(p.airMomentumTimer, 0.18);
+            // The speed the wind gives her stays once she leaves the stream: for the whole flight in the
+            // air, then easing back to a run on the ground (windCarry, see the movement code).
+            p.airMomentumTimer = Math.max(p.airMomentumTimer, p.grounded ? 0.18 : WIND_AIR_CARRY_TIME);
+            p.windCarry = true;
           }
           if (Math.random() < 0.35) {
             this.spawnParticles(p.x - dx * 16, p.y - dy * 16, 1, '#bae6fd', 120, 0.25, 2.2, 0, 'spark');

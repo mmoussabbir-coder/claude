@@ -91,3 +91,34 @@ test('A cryo piston pushes out as many ice blocks as its reach, stopped by a wal
   assert.equal(pistonIce(8), 8);
   assert.equal(pistonIce(6, 13), 3, 'a wall 4 cells up leaves room for 3');
 });
+
+/** A right-blowing turbine at col 4; Nova runs right through it (jumping at frame 20 if `jump`). */
+function windRun(jump: boolean): number[] {
+  const lvl = createEmptyLevel('Wind', 0, 60, 14);
+  for (let c = 1; c < 59; c++) lvl.tiles[12][c] = TileType.SOLID;
+  lvl.tiles[11][4] = TileType.WIND;
+  lvl.rotations![11][4] = 1;
+  lvl.entities = lvl.entities.filter((e) => e.kind !== 'spawn' && e.kind !== 'exit');
+  lvl.entities.push({ id: 'sp', kind: 'spawn', col: 5, row: 11 });
+  const sim = new GameSimulation(lvl);
+  const vx: number[] = [];
+  for (let f = 0; f < 150; f++) {
+    if (jump && f === 20) sim.player.jumpBuf = 0.1;
+    sim.step(1 / 60, { ...idle, right: true, jumpHeld: jump && f >= 20 && f < 34 });
+    vx.push(sim.player.vx);
+  }
+  return vx;
+}
+
+test('Speed from a wind stream is kept after it, not cut to a run in one frame', () => {
+  const run = windRun(false);
+  const peak = Math.max(...run);
+  assert.ok(peak > 500, `the stream speeds her up past a run (${Math.round(peak)})`);
+  const out = run.findIndex((v, i) => i > 10 && v < peak - 1);
+  for (let i = out; i < out + 6; i++) assert.ok(run[i] - run[i + 1] < 60, `on the ground it eases (frame ${i}: ${Math.round(run[i])} → ${Math.round(run[i + 1])})`);
+  assert.ok(run[out + 12] > 400, 'still well above a run 0.2 s after the stream');
+  assert.ok(Math.abs(run[149] - 325) < 15, 'and back to a run after a while');
+
+  const air = windRun(true);
+  assert.ok(Math.min(...air.slice(30, 65)) > 520, 'in the air she keeps it for the whole jump');
+});

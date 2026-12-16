@@ -1966,7 +1966,7 @@ export class GravityAudioEngine {
   /** Joining a wire: a rising zap, then the current's voice holds until teslaExit. */
   public teslaEnter(): void {
     this.setTeslaCurrent(true);
-    this.softTone(320, 1480, 0.14, 'sawtooth', 0.11, 0, 0.003);
+    this.softTone(320, 1480, 0.14, 'triangle', 0.1, 0, 0.003);
     this.softTone(640, 2100, 0.12, 'triangle', 0.09, 0.02, 0.002);
     this.noise(0.08, 0.07, 4200);
   }
