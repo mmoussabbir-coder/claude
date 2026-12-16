@@ -2869,74 +2869,86 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
                 </div>
               )}
 
-              <div className="flex flex-wrap items-center justify-end gap-1.5 bg-[#0b1024]/92 border border-[#2c386e] px-2.5 py-1.5 rounded-lg shadow-lg">
-                {currentNeighbors.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      handleApplyWorldChange(autoAlignNeighborBorders(workingWorld, level.id));
-                      flashNotice('Synchronized open walls with neighbors!');
-                    }}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#112936] border border-[#38f9d7]/60 text-[10px] font-mono-tabular text-[#38f9d7] hover:bg-[#193b4d] cursor-pointer"
-                  >
-                    <Sparkles className="w-3 h-3" />
-                    Sync Borders
-                  </button>
-                )}
-                {(() => {
-                  // Previous / next in the world's order (across chapter airlocks too), then any other
-                  // touching room, each with the arrow of the side it is on.
-                  const nav = roomNavigation(workingWorld, level.id);
-                  const shortName = (name: string) => (name.includes('—') ? name.split('—').slice(1).join('—').trim() : name);
-                  const go = (id: string) => loadRoomIntoEditor(workingWorld, id, true);
-                  const navCls =
-                    'px-2 py-0.5 rounded bg-[#142042] border border-[#57d2ff]/50 text-[10px] font-mono-tabular text-[#c8eaff] hover:border-[#8affc8] cursor-pointer max-w-[170px] truncate disabled:opacity-35 disabled:cursor-default';
-                  return (
-                    <>
+              {(() => {
+                // Previous / next in the world's order (across chapter airlocks too) sit in a row of their
+                // own at the bottom right, with a fixed width: they never move, so they can be clicked
+                // again and again. The rest (border sync, other touching rooms, story links) goes above.
+                const nav = roomNavigation(workingWorld, level.id);
+                const shortName = (name: string) => (name.includes('—') ? name.split('—').slice(1).join('—').trim() : name);
+                const go = (id: string) => loadRoomIntoEditor(workingWorld, id, true);
+                const chipCls =
+                  'px-2 py-0.5 rounded bg-[#142042] border border-[#57d2ff]/50 text-[10px] font-mono-tabular text-[#c8eaff] hover:border-[#8affc8] cursor-pointer max-w-[170px] truncate';
+                const stepCls =
+                  'w-[150px] h-7 inline-flex items-center gap-1.5 px-2 rounded bg-[#142042] border border-[#57d2ff]/50 text-[11px] font-mono-tabular text-[#c8eaff] hover:border-[#8affc8] hover:bg-[#1b2c58] cursor-pointer select-none disabled:opacity-35 disabled:cursor-default disabled:hover:border-[#57d2ff]/50 disabled:hover:bg-[#142042]';
+                const hasExtras = currentNeighbors.length > 0 || nav.others.length > 0 || specialLinks.length > 0;
+                return (
+                  <>
+                    {hasExtras && (
+                      <div className="flex flex-wrap items-center justify-end gap-1.5 bg-[#0b1024]/92 border border-[#2c386e] px-2.5 py-1.5 rounded-lg shadow-lg">
+                        {currentNeighbors.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              handleApplyWorldChange(autoAlignNeighborBorders(workingWorld, level.id));
+                              flashNotice('Synchronized open walls with neighbors!');
+                            }}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#112936] border border-[#38f9d7]/60 text-[10px] font-mono-tabular text-[#38f9d7] hover:bg-[#193b4d] cursor-pointer"
+                          >
+                            <Sparkles className="w-3 h-3" />
+                            Sync Borders
+                          </button>
+                        )}
+                        {nav.others.map((nb) => (
+                          <button key={nb.roomId} type="button" title={nb.name} onClick={() => go(nb.roomId)} className={chipCls}>
+                            {nb.dir ? ROOM_NAV_ARROW[nb.dir] : '⇢'} {shortName(nb.name)}
+                          </button>
+                        ))}
+                        {specialLinks.map((ent) => {
+                          const active = selectedLinkEntId === ent.id;
+                          return (
+                            <button
+                              key={ent.id}
+                              type="button"
+                              onClick={() => setSelectedLinkEntId(active ? null : ent.id)}
+                              className={`px-2 py-0.5 rounded text-[10px] font-mono-tabular border cursor-pointer ${
+                                active
+                                  ? 'bg-[#8affc8] border-[#8affc8] text-[#07131e] font-bold'
+                                  : 'bg-[#1c1336] border-[#c08bff]/60 text-[#e7d1ff]'
+                              }`}
+                            >
+                              Story ({ent.col},{ent.row})
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                    <div className="flex items-center gap-1.5 bg-[#0b1024]/92 border border-[#2c386e] p-1.5 rounded-lg shadow-lg">
                       <button
                         type="button"
+                        data-room-nav="prev"
                         disabled={!nav.prev}
                         title={nav.prev ? `Salle précédente : ${nav.prev.name}` : 'Première salle'}
                         onClick={() => nav.prev && go(nav.prev.roomId)}
-                        className={navCls}
+                        className={stepCls}
                       >
-                        ‹ {nav.prev ? shortName(nav.prev.name) : 'Précédente'}
+                        <span className="shrink-0 text-[#57d2ff]">‹</span>
+                        <span className="truncate">{nav.prev ? shortName(nav.prev.name) : 'Précédente'}</span>
                       </button>
                       <button
                         type="button"
+                        data-room-nav="next"
                         disabled={!nav.next}
                         title={nav.next ? `Salle suivante : ${nav.next.name}` : 'Dernière salle'}
                         onClick={() => nav.next && go(nav.next.roomId)}
-                        className={navCls}
+                        className={`${stepCls} justify-end`}
                       >
-                        {nav.next ? shortName(nav.next.name) : 'Suivante'} ›
+                        <span className="truncate">{nav.next ? shortName(nav.next.name) : 'Suivante'}</span>
+                        <span className="shrink-0 text-[#57d2ff]">›</span>
                       </button>
-                      {nav.others.map((nb) => (
-                        <button key={nb.roomId} type="button" title={nb.name} onClick={() => go(nb.roomId)} className={navCls}>
-                          {nb.dir ? ROOM_NAV_ARROW[nb.dir] : '⇢'} {shortName(nb.name)}
-                        </button>
-                      ))}
-                    </>
-                  );
-                })()}
-                {specialLinks.map((ent) => {
-                  const active = selectedLinkEntId === ent.id;
-                  return (
-                    <button
-                      key={ent.id}
-                      type="button"
-                      onClick={() => setSelectedLinkEntId(active ? null : ent.id)}
-                      className={`px-2 py-0.5 rounded text-[10px] font-mono-tabular border cursor-pointer ${
-                        active
-                          ? 'bg-[#8affc8] border-[#8affc8] text-[#07131e] font-bold'
-                          : 'bg-[#1c1336] border-[#c08bff]/60 text-[#e7d1ff]'
-                      }`}
-                    >
-                      Story ({ent.col},{ent.row})
-                    </button>
-                  );
-                })}
-              </div>
+                    </div>
+                  </>
+                );
+              })()}
             </div>
           )}
 
