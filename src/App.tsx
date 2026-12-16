@@ -71,6 +71,7 @@ import {
   loadChapterRecords,
   recordChapterClear,
   roomSpawnPoint,
+  withEntranceSpawn,
   shardTotal,
   summarizeChapters,
 } from './game/chapterStats';
@@ -1226,7 +1227,7 @@ export default function App() {
       setEditorLevel(cloneLevel(lvl));
       setPlayKind('standalone');
       setIsPlaytest(true);
-      loadIntoSimulation(lvl, 'playing');
+      loadIntoSimulation(withEntranceSpawn(lvl), 'playing');
     },
     [loadIntoSimulation]
   );

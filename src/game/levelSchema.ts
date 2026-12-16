@@ -10,7 +10,8 @@ import {
   ZoneId,
 } from './types';
 
-export const MIN_COLS = 20;
+// Narrow enough for the demo's vertical shafts (16 wide, e.g. Le Puits) and narrower ones of your own.
+export const MIN_COLS = 12;
 export const MAX_COLS = 96;
 export const MIN_ROWS = 10;
 export const MAX_ROWS = 36;
@@ -223,7 +224,11 @@ export function hasOpenBorderPassage(level: LevelData): boolean {
   return false;
 }
 
-export function validateLevel(level: LevelData): ValidationIssue[] {
+/**
+ * Problems that stop a level from being played. inWorld: the level is a room of a continuous world,
+ * entered from its neighbours, so it needs no spawn marker of its own (the world checks its start room).
+ */
+export function validateLevel(level: LevelData, opts: { inWorld?: boolean } = {}): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
 
   if (level.cols < MIN_COLS || level.cols > MAX_COLS || level.rows < MIN_ROWS || level.rows > MAX_ROWS) {
@@ -235,7 +240,7 @@ export function validateLevel(level: LevelData): ValidationIssue[] {
 
   const spawns = level.entities.filter((e) => e.kind === 'spawn');
   if (spawns.length === 0) {
-    issues.push({ severity: 'error', message: 'Missing Player Spawn point.' });
+    if (!opts.inWorld) issues.push({ severity: 'error', message: 'Missing Player Spawn point.' });
   } else if (spawns.length > 1) {
     issues.push({ severity: 'error', message: 'Level must have exactly one Player Spawn.' });
   }

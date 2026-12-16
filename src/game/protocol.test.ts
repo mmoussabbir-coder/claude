@@ -3,13 +3,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createProtocolWorld, loadCampaignWorld, protocolRoomLabel, PROTOCOL_WORLD_ID, relabelProtocolWorld } from './worlds/protocolWorld';
 import { accumulateRoomStats, buildChapterClear, chapterOfRoom, chaptersOf, formatDuration, shardTotal, summarizeChapters } from './chapterStats';
-import { compileWorldToContinuousPlayfield } from './worldSchema';
+import { compileWorldToContinuousPlayfield, parseWorldJson, serializeWorldJson, validateWorld } from './worldSchema';
+import { validateLevel } from './levelSchema';
 import { getPortalSeams } from './portalSeams';
 import { GameSimulation, InputState } from './simulation';
 import { TILE_SIZE } from './types';
 import { setLang } from './i18n';
 import { speakerAnchor, worldToScreen } from './cutsceneAnchors';
-import { roomSpawnPoint } from './chapterStats';
+import { roomSpawnPoint, withEntranceSpawn } from './chapterStats';
 import { applyRoomEdits, discardRoomEdit, editedRoomIds, storeRoomEdits } from './roomEdits';
 import { DRAFT_TEMPLATES, draftFromTemplate } from './studioWorlds';
 import { viewScaleFor } from './viewScale';
@@ -377,6 +378,35 @@ test('Game world edits: cutscenes, start room and rewritten texts are kept, also
   } finally {
     setLang('fr');
     g.localStorage = previous;
+  }
+});
+
+test('Game world: every room passes the editor checks, and a JSON export of the game imports back', () => {
+  const world = createProtocolWorld();
+  for (const { level } of world.rooms) {
+    const errors = validateLevel(level).filter((i) => i.severity === 'error' && /dimensions/i.test(i.message));
+    assert.deepEqual(errors, [], `${level.id} (${level.cols}×${level.rows}) is refused by the editor`);
+  }
+  const back = parseWorldJson(serializeWorldJson(world));
+  assert.ok(back.ok, back.ok ? '' : `the game's JSON export does not import back: ${back.error}`);
+  if (back.ok) assert.equal(back.world.rooms.length, world.rooms.length);
+
+  // The atlas flags no error on the game: rooms entered from a neighbour need no spawn of their own.
+  const errors = validateWorld(world).filter((i) => i.severity === 'error');
+  assert.deepEqual(errors.map((e) => e.message), []);
+  const noStartSpawn = createProtocolWorld();
+  const start = noStartSpawn.rooms.find((r) => r.level.id === noStartSpawn.startRoomId)!;
+  start.level.entities = start.level.entities.filter((e) => e.kind !== 'spawn');
+  assert.ok(validateWorld(noStartSpawn).some((i) => i.severity === 'error' && /Start room/.test(i.message)), 'the start room still needs one');
+  assert.ok(validateLevel(world.rooms[1].level).some((i) => /Spawn/.test(i.message)), 'a lone level still needs one');
+
+  // Testing such a room alone: Nova comes in at the entrance, on a safe floor.
+  for (const { level } of world.rooms) {
+    const tested = withEntranceSpawn(level);
+    const sp = tested.entities.filter((e) => e.kind === 'spawn');
+    assert.equal(sp.length, 1, level.id);
+    assert.equal(tested.tiles[sp[0].row][sp[0].col], 0, `${level.id}: spawn in the air`);
+    assert.ok(level.entities.filter((e) => e.kind === 'spawn').length <= 1, 'the room itself is not changed');
   }
 });
 

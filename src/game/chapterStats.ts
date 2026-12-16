@@ -328,3 +328,16 @@ export function roomSpawnPoint(level: LevelData): { x: number; y: number } {
   }
   return { x: 160, y: (level.rows - 3) * TILE_SIZE };
 }
+
+/**
+ * Testing one room of a world on its own: rooms entered from a neighbour have no spawn marker, so
+ * Nova starts at the room's entrance (as when the world is played) instead of a default spot that
+ * can be inside a wall. Returns a copy; the room itself is not changed.
+ */
+export function withEntranceSpawn(level: LevelData): LevelData {
+  if (level.entities.some((e) => e.kind === 'spawn')) return level;
+  const at = roomSpawnPoint(level);
+  const copy: LevelData = JSON.parse(JSON.stringify(level));
+  copy.entities.push({ id: 'playtest_spawn', kind: 'spawn', col: Math.floor(at.x / TILE_SIZE), row: Math.floor(at.y / TILE_SIZE) });
+  return copy;
+}

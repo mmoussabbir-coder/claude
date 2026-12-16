@@ -872,7 +872,7 @@ export function validateWorld(world: WorldData): WorldValidationIssue[] {
   const cutsceneIds = new Set((world.cutscenes ?? []).map((c) => c.id));
 
   for (const r of world.rooms) {
-    const roomIssues = validateLevel(r.level);
+    const roomIssues = validateLevel(r.level, { inWorld: true });
     for (const ri of roomIssues) {
       issues.push({ severity: ri.severity, roomId: r.level.id, message: `[${r.level.name}] ${ri.message}` });
     }

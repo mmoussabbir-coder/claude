@@ -722,7 +722,9 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
     () => PALETTE_ITEMS.find((p) => p.id === selectedId) ?? PALETTE_ITEMS[0],
     [selectedId]
   );
-  const validationIssues = useMemo(() => validateLevel(level), [level]);
+  // A room of a world is entered from its neighbours: it needs no spawn marker of its own.
+  const inWorld = workingWorld !== null;
+  const validationIssues = useMemo(() => validateLevel(level, { inWorld }), [level, inWorld]);
   const hasErrors = validationIssues.some((i) => i.severity === 'error');
 
   // Keep refs synced for 60 FPS canvas loop without restarting loop
