@@ -21,8 +21,16 @@
 //   7  the definitive path: a cracked bridge leads to the selector that opens the door below; a dash down
 //      breaks the bridge and drops you to that door, and the shaft is too wide and too deep to climb back:
 //      strike first, break after (the reflex, breaking at once, leaves you below a closed door),
-//   8  the reading room: the exit, and what the Archives remember.
-// Rooms 5 to 7 came after the reading room was written: their ids (j6–j8) say so, the order is the map's.
+//   8  the fall: falling onto a selector strikes it, gravity flipped too. The only selectors are the
+//      ceilings, too high for any jump: one over the start, one past the bridge. Flip at the start (the
+//      reflex, the violet crystal is right there) and the strike drops the bridge; carry the charge across,
+//      flip under the far ceiling, take the second crystal up there and come back down through the open
+//      door (the exit corridor is one cell high under spikes: upside down, nobody gets through),
+//   9  the far shore: the wire throws you over the pit, too low for the ledge; the charge from the start is
+//      for the far side: flip once thrown (or riding), fall up onto the far ceiling, take its crystal, and
+//      drop down to the exit (a pit a flipped Nova can't go down into),
+//   10 the reading room: the exit, and what the Archives remember.
+// Rooms 5 to 9 came after the reading room was written: their ids (j6–j10) say so, the order is the map's.
 // Measured with scripts/try-rooms.ts: each room is solved, and the variant without its key fails.
 
 import type { ChainedRoom, StoryDef, StoryBeatDef } from './asciiRooms';
@@ -203,6 +211,56 @@ export const CH8_ROOMS: ChainedRoom[] = [
     ],
   },
   {
+    id: 'pw_j9_chute',
+    name: 'LES ARCHIVES — La Chute',
+    hint: 'Tomber sur un sélecteur, c’est le frapper.',
+    entry: 9,
+    exit: 9,
+    map: [
+      '############################',
+      '############################',
+      '#ZZZvvvvvvvvvvZZZZZZ########',
+      '#................&..X#######',
+      '#...................X#######',
+      '#...................X#######',
+      '#...................X#######',
+      '#...................X#######',
+      '#...................X#######',
+      '....................X#######',
+      '....................Xvvvvvvv',
+      '..&.................X.......',
+      '####XXXXXXXXXX##############',
+      '####^^^^^^^^^^##############',
+      '############################',
+      '############################',
+    ],
+  },
+  {
+    id: 'pw_j10_autre_rive',
+    name: 'LES ARCHIVES — L’Autre Rive',
+    hint: 'Le fil porte loin, la chute porte haut.',
+    entry: 9,
+    exit: 10,
+    map: [
+      '############################',
+      '############################',
+      '#...vvvvvvvvvvvv...&.vvvvvv#',
+      '#..........................#',
+      '#..........................#',
+      '#.................<##......#',
+      '#.................<##......#',
+      '#.................<##......#',
+      '#.................<##......#',
+      '..................<##......#',
+      '..................<##.......',
+      '.&$::::::.........<##.......',
+      '###...............<##.......',
+      '###^^^^^^^^^^^^^^^##########',
+      '############################',
+      '############################',
+    ],
+  },
+  {
     id: 'pw_j5_lecture',
     name: 'LES ARCHIVES — La Salle de Lecture',
     hint: 'Ce que la station n’a pas oublié.',
@@ -239,6 +297,8 @@ export const CH8_LABELS_EN: Record<string, { name: string; hint?: string }> = {
   pw_j6_disjoncteur: { name: 'The Breaker', hint: 'The end of the wire strikes what it touches.' },
   pw_j7_parite: { name: 'Parity', hint: 'Every jump strikes the ceiling. Count.' },
   pw_j8_chemin_definitif: { name: 'The Definitive Path', hint: 'Once broken, it stays broken.' },
+  pw_j9_chute: { name: 'The Fall', hint: 'Falling onto a selector strikes it.' },
+  pw_j10_autre_rive: { name: 'The Far Shore', hint: 'The wire carries you far; the fall carries you up.' },
   pw_j5_lecture: { name: 'The Reading Room', hint: 'What the station has not forgotten.' },
 };
 

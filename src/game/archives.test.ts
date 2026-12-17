@@ -106,6 +106,20 @@ test('Les Archives: the Definitive Path strikes the selector first, then breaks 
   assert.ok(trace.firstSwitchFrame >= 0 && trace.firstSwitchFrame < trace.firstCrackFrame, 'strike, then break');
 });
 
+test('Les Archives: the Fall and the Far Shore use what they teach', () => {
+  const trace = (id: string) => traceSolution(world.rooms.find((r) => r.level.id === id)!, optsFor(id), solutions[id]);
+  // The Fall: up with the charge carried over the bridge (the strike opens the door), down with the second.
+  const fall = trace('pw_j9_chute');
+  assert.equal(fall.flips, 2, 'The Fall: up to the far ceiling, then back down');
+  assert.equal(fall.crystals, 2, 'The Fall: the start crystal, carried, and the one under the far ceiling');
+  assert.equal(fall.switchToggles % 2, 1, 'The Fall: the door is open (struck an odd number of times)');
+  // The Far Shore: one ride, the start charge spent past the pit, the far one to come down.
+  const shore = trace('pw_j10_autre_rive');
+  assert.equal(shore.teslaRides, 1);
+  assert.equal(shore.flips, 2);
+  assert.equal(shore.crystals, 2);
+});
+
 test('Precision rules: a cracked wall broken in a try stands again when Nova respawns', () => {
   const def = CH8_ROOMS.find((r) => r.id === 'pw_j2_mur_porteur')!;
   const room = compileAsciiRoom({ ...def, x: 0, y: 0 }, 7);

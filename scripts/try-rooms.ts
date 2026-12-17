@@ -11,6 +11,7 @@
 //                                                        also solve with those cells changed (row:col:char,
 //                                                        comma separated): a naive idea or a missing key must FAIL
 //   npx tsx scripts/try-rooms.ts archives --path          print the path found, move by move
+//   npx tsx scripts/try-rooms.ts archives --max=200000    a bigger search (default 40000 states)
 //
 // Once the chapter is placed in the campaign, scripts/solve-rooms.ts proves it in place and records the
 // solutions the tests replay.
@@ -38,6 +39,10 @@ const variant = (args.find((a) => a.startsWith('--variant='))?.slice('--variant=
   .filter(Boolean)
   .map((s) => { const [r, c, ch] = s.split(':'); return { r: Number(r), c: Number(c), ch: ch || '.' }; });
 const want = new Set(args.slice(1).filter((a) => !a.startsWith('--')));
+// --max=N: a bigger search, for rooms whose solution lies deeper, and to make sure a variant fails for
+// good rather than for want of states.
+const maxArg = args.find((a) => a.startsWith('--max='));
+const maxNodes = maxArg ? Number(maxArg.slice('--max='.length)) : undefined;
 
 /** A map with the given characters removed: a wire in the rock stays rock, Mag-Grip becomes plain floor. */
 function applyVariant(map: string[]): string[] {
@@ -53,7 +58,7 @@ function strip(map: string[], chars: string): string[] {
 let failures = 0;
 for (const def of rooms) {
   if (want.size && !want.has(def.id)) continue;
-  const opts: SolveOptions = { abilities: { dash: true, gravityFlip: true }, maxNodes: 40000, exitRow: def.exit + 1 };
+  const opts: SolveOptions = { abilities: { dash: true, gravityFlip: true }, maxNodes: maxNodes ?? 40000, exitRow: def.exit + 1 };
   const room = compileAsciiRoom({ ...def, x: 0, y: 0 }, 6);
   const res = solveRoom(room, opts);
   if (!res.solved) {

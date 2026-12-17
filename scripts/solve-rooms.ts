@@ -4,6 +4,7 @@
 //   npx tsx scripts/solve-rooms.ts abyss pw_h4_mur    some rooms of chapter 6 (others keep theirs)
 //   npx tsx scripts/solve-rooms.ts abyss --measure    also measure how forgiving each path is
 //   npx tsx scripts/solve-rooms.ts foundry --tolerance-only   only measure the recorded paths
+//   npx tsx scripts/solve-rooms.ts archives --max=200000     a bigger search (default 50000 states)
 //
 // For each room it searches a path from the entrance at three arrival times (moving platforms and
 // tempo blocks are periodic), checks the path replays exactly, reports which mechanics the path really
@@ -39,6 +40,10 @@ if (!chapter) {
 const measure = args.includes('--measure');
 const toleranceOnly = args.includes('--tolerance-only');
 const want = new Set(args.slice(1).filter((a) => !a.startsWith('--')));
+// --max=N: a bigger search, for rooms whose solution lies deeper, and to make sure a variant fails for
+// good rather than for want of states.
+const maxArg = args.find((a) => a.startsWith('--max='));
+const maxNodes = maxArg ? Number(maxArg.slice('--max='.length)) : undefined;
 const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src/game/worlds', chapter.file);
 const world = createProtocolWorld();
 const compiled = compileWorldToContinuousPlayfield(world, null);
@@ -51,7 +56,7 @@ for (const def of chapter.rooms) {
   const region = compiled.regions.find((r) => r.id === def.id)!;
   const base: SolveOptions = {
     abilities: { dash: true, gravityFlip: true },
-    maxNodes: 50000,
+    maxNodes: maxNodes ?? 50000,
     worldCol0: region.localCol0,
     worldRow0: region.localRow0,
     exitRow: room.level.entities.some((e) => e.kind === 'exit') ? undefined : def.exit + 1,

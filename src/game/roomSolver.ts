@@ -466,16 +466,19 @@ export function solveRoom(room: WorldRoom, opts: SolveOptions): SolveResult {
     };
     const exitY = opts.exitRow !== undefined ? (opts.exitRow + 0.5) * TILE_SIZE : null;
     const fields = new DistanceFields(level, opts.exitRow);
-    // A gravity charge in hand is progress: it is what lets Nova reach a ceiling or flip back down.
+    // A gravity charge is progress, in hand or spent: a flip is what lets Nova reach a ceiling or come back
+    // down. So the score counts the charges held plus the flips made on the way: counting only the charge
+    // in hand, every flip looked like a loss, and the search starved it for jumps that only seem close.
+    // The weight is moderate: too high (20) and the search flips at once, the very trap of La Gravité Comptée.
     // A ride, and the launch just after it, also come first: otherwise the many jumps that only look
     // close (falling off a ledge toward the next node, doomed) starve the ride that really gets there.
-    const score = (sim: GameSimulation, depth: number) =>
-      depth * 0.35 +
+    const score = (sim: GameSimulation, path: SolverMove[]) =>
+      path.length * 0.35 +
       fields.distance(sim.switchBlockOn, sim.player.x / TILE_SIZE, sim.player.y / TILE_SIZE, !!sim.teslaSurf) -
-      sim.player.gravCharge * 3 -
+      (sim.player.gravCharge + path.filter((m) => m.flip).length) * 6 -
       (sim.teslaSurf ? 12 : sim.teslaExitCd > 0 ? 8 : 0);
     const seen = new Set<string>([stateKey(start, timePhase)]);
-    push({ sim: start, path: [], frame: 0, score: score(start, 0) });
+    push({ sim: start, path: [], frame: 0, score: score(start, []) });
     let explored = 0;
     let bestCol = 0;
     let bestRow = 0;
@@ -501,7 +504,7 @@ export function solveRoom(room: WorldRoom, opts: SolveOptions): SolveResult {
         const key = stateKey(sim, timePhase);
         if (seen.has(key)) continue;
         seen.add(key);
-        push({ sim, path, frame: frameRef.f, score: score(sim, path.length) });
+        push({ sim, path, frame: frameRef.f, score: score(sim, path) });
       }
       trim();
     }

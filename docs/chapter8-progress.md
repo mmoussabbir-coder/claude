@@ -1,8 +1,8 @@
-# Chapitre 8 — Les Archives : où on en est (17 décembre, suite)
+# Chapitre 8 — Les Archives : où on en est (17 décembre, fin de journée)
 
 ## Ce qui est fait et marche
 Chapitre jouable de bout en bout, branché après La Centrale, zone 7 à lui (violet encre, lampes pâles).
-Sept serrures et une salle de fin. Chacune est prouvée par le solveur : la salle se résout, et la variante
+Neuf serrures et une salle de fin. Chacune est prouvée par le solveur : la salle se résout, et la variante
 sans sa clé échoue.
 
 | Salle | Idée clé | Preuve |
@@ -14,10 +14,12 @@ sans sa clé échoue.
 | 5 Le Disjoncteur | le sélecteur coiffe une niche dans la roche que seul le fil atteint : tenir haut au croisement, le bout du fil le frappe, et la frappe pose le pont de sortie. Tout droit, le fil jette Nova dans la fosse sous ce pont encore fantôme | 92 états ; sans le sélecteur : échec (40 000 états) |
 | 6 La Parité | plafond de sélecteurs au-dessus de marches X X Y Y : chaque saut frappe le plafond, un dash non. Les traversées : dash, dash, saut, dash ; refaire deux fois le même geste fait tomber | 608 états ; plafond en roche : échec (40 000 états) |
 | 7 Le Chemin Définitif | un pont fissuré au-dessus d'un puits, un sélecteur au bout du couloir du haut, sa porte X en bas. Casser le pont d'abord (le réflexe) : on tombe devant la porte fermée, et le puits (6 cases) est trop large pour remonter de mur en mur. Il faut frapper le sélecteur, puis casser | 16 états ; sans le sélecteur : échec ; pont cassé et Nova posée en bas : échec (40 000 états) |
-| 8 La Salle de Lecture | sortie, registre optionnel (N-0), carte « À SUIVRE » | — |
+| 8 La Chute | tomber sur un sélecteur le frappe, gravité inversée aussi. Les seuls sélecteurs sont des plafonds hors de portée d'un saut : un au-dessus du départ, un après le pont. Basculer au départ (le réflexe : le cristal violet est là) fait tomber le pont ; il faut porter la charge de l'autre côté, basculer sous le plafond du fond, y prendre le 2e cristal et redescendre par la porte ouverte | 23 états ; sans le 2e cristal, sans celui du départ, plafond du fond en roche : échec (40 000 états chacune) ; tolérance ±2 images 93 % |
+| 9 L'Autre Rive | le fil jette Nova au-dessus de la fosse, trop bas pour le rebord. La charge du départ sert de l'autre côté : basculer une fois lancée (ou sur le fil), tomber vers le haut sur le plafond d'en face, prendre son cristal et redescendre vers la sortie | 14 états ; sans l'un ou l'autre cristal : échec (40 000 états) ; tolérance ±2 images 100 % |
+| 10 La Salle de Lecture | sortie, registre optionnel (N-0), carte « À SUIVRE » | — |
 
-Les identifiants des salles 5, 6 et 7 sont `pw_j6_disjoncteur`, `pw_j7_parite` et `pw_j8_chemin_definitif` : la salle de lecture garde
-`pw_j5_lecture`, pour ne pas casser une sauvegarde ou une modification faite dans le studio. L'ordre est
+Les identifiants des salles 5 à 9 sont `pw_j6_disjoncteur`, `pw_j7_parite`, `pw_j8_chemin_definitif`, `pw_j9_chute` et
+`pw_j10_autre_rive` : la salle de lecture garde `pw_j5_lecture`, pour ne pas casser une sauvegarde ou une modification faite dans le studio. L'ordre est
 celui de la liste, pas celui des numéros.
 
 Moteur : en mode précision, les murs fissurés cassés depuis l'ancre de la salle reviennent à la mort (comme
@@ -49,12 +51,33 @@ Le Chemin Définitif : la première version avait un puits de 4 cases. Le solveu
 (un saut mural par mur, mais deux murs proches suffisent). À 6 cases, plus de remontée.
 
 Outils : `try-rooms.ts archives <salle> --path --variant=ligne:col:char,...` (voir docs/world-design-plan.md §7).
+`--max=N` (try-rooms et solve-rooms) agrandit la recherche : utile pour s'assurer qu'une variante échoue
+pour de bon (recherche épuisée) et pas faute d'états.
+
+## Ce que La Chute et L'Autre Rive ont appris
+- **La gravité passe d'une salle à l'autre.** Une sortie franchie la tête en bas met la salle suivante à
+  l'envers (son ancre de retour aussi) : chaque sortie doit forcer la gravité normale. La Chute finit par un
+  couloir d'une case de haut sous des pics (7 cases : à 5, Nova glissait sous les pics en dashant),
+  L'Autre Rive par une fosse où Nova renversée ne peut pas descendre.
+- **Le pic `v` ne blesse que le haut de sa case** (40 px) : on peut passer dessous de justesse. Un couloir de
+  pics doit être assez long pour qu'aucun dash ne le traverse.
+- **Le solveur (score de la recherche)** : il comptait la charge de gravité en main comme un progrès, mais pas
+  la bascule qui la dépense. Chaque bascule ressemblait à une perte, et la recherche préférait des sauts qui
+  semblaient s'approcher. Il compte maintenant charges en main + bascules faites (×6) : La Chute passe de
+  « introuvable » à 23 états. À ×20, la recherche basculait tout de suite, le piège même de La Gravité
+  Comptée, qui n'était plus résolue. À ×6, les quatre chapitres se résolvent comme avant (La Gravité
+  Comptée en 10 461 états au lieu de 5 231), et les variantes de La Chute et de L'Autre Rive échouent
+  toujours. Les tests rejouent les solutions enregistrées, ils ne dépendent pas du score.
+- **Déjà là avant** : `pw_i10_rythme` (La Centrale) n'est pas résolue avec un départ décalé de 80 images, avec
+  l'ancien score comme avec le nouveau. Sa solution enregistrée (départ à 0) rejoue toujours.
+
 
 ## Pas vérifié
 - Je n'ai pas joué ces salles à la main. Rendu vu en jeu pour la salle 1, et pour le Disjoncteur et la
   Parité (captures dans un navigateur sans écran : le trajet, la frappe, le pont qui apparaît, le premier
   saut de la Parité qui frappe le plafond, et pour le Chemin Définitif la frappe, la chute, la porte
-  passée).
+  passée). La Chute : vue en jeu (le départ, Nova la tête en bas sous le plafond du fond, le couloir de
+  sortie). L'Autre Rive : pas vue en jeu, seulement rejouée par le solveur et par script.
 - La Parité : sa réflexion reste locale (chaque traversée se décide seule). C'est une serrure de lecture,
   pas encore de calcul.
 - Le Mur Porteur : un dash au sol ne casse que le bas du pilier ; le haut reste une marche utilisable. Le
@@ -71,6 +94,27 @@ Outils : `try-rooms.ts archives <salle> --path --variant=ligne:col:char,...` (vo
    vers le haut). Attention : sous un plafond à deux cases, un saut très court (2–3 images d'appui) monte
    d'une case sans toucher le plafond. Il faut un plafond à une case partout où la règle doit tenir.
 3. ~~Le chemin définitif~~ : fait (salle 7), avec un ordre imposé plutôt que deux chemins.
-4. **La serrure du chapitre** : une dernière salle qui demande les trois idées d'avant.
+4. **La serrure du chapitre** : pas encore. Deux essais aujourd'hui, retirés tous les deux (voir plus bas).
+   Piste : la bâtir sur la gravité comptée et la chute (des frappes qu'on ne peut pas éviter ni ajouter, car
+   chaque bascule coûte un cristal), plus le pont définitif.
 5. Plus tard : la couche électrique (interrupteurs, portes E, ponts) n'a jamais servi en mode précision ; à
    vérifier avant de s'en servir.
+
+## La serrure : deux essais retirés, ce qu'ils ont appris
+Un couloir d'une case de haut sous un plafond de sélecteurs, puis un pont fissuré au-dessus d'une porte qui
+veut un état précis.
+- **Essai 1, des marches Y Y Y X séparées de trous de 2 cases** : la salle se résolvait (69 484 états) et le
+  plafond en roche échouait pour de bon (recherche épuisée). Mais la solution passe chaque trou en dashant
+  vers le haut juste au-dessus des pics, avec le délai de 0,28 s entre deux frappes à respecter : tolérance
+  ±2 images 51 %, et le solveur ne la retrouve plus quand le départ est décalé de 80 images. Une épreuve de
+  réflexes, pas de réflexion.
+- **Essai 2, un sol continu de blocs Y puis X puis Y, un saut à chaque jointure** : lisible, mais dès qu'un
+  bloc du sol est fantôme, le couloir fait deux cases de haut. Nova y fait de petits sauts sans toucher le
+  plafond, et un wavedash (dash en piqué dans le creux, saut qui rend le dash) suivi d'un dash couvre environ
+  7,4 cases. Le solveur traverse des tronçons de 4, 6, puis 7 cases sans une seule frappe. Il faudrait des
+  tronçons de 8 et un couloir de 25 cases avec deux sauts dedans : ennuyeux.
+- **Un sol neutre sous un plafond de sélecteurs laisse basculer à volonté** : chaque porte s'ouvre sur place,
+  rien à compter. Une serrure « à compter » demande des frappes qu'on ne peut ni éviter ni ajouter.
+- **Le bout vertical d'un fil frappe le plafond si on le parcourt normalement**, mais pas si on garde le
+  saut appuyé jusqu'au bout (le solveur le fait). Le Disjoncteur n'en souffre pas (sauter la frappe ne fait
+  que perdre), mais une salle qui compterait cette frappe ne peut pas s'y fier.

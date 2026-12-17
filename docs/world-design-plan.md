@@ -154,6 +154,12 @@ Idées pour les salles suivantes (à construire, une par une, avec la preuve ci-
   bon état demande de compter ses touches.
 - **Le chemin définitif** (fait, salle 7, en version ordre imposé) : casser le pont évident avant de frapper le sélecteur
   laisse Nova en bas devant une porte fermée, sans remontée possible.
-- **La serrure du chapitre** : une porte finale qui demande ce qu'on a compris dans les trois salles d'avant.
+- **La chute** (faite, salle 8) : tomber sur un sélecteur le frappe, gravité inversée aussi ; des plafonds de
+  sélecteurs hors de portée d'un saut, qu'on ne frappe qu'en basculant.
+- **L'autre rive** (faite, salle 9) : le fil lance trop bas, la charge portée depuis le départ fait le reste
+  (basculer en vol, tomber vers le haut, reprendre une charge en face pour redescendre).
+- **La serrure du chapitre** : une porte finale qui demande ce qu'on a compris avant. Deux essais retirés (un
+  couloir sous un plafond de sélecteurs fuit : voir docs/chapter8-progress.md) ; la bâtir plutôt sur des
+  frappes qu'on ne peut ni éviter ni ajouter (bascules comptées par les cristaux) et sur le pont définitif.
 - Plus tard : la couche électrique (interrupteurs, portes E, ponts) n'a encore jamais servi dans la campagne ;
   la vérifier en mode précision avant de s'en servir.
