@@ -2,7 +2,7 @@
 
 ## Ce qui est fait et marche
 Chapitre jouable de bout en bout, branché après La Centrale, zone 7 à lui (violet encre, lampes pâles).
-Six serrures et une salle de fin. Chacune est prouvée par le solveur : la salle se résout, et la variante
+Sept serrures et une salle de fin. Chacune est prouvée par le solveur : la salle se résout, et la variante
 sans sa clé échoue.
 
 | Salle | Idée clé | Preuve |
@@ -13,9 +13,10 @@ sans sa clé échoue.
 | 4 La Gravité Comptée | un cristal violet ignore Nova tant qu'elle tient une charge : basculer juste après le 1er, le 2e est sur la montée, seul moyen de redescendre du plafond | 5 231 états ; sans l'un ou l'autre : échec |
 | 5 Le Disjoncteur | le sélecteur coiffe une niche dans la roche que seul le fil atteint : tenir haut au croisement, le bout du fil le frappe, et la frappe pose le pont de sortie. Tout droit, le fil jette Nova dans la fosse sous ce pont encore fantôme | 92 états ; sans le sélecteur : échec (40 000 états) |
 | 6 La Parité | plafond de sélecteurs au-dessus de marches X X Y Y : chaque saut frappe le plafond, un dash non. Les traversées : dash, dash, saut, dash ; refaire deux fois le même geste fait tomber | 608 états ; plafond en roche : échec (40 000 états) |
-| 7 La Salle de Lecture | sortie, registre optionnel (N-0), carte « À SUIVRE » | — |
+| 7 Le Chemin Définitif | un pont fissuré au-dessus d'un puits, un sélecteur au bout du couloir du haut, sa porte X en bas. Casser le pont d'abord (le réflexe) : on tombe devant la porte fermée, et le puits (6 cases) est trop large pour remonter de mur en mur. Il faut frapper le sélecteur, puis casser | 16 états ; sans le sélecteur : échec ; pont cassé et Nova posée en bas : échec (40 000 états) |
+| 8 La Salle de Lecture | sortie, registre optionnel (N-0), carte « À SUIVRE » | — |
 
-Les identifiants des salles 5 et 6 sont `pw_j6_disjoncteur` et `pw_j7_parite` : la salle de lecture garde
+Les identifiants des salles 5, 6 et 7 sont `pw_j6_disjoncteur`, `pw_j7_parite` et `pw_j8_chemin_definitif` : la salle de lecture garde
 `pw_j5_lecture`, pour ne pas casser une sauvegarde ou une modification faite dans le studio. L'ordre est
 celui de la liste, pas celui des numéros.
 
@@ -44,17 +45,22 @@ sélecteur au bout d'un fil :
   Une salle plus haute que -147 décale tout, et les monte-charges de La Fonderie ne rejouent plus. La Parité
   commence donc en haut de sa carte et redescend vers la sortie.
 
+Le Chemin Définitif : la première version avait un puits de 4 cases. Le solveur remontait de mur en mur
+(un saut mural par mur, mais deux murs proches suffisent). À 6 cases, plus de remontée.
+
 Outils : `try-rooms.ts archives <salle> --path --variant=ligne:col:char,...` (voir docs/world-design-plan.md §7).
 
 ## Pas vérifié
 - Je n'ai pas joué ces salles à la main. Rendu vu en jeu pour la salle 1, et pour le Disjoncteur et la
   Parité (captures dans un navigateur sans écran : le trajet, la frappe, le pont qui apparaît, le premier
-  saut de la Parité qui frappe le plafond).
+  saut de la Parité qui frappe le plafond, et pour le Chemin Définitif la frappe, la chute, la porte
+  passée).
 - La Parité : sa réflexion reste locale (chaque traversée se décide seule). C'est une serrure de lecture,
   pas encore de calcul.
 - Le Mur Porteur : un dash au sol ne casse que le bas du pilier ; le haut reste une marche utilisable. Le
-  piège tient quand même : foncer dedans au bord du gouffre te fait tomber sans dash. Mais ce n'est pas
-  encore un vrai « choix définitif ».
+  piège tient quand même : foncer dedans au bord du gouffre te fait tomber sans dash. L'ancien test qui
+  devait le vérifier ne vérifiait rien (il passait sans rejouer de chemin). Le nouveau rejoue la solution :
+  elle casse 2 cases du bas sur 4, et le pilier n'est jamais cassé en entier. La salle n'a pas changé.
 - La Gravité Comptée : la fenêtre pour basculer est généreuse. Le piège pourrait être plus franc, avec un
   2e cristal qu'on traverse naturellement charge en main.
 
@@ -64,8 +70,7 @@ Outils : `try-rooms.ts archives <salle> --path --variant=ligne:col:char,...` (vo
    haute) qui frappe, et une marche suivante du même type, qui oblige à frapper deux fois (saut, puis dash
    vers le haut). Attention : sous un plafond à deux cases, un saut très court (2–3 images d'appui) monte
    d'une case sans toucher le plafond. Il faut un plafond à une case partout où la règle doit tenir.
-3. **Le vrai chemin définitif** : un couloir d'une case de haut (Nova fait 46 px), où un dash casse tout le
-   mur fissuré. Le casser ferme l'autre chemin.
+3. ~~Le chemin définitif~~ : fait (salle 7), avec un ordre imposé plutôt que deux chemins.
 4. **La serrure du chapitre** : une dernière salle qui demande les trois idées d'avant.
 5. Plus tard : la couche électrique (interrupteurs, portes E, ponts) n'a jamais servi en mode précision ; à
    vérifier avant de s'en servir.

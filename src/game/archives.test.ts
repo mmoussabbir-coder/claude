@@ -85,15 +85,25 @@ test('Selectors: touching one beside another block still strikes it', () => {
 });
 
 test('Les Archives: the Load-Bearing Wall still stands when the path leaves it', () => {
-  // Replaying the solution: the cracked pillar is never broken (it is the step).
+  // Replaying the solution: the pillar is never broken whole, its top is the step. (The path does break its
+  // two lower cells: a dash on the ground only breaks what it hits, see docs/chapter8-progress.md.)
   const def = CH8_ROOMS.find((r) => r.id === 'pw_j2_mur_porteur')!;
   const room = world.rooms.find((r) => r.level.id === def.id)!;
-  const opts = optsFor(def.id);
-  const sim = makeRoomSim(room, opts);
-  assert.equal(replayPath(room, opts, solutions[def.id]), true);
   const pillar = room.level.tiles.map((row) => row.filter((t) => t === TileType.CRACK).length).reduce((a, b) => a + b, 0);
   assert.equal(pillar, 4);
-  assert.equal(sim.brokenCrackCells.size, 0);
+  const trace = traceSolution(room, optsFor(def.id), solutions[def.id]);
+  assert.equal(trace.reached, true);
+  assert.ok(trace.cracks < pillar, `the pillar was broken whole (${trace.cracks} cells)`);
+});
+
+test('Les Archives: the Definitive Path strikes the selector first, then breaks the bridge', () => {
+  // Breaking the bridge first drops Nova to the closed door, too deep to climb back
+  // (try-rooms.ts with the bridge gone and Nova below fails): the order is the lock.
+  const id = 'pw_j8_chemin_definitif';
+  const trace = traceSolution(world.rooms.find((r) => r.level.id === id)!, optsFor(id), solutions[id]);
+  assert.equal(trace.switchToggles, 1);
+  assert.ok(trace.cracks > 0, 'the bridge is broken by a dash downward');
+  assert.ok(trace.firstSwitchFrame >= 0 && trace.firstSwitchFrame < trace.firstCrackFrame, 'strike, then break');
 });
 
 test('Precision rules: a cracked wall broken in a try stands again when Nova respawns', () => {

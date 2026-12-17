@@ -528,6 +528,11 @@ export interface SolutionTrace {
   teslaRides: number;
   /** Frames standing on Mag-Grip. */
   glueFrames: number;
+  /** Cracked-wall cells broken along the path. */
+  cracks: number;
+  /** Frame of the first selector toggle, and of the first cracked cell broken (-1: never). */
+  firstSwitchFrame: number;
+  firstCrackFrame: number;
 }
 
 /** True if a tile of this type is in the 3×3 cells around Nova (a spring launch happens on its contact). */
@@ -544,7 +549,7 @@ export function traceSolution(room: WorldRoom, opts: SolveOptions, moves: Solver
   Math.random = deterministicRandom;
   try {
     const sim = makeRoomSim(room, opts);
-    const trace: SolutionTrace = { reached: false, switchToggles: 0, beltFrames: 0, platformFrames: 0, dashes: 0, flips: 0, crystals: 0, springs: 0, dreams: 0, arrows: 0, teslaRides: 0, glueFrames: 0 };
+    const trace: SolutionTrace = { reached: false, switchToggles: 0, beltFrames: 0, platformFrames: 0, dashes: 0, flips: 0, crystals: 0, springs: 0, dreams: 0, arrows: 0, teslaRides: 0, glueFrames: 0, cracks: 0, firstSwitchFrame: -1, firstCrackFrame: -1 };
     let f = 0;
     for (const move of moves) {
       const input: InputState = { ...IDLE, left: move.dx < 0, right: move.dx > 0, up: move.dy < 0, down: move.dy > 0 };
@@ -554,14 +559,21 @@ export function traceSolution(room: WorldRoom, opts: SolveOptions, moves: Solver
         rngCall = 0;
         input.jumpHeld = i < holdFrames;
         const p = sim.player;
-        const before = { sw: sim.switchBlockOn, grav: p.gravDir, dash: p.dashTimer, vy: p.vy, dream: p.inDreamBlock, bumperCd: p.bumperCd, tesla: !!sim.teslaSurf, crystals: sim.dashCrystals.filter((d) => d.active).length };
+        const before = { sw: sim.switchBlockOn, cracks: sim.brokenCrackCells.size, grav: p.gravDir, dash: p.dashTimer, vy: p.vy, dream: p.inDreamBlock, bumperCd: p.bumperCd, tesla: !!sim.teslaSurf, crystals: sim.dashCrystals.filter((d) => d.active).length };
         if (i === 0) {
           if (move.jump === 'press') sim.triggerJump(input);
           if (move.dash) sim.triggerDash({ ...input, dashHeld: true });
           if (move.flip) sim.triggerFlip();
         }
         sim.step(1 / 60, input);
-        if (sim.switchBlockOn !== before.sw) trace.switchToggles++;
+        if (sim.switchBlockOn !== before.sw) {
+          trace.switchToggles++;
+          if (trace.firstSwitchFrame < 0) trace.firstSwitchFrame = f - 1;
+        }
+        if (sim.brokenCrackCells.size > before.cracks) {
+          trace.cracks += sim.brokenCrackCells.size - before.cracks;
+          if (trace.firstCrackFrame < 0) trace.firstCrackFrame = f - 1;
+        }
         if (p.gravDir !== before.grav) trace.flips++;
         if (before.dash <= 0 && p.dashTimer > 0) trace.dashes++;
         if (sim.dashCrystals.filter((d) => d.active).length < before.crystals) trace.crystals++;

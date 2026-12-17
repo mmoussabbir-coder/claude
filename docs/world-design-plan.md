@@ -152,7 +152,8 @@ Idées pour les salles suivantes (à construire, une par une, avec la preuve ci-
   tant qu'on tient une charge, donc il faut basculer **avant** de le toucher.
 - **La parité** (faite, salle 6, en version plafond de sélecteurs) : un sélecteur dans un mur qu'on escalade bascule à chaque contact ; arriver en haut dans le
   bon état demande de compter ses touches.
-- **Le chemin définitif** : casser le mur évident rend l'autre chemin inaccessible.
+- **Le chemin définitif** (fait, salle 7, en version ordre imposé) : casser le pont évident avant de frapper le sélecteur
+  laisse Nova en bas devant une porte fermée, sans remontée possible.
 - **La serrure du chapitre** : une porte finale qui demande ce qu'on a compris dans les trois salles d'avant.
 - Plus tard : la couche électrique (interrupteurs, portes E, ponts) n'a encore jamais servi dans la campagne ;
   la vérifier en mode précision avant de s'en servir.

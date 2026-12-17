@@ -18,8 +18,11 @@
 //      (straight on, the wire throws you into the pit under that floor, still a ghost),
 //   6  parity: a ceiling of selectors over a row of steps; every jump strikes it, a dash does not; the
 //      steps go X X Y Y, so the crossings go dash, dash, jump, dash (doing the same thing twice fails),
-//   7  the reading room: the exit, and what the Archives remember.
-// Rooms 5 and 6 came after the reading room was written: their ids (j6, j7) say so, the order is the map's.
+//   7  the definitive path: a cracked bridge leads to the selector that opens the door below; a dash down
+//      breaks the bridge and drops you to that door, and the shaft is too wide and too deep to climb back:
+//      strike first, break after (the reflex, breaking at once, leaves you below a closed door),
+//   8  the reading room: the exit, and what the Archives remember.
+// Rooms 5 to 7 came after the reading room was written: their ids (j6–j8) say so, the order is the map's.
 // Measured with scripts/try-rooms.ts: each room is solved, and the variant without its key fails.
 
 import type { ChainedRoom, StoryDef, StoryBeatDef } from './asciiRooms';
@@ -175,6 +178,31 @@ export const CH8_ROOMS: ChainedRoom[] = [
     ],
   },
   {
+    id: 'pw_j8_chemin_definitif',
+    name: 'LES ARCHIVES — Le Chemin Définitif',
+    hint: 'Une fois cassé, c’est cassé.',
+    entry: 3,
+    exit: 11,
+    map: [
+      '############################',
+      '############################',
+      '############################',
+      '############################',
+      '....................Z#######',
+      '....................Z#######',
+      '##########CCCCCC############',
+      '##########......############',
+      '##########......############',
+      '##########......############',
+      '##########......############',
+      '##########......############',
+      '##########..........X.......',
+      '##########..........X.......',
+      '##########^^^^^^############',
+      '############################',
+    ],
+  },
+  {
     id: 'pw_j5_lecture',
     name: 'LES ARCHIVES — La Salle de Lecture',
     hint: 'Ce que la station n’a pas oublié.',
@@ -210,6 +238,7 @@ export const CH8_LABELS_EN: Record<string, { name: string; hint?: string }> = {
   pw_j4_gravite_comptee: { name: 'Counted Gravity', hint: 'With a charge in hand, the violet crystal does not see you.' },
   pw_j6_disjoncteur: { name: 'The Breaker', hint: 'The end of the wire strikes what it touches.' },
   pw_j7_parite: { name: 'Parity', hint: 'Every jump strikes the ceiling. Count.' },
+  pw_j8_chemin_definitif: { name: 'The Definitive Path', hint: 'Once broken, it stays broken.' },
   pw_j5_lecture: { name: 'The Reading Room', hint: 'What the station has not forgotten.' },
 };
 
