@@ -212,7 +212,7 @@ export const CH8_ROOMS: ChainedRoom[] = [
   },
   {
     id: 'pw_j9_chute',
-    name: 'LES ARCHIVES — La Chute',
+    name: 'LES ARCHIVES — La Retombée',
     hint: 'Tomber sur un sélecteur, c’est le frapper.',
     entry: 9,
     exit: 9,
@@ -297,7 +297,7 @@ export const CH8_LABELS_EN: Record<string, { name: string; hint?: string }> = {
   pw_j6_disjoncteur: { name: 'The Breaker', hint: 'The end of the wire strikes what it touches.' },
   pw_j7_parite: { name: 'Parity', hint: 'Every jump strikes the ceiling. Count.' },
   pw_j8_chemin_definitif: { name: 'The Definitive Path', hint: 'Once broken, it stays broken.' },
-  pw_j9_chute: { name: 'The Fall', hint: 'Falling onto a selector strikes it.' },
+  pw_j9_chute: { name: 'The Drop', hint: 'Falling onto a selector strikes it.' },
   pw_j10_autre_rive: { name: 'The Far Shore', hint: 'The wire carries you far; the fall carries you up.' },
   pw_j5_lecture: { name: 'The Reading Room', hint: 'What the station has not forgotten.' },
 };

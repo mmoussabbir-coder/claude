@@ -14,7 +14,7 @@ sans sa clé échoue.
 | 5 Le Disjoncteur | le sélecteur coiffe une niche dans la roche que seul le fil atteint : tenir haut au croisement, le bout du fil le frappe, et la frappe pose le pont de sortie. Tout droit, le fil jette Nova dans la fosse sous ce pont encore fantôme | 92 états ; sans le sélecteur : échec (40 000 états) |
 | 6 La Parité | plafond de sélecteurs au-dessus de marches X X Y Y : chaque saut frappe le plafond, un dash non. Les traversées : dash, dash, saut, dash ; refaire deux fois le même geste fait tomber | 608 états ; plafond en roche : échec (40 000 états) |
 | 7 Le Chemin Définitif | un pont fissuré au-dessus d'un puits, un sélecteur au bout du couloir du haut, sa porte X en bas. Casser le pont d'abord (le réflexe) : on tombe devant la porte fermée, et le puits (6 cases) est trop large pour remonter de mur en mur. Il faut frapper le sélecteur, puis casser | 16 états ; sans le sélecteur : échec ; pont cassé et Nova posée en bas : échec (40 000 états) |
-| 8 La Chute | tomber sur un sélecteur le frappe, gravité inversée aussi. Les seuls sélecteurs sont des plafonds hors de portée d'un saut : un au-dessus du départ, un après le pont. Basculer au départ (le réflexe : le cristal violet est là) fait tomber le pont ; il faut porter la charge de l'autre côté, basculer sous le plafond du fond, y prendre le 2e cristal et redescendre par la porte ouverte | 23 états ; sans le 2e cristal, sans celui du départ, plafond du fond en roche : échec (40 000 états chacune) ; tolérance ±2 images 93 % |
+| 8 La Retombée | tomber sur un sélecteur le frappe, gravité inversée aussi. Les seuls sélecteurs sont des plafonds hors de portée d'un saut : un au-dessus du départ, un après le pont. Basculer au départ (le réflexe : le cristal violet est là) fait tomber le pont ; il faut porter la charge de l'autre côté, basculer sous le plafond du fond, y prendre le 2e cristal et redescendre par la porte ouverte | 23 états ; sans le 2e cristal, sans celui du départ, plafond du fond en roche : échec (40 000 états chacune) ; tolérance ±2 images 93 % |
 | 9 L'Autre Rive | le fil jette Nova au-dessus de la fosse, trop bas pour le rebord. La charge du départ sert de l'autre côté : basculer une fois lancée (ou sur le fil), tomber vers le haut sur le plafond d'en face, prendre son cristal et redescendre vers la sortie | 14 états ; sans l'un ou l'autre cristal : échec (40 000 états) ; tolérance ±2 images 100 % |
 | 10 La Salle de Lecture | sortie, registre optionnel (N-0), carte « À SUIVRE » | — |
 
@@ -54,19 +54,19 @@ Outils : `try-rooms.ts archives <salle> --path --variant=ligne:col:char,...` (vo
 `--max=N` (try-rooms et solve-rooms) agrandit la recherche : utile pour s'assurer qu'une variante échoue
 pour de bon (recherche épuisée) et pas faute d'états.
 
-## Ce que La Chute et L'Autre Rive ont appris
+## Ce que La Retombée et L'Autre Rive ont appris
 - **La gravité passe d'une salle à l'autre.** Une sortie franchie la tête en bas met la salle suivante à
-  l'envers (son ancre de retour aussi) : chaque sortie doit forcer la gravité normale. La Chute finit par un
+  l'envers (son ancre de retour aussi) : chaque sortie doit forcer la gravité normale. La Retombée finit par un
   couloir d'une case de haut sous des pics (7 cases : à 5, Nova glissait sous les pics en dashant),
   L'Autre Rive par une fosse où Nova renversée ne peut pas descendre.
 - **Le pic `v` ne blesse que le haut de sa case** (40 px) : on peut passer dessous de justesse. Un couloir de
   pics doit être assez long pour qu'aucun dash ne le traverse.
 - **Le solveur (score de la recherche)** : il comptait la charge de gravité en main comme un progrès, mais pas
   la bascule qui la dépense. Chaque bascule ressemblait à une perte, et la recherche préférait des sauts qui
-  semblaient s'approcher. Il compte maintenant charges en main + bascules faites (×6) : La Chute passe de
+  semblaient s'approcher. Il compte maintenant charges en main + bascules faites (×6) : La Retombée passe de
   « introuvable » à 23 états. À ×20, la recherche basculait tout de suite, le piège même de La Gravité
   Comptée, qui n'était plus résolue. À ×6, les quatre chapitres se résolvent comme avant (La Gravité
-  Comptée en 10 461 états au lieu de 5 231), et les variantes de La Chute et de L'Autre Rive échouent
+  Comptée en 10 461 états au lieu de 5 231), et les variantes de La Retombée et de L'Autre Rive échouent
   toujours. Les tests rejouent les solutions enregistrées, ils ne dépendent pas du score.
 - **Déjà là avant** : `pw_i10_rythme` (La Centrale) n'est pas résolue avec un départ décalé de 80 images, avec
   l'ancien score comme avec le nouveau. Sa solution enregistrée (départ à 0) rejoue toujours.
@@ -76,7 +76,7 @@ pour de bon (recherche épuisée) et pas faute d'états.
 - Je n'ai pas joué ces salles à la main. Rendu vu en jeu pour la salle 1, et pour le Disjoncteur et la
   Parité (captures dans un navigateur sans écran : le trajet, la frappe, le pont qui apparaît, le premier
   saut de la Parité qui frappe le plafond, et pour le Chemin Définitif la frappe, la chute, la porte
-  passée). La Chute : vue en jeu (le départ, Nova la tête en bas sous le plafond du fond, le couloir de
+  passée). La Retombée : vue en jeu (le départ, Nova la tête en bas sous le plafond du fond, le couloir de
   sortie). L'Autre Rive : pas vue en jeu, seulement rejouée par le solveur et par script.
 - La Parité : sa réflexion reste locale (chaque traversée se décide seule). C'est une serrure de lecture,
   pas encore de calcul.

@@ -108,11 +108,11 @@ test('Les Archives: the Definitive Path strikes the selector first, then breaks 
 
 test('Les Archives: the Fall and the Far Shore use what they teach', () => {
   const trace = (id: string) => traceSolution(world.rooms.find((r) => r.level.id === id)!, optsFor(id), solutions[id]);
-  // The Fall: up with the charge carried over the bridge (the strike opens the door), down with the second.
+  // The Drop: up with the charge carried over the bridge (the strike opens the door), down with the second.
   const fall = trace('pw_j9_chute');
-  assert.equal(fall.flips, 2, 'The Fall: up to the far ceiling, then back down');
-  assert.equal(fall.crystals, 2, 'The Fall: the start crystal, carried, and the one under the far ceiling');
-  assert.equal(fall.switchToggles % 2, 1, 'The Fall: the door is open (struck an odd number of times)');
+  assert.equal(fall.flips, 2, 'The Drop: up to the far ceiling, then back down');
+  assert.equal(fall.crystals, 2, 'The Drop: the start crystal, carried, and the one under the far ceiling');
+  assert.equal(fall.switchToggles % 2, 1, 'The Drop: the door is open (struck an odd number of times)');
   // The Far Shore: one ride, the start charge spent past the pit, the far one to come down.
   const shore = trace('pw_j10_autre_rive');
   assert.equal(shore.teslaRides, 1);

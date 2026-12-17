@@ -154,7 +154,7 @@ Idées pour les salles suivantes (à construire, une par une, avec la preuve ci-
   bon état demande de compter ses touches.
 - **Le chemin définitif** (fait, salle 7, en version ordre imposé) : casser le pont évident avant de frapper le sélecteur
   laisse Nova en bas devant une porte fermée, sans remontée possible.
-- **La chute** (faite, salle 8) : tomber sur un sélecteur le frappe, gravité inversée aussi ; des plafonds de
+- **La retombée** (faite, salle 8) : tomber sur un sélecteur le frappe, gravité inversée aussi ; des plafonds de
   sélecteurs hors de portée d'un saut, qu'on ne frappe qu'en basculant.
 - **L'autre rive** (faite, salle 9) : le fil lance trop bas, la charge portée depuis le départ fait le reste
   (basculer en vol, tomber vers le haut, reprendre une charge en face pour redescendre).
