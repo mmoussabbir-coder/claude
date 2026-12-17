@@ -35,11 +35,11 @@ function startCampaign(): GameSimulation {
   return sim;
 }
 
-test('Protocol world: 102 precision rooms in 8 chapters (the demo’s 4 + La Fonderie + L’Abîme + La Centrale + Les Archives), 27 story scenes, no overlaps', () => {
+test('Protocol world: 103 precision rooms in 8 chapters (the demo’s 4 + La Fonderie + L’Abîme + La Centrale + Les Archives), 27 story scenes, no overlaps', () => {
   setLang('fr');
   const world = createProtocolWorld();
   assert.equal(world.id, PROTOCOL_WORLD_ID);
-  assert.equal(world.rooms.length, 102);
+  assert.equal(world.rooms.length, 103);
   assert.equal(world.cutscenes.length, 27);
   assert.equal(world.startRoomId, 'pw_c1_eveil');
   assert.equal(world.startAbilities.dash, true);
@@ -55,7 +55,7 @@ test('Protocol world: 102 precision rooms in 8 chapters (the demo’s 4 + La Fon
     ids.add(level.id);
     counts[level.zone] = (counts[level.zone] ?? 0) + 1;
   }
-  assert.deepEqual(counts, { 0: 10, 1: 22, 2: 13, 3: 20, 4: 7, 5: 13, 6: 13, 7: 4 });
+  assert.deepEqual(counts, { 0: 10, 1: 22, 2: 13, 3: 20, 4: 7, 5: 13, 6: 13, 7: 5 });
 
   // Rooms never overlap in world space.
   for (let i = 0; i < world.rooms.length; i++) {
@@ -106,7 +106,7 @@ test('Protocol world: room names follow the language', () => {
 test('Protocol world: compiled playfield keeps precision and links each chapter by an airlock', () => {
   const sim = startCampaign();
   assert.equal(sim.level.precision, true, 'The continuous playfield must keep precision rules');
-  assert.equal(sim.continuousRegions.length, 102);
+  assert.equal(sim.continuousRegions.length, 103);
   const seams = getPortalSeams(sim);
   const links = new Set(seams.map((s) => `${s.a.zone}->${s.b.zone}`));
   for (const link of ['0->1', '1->3', '3->4', '4->5', '5->2', '2->6', '6->7']) assert.ok(links.has(link), `missing airlock ${link} (have ${[...links].join(', ')})`);
@@ -200,7 +200,7 @@ test('Protocol chapters: 8 groups in order, shard totals add up, locked until re
   const world = createProtocolWorld();
   const chapters = chaptersOf(world);
   assert.deepEqual(chapters.map((c) => c.index), [1, 2, 3, 4, 5, 6, 7, 8]);
-  assert.deepEqual(chapters.map((c) => c.roomIds.length), [10, 22, 20, 7, 13, 13, 13, 4]);
+  assert.deepEqual(chapters.map((c) => c.roomIds.length), [10, 22, 20, 7, 13, 13, 13, 5]);
   assert.equal(chapters[0].firstRoomId, world.startRoomId);
   const perChapter = chapters.reduce((sum, c) => sum + shardTotal(world, c), 0);
   assert.equal(perChapter, shardTotal(world, null));

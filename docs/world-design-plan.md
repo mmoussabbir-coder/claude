@@ -89,8 +89,9 @@ Ordre proposé pour les prochains chapitres :
 | Chapitre | Principale | Secondaire | Anciens blocs mélangés |
 |---|---|---|---|
 | 7 — La Centrale | Conducteur Tesla | Mag-Grip | pics, passerelles, blocs rythmes |
-| 8 | Portails (canaux) | Verre | Tesla, turbines |
-| 9 | Piston cryo | Mémoire cinétique | glace, rêve |
+| 8 — Les Archives (énigmes) | sélecteurs | fissures | cristaux de dash, (Tesla, gravité à venir) |
+| 9 | Portails (canaux) | Verre | Tesla, turbines |
+| 10 | Piston cryo | Mémoire cinétique | glace, rêve |
 
 ## 6. Fiche du chapitre 7 — La Centrale (difficulté 6/10)
 
@@ -104,3 +105,49 @@ fil, dash rendu.
 s'en sert comme frein pour atterrir sur un petit palier, ou comme piège qui empêche de prendre de l'élan.
 
 L'idée de chaque salle est écrite en tête de `src/game/worlds/centralRooms.ts`.
+
+## 7. Chapitres d'énigmes : l'échelle « réflexion »
+
+L'échelle du §4 mesure l'**exécution** (la précision des gestes). Un chapitre d'énigmes se mesure sur une
+deuxième échelle, la **réflexion** : combien il faut chercher avant de voir la solution. Une salle résolue par
+le solveur en 7 états est une salle d'apprentissage, pas une énigme.
+
+Ce qu'est une vraie énigme ici :
+- **La solution est une conséquence cachée de règles connues.** Aucune règle nouvelle : une idée que le
+  joueur n'avait pas eue (un sélecteur se frappe aussi par en dessous ; un cristal se consomme même dash plein).
+- **L'essai évident échoue, mais il apprend quelque chose.** Le réflexe (foncer, casser, sauter tout droit)
+  mène à l'échec et montre pourquoi.
+- **Peu d'éléments, beaucoup de combinaisons.** Deux ou trois objets visibles, pas un labyrinthe.
+- **L'ordre compte**, et certaines actions sont définitives (un mur fissuré cassé).
+- **Ressources comptées** : dashes, cristaux, charges de gravité. Exactement assez, jamais de rab.
+- **Jamais les deux au maximum** : très dure à comprendre, facile à exécuter, et l'inverse.
+- **Mourir n'efface pas la réflexion.** Salles courtes ; à la mort, sélecteurs, cristaux **et murs fissurés**
+  reviennent comme à l'entrée (le moteur le fait depuis le chapitre 8), donc un mauvais choix n'est jamais
+  un cul-de-sac.
+- **Tout est visible**, pas de pixel caché.
+
+Comment le prouver (outils, pas impressions) :
+- `npx tsx scripts/try-rooms.ts archives <salle> --path` : la salle se résout, et le nombre d'**états** dit
+  combien la recherche a dû fouiller (des centaines ou des milliers pour une énigme, pas 10).
+- `--variant=ligne:colonne:caractère,...` : on enlève la clé ou on joue l'essai naïf, et ça doit **échouer**.
+  Exemple : sans le deuxième sélecteur, Le Sélecteur échoue en 40 000 états.
+- Pour une ressource comptée, chaque variante « sans l'un des cristaux » doit échouer : gaspiller un cristal
+  revient à ne pas l'avoir.
+
+## 8. Fiche du chapitre 8 — Les Archives (énigmes)
+
+Zone 7 (violet encre, lampes pâles). Principale : **les sélecteurs** (bascule à chaque contact, de n'importe
+quel côté). Secondaire : **les murs fissurés** (définitifs dans la salle, reconstruits à la mort). Ressources :
+cristaux de dash. L'idée de chaque salle est écrite en tête de `src/game/worlds/archivesRooms.ts`.
+
+Idées pour les salles suivantes (à construire, une par une, avec la preuve ci-dessus) :
+- **Le disjoncteur** : chaque trajet Tesla qui finit contre un sélecteur le bascule ; la branche choisie au
+  croisement décide de l'état à l'arrivée. L'ordre des trajets compte.
+- **La gravité comptée** : charges de gravité (cristaux violets) en nombre exact ; le cristal violet est ignoré
+  tant qu'on tient une charge, donc il faut basculer **avant** de le toucher.
+- **La parité** : un sélecteur dans un mur qu'on escalade bascule à chaque contact ; arriver en haut dans le
+  bon état demande de compter ses touches.
+- **Le chemin définitif** : casser le mur évident rend l'autre chemin inaccessible.
+- **La serrure du chapitre** : une porte finale qui demande ce qu'on a compris dans les trois salles d'avant.
+- Plus tard : la couche électrique (interrupteurs, portes E, ponts) n'a encore jamais servi dans la campagne ;
+  la vérifier en mode précision avant de s'en servir.

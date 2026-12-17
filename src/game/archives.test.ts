@@ -33,7 +33,7 @@ test('Les Archives: rooms in zone 7 (its own) after the Power Plant, entered fro
     assert.ok(roomSpawnPoint(room.level).x < 3 * 64, `${room.level.id}: Nova enters at the left opening`);
   }
   const exits = world.rooms.filter((r) => r.level.entities.some((e) => e.kind === 'exit')).map((r) => r.level.id);
-  assert.deepEqual(exits, ['pw_j4_lecture']);
+  assert.deepEqual(exits, ['pw_j5_lecture']);
 });
 
 for (const def of CH8_ROOMS) {
@@ -49,6 +49,9 @@ test('Les Archives: each lock is opened with its key', () => {
   const trace = (id: string) => traceSolution(world.rooms.find((r) => r.level.id === id)!, optsFor(id), solutions[id]);
   assert.equal(trace('pw_j1_selecteur').switchToggles, 2, 'The Selector: struck twice, from the side, then from below');
   assert.equal(trace('pw_j3_budget').crystals, 2, 'The Budget: both crystals, no spare');
+  const gravity = trace('pw_j4_gravite_comptee');
+  assert.equal(gravity.flips, 2, 'Counted Gravity: up to the ceiling, then back down');
+  assert.equal(gravity.crystals, 2, 'Counted Gravity: both violet crystals');
 });
 
 test('Les Archives: the Load-Bearing Wall still stands when the path leaves it', () => {

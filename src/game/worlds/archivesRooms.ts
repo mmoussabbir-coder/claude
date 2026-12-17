@@ -11,7 +11,9 @@
 //   2  the cracked pillar is the only step up; dashing through it, the reflex, spends the dash the gap needs,
 //   3  a dash crystal is used up even when your dash is still there: on the natural jump arc the first one
 //      is wasted; dash first, then take it (exactly two crystals, no spare),
-//   4  the reading room: the exit, and what the Archives remember.
+//   4  a violet crystal ignores you while you hold a charge: flip right after the first one, and the second
+//      is on your way up; it is the only way back down from the ceiling (exactly two charges),
+//   5  the reading room: the exit, and what the Archives remember.
 // Measured with scripts/try-rooms.ts: each room is solved, and the variant without its key fails.
 
 import type { ChainedRoom, StoryDef, StoryBeatDef } from './asciiRooms';
@@ -92,7 +94,32 @@ export const CH8_ROOMS: ChainedRoom[] = [
     ],
   },
   {
-    id: 'pw_j4_lecture',
+    id: 'pw_j4_gravite_comptee',
+    name: 'LES ARCHIVES — La Gravité Comptée',
+    hint: 'Une charge en main, le cristal violet ne te voit pas.',
+    entry: 11,
+    exit: 11,
+    map: [
+      '############################',
+      '############################',
+      '############################',
+      '#vvvvvvv..........vvvvvvvvv#',
+      '#..........................#',
+      '#..........................#',
+      '#..........................#',
+      '#........&.................#',
+      '#..........................#',
+      '#..........................#',
+      '#..........................#',
+      '......&.....................',
+      '............................',
+      '.....^^^^^^^^^^^^^^^^^......',
+      '############################',
+      '############################',
+    ],
+  },
+  {
+    id: 'pw_j5_lecture',
     name: 'LES ARCHIVES — La Salle de Lecture',
     hint: 'Ce que la station n’a pas oublié.',
     entry: 7,
@@ -124,7 +151,8 @@ export const CH8_LABELS_EN: Record<string, { name: string; hint?: string }> = {
   pw_j1_selecteur: { name: 'The Selector', hint: 'A selector flips at every touch, from any side.' },
   pw_j2_mur_porteur: { name: 'The Load-Bearing Wall', hint: 'Not everything that breaks is meant to be broken.' },
   pw_j3_budget: { name: 'The Budget', hint: 'A crystal touched with a dash still in hand is a crystal lost.' },
-  pw_j4_lecture: { name: 'The Reading Room', hint: 'What the station has not forgotten.' },
+  pw_j4_gravite_comptee: { name: 'Counted Gravity', hint: 'With a charge in hand, the violet crystal does not see you.' },
+  pw_j5_lecture: { name: 'The Reading Room', hint: 'What the station has not forgotten.' },
 };
 
 export const CH8_STORY: StoryDef[] = [
@@ -143,7 +171,7 @@ export const CH8_STORY: StoryDef[] = [
   {
     id: 'st_c8_memoire',
     title: ['Registre de la station', 'Station register'],
-    roomId: 'pw_j4_lecture',
+    roomId: 'pw_j5_lecture',
     col: 10,
     row: 9,
     prop: 'terminal',
@@ -157,7 +185,7 @@ export const CH8_STORY: StoryDef[] = [
   {
     id: 'st_c8_finale',
     title: ['La Salle de Lecture', 'The Reading Room'],
-    roomId: 'pw_j4_lecture',
+    roomId: 'pw_j5_lecture',
     col: 24,
     row: 9,
     beats: [
