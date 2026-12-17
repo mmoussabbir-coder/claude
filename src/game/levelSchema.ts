@@ -398,7 +398,7 @@ export function parseLevelJson(raw: string): { ok: true; level: LevelData } | { 
       }
     }
     const zoneNum = Number(obj.zone);
-    const zone: ZoneId = zoneNum >= 0 && zoneNum <= 6 ? (zoneNum as ZoneId) : 4;
+    const zone: ZoneId = zoneNum >= 0 && zoneNum <= 7 ? (zoneNum as ZoneId) : 4;
     const validEntityKinds = new Set<EntityKind>([
       'spawn',
       'exit',

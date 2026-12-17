@@ -221,7 +221,7 @@ export interface BiomeMusicProfile {
   ambientCalm?: boolean;
 }
 
-const BASE_BIOME_PROFILES: Record<Exclude<ZoneId, 6>, Omit<BiomeMusicProfile, 'stepMs'>> = {
+const BASE_BIOME_PROFILES: Record<Exclude<ZoneId, 6 | 7>, Omit<BiomeMusicProfile, 'stepMs'>> = {
   // 0: THE FALL — Calm nocturnal A minor ambient piano/celesta drift (8 evolving bars, ~25s cycle)
   0: {
     label: 'Subterranean Echo',
@@ -575,6 +575,7 @@ const BASE_BIOME_PROFILES: Record<Exclude<ZoneId, 6>, Omit<BiomeMusicProfile, 's
 const BIOME_PROFILES: Record<ZoneId, Omit<BiomeMusicProfile, 'stepMs'>> = {
   ...BASE_BIOME_PROFILES,
   6: { ...BASE_BIOME_PROFILES[3], label: 'Power Grid' },
+  7: { ...BASE_BIOME_PROFILES[4], label: 'Archive Vault' },
 };
 
 export function getBiomeMusicProfile(

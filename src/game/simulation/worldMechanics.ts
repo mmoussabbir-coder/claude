@@ -18,6 +18,7 @@ export function shatterCrackedAt(this: GameSimulation, col: number, row: number)
   if (this.tiles[row][col] !== TileType.CRACK) return false;
   this.tiles[row][col] = TileType.AIR;
   this.brokenCrackCells.add(row * this.level.cols + col);
+  if (this.level.precision) this.cracksSinceAnchor.push(row * this.level.cols + col);
   this.autoTileDirty = true;
   const cx = (col + 0.5) * TILE_SIZE;
   const cy = (row + 0.5) * TILE_SIZE;
@@ -168,6 +169,7 @@ export function shatterCrackTile(this: GameSimulation, c: number, r: number): vo
     this.tiles[r + 1]?.[c] === TileType.ANTIGRAV;
   this.tiles[r][c] = hasAntigravNeighbor ? TileType.ANTIGRAV : TileType.AIR;
   this.brokenCrackCells.add(r * this.level.cols + c);
+  if (this.level.precision) this.cracksSinceAnchor.push(r * this.level.cols + c);
   this.autoTileDirty = true;
   this.wiringDirty = true;
   this.tilesRevision++;
@@ -201,6 +203,26 @@ export function shatterCrackTile(this: GameSimulation, c: number, r: number): vo
   this.score += 150;
   this.audio?.destroy();
   if (firstOfDash) this.showToast('Cloison fissurée brisée ! (+150)');
+}
+
+/** Precision respawn: the cracked walls broken since the anchor stand again (not one Nova would be inside). */
+export function restoreCracksSinceAnchor(this: GameSimulation): void {
+  if (this.cracksSinceAnchor.length === 0) return;
+  const p = this.player;
+  const cols = this.level.cols;
+  const keep: number[] = [];
+  for (const idx of this.cracksSinceAnchor) {
+    const c = idx % cols;
+    const r = Math.floor(idx / cols);
+    const inside = Math.abs((c + 0.5) * TILE_SIZE - p.x) < TILE_SIZE * 0.5 + p.w * 0.5 && Math.abs((r + 0.5) * TILE_SIZE - p.y) < TILE_SIZE * 0.5 + p.h * 0.5;
+    if (inside) { keep.push(idx); continue; }
+    this.tiles[r][c] = TileType.CRACK;
+    this.brokenCrackCells.delete(idx);
+  }
+  this.cracksSinceAnchor = keep;
+  this.autoTileDirty = true;
+  this.wiringDirty = true;
+  this.tilesRevision++;
 }
 
 /** Notes a block broken by the dash; true if it is the first one of this dash. */

@@ -1,0 +1,78 @@
+// Chapter 8 — Les Archives: puzzle rooms. Every room has a recorded solution, found by the room solver with
+// the real engine (scripts/solve-rooms.ts archives), and it must still reach the exit when replayed. While
+// designing, scripts/try-rooms.ts archives --variant=... proves the key of each room: the room without it
+// (or with the naive move done) fails. Those searches are too slow for the test suite; what the recorded
+// paths use is checked here instead.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createProtocolWorld } from './worlds/protocolWorld';
+import { CH8_ROOMS } from './worlds/archivesRooms';
+import { compileAsciiRoom } from './worlds/asciiRooms';
+import { compileWorldToContinuousPlayfield } from './worldSchema';
+import { makeRoomSim, replayPath, traceSolution, type SolverMove } from './roomSolver';
+import { roomSpawnPoint } from './chapterStats';
+import { TileType } from './types';
+
+const solutions = JSON.parse(readFileSync(new URL('./worlds/archivesSolutions.json', import.meta.url), 'utf8')) as Record<string, SolverMove[]>;
+const world = createProtocolWorld();
+const compiled = compileWorldToContinuousPlayfield(world, null);
+
+function optsFor(id: string) {
+  const region = compiled.regions.find((r) => r.id === id)!;
+  return { abilities: { dash: true, gravityFlip: true }, worldCol0: region.localCol0, worldRow0: region.localRow0 };
+}
+
+test('Les Archives: rooms in zone 7 (its own) after the Power Plant, entered from the left; the campaign ends in the Reading Room', () => {
+  const rooms = world.rooms.filter((r) => r.level.id.startsWith('pw_j'));
+  assert.equal(rooms.length, CH8_ROOMS.length);
+  const transformer = world.rooms.find((r) => r.level.id === 'pw_i13_transformateur')!;
+  for (const room of rooms) {
+    assert.equal(room.level.zone, 7);
+    assert.ok(room.worldCol > transformer.worldCol, `${room.level.id} lies to the right of the Power Plant`);
+    assert.ok(roomSpawnPoint(room.level).x < 3 * 64, `${room.level.id}: Nova enters at the left opening`);
+  }
+  const exits = world.rooms.filter((r) => r.level.entities.some((e) => e.kind === 'exit')).map((r) => r.level.id);
+  assert.deepEqual(exits, ['pw_j4_lecture']);
+});
+
+for (const def of CH8_ROOMS) {
+  test(`Les Archives: ${def.id} is beatable (recorded solution replays to the exit)`, () => {
+    const moves = solutions[def.id];
+    assert.ok(moves?.length, `no recorded solution for ${def.id}: run scripts/solve-rooms.ts archives`);
+    const room = world.rooms.find((r) => r.level.id === def.id)!;
+    assert.equal(replayPath(room, optsFor(def.id), moves), true, `${def.id}: the recorded path no longer reaches the exit`);
+  });
+}
+
+test('Les Archives: each lock is opened with its key', () => {
+  const trace = (id: string) => traceSolution(world.rooms.find((r) => r.level.id === id)!, optsFor(id), solutions[id]);
+  assert.equal(trace('pw_j1_selecteur').switchToggles, 2, 'The Selector: struck twice, from the side, then from below');
+  assert.equal(trace('pw_j3_budget').crystals, 2, 'The Budget: both crystals, no spare');
+});
+
+test('Les Archives: the Load-Bearing Wall still stands when the path leaves it', () => {
+  // Replaying the solution: the cracked pillar is never broken (it is the step).
+  const def = CH8_ROOMS.find((r) => r.id === 'pw_j2_mur_porteur')!;
+  const room = world.rooms.find((r) => r.level.id === def.id)!;
+  const opts = optsFor(def.id);
+  const sim = makeRoomSim(room, opts);
+  assert.equal(replayPath(room, opts, solutions[def.id]), true);
+  const pillar = room.level.tiles.map((row) => row.filter((t) => t === TileType.CRACK).length).reduce((a, b) => a + b, 0);
+  assert.equal(pillar, 4);
+  assert.equal(sim.brokenCrackCells.size, 0);
+});
+
+test('Precision rules: a cracked wall broken in a try stands again when Nova respawns', () => {
+  const def = CH8_ROOMS.find((r) => r.id === 'pw_j2_mur_porteur')!;
+  const room = compileAsciiRoom({ ...def, x: 0, y: 0 }, 7);
+  const sim = makeRoomSim(room, { abilities: { dash: true, gravityFlip: true } });
+  sim.shatterCrackTile(12, 12);
+  sim.shatterCrackTile(12, 13);
+  assert.equal(sim.tiles[12][12], TileType.AIR);
+  assert.equal(sim.tiles[13][12], TileType.AIR);
+  sim.restoreCracksSinceAnchor();
+  assert.equal(sim.tiles[12][12], TileType.CRACK, 'the wall is back');
+  assert.equal(sim.tiles[13][12], TileType.CRACK);
+  assert.equal(sim.brokenCrackCells.size, 0);
+});

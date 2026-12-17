@@ -214,6 +214,9 @@ function stateKey(sim: GameSimulation, timePhase: boolean): string {
   const p = sim.player;
   const crystals = sim.dashCrystals.map((d) => (d.active ? 1 : 0)).join('');
   const crumbles = sim.crumbles.map((c) => c.state[0]).join('');
+  // Which cracked walls are broken: a room where breaking one is a choice has different states after it.
+  let cracks = 0;
+  for (const idx of sim.brokenCrackCells) cracks = (cracks + Math.imul(idx + 1, 2654435761)) >>> 0;
   const phase = timePhase ? Math.floor(sim.elapsedTime / 0.2) % 40 : 0;
   return [
     Math.round(p.x / 6),
@@ -230,6 +233,7 @@ function stateKey(sim: GameSimulation, timePhase: boolean): string {
     sim.teslaSurf ? `t${sim.teslaSurf.dirX}${sim.teslaSurf.dirY}` : sim.teslaExitCd > 0 ? 'c' : '',
     crystals,
     crumbles,
+    cracks,
     phase,
   ].join(',');
 }

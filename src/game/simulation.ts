@@ -1001,6 +1001,8 @@ export class GameSimulation {
   anchorGravCharge = 0;
   /** Precision rules: switch blocks as they were when the room's anchor was taken. */
   anchorSwitchOn = true;
+  /** Cracked walls broken since the room's anchor: precision rules rebuild them when Nova respawns. */
+  cracksSinceAnchor: number[] = [];
   /** Airlock jump between two chapters of a precision world (see checkPortalEntry). */
   public portalJump: { t: number; half: number; from: PortalSeamSide; to: PortalSeamSide; swapped: boolean } | null = null;
   public portalCd = 0;
@@ -1348,6 +1350,8 @@ export class GameSimulation {
             // Back to the charge held when the anchor was taken, and every crystal is ready again.
             p.gravCharge = this.anchorGravCharge;
             this.setSwitchStateQuiet(this.anchorSwitchOn);
+            // A wall broken in a wrong try stands again: a choice that can't be undone stays a choice, not a dead end.
+            this.restoreCracksSinceAnchor();
             // Respawning onto a selector does not fire it: step off first.
             this.switchContact = true;
             for (const dc of this.dashCrystals) {
@@ -3177,6 +3181,7 @@ export class GameSimulation {
         if (this.precisionAnchorPending) {
           this.anchorGravCharge = p.gravCharge;
           this.anchorSwitchOn = this.switchBlockOn;
+          this.cracksSinceAnchor = [];
         }
         this.precisionAnchorPending = false;
       }

@@ -18,6 +18,7 @@ import { createProtocolWorld } from '../src/game/worlds/protocolWorld';
 import { CH5_ROOMS } from '../src/game/worlds/foundryRooms';
 import { CH6_ROOMS } from '../src/game/worlds/abyssRooms';
 import { CH7_ROOMS } from '../src/game/worlds/centralRooms';
+import { CH8_ROOMS } from '../src/game/worlds/archivesRooms';
 import type { ChainedRoom } from '../src/game/worlds/asciiRooms';
 import { compileWorldToContinuousPlayfield } from '../src/game/worldSchema';
 import { solveRoom, timingTolerance, traceSolution, type SolveOptions, type SolverMove } from '../src/game/roomSolver';
@@ -26,6 +27,7 @@ const CHAPTERS: Record<string, { rooms: ChainedRoom[]; file: string }> = {
   foundry: { rooms: CH5_ROOMS, file: 'foundrySolutions.json' },
   abyss: { rooms: CH6_ROOMS, file: 'abyssSolutions.json' },
   central: { rooms: CH7_ROOMS, file: 'centralSolutions.json' },
+  archives: { rooms: CH8_ROOMS, file: 'archivesSolutions.json' },
 };
 
 const args = process.argv.slice(2);

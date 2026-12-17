@@ -14,6 +14,7 @@ import { CH1_ROOMS, CH2_ROOMS, CH3_ROOMS, CH4_ROOMS, CHAPTER_LABELS, ROOM_LABELS
 import { CH5_ROOMS } from './foundryRooms';
 import { CH6_ROOMS } from './abyssRooms';
 import { CH7_ROOMS } from './centralRooms';
+import { CH8_ROOMS } from './archivesRooms';
 
 export const PROTOCOL_WORLD_ID = 'world_protocol_c1';
 
@@ -39,6 +40,9 @@ function layoutRooms(): Array<{ room: AsciiRoom; zone: ZoneId }> {
   const ch6End = lastOf(ch6);
   // Chapter 7: its entrance lines up with the Edge of the Abyss's exit (row 11).
   const ch7 = chainRooms(CH7_ROOMS, rightEdge(ch6End) + CHAPTER_GAP, ch6End.y + 11);
+  const ch7End = lastOf(ch7);
+  // Chapter 8: its entrance lines up with the Transformer's exit (row 4).
+  const ch8 = chainRooms(CH8_ROOMS, rightEdge(ch7End) + CHAPTER_GAP, ch7End.y + 4);
   return [
     ...CH1_ROOMS.map((room) => ({ room, zone: 0 as ZoneId })),
     ...ch2.map((room) => ({ room, zone: 1 as ZoneId })),
@@ -47,12 +51,13 @@ function layoutRooms(): Array<{ room: AsciiRoom; zone: ZoneId }> {
     ...ch5.map((room) => ({ room, zone: 5 as ZoneId })),
     ...ch6.map((room) => ({ room, zone: 2 as ZoneId })),
     ...ch7.map((room) => ({ room, zone: 6 as ZoneId })),
+    ...ch8.map((room) => ({ room, zone: 7 as ZoneId })),
   ];
 }
 
 /** French title (after the "—") and hint of every campaign room, from the room definitions. */
 const FR_LABELS = new Map<string, { title: string; hint: string }>(
-  [...CH1_ROOMS, ...CH2_ROOMS, ...CH3_ROOMS, ...CH4_ROOMS, ...CH5_ROOMS, ...CH6_ROOMS, ...CH7_ROOMS].map((r) => [
+  [...CH1_ROOMS, ...CH2_ROOMS, ...CH3_ROOMS, ...CH4_ROOMS, ...CH5_ROOMS, ...CH6_ROOMS, ...CH7_ROOMS, ...CH8_ROOMS].map((r) => [
     r.id,
     { title: r.name.includes('—') ? r.name.split('—').slice(1).join('—').trim() : r.name, hint: r.hint ?? '' },
   ])

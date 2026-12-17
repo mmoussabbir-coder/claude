@@ -25,7 +25,7 @@ function optsFor(id: string) {
   return { abilities: { dash: true, gravityFlip: true }, worldCol0: region.localCol0, worldRow0: region.localRow0 };
 }
 
-test('La Centrale: 13 rooms in zone 6 (its own) after the Abyss, entered from the left; the campaign ends at the Transformer', () => {
+test('La Centrale: 13 rooms in zone 6 (its own) after the Abyss, entered from the left; the Transformer opens onto the Archives', () => {
   const rooms = world.rooms.filter((r) => r.level.id.startsWith('pw_i'));
   assert.equal(rooms.length, 13);
   const edge = world.rooms.find((r) => r.level.id === 'pw_h13_bord')!;
@@ -38,7 +38,7 @@ test('La Centrale: 13 rooms in zone 6 (its own) after the Abyss, entered from th
     assert.equal(rooms[i].worldCol, rooms[i - 1].worldCol + rooms[i - 1].level.cols, `${rooms[i].level.id} follows ${rooms[i - 1].level.id}`);
   }
   const exits = world.rooms.filter((r) => r.level.entities.some((e) => e.kind === 'exit')).map((r) => r.level.id);
-  assert.deepEqual(exits, ['pw_i13_transformateur']);
+  assert.ok(!exits.includes('pw_i13_transformateur'), 'the Transformer opens onto chapter 8: no exit of its own');
 });
 
 test('Room maps: ":" is a Tesla wire in the air, ";" a Tesla wire inside the rock, "$" a Tesla node', () => {

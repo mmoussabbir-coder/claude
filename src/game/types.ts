@@ -4,7 +4,7 @@ export type AppMode = 'title' | 'playing' | 'paused' | 'gameover' | 'editor';
 
 export type GravityDir = 1 | -1;
 
-export type ZoneId = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+export type ZoneId = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
 export interface ZoneTheme {
   id: ZoneId;
@@ -169,9 +169,30 @@ export const ZONES: Record<ZoneId, ZoneTheme> = {
     midiRoot: 43,
     bpmMs: 252,
   },
+  // Chapter 8, Les Archives: ink-violet stacks and pale lamps, quiet rooms to think in.
+  7: {
+    id: 7,
+    name: 'THE ARCHIVES',
+    subtitle: 'Protocol Memory Vault',
+    tint: '#15121f',
+    voidDeep: '#0b0912',
+    wall: '#3b3452',
+    wallCore: '#28223a',
+    wallEdge: '#625a80',
+    wallLip: '#a99fd0',
+    accent: '#e8d9a8',
+    ambientLight: '#3d3656',
+    danger: '#ff4d6d',
+    blinker: '#7ff0ff',
+    fgDark: '#07060b',
+    particleStyle: 'dust',
+    overlayStyle: 'cavernCrystal',
+    midiRoot: 46,
+    bpmMs: 300,
+  },
 };
 
-export const ZONE_LIST: ZoneTheme[] = [ZONES[0], ZONES[1], ZONES[2], ZONES[3], ZONES[4], ZONES[5], ZONES[6]];
+export const ZONE_LIST: ZoneTheme[] = [ZONES[0], ZONES[1], ZONES[2], ZONES[3], ZONES[4], ZONES[5], ZONES[6], ZONES[7]];
 
 export type Rotation = 0 | 1 | 2 | 3;
 
