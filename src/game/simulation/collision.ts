@@ -413,6 +413,14 @@ export function resolveGridCollisions(this: GameSimulation,
   let bounceRow = -1;
   // First selector Nova is pressed against during this move (see the end of this function).
   let switchTouch: { c: number; r: number } | null = null;
+  // The selector among the cells Nova is pressed against. The loops below stop at the first solid cell
+  // they meet, which may be the block next to the selector: touching both still touches the selector.
+  const selectorAmong = (c0: number, c1: number, r0: number, r1: number): { c: number; r: number } | null => {
+    for (let r = Math.max(0, r0); r <= Math.min(this.level.rows - 1, r1); r++)
+      for (let c = Math.max(0, c0); c <= Math.min(this.level.cols - 1, c1); c++)
+        if (this.tiles[r][c] === TileType.SWITCH_TRIG) return { c, r };
+    return null;
+  };
 
   // Velocity sub-stepping prevents tunneling during high-speed Dash (820px/s) or Bounce (920px/s)
   const maxDisp = Math.max(Math.abs(ent.vx * dt), Math.abs(ent.vy * dt));
@@ -470,7 +478,7 @@ export function resolveGridCollisions(this: GameSimulation,
           }
           ent.x = rightC * TILE_SIZE - hw - 0.01;
           ent.vx = isPlayer ? 0 : -ent.vx * 0.3;
-          if (inCur && isPlayer && t === TileType.SWITCH_TRIG) switchTouch ??= { c: rightC, r };
+          if (isPlayer) switchTouch ??= selectorAmong(rightC, rightC, topR, botR);
           // Rotated Bounce Pad facing LEFT (rot=3) launches entity LEFT when hit from left side
           if (inCur && t === TileType.BOUNCE && rot === 3) {
             bounceLaunchX = -780;
@@ -546,7 +554,7 @@ export function resolveGridCollisions(this: GameSimulation,
           }
           ent.x = (leftC + 1) * TILE_SIZE + hw + 0.01;
           ent.vx = isPlayer ? 0 : -ent.vx * 0.3;
-          if (inCur && isPlayer && t === TileType.SWITCH_TRIG) switchTouch ??= { c: leftC, r };
+          if (isPlayer) switchTouch ??= selectorAmong(leftC, leftC, topR, botR);
           // Rotated Bounce Pad facing RIGHT (rot=1) launches entity RIGHT when hit from right side
           if (inCur && t === TileType.BOUNCE && rot === 1) {
             bounceLaunchX = 780;
@@ -617,7 +625,7 @@ export function resolveGridCollisions(this: GameSimulation,
           }
           ent.y = botRow * TILE_SIZE - hh - 0.01;
           ent.vy = isPlayer ? 0 : -ent.vy * 0.25;
-          if (inCur && isPlayer && t === TileType.SWITCH_TRIG) switchTouch ??= { c, r: botRow };
+          if (isPlayer) switchTouch ??= selectorAmong(leftC, rightC, botRow, botRow);
           if (inCur && t === TileType.BOUNCE && rot === 0) {
             bounceLaunchY = isPlayer && this.player.slamming ? -1200 : -920;
             bounceCol = c;
@@ -735,7 +743,7 @@ export function resolveGridCollisions(this: GameSimulation,
           }
           ent.y = (topRow + 1) * TILE_SIZE + hh + 0.01;
           ent.vy = isPlayer ? 0 : -ent.vy * 0.25;
-          if (isPlayer && t === TileType.SWITCH_TRIG) switchTouch ??= { c, r: topRow };
+          if (isPlayer) switchTouch ??= selectorAmong(leftC, rightC, topRow, topRow);
           if (t === TileType.BOUNCE && rot === 2) {
             bounceLaunchY = 920;
             bounceCol = c;

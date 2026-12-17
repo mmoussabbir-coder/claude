@@ -52,6 +52,36 @@ test('Les Archives: each lock is opened with its key', () => {
   const gravity = trace('pw_j4_gravite_comptee');
   assert.equal(gravity.flips, 2, 'Counted Gravity: up to the ceiling, then back down');
   assert.equal(gravity.crystals, 2, 'Counted Gravity: both violet crystals');
+  const breaker = trace('pw_j6_disjoncteur');
+  assert.equal(breaker.teslaRides, 1, 'The Breaker: one ride, up at the junction');
+  assert.equal(breaker.switchToggles, 1, 'The Breaker: the end of the wire strikes the selector once');
+  assert.ok(trace('pw_j7_parite').switchToggles > 0, 'Parity: the ceiling is struck on the way');
+});
+
+test('Selectors: touching one beside another block still strikes it', () => {
+  // A wall of rock over a selector, Nova rising against both (as when a Tesla wire throws her up a wall):
+  // the side scan meets the rock first, and the selector must fire all the same.
+  const map = [
+    '############################',
+    '############################',
+    ...Array.from({ length: 5 }, () => '#..........................#'),
+    '#..........#...............#',
+    '#..........Z...............#',
+    ...Array.from({ length: 4 }, () => '...........................#'),
+    ...Array.from({ length: 3 }, () => '############################'),
+  ];
+  const room = compileAsciiRoom({ id: 'pw_test_wall', name: 'test', map, x: 0, y: 0 }, 7);
+  const sim = makeRoomSim(room, { abilities: { dash: true } });
+  const p = sim.player;
+  p.x = p.prevX = 11 * 64 - 30;
+  p.y = p.prevY = 8 * 64 - 4;
+  p.vx = 300;
+  p.vy = -200;
+  p.grounded = false;
+  assert.equal(sim.switchBlockOn, true);
+  const right = { left: false, right: true, up: false, down: false, jumpHeld: false, dashHeld: false, magnetAttract: false, magnetRepel: false };
+  for (let i = 0; i < 6; i++) sim.step(1 / 60, right);
+  assert.equal(sim.switchBlockOn, false, 'the selector fired');
 });
 
 test('Les Archives: the Load-Bearing Wall still stands when the path leaves it', () => {

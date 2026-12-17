@@ -126,6 +126,11 @@ Ce qu'est une vraie énigme ici :
   un cul-de-sac.
 - **Tout est visible**, pas de pixel caché.
 
+Ce que Nova garde après un fil (le solveur s'en sert, donc une preuve doit en tenir compte) : un saut
+(marge de saut gelée pendant le trajet), un wavedash, le dash, et un saut mural par mur proche. Une fin de
+fil horizontale contre un sélecteur s'esquive en 2 images ; une fin verticale, non. Détails :
+`docs/chapter8-progress.md`.
+
 Comment le prouver (outils, pas impressions) :
 - `npx tsx scripts/try-rooms.ts archives <salle> --path` : la salle se résout, et le nombre d'**états** dit
   combien la recherche a dû fouiller (des centaines ou des milliers pour une énigme, pas 10).
@@ -141,11 +146,11 @@ quel côté). Secondaire : **les murs fissurés** (définitifs dans la salle, re
 cristaux de dash. L'idée de chaque salle est écrite en tête de `src/game/worlds/archivesRooms.ts`.
 
 Idées pour les salles suivantes (à construire, une par une, avec la preuve ci-dessus) :
-- **Le disjoncteur** : chaque trajet Tesla qui finit contre un sélecteur le bascule ; la branche choisie au
+- **Le disjoncteur** (fait, salle 5) : chaque trajet Tesla qui finit contre un sélecteur le bascule ; la branche choisie au
   croisement décide de l'état à l'arrivée. L'ordre des trajets compte.
-- **La gravité comptée** : charges de gravité (cristaux violets) en nombre exact ; le cristal violet est ignoré
+- **La gravité comptée** (fait, salle 4) : charges de gravité (cristaux violets) en nombre exact ; le cristal violet est ignoré
   tant qu'on tient une charge, donc il faut basculer **avant** de le toucher.
-- **La parité** : un sélecteur dans un mur qu'on escalade bascule à chaque contact ; arriver en haut dans le
+- **La parité** (faite, salle 6, en version plafond de sélecteurs) : un sélecteur dans un mur qu'on escalade bascule à chaque contact ; arriver en haut dans le
   bon état demande de compter ses touches.
 - **Le chemin définitif** : casser le mur évident rend l'autre chemin inaccessible.
 - **La serrure du chapitre** : une porte finale qui demande ce qu'on a compris dans les trois salles d'avant.
