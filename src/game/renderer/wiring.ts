@@ -1,7 +1,7 @@
 // Electric wiring and tube drawing.
 // Methods of GravityRenderer, attached to its prototype in ../renderer.ts.
 
-import { LevelData, Rotation, TILE_SIZE, WireType, ZoneTheme } from '../types';
+import { LevelData, Rotation, TILE_SIZE, TileType, WireType, ZoneTheme } from '../types';
 import { computeWiringPower, getCellPortMask, isElectricTube, PORT_D, PORT_L, PORT_R, PORT_U } from '../wiring';
 import type { GravityRenderer } from '../renderer';
 import { clamp } from './helpers';
@@ -191,6 +191,94 @@ export function drawElectricTubeCell(this: GravityRenderer,
   c.restore();
 }
 
+/** Wire cells joined to a Tesla node (a Tesla circuit), cached per wiring grid. */
+const teslaMasks = new WeakMap<number[][], { tiles: number[][]; mask: Uint8Array }>();
+
+function teslaCircuitMask(tiles: number[][], wires: number[][], cols: number, rows: number): Uint8Array {
+  const hit = teslaMasks.get(wires);
+  if (hit && hit.tiles === tiles) return hit.mask;
+  const mask = new Uint8Array(cols * rows);
+  const stack: number[] = [];
+  for (let r = 0; r < rows; r++)
+    for (let c = 0; c < cols; c++)
+      if (tiles[r][c] === TileType.TESLA_NODE) {
+        mask[r * cols + c] = 1;
+        stack.push(r * cols + c);
+      }
+  while (stack.length) {
+    const i = stack.pop()!;
+    const c = i % cols;
+    const r = (i - c) / cols;
+    for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nc = c + dc;
+      const nr = r + dr;
+      if (nc < 0 || nr < 0 || nc >= cols || nr >= rows) continue;
+      const j = nr * cols + nc;
+      if (mask[j] || (wires[nr][nc] ?? 0) === WireType.NONE) continue;
+      mask[j] = 1;
+      stack.push(j);
+    }
+  }
+  teslaMasks.set(wires, { tiles, mask });
+  return mask;
+}
+
+interface TeslaSegment {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  inRock: boolean;
+  seed: number;
+}
+
+/**
+ * Tesla rails between cell centres: always live, so the player can read the whole circuit before
+ * dashing in. Cyan core in a soft halo, sparks running along it; where it runs inside the rock it sits in
+ * a dark groove cut into the wall. All grooves first, then all cores, so the rail reads as one line.
+ */
+function drawTeslaRails(c: CanvasRenderingContext2D, segments: TeslaSegment[], worldTime: number): void {
+  if (!segments.length) return;
+  c.lineCap = 'round';
+  const path = (s: TeslaSegment) => {
+    c.beginPath();
+    c.moveTo(s.x0, s.y0);
+    c.lineTo(s.x1, s.y1);
+  };
+  for (const s of segments) {
+    path(s);
+    c.strokeStyle = s.inRock ? 'rgba(3, 8, 14, 0.92)' : 'rgba(6, 16, 26, 0.85)';
+    c.lineWidth = s.inRock ? 22 : 15;
+    c.stroke();
+  }
+  for (const s of segments) {
+    path(s);
+    const hum = 0.5 + 0.5 * Math.sin(worldTime * 3.1 + s.seed * 0.7);
+    c.strokeStyle = `rgba(56, 249, 215, ${(0.16 + hum * 0.1).toFixed(3)})`;
+    c.lineWidth = 13;
+    c.stroke();
+  }
+  for (const s of segments) {
+    path(s);
+    c.strokeStyle = '#38f9d7';
+    c.lineWidth = 5;
+    c.stroke();
+    c.strokeStyle = 'rgba(224, 255, 250, 0.8)';
+    c.lineWidth = 1.8;
+    c.stroke();
+  }
+  // Two sparks per segment, flowing at their own pace.
+  for (const s of segments) {
+    for (let k = 0; k < 2; k++) {
+      const t = (worldTime * 1.7 + s.seed * 0.37 + k * 0.5) % 1;
+      c.fillStyle = k === 0 ? '#ffffff' : 'rgba(186, 255, 245, 0.8)';
+      c.beginPath();
+      c.arc(s.x0 + (s.x1 - s.x0) * t, s.y0 + (s.y1 - s.y0) * t, k === 0 ? 4 : 2.8, 0, Math.PI * 2);
+      c.fill();
+    }
+  }
+  c.lineCap = 'butt';
+}
 export function drawWiringLayer(this: GravityRenderer, 
   c: CanvasRenderingContext2D,
   tiles: number[][],
@@ -219,6 +307,9 @@ export function drawWiringLayer(this: GravityRenderer,
     [0, -1, PORT_U, PORT_D],
   ];
 
+  const tesla = teslaCircuitMask(tiles, wires, cols, rows);
+  const teslaSegments: TeslaSegment[] = [];
+  const isRock = (cc: number, rr: number) => tiles[rr]?.[cc] === TileType.SOLID;
   const startR = Math.max(0, rMin);
   const endR = Math.min(rows - 1, rMax);
   const startC = Math.max(0, cMin);
@@ -255,6 +346,18 @@ export function drawWiringLayer(this: GravityRenderer,
             theme,
             nearTubeIdx === idx
           );
+        }
+        continue;
+      }
+
+      if (tesla[idx]) {
+        // Right and down to any circuit cell; left and up only to a node (nodes have no wire of their own).
+        for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
+          const nc = col + dx;
+          const nr = r + dy;
+          if (nc < 0 || nr < 0 || nc >= cols || nr >= rows || !tesla[nr * cols + nc]) continue;
+          if ((dx < 0 || dy < 0) && tiles[nr][nc] !== TileType.TESLA_NODE) continue;
+          teslaSegments.push({ x0: cx, y0: cy, x1: (nc + 0.5) * TILE_SIZE, y1: (nr + 0.5) * TILE_SIZE, inRock: isRock(col, r) || isRock(nc, nr), seed: col * 3 + r * 7 + dx + dy * 2 });
         }
         continue;
       }
@@ -423,6 +526,7 @@ export function drawWiringLayer(this: GravityRenderer,
       }
     }
   }
+  drawTeslaRails(c, teslaSegments, worldTime);
 }
 
 export function drawWiringPreviewRange(this: GravityRenderer, 

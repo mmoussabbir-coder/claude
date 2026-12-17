@@ -221,7 +221,7 @@ export interface BiomeMusicProfile {
   ambientCalm?: boolean;
 }
 
-const BIOME_PROFILES: Record<ZoneId, Omit<BiomeMusicProfile, 'stepMs'>> = {
+const BASE_BIOME_PROFILES: Record<Exclude<ZoneId, 6>, Omit<BiomeMusicProfile, 'stepMs'>> = {
   // 0: THE FALL — Calm nocturnal A minor ambient piano/celesta drift (8 evolving bars, ~25s cycle)
   0: {
     label: 'Subterranean Echo',
@@ -569,6 +569,12 @@ const BIOME_PROFILES: Record<ZoneId, Omit<BiomeMusicProfile, 'stepMs'>> = {
     bassCutoff: 320,
     echoMix: 0.42,
   },
+};
+
+/** Zone 6 (La Centrale) plays the Magnetic Core's grid under its own name until it gets a theme of its own. */
+const BIOME_PROFILES: Record<ZoneId, Omit<BiomeMusicProfile, 'stepMs'>> = {
+  ...BASE_BIOME_PROFILES,
+  6: { ...BASE_BIOME_PROFILES[3], label: 'Power Grid' },
 };
 
 export function getBiomeMusicProfile(

@@ -9,6 +9,7 @@ import type { AsciiRoom, ChainedRoom, StoryBeatDef, StoryDef } from './asciiRoom
 import type { CutsceneSpeakerId } from '../types';
 import { CH5_LABEL, CH5_LABELS_EN, CH5_STORY } from './foundryRooms';
 import { CH6_LABEL, CH6_LABELS_EN, CH6_STORY } from './abyssRooms';
+import { CH7_LABEL, CH7_LABELS_EN, CH7_STORY } from './centralRooms';
 
 /** World row of the chapter 1 corridor (every room after the first sits on it). */
 export const CH1_ROW = -8;
@@ -1540,6 +1541,7 @@ export const CHAPTER_LABELS: Record<string, { fr: string; en: string }> = {
   pw_f: { fr: "POINT ZÉRO", en: "ZERO POINT" },
   pw_g: CH5_LABEL,
   pw_h: CH6_LABEL,
+  pw_i: CH7_LABEL,
 };
 
 /** English room names and hints (the French ones are in the room definitions). */
@@ -1605,6 +1607,7 @@ export const ROOM_LABELS_EN: Record<string, { name: string; hint?: string }> = {
   pw_f7_examen: { name: "The Exam", hint: "Wind, bubble, wind. Then the way down." },
   ...CH5_LABELS_EN,
   ...CH6_LABELS_EN,
+  ...CH7_LABELS_EN,
 };
 
 /** Default speaker names [fr, en]. */
@@ -1818,4 +1821,5 @@ export const STORY: StoryDef[] = [
   },
   ...CH5_STORY,
   ...CH6_STORY,
+  ...CH7_STORY,
 ];

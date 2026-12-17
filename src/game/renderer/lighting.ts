@@ -258,6 +258,9 @@ export function collectSimLights(this: GravityRenderer,
         this.pushLight((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, 165, theme.accent, 0.42);
       }
       const t = sim.tiles[r][c];
+      // Tesla circuits glow along their whole length, so the way the current goes reads in the dark.
+      if (t === TileType.TESLA_NODE) this.pushLight((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, 190, '#38f9d7', 0.66);
+      else if (!sim.powered[idx] && sim.wires[r][c] === WireType.CONDUIT && (c + r) % 2 === 0) this.pushLight((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, 125, '#38f9d7', 0.3);
       if (t === TileType.PLASMA && c % 3 === 0) {
         this.pushLight((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, 185, theme.danger, 0.62);
       } else if (t === TileType.LASER_GATE && sim.laserActive && r % 2 === 0) {

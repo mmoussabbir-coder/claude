@@ -165,3 +165,23 @@ test('Mag-Grip glue: a slow walk, speed grabbed on landing, a shorter jump', () 
   const glued = apex(true);
   assert.ok(glued < normal * 0.85 && glued > normal * 0.6, `shorter jump (${Math.round(glued)} vs ${Math.round(normal)} px)`);
 });
+
+test('Mag-Grip: no run-up in the air either, not even a hyperdash off its edge', () => {
+  const topSpeed = (sticky: boolean, hyper: boolean) => {
+    const sim = gripRoom(sticky);
+    for (let i = 0; i < 30; i++) sim.step(1 / 60, input(true));
+    if (hyper) sim.triggerDash({ ...input(true), dashHeld: true });
+    sim.step(1 / 60, input(true));
+    sim.player.jumpBuf = 0.1;
+    let top = 0;
+    for (let i = 0; i < 40; i++) {
+      sim.step(1 / 60, { ...input(true), jumpHeld: true });
+      if (!sim.player.grounded && sim.player.dashTimer <= 0) top = Math.max(top, Math.abs(sim.player.vx));
+    }
+    return top;
+  };
+  assert.ok(topSpeed(true, false) <= 141, `a jump off the glue stays at a sticky walk (${Math.round(topSpeed(true, false))})`);
+  assert.ok(topSpeed(false, false) > 300, 'the same jump off plain floor picks up a run');
+  assert.ok(topSpeed(true, true) <= 141, `a hyperdash off the glue is only a hop (${Math.round(topSpeed(true, true))})`);
+  assert.ok(topSpeed(false, true) > 500, 'off plain floor the hyperdash keeps its speed');
+});

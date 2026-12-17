@@ -4,7 +4,7 @@ export type AppMode = 'title' | 'playing' | 'paused' | 'gameover' | 'editor';
 
 export type GravityDir = 1 | -1;
 
-export type ZoneId = 0 | 1 | 2 | 3 | 4 | 5;
+export type ZoneId = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
 export interface ZoneTheme {
   id: ZoneId;
@@ -148,9 +148,30 @@ export const ZONES: Record<ZoneId, ZoneTheme> = {
     midiRoot: 40,
     bpmMs: 242,
   },
+  // Chapter 7, La Centrale: gunmetal and amber hazard paint, so the cyan Tesla rails stand out.
+  6: {
+    id: 6,
+    name: 'THE POWER PLANT',
+    subtitle: 'Heart Feed Grid',
+    tint: '#141a20',
+    voidDeep: '#0a0e12',
+    wall: '#36434f',
+    wallCore: '#242e38',
+    wallEdge: '#5d7182',
+    wallLip: '#93a9bb',
+    accent: '#ffc24a',
+    ambientLight: '#3a4754',
+    danger: '#ff4d5e',
+    blinker: '#b98cff',
+    fgDark: '#06090c',
+    particleStyle: 'ember',
+    overlayStyle: 'lampFlicker',
+    midiRoot: 43,
+    bpmMs: 252,
+  },
 };
 
-export const ZONE_LIST: ZoneTheme[] = [ZONES[0], ZONES[1], ZONES[2], ZONES[3], ZONES[4], ZONES[5]];
+export const ZONE_LIST: ZoneTheme[] = [ZONES[0], ZONES[1], ZONES[2], ZONES[3], ZONES[4], ZONES[5], ZONES[6]];
 
 export type Rotation = 0 | 1 | 2 | 3;
 

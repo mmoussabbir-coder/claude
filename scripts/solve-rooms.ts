@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { createProtocolWorld } from '../src/game/worlds/protocolWorld';
 import { CH5_ROOMS } from '../src/game/worlds/foundryRooms';
 import { CH6_ROOMS } from '../src/game/worlds/abyssRooms';
+import { CH7_ROOMS } from '../src/game/worlds/centralRooms';
 import type { ChainedRoom } from '../src/game/worlds/asciiRooms';
 import { compileWorldToContinuousPlayfield } from '../src/game/worldSchema';
 import { solveRoom, timingTolerance, traceSolution, type SolveOptions, type SolverMove } from '../src/game/roomSolver';
@@ -24,6 +25,7 @@ import { solveRoom, timingTolerance, traceSolution, type SolveOptions, type Solv
 const CHAPTERS: Record<string, { rooms: ChainedRoom[]; file: string }> = {
   foundry: { rooms: CH5_ROOMS, file: 'foundrySolutions.json' },
   abyss: { rooms: CH6_ROOMS, file: 'abyssSolutions.json' },
+  central: { rooms: CH7_ROOMS, file: 'centralSolutions.json' },
 };
 
 const args = process.argv.slice(2);
@@ -81,7 +83,7 @@ for (const def of chapter.rooms) {
     let line =
       `delay ${startDelay}: ${res.seconds.toFixed(1)} s, ${res.explored} states — switch ×${trace.switchToggles}, belt ${trace.beltFrames}f, ` +
       `platform ${trace.platformFrames}f, dashes ${trace.dashes}, flips ${trace.flips}, crystals ${trace.crystals}, springs ${trace.springs}, ` +
-      `dreams ${trace.dreams}, arrows ${trace.arrows}`;
+      `dreams ${trace.dreams}, arrows ${trace.arrows}, tesla ${trace.teslaRides}, glue ${trace.glueFrames}f`;
     if (measure && startDelay === 0) {
       const tol = timingTolerance(room, opts, res.moves);
       line += ` | tolerance ±2f ${(tol.at2 * 100).toFixed(0)}%, ±4f ${(tol.at4 * 100).toFixed(0)}%`;

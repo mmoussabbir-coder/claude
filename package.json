@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/game/engine.test.ts src/game/protocol.test.ts src/game/audio.test.ts src/game/foundry.test.ts src/game/abyss.test.ts src/game/roomEdits.test.ts src/game/portals.test.ts src/game/conveyors.test.ts src/game/teslaForm.test.ts src/game/reach.test.ts",
+    "test": "tsx --test src/game/engine.test.ts src/game/protocol.test.ts src/game/audio.test.ts src/game/foundry.test.ts src/game/abyss.test.ts src/game/central.test.ts src/game/roomEdits.test.ts src/game/portals.test.ts src/game/conveyors.test.ts src/game/teslaForm.test.ts src/game/reach.test.ts",
     "solve:foundry": "tsx scripts/solve-rooms.ts foundry",
     "solve:abyss": "tsx scripts/solve-rooms.ts abyss"
   },

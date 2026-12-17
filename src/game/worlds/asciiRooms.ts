@@ -1,6 +1,6 @@
 // ASCII room format used by the Protocol campaign.
 // A room is a list of equal-length strings; each character is a tile (TILE_LEGEND), an entity on an
-// empty cell (ENTITY_LEGEND), or a digit 1–9 naming an ability pickup declared in `abilities`.
+// empty cell (ENTITY_LEGEND), a Tesla wire (WIRE_LEGEND), or a digit 1–9 naming an ability pickup declared in`n// `abilities`.
 
 import { createEmptyLevel } from '../levelSchema';
 import {
@@ -15,6 +15,7 @@ import {
   StoryProp,
   TileType,
   WorldData,
+  WireType,
   WorldRoom,
   ZoneId,
 } from '../types';
@@ -79,6 +80,16 @@ export const TILE_LEGEND: Record<string, { t: TileType; rot?: number }> = {
   Y: { t: TileType.SWITCH_B },
   Z: { t: TileType.SWITCH_TRIG },
   '%': { t: TileType.DREAM },
+  $: { t: TileType.TESLA_NODE },
+};
+
+/**
+ * Tesla wire (a conduit on the wiring layer), over air or running inside the rock: a dash into a Tesla node ($)
+ * sends Nova along the wire it touches.
+ */
+export const WIRE_LEGEND: Record<string, TileType> = {
+  ':': TileType.AIR,
+  ';': TileType.SOLID,
 };
 
 export const ENTITY_LEGEND: Record<string, { kind: EntityKind; rotation?: 0 | 1 | 2 | 3 }> = {
@@ -139,6 +150,13 @@ export function compileAsciiRoom(room: AsciiRoom, zone: ZoneId): WorldRoom {
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       const ch = room.map[r][c];
+      const wired = WIRE_LEGEND[ch];
+      if (wired !== undefined) {
+        level.tiles[r][c] = wired;
+        level.rotations[r][c] = 0;
+        level.wires[r][c] = WireType.CONDUIT;
+        continue;
+      }
       const tile = TILE_LEGEND[ch];
       if (tile) {
         level.tiles[r][c] = tile.t;

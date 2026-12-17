@@ -57,6 +57,7 @@ const ZONE_ONE_SHOT: Record<ZoneId, OneShot> = {
   3: 'crackle',
   4: 'chime',
   5: 'groan',
+  6: 'whir',
 };
 
 /** Pitch of the little alert chirps, by robot temperament. */

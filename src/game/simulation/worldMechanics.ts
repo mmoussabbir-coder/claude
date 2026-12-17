@@ -1179,6 +1179,14 @@ export function pickNextTeslaCell(this: GameSimulation,
     [0, 1],
   ];
   if (ix !== 0 || iy !== 0) {
+    // A direction held across the wire takes the side branch first: holding right+up on a wire that runs
+    // right still turns up at the junction (players rarely let go of the way they are going).
+    const side: [number, number] = dirX !== 0 ? [0, iy] : [ix, 0];
+    if (side[0] !== 0 || side[1] !== 0) {
+      const nc = c + side[0];
+      const nr = r + side[1];
+      if ((nc !== prevC || nr !== prevR) && this.isTeslaConductive(nc, nr)) return { col: nc, row: nr };
+    }
     for (const [dx, dy] of dirs) {
       if ((dx === ix && ix !== 0) || (dy === iy && iy !== 0)) {
         const nc = c + dx;

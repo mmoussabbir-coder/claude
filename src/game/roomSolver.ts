@@ -1,6 +1,6 @@
 // Room solver: proves that a precision room can be finished, by playing it with the real engine.
 //
-// It explores short input "moves" (run, jump, dash in 8 directions, flip gravity) from the room's
+// It explores short input "moves" (run, jump, dash in 8 directions, flip gravity, steer on a Tesla wire) from the room's
 // entrance, copying the whole simulation at each branch, and stops when Nova reaches the room's exit
 // opening. A best-first search ranks states by how close they are to the exit; states that look the
 // same (position, speed, dash, gravity, switches, timers) are only explored once. Randomness is made
@@ -113,7 +113,7 @@ function deepCopy<T>(value: T, seen = new Map<unknown, unknown>()): T {
 
 /* ------------------------------------------------------------- moves */
 
-function movesFor(frames: number, canFlip: boolean): SolverMove[] {
+function movesFor(frames: number, canFlip: boolean, canSteer = false): SolverMove[] {
   const list: SolverMove[] = [];
   for (const dx of [1, 0, -1] as const) {
     // Whole jumps as single moves: a full jump to its apex, and a short hop.
@@ -128,6 +128,8 @@ function movesFor(frames: number, canFlip: boolean): SolverMove[] {
   // Waiting half a second in one move: rooms with tempo blocks or lifts are often about the right moment,
   // and twenty short waits in a row rank too low for the search to reach them.
   list.push({ dx: 0, dy: 0, jump: 'none', dash: false, flip: false, frames: 30 });
+  // On a Tesla wire, the held direction picks the branch at each junction (up / down without a dash).
+  if (canSteer) for (const dx of [1, 0, -1] as const) for (const dy of [-1, 1] as const) list.push({ dx, dy, jump: 'none', dash: false, flip: false, frames });
   for (const dx of [1, 0, -1] as const) {
     for (const dy of [-1, 0, 1] as const) {
       if (dx === 0 && dy === 0) continue;
@@ -225,6 +227,7 @@ function stateKey(sim: GameSimulation, timePhase: boolean): string {
     p.gravDir,
     p.gravCharge,
     sim.switchBlockOn ? 1 : 0,
+    sim.teslaSurf ? `t${sim.teslaSurf.dirX}${sim.teslaSurf.dirY}` : sim.teslaExitCd > 0 ? 'c' : '',
     crystals,
     crumbles,
     phase,
@@ -235,15 +238,49 @@ function stateKey(sim: GameSimulation, timePhase: boolean): string {
  * The search's compass: how many cells separate a spot from the exit, going around walls (physics
  * ignored), for each state of the selectors. When the exit is closed off in the current state, it
  * points to a selector whose strike opens the way (several in a row if the room chains them).
+ *
+ * Tesla wires make it two layers of the same grid: on foot (layer 0) and in the current (layer 1). Nova
+ * goes into the current only at a node, and out of it anywhere the wire runs through open air (a jump,
+ * or the end of the wire); in the current she follows the wire, through the rock too.
  */
-class DistanceFields {
+export class DistanceFields {
   private cache = new Map<boolean, Float64Array>();
-  constructor(private level: LevelData, private exitRow?: number) {}
+  /**
+   * Cost of one cell of climbing on foot. In rooms with Tesla wires, climbing costs 5: Nova can't fly, so
+   * the air beside a wall must not look like a way up when a wire climbs it (riding costs 1 per cell).
+   */
+  private upCost: number;
+  private cells: number;
+  /**
+   * Tesla rooms only: cells with ground at most 3 rows below (or on a wire). Crossing open air with no
+   * ground under it costs 3 per cell, for the same reason: launches cross it, walking doesn't.
+   */
+  private support: Uint8Array | null = null;
+  constructor(private level: LevelData, private exitRow?: number) {
+    const tesla = level.tiles.some((row) => row.some((t) => t === TileType.TESLA_NODE));
+    this.upCost = tesla ? 5 : 1;
+    this.cells = level.cols * level.rows;
+    if (tesla) {
+      const open = new Set<number>([TileType.AIR, TileType.SPIKE, TileType.PLASMA, TileType.DREAM, TileType.TESLA_NODE, TileType.WATER, TileType.ANTIGRAV, TileType.LASER_GATE]);
+      this.support = new Uint8Array(this.cells);
+      for (let r = 0; r < level.rows; r++)
+        for (let c = 0; c < level.cols; c++) {
+          let ok = this.wired(r, c);
+          for (let k = 1; k <= 3 && !ok && r + k < level.rows; k++) ok = !open.has(level.tiles[r + k][c]);
+          this.support[r * level.cols + c] = ok ? 1 : 0;
+        }
+    }
+  }
+
+  private wired(r: number, c: number): boolean {
+    return (this.level.wires?.[r]?.[c] ?? 0) !== 0 || this.level.tiles[r][c] === TileType.TESLA_NODE;
+  }
 
   private passable(t: number, switchOn: boolean): boolean {
     if (t === TileType.SWITCH_A) return !switchOn;
     if (t === TileType.SWITCH_B) return switchOn;
     return (
+      t === TileType.TESLA_NODE ||
       t === TileType.AIR ||
       t === TileType.ONEWAY ||
       t === TileType.CONVEY_L ||
@@ -258,30 +295,48 @@ class DistanceFields {
     );
   }
 
-  /** Grid distances from seed cells that each start at their own cost (Dijkstra, integer costs). */
+  /**
+   * Distances from seed cells (on foot) that each start at their own cost (Dijkstra, integer costs), for
+   * both layers: index i on foot, cells + i in the current.
+   */
   private spread(switchOn: boolean, seeds: Map<number, number>): Float64Array {
     const { cols, rows, tiles } = this.level;
-    const dist = new Float64Array(cols * rows).fill(Infinity);
+    const n = this.cells;
+    const dist = new Float64Array(2 * n).fill(Infinity);
     const buckets: number[][] = [];
-    for (const [i, cost] of seeds) {
-      if (cost < dist[i]) {
-        dist[i] = cost;
-        (buckets[cost] ??= []).push(i);
-      }
-    }
+    const relax = (k: number, cost: number) => {
+      if (cost >= dist[k]) return;
+      dist[k] = cost;
+      (buckets[cost] ??= []).push(k);
+    };
+    for (const [i, cost] of seeds) relax(i, cost);
+    // The spread runs from the exit outwards: each step finds a state from which Nova reaches a known one.
     for (let cost = 0; cost < buckets.length; cost++) {
-      for (const i of buckets[cost] ?? []) {
-        if (dist[i] !== cost) continue;
+      for (const k of buckets[cost] ?? []) {
+        if (dist[k] !== cost) continue;
+        const onWire = k >= n;
+        const i = onWire ? k - n : k;
         const c = i % cols;
         const r = (i - c) / cols;
+        if (onWire) {
+          // Into the current: a dash into the node, from the same cell on foot.
+          if (tiles[r][c] === TileType.TESLA_NODE) relax(i, cost + 1);
+        } else if (this.wired(r, c)) {
+          // Out of the current into open air, anywhere along the wire.
+          relax(n + i, cost + 1);
+        }
         for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
           const nc = c + dc;
           const nr = r + dr;
           if (nc < 0 || nr < 0 || nc >= cols || nr >= rows) continue;
           const j = nr * cols + nc;
-          if (dist[j] <= cost + 1 || !this.passable(tiles[nr][nc], switchOn)) continue;
-          dist[j] = cost + 1;
-          (buckets[cost + 1] ??= []).push(j);
+          if (onWire) {
+            // Along the wire, through the rock too.
+            if (this.wired(nr, nc)) relax(n + j, cost + 1);
+          } else if (this.passable(tiles[nr][nc], switchOn)) {
+            // Nova goes from j to i, so dr = 1 means she climbs.
+            relax(j, cost + (dr === 1 ? this.upCost : this.support && !this.support[i] ? 3 : 1));
+          }
         }
       }
     }
@@ -342,11 +397,12 @@ class DistanceFields {
     return this.cache.get(switchOn)!;
   }
 
-  distance(switchOn: boolean, col: number, row: number): number {
+  /** Distance to the exit from a spot, on foot or (onWire) riding the current. */
+  distance(switchOn: boolean, col: number, row: number, onWire = false): number {
     const { cols, rows } = this.level;
     const c = Math.max(0, Math.min(cols - 1, Math.floor(col)));
     const r = Math.max(0, Math.min(rows - 1, Math.floor(row)));
-    const d = this.field(switchOn)[r * cols + c];
+    const d = this.field(switchOn)[(onWire ? this.cells : 0) + r * cols + c];
     return Number.isFinite(d) ? d : 200;
   }
 }
@@ -363,7 +419,8 @@ export function solveRoom(room: WorldRoom, opts: SolveOptions): SolveResult {
   Math.random = deterministicRandom;
   try {
     const start = makeRoomSim(room, opts);
-    const moves = movesFor(frames, !!opts.abilities.gravityFlip);
+    const hasTesla = level.tiles.some((row) => row.some((t) => t === TileType.TESLA_NODE));
+    const moves = movesFor(frames, !!opts.abilities.gravityFlip, hasTesla);
     interface Node { sim: GameSimulation; path: SolverMove[]; frame: number; score: number }
     const open: Node[] = [];
     const push = (n: Node) => {
@@ -406,8 +463,13 @@ export function solveRoom(room: WorldRoom, opts: SolveOptions): SolveResult {
     const exitY = opts.exitRow !== undefined ? (opts.exitRow + 0.5) * TILE_SIZE : null;
     const fields = new DistanceFields(level, opts.exitRow);
     // A gravity charge in hand is progress: it is what lets Nova reach a ceiling or flip back down.
+    // A ride, and the launch just after it, also come first: otherwise the many jumps that only look
+    // close (falling off a ledge toward the next node, doomed) starve the ride that really gets there.
     const score = (sim: GameSimulation, depth: number) =>
-      depth * 0.35 + fields.distance(sim.switchBlockOn, sim.player.x / TILE_SIZE, sim.player.y / TILE_SIZE) - sim.player.gravCharge * 3;
+      depth * 0.35 +
+      fields.distance(sim.switchBlockOn, sim.player.x / TILE_SIZE, sim.player.y / TILE_SIZE, !!sim.teslaSurf) -
+      sim.player.gravCharge * 3 -
+      (sim.teslaSurf ? 12 : sim.teslaExitCd > 0 ? 8 : 0);
     const seen = new Set<string>([stateKey(start, timePhase)]);
     push({ sim: start, path: [], frame: 0, score: score(start, 0) });
     let explored = 0;
@@ -458,6 +520,10 @@ export interface SolutionTrace {
   dreams: number;
   /** Turbo arrow launches. */
   arrows: number;
+  /** Rides on a Tesla wire (entered with a dash into a node). */
+  teslaRides: number;
+  /** Frames standing on Mag-Grip. */
+  glueFrames: number;
 }
 
 /** True if a tile of this type is in the 3×3 cells around Nova (a spring launch happens on its contact). */
@@ -474,7 +540,7 @@ export function traceSolution(room: WorldRoom, opts: SolveOptions, moves: Solver
   Math.random = deterministicRandom;
   try {
     const sim = makeRoomSim(room, opts);
-    const trace: SolutionTrace = { reached: false, switchToggles: 0, beltFrames: 0, platformFrames: 0, dashes: 0, flips: 0, crystals: 0, springs: 0, dreams: 0, arrows: 0 };
+    const trace: SolutionTrace = { reached: false, switchToggles: 0, beltFrames: 0, platformFrames: 0, dashes: 0, flips: 0, crystals: 0, springs: 0, dreams: 0, arrows: 0, teslaRides: 0, glueFrames: 0 };
     let f = 0;
     for (const move of moves) {
       const input: InputState = { ...IDLE, left: move.dx < 0, right: move.dx > 0, up: move.dy < 0, down: move.dy > 0 };
@@ -484,7 +550,7 @@ export function traceSolution(room: WorldRoom, opts: SolveOptions, moves: Solver
         rngCall = 0;
         input.jumpHeld = i < holdFrames;
         const p = sim.player;
-        const before = { sw: sim.switchBlockOn, grav: p.gravDir, dash: p.dashTimer, vy: p.vy, dream: p.inDreamBlock, bumperCd: p.bumperCd, crystals: sim.dashCrystals.filter((d) => d.active).length };
+        const before = { sw: sim.switchBlockOn, grav: p.gravDir, dash: p.dashTimer, vy: p.vy, dream: p.inDreamBlock, bumperCd: p.bumperCd, tesla: !!sim.teslaSurf, crystals: sim.dashCrystals.filter((d) => d.active).length };
         if (i === 0) {
           if (move.jump === 'press') sim.triggerJump(input);
           if (move.dash) sim.triggerDash({ ...input, dashHeld: true });
@@ -498,6 +564,8 @@ export function traceSolution(room: WorldRoom, opts: SolveOptions, moves: Solver
         if (p.vy * p.gravDir <= -900 && before.vy * p.gravDir > -900 && nearTile(sim, TileType.BOUNCE)) trace.springs++;
         if (!before.dream && p.inDreamBlock) trace.dreams++;
         if (before.bumperCd <= 0 && p.bumperCd > 0) trace.arrows++;
+        if (!before.tesla && sim.teslaSurf) trace.teslaRides++;
+        if (p.grounded && p.onSurface === 'sticky') trace.glueFrames++;
         if (p.grounded && p.underfootMaterial === 'conveyor') trace.beltFrames++;
         if (p.grounded && p.underfootMaterial === 'hover') trace.platformFrames++;
       }

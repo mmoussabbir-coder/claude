@@ -1052,6 +1052,10 @@ export class GameSimulation {
   public cryoPistonSolidSet = new Set<number>();
   public teslaSurf: TeslaSurfState | null = null;
   teslaExitCd = 0;
+  /** Nova's jump left from Mag-Grip: no run-up in the air either, until she lands (or a wire, a wall takes her). */
+  glueJump = false;
+  /** Nova last stood on Mag-Grip (kept in the air, for a jump right off its edge). */
+  glueGround = false;
   public chronoAnchor: ChronoAnchorState | null = null;
   public kineticWave: KineticWaveState | null = null;
   laserGrindSfxCd = 0;
@@ -1868,6 +1872,7 @@ export class GameSimulation {
     if (p.slingshotTimer > 0) {
       // Ballistic Hyper-Fronde velocity already applied above — bypass walk clamp & gravity
     } else if (this.teslaSurf) {
+      this.glueJump = false;
       // Conducteur Tesla — high-speed plasma wire surfing along connected circuits!
       const ts = this.teslaSurf;
       if (p.jumpBuf > 0 && this.outcome === 'none') {
@@ -2037,6 +2042,12 @@ export class GameSimulation {
         p.airMomentumTimer = 0.65;
         p.jumpAnimTimer = 0.34;
         p.airJumpsLeft = this.level.abilities.doubleJump ? 1 : 0;
+        if (this.glueGround) {
+          // Off Mag-Grip there is no run-up, not even this one: a hop at a sticky walk.
+          p.vx = dirSign * STICKY_SPEED;
+          p.airMomentumTimer = 0;
+          this.glueJump = true;
+        }
         this.applySquash(1.36, 0.72);
         this.audio?.wavedash();
         this.addShockwave(p.x, p.y + p.gravDir * 18, 76, '#38f9d7', 420);
@@ -2125,7 +2136,7 @@ export class GameSimulation {
       }
       const underMagnetPull = maxMagRatio > 0;
 
-      const maxSpd = p.onSurface === 'sticky' ? STICKY_SPEED : p.onSurface === 'ice' ? 390 : 325;
+      const maxSpd = p.onSurface === 'sticky' || (this.glueJump && !p.grounded) ? STICKY_SPEED : p.onSurface === 'ice' ? 390 : 325;
       const baseAcc = p.grounded
         ? p.onSurface === 'ice'
           ? 780
@@ -2240,7 +2251,15 @@ export class GameSimulation {
             // Jumping with speed a wind stream gave her: it stays for the whole jump.
             p.airMomentumTimer = INHERITED_MOMENTUM_TIME;
           }
-          // Mag-Grip glue holds her back: a shorter jump (about three quarters of the height).
+          // Mag-Grip glue holds her back: a shorter jump (about three quarters of the height), and no run-up
+          // in the air either (a jump off the glue can't pick up speed before it lands).
+          this.glueJump = p.onSurface === 'sticky' || this.glueGround;
+          if (this.glueJump) {
+            // Leaving the glue, even right off its edge in the middle of a dash, keeps no speed above a sticky walk.
+            p.vx = clamp(p.vx, -STICKY_SPEED, STICKY_SPEED);
+            p.airMomentumTimer = 0;
+            p.beltCarry = false;
+          }
           p.vy = (p.onSurface === 'sticky' ? -STICKY_JUMP_VY : -650) * p.gravDir + inheritedVy;
           p.ridingPlatVx = 0;
           p.ridingPlatVy = 0;
@@ -2264,6 +2283,7 @@ export class GameSimulation {
           p.vy = -615 * p.gravDir;
           p.facing = kickDir;
           p.wallJumpLockTimer = 0.13;
+          this.glueJump = false;
           p.lastWallJumpDir = p.wallCoyoteDir;
           p.wallCoyoteTimer = 0;
           p.wallSlideDir = 0;
@@ -2426,6 +2446,8 @@ export class GameSimulation {
     p.onSurface = 'normal';
     let onConveyorVx = 0;
     if (p.grounded) {
+      this.glueJump = false;
+      this.glueGround = false;
       if (!p.wasGrounded && Math.abs(p.vx) > 335) {
         p.bunnyHopTimer = 0.13;
         p.bunnyHopVx = p.vx;
@@ -2452,6 +2474,7 @@ export class GameSimulation {
         p.onSurface = 'ice';
       } else if (hitInfo.touchedFloorTile === TileType.STICKY) {
         p.onSurface = 'sticky';
+        this.glueGround = true;
         // The glue grabs her: any speed above a sticky walk is gone (belt or wind carry included).
         p.vx = clamp(p.vx, -STICKY_SPEED, STICKY_SPEED);
         p.beltCarry = false;

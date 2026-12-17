@@ -1,5 +1,6 @@
 // Gravity Protocol — the campaign world of the Windows demo (chapters 1–4, precision rules)
-// Chapters 5 (La Fonderie) and 6 (L’Abîme) are ours, after the demo: see foundryRooms.ts, abyssRooms.ts.
+// Chapters 5 (La Fonderie), 6 (L’Abîme) and 7 (La Centrale) are ours, after the demo: see foundryRooms.ts,
+// abyssRooms.ts, centralRooms.ts.
 //
 // Layout: chapter 1 sits on a fixed corridor; chapter 2 starts right after it; chapters 3 and 4 are
 // each pushed 12 columns further right, and the gap between two chapters is crossed by an airlock
@@ -12,6 +13,7 @@ import { attachStory, buildStoryCutscene, chainRooms, compileAsciiRoom, type Asc
 import { CH1_ROOMS, CH2_ROOMS, CH3_ROOMS, CH4_ROOMS, CHAPTER_LABELS, ROOM_LABELS_EN, SPEAKER_NAMES, STORY } from './protocolRooms';
 import { CH5_ROOMS } from './foundryRooms';
 import { CH6_ROOMS } from './abyssRooms';
+import { CH7_ROOMS } from './centralRooms';
 
 export const PROTOCOL_WORLD_ID = 'world_protocol_c1';
 
@@ -34,6 +36,9 @@ function layoutRooms(): Array<{ room: AsciiRoom; zone: ZoneId }> {
   const ch5End = lastOf(ch5);
   // Chapter 6: its entrance lines up with the Assembly Bay's exit (row 11).
   const ch6 = chainRooms(CH6_ROOMS, rightEdge(ch5End) + CHAPTER_GAP, ch5End.y + 11);
+  const ch6End = lastOf(ch6);
+  // Chapter 7: its entrance lines up with the Edge of the Abyss's exit (row 11).
+  const ch7 = chainRooms(CH7_ROOMS, rightEdge(ch6End) + CHAPTER_GAP, ch6End.y + 11);
   return [
     ...CH1_ROOMS.map((room) => ({ room, zone: 0 as ZoneId })),
     ...ch2.map((room) => ({ room, zone: 1 as ZoneId })),
@@ -41,12 +46,13 @@ function layoutRooms(): Array<{ room: AsciiRoom; zone: ZoneId }> {
     ...ch4.map((room) => ({ room, zone: 4 as ZoneId })),
     ...ch5.map((room) => ({ room, zone: 5 as ZoneId })),
     ...ch6.map((room) => ({ room, zone: 2 as ZoneId })),
+    ...ch7.map((room) => ({ room, zone: 6 as ZoneId })),
   ];
 }
 
 /** French title (after the "—") and hint of every campaign room, from the room definitions. */
 const FR_LABELS = new Map<string, { title: string; hint: string }>(
-  [...CH1_ROOMS, ...CH2_ROOMS, ...CH3_ROOMS, ...CH4_ROOMS, ...CH5_ROOMS, ...CH6_ROOMS].map((r) => [
+  [...CH1_ROOMS, ...CH2_ROOMS, ...CH3_ROOMS, ...CH4_ROOMS, ...CH5_ROOMS, ...CH6_ROOMS, ...CH7_ROOMS].map((r) => [
     r.id,
     { title: r.name.includes('—') ? r.name.split('—').slice(1).join('—').trim() : r.name, hint: r.hint ?? '' },
   ])

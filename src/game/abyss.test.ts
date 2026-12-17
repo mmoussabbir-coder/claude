@@ -20,7 +20,7 @@ function optsFor(id: string) {
   return { abilities: { dash: true, gravityFlip: true }, worldCol0: region.localCol0, worldRow0: region.localRow0 };
 }
 
-test('L’Abîme: 13 rooms in zone 2 after the Foundry, entered from the left; the campaign ends at its edge', () => {
+test('L’Abîme: 13 rooms in zone 2 after the Foundry, entered from the left; its edge opens on chapter 7', () => {
   const rooms = world.rooms.filter((r) => r.level.id.startsWith('pw_h'));
   assert.equal(rooms.length, 13);
   const bay = world.rooms.find((r) => r.level.id === 'pw_g13_baie')!;
@@ -35,7 +35,7 @@ test('L’Abîme: 13 rooms in zone 2 after the Foundry, entered from the left; t
     assert.equal(rooms[i].worldCol, rooms[i - 1].worldCol + rooms[i - 1].level.cols, `${rooms[i].level.id} follows ${rooms[i - 1].level.id}`);
   }
   const exits = world.rooms.filter((r) => r.level.entities.some((e) => e.kind === 'exit')).map((r) => r.level.id);
-  assert.deepEqual(exits, ['pw_h13_bord']);
+  assert.ok(!exits.includes('pw_h13_bord'), 'the Edge of the Abyss leads on to La Centrale');
 });
 
 for (const def of CH6_ROOMS) {
