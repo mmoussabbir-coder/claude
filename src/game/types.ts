@@ -4,6 +4,8 @@ export const FREEZE_RADIUS = 288;
 /** How long Cryo Freeze [E] lasts, and the last seconds of it during which the ice warns that it will thaw. */
 export const FREEZE_DURATION = 6;
 export const FREEZE_WARN_TIME = 1.5;
+/** How long the frozen circle stays on screen after each press of E, fading out. */
+export const FREEZE_FLASH_TIME = 0.7;
 
 export type AppMode = 'title' | 'playing' | 'paused' | 'gameover' | 'editor';
 

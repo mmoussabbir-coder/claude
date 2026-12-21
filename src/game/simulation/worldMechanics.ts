@@ -1,7 +1,7 @@
 // Interactive world: cracked walls, switches, wiring, portals, key doors, special platforming blocks, moving platforms.
 // Methods of GameSimulation, attached to its prototype in ../simulation.ts.
 
-import { FREEZE_RADIUS, Rotation, TILE_SIZE, TileType, WireType, ZONES } from '../types';
+import { FREEZE_FLASH_TIME, FREEZE_RADIUS, Rotation, TILE_SIZE, TileType, WireType, ZONES } from '../types';
 import { canPortConnect, computeWiringPower, getCellPortMask, isElectricTube, PORT_D, PORT_L, PORT_R, PORT_U } from '../wiring';
 import type { CryoPistonState, GameSimulation, InputState, PlayerState } from '../simulation';
 import { clamp } from './helpers';
@@ -615,17 +615,24 @@ function frozenCellKey(c: number, r: number): number {
 }
 
 /**
- * Cryo Freeze [E] freezes once, when it is cast: what lies within FREEZE_RADIUS of the player at that moment.
- * Walking afterwards freezes nothing more. Returns the seconds of cold left at a point inside a cast circle
- * (the longest of them), or 0. Used for enemies and other moving things.
+ * Cryo Freeze [E] freezes at each press of E (the first starts the freeze; more presses while it runs freeze
+ * again around her): what lies within FREEZE_RADIUS of the player at that moment. Walking freezes nothing.
+ * Returns the seconds of cold left at a point inside one of those circles (the longest), or 0. Used for
+ * enemies and other moving things.
  */
 export function freezeLeftAt(this: GameSimulation, x: number, y: number): number {
   let left = 0;
+  const r2 = FREEZE_RADIUS * FREEZE_RADIUS;
   for (const pl of this.players) {
     if (pl.bubbleRespawn || pl.freezeTimer <= left) continue;
-    const dx = x - pl.freezeX;
-    const dy = y - pl.freezeY;
-    if (dx * dx + dy * dy <= FREEZE_RADIUS * FREEZE_RADIUS) left = pl.freezeTimer;
+    for (const ctr of pl.freezeCenters) {
+      const dx = x - ctr.x;
+      const dy = y - ctr.y;
+      if (dx * dx + dy * dy <= r2) {
+        left = pl.freezeTimer;
+        break;
+      }
+    }
   }
   return left;
 }
@@ -645,11 +652,15 @@ export function isCellFrozen(this: GameSimulation, c: number, r: number): boolea
   return this.cellFreezeLeft(c, r) > 0;
 }
 
-/** The cast: freezes every tile whose centre lies within FREEZE_RADIUS of the player, right now and only now. */
+/**
+ * A press of E: freezes every tile whose centre lies within FREEZE_RADIUS of the player, right now, on top
+ * of what earlier presses of the same freeze froze.
+ */
 export function freezeAround(this: GameSimulation, pl: PlayerState): void {
   pl.freezeX = pl.x;
   pl.freezeY = pl.y;
-  pl.frozenCells.clear();
+  pl.freezeFlash = FREEZE_FLASH_TIME;
+  pl.freezeCenters.push({ x: pl.x, y: pl.y });
   const reach = Math.ceil(FREEZE_RADIUS / TILE_SIZE);
   const pc = Math.floor(pl.x / TILE_SIZE);
   const pr = Math.floor(pl.y / TILE_SIZE);
@@ -675,6 +686,7 @@ export function shatterFreezeField(this: GameSimulation, pl: PlayerState): void 
     if (++n >= 40) break;
   }
   pl.frozenCells.clear();
+  pl.freezeCenters.length = 0;
 }
 
 export function isFrozenAt(this: GameSimulation, x: number, y: number): boolean {

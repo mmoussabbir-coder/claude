@@ -846,6 +846,7 @@ export function runStepMulti(
       }
       p.flipCd = Math.max(0, p.flipCd - dt);
       p.freezeCd = Math.max(0, p.freezeCd - dt);
+      p.freezeFlash = Math.max(0, p.freezeFlash - dt);
       const prevFreeze = p.freezeTimer;
       p.freezeTimer = Math.max(0, p.freezeTimer - dt);
       if (prevFreeze > 0 && p.freezeTimer > 0) {

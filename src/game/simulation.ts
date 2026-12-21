@@ -362,11 +362,14 @@ export interface PlayerState {
   flipCd: number;
   freezeCd: number;
   freezeTimer: number;
-  /** Tiles frozen by this player's last cast; they stay frozen until her freeze ends (keys: frozenCellKey). */
+  /** Tiles frozen by this player's presses of E during her freeze; they stay frozen until it ends (keys: frozenCellKey). */
   frozenCells: Set<number>;
-  /** Where she stood when she cast it: centre of the circle that was frozen. */
+  /** Where she stood at each press during the current freeze: centres of the circles that were frozen. */
+  freezeCenters: Array<{ x: number; y: number }>;
+  /** Centre of the latest press, and the seconds left of its circle flashing on screen. */
   freezeX: number;
   freezeY: number;
+  freezeFlash: number;
   slowCd: number;
   slowTimer: number;
   airJumpsLeft: number;
@@ -1985,6 +1988,7 @@ export class GameSimulation {
     }
     p.flipCd = Math.max(0, p.flipCd - dt);
     p.freezeCd = Math.max(0, p.freezeCd - dt);
+    p.freezeFlash = Math.max(0, p.freezeFlash - dt);
     // Warning ticks in the last 1.5 s of Cryo and Slow Time, then an "end" cue and flash.
     const prevFreeze = p.freezeTimer;
     p.freezeTimer = Math.max(0, p.freezeTimer - dt);
@@ -4310,7 +4314,8 @@ export class GameSimulation {
       keys: this.keysHeld,
       dashReady: this.player.dashCd <= 0 && (!this.player.airDashUsed || this.player.grounded || this.player.inZeroG),
       dashCooldown: this.player.dashCd,
-      freezeReady: this.player.freezeCd <= 0,
+      // While a freeze runs, E freezes again around her, so the button is ready then too.
+      freezeReady: this.player.freezeCd <= 0 || this.player.freezeTimer > 0,
       freezeCooldown: this.player.freezeCd,
       freezeActive: this.player.freezeTimer,
       slowReady: this.player.slowCd <= 0,

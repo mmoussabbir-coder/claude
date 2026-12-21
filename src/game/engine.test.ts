@@ -254,7 +254,7 @@ test('simulation survives idle start, flips gravity, dashes, freezes water, and 
   assert.equal(cryoSim.anyFreezeActive(), true);
 });
 
-test('Cryo Freeze freezes, at the press, what lies around the player, and that ice lasts until the freeze ends', () => {
+test('Cryo Freeze freezes, at each press of E, what lies around the player, and that ice lasts until the freeze ends', () => {
   const lvl = createEmptyLevel('Freeze Radius', 4, 40, 12);
   lvl.abilities.freeze = true;
   for (let c = 1; c < 39; c++) lvl.tiles[10][c] = TileType.WATER;
@@ -278,9 +278,20 @@ test('Cryo Freeze freezes, at the press, what lies around the player, and that i
   assert.equal(sim.isTileSolid(6, 10), true, 'ice she left behind stays until the end');
   assert.ok(!sim.isFrozenAt(p.x, p.y - 200), 'the cold stays where she pressed E, it does not follow her');
 
-  // When the time runs out, all of it thaws.
+  // Pressing E again while the freeze runs freezes around her new spot; the time left goes on as it was.
+  const leftBefore = p.freezeTimer;
+  sim.triggerFreeze();
+  assert.equal(p.freezeTimer, leftBefore, 'pressing again does not restart the time');
+  assert.equal(sim.isTileSolid(30, 10), true, 'water around her new spot freezes on the new press');
+  assert.equal(sim.isTileSolid(6, 10), true, 'the first ice still holds');
+  assert.equal(sim.isTileSolid(18, 10), false, 'water reached by neither press stays liquid');
+  assert.ok(sim.isFrozenAt(p.x, p.y - 200) && sim.isFrozenAt(5.5 * TILE_SIZE, 9.5 * TILE_SIZE), 'enemies in either circle are frozen');
+
+  // When the time runs out, all of it thaws, and E needs its cooldown again.
   p.freezeTimer = 0;
   assert.equal(sim.isTileSolid(6, 10), false);
+  sim.triggerFreeze();
+  assert.equal(p.freezeTimer, 0, 'after the freeze, E waits for its cooldown');
   assert.equal(sim.isTileSolid(30, 10), false);
   assert.equal(sim.anyFreezeActive(), false);
 });

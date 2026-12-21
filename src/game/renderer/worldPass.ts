@@ -1110,10 +1110,10 @@ export function drawWorldPass3(this: GravityRenderer,
     c.restore();
   }
 
-  // 10a. Cryo Freeze [E]: the frozen circle flashes right after the cast; the thaw warning over the head at the end
+  // 10a. Cryo Freeze [E]: the frozen circle flashes right after each press; the thaw warning over the head at the end
   for (const p of sim.players) {
     if (p.bubbleRespawn || p.freezeTimer <= 0) continue;
-    drawFreezeField(c, p.freezeX, p.freezeY, p.freezeTimer, sim.worldTime);
+    drawFreezeField(c, p.freezeX, p.freezeY, p.freezeFlash, sim.worldTime);
     drawThawBadge(c, p.x, p.y, p.gravDir === 1 ? -1 : 1, p.freezeTimer);
   }
 

@@ -1,9 +1,11 @@
-// Cryo Freeze [E]: pressing E freezes what lies within FREEZE_RADIUS of the player at that moment.
-// The circle flashes on screen right after the cast, then goes. In the last FREEZE_WARN_TIME seconds
+// Cryo Freeze [E]: pressing E freezes what lies within FREEZE_RADIUS of the player at that moment, and
+// pressing it again while the freeze runs freezes again around her. The circle flashes on screen right
+// after each press, then goes. In the last FREEZE_WARN_TIME seconds
 // the frozen tiles blink and crack, and a melting snowflake over the player's head counts down, so the
 // player sees that the ice is about to give way.
 
-import { FREEZE_DURATION, FREEZE_RADIUS, FREEZE_WARN_TIME } from '../types';
+import { FREEZE_FLASH_TIME, FREEZE_RADIUS, FREEZE_WARN_TIME } from '../types';
+import { clamp } from './helpers';
 
 /** 0 while the freeze is steady, rising to 1 at the moment it ends. */
 export function freezeThawWarning(left: number): number {
@@ -21,17 +23,13 @@ export function freezeThawBlink(left: number): number {
   return 0.2 + 0.8 * (0.5 + 0.5 * Math.cos(phase));
 }
 
-/** How long the circle stays on screen after the cast, fading out. */
-const CAST_FLASH_TIME = 0.7;
-
 /**
- * The circle that was frozen, shown only right after the cast so the player sees what the freeze reached,
+ * The circle that was frozen, shown only right after a press so the player sees what the freeze reached,
  * then faded away (it would hide the level if it stayed).
  */
-export function drawFreezeField(c: CanvasRenderingContext2D, x: number, y: number, left: number, timeSec: number): void {
-  const age = FREEZE_DURATION - left;
-  if (left <= 0 || age >= CAST_FLASH_TIME) return;
-  const fade = 1 - age / CAST_FLASH_TIME;
+export function drawFreezeField(c: CanvasRenderingContext2D, x: number, y: number, flash: number, timeSec: number): void {
+  if (flash <= 0) return;
+  const fade = clamp(flash / FREEZE_FLASH_TIME, 0, 1);
   const a = fade * fade;
   const R = FREEZE_RADIUS;
 

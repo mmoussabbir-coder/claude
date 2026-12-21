@@ -167,8 +167,18 @@ export function triggerFreeze(this: GameSimulation, playerIndex?: number): void 
     return this.withPlayer(this.players[playerIndex], () => this.triggerFreeze());
   }
   if (this.outcome !== 'none' || this.player.bubbleRespawn || !this.level.abilities.freeze) return;
+  if (this.player.freezeTimer > 0) {
+    // The freeze is running: E freezes again around her. The time left goes on as it was.
+    this.freezeAround(this.player);
+    this.audio?.freeze();
+    this.addShockwave(this.player.x, this.player.y, FREEZE_RADIUS, '#7ff0ff', 580);
+    this.spawnParticles(this.player.x, this.player.y, 18, '#7ff0ff', 200, 0.5, 3.6, 0, 'shard');
+    return;
+  }
   if (this.player.freezeCd > 0) return;
   this.player.freezeTimer = FREEZE_DURATION;
+  this.player.frozenCells.clear();
+  this.player.freezeCenters.length = 0;
   this.freezeAround(this.player);
   this.player.freezeCd = 7.5;
   this.waterFreezeWave = 1.0;
