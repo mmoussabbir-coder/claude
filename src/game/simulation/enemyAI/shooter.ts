@@ -10,7 +10,7 @@ export function updateShooter(this: GameSimulation, e: EnemyEntity, dt: number, 
   const p = this.nearestLivingPlayer(e.x, e.y);
   // Unit R-08 · THE SHOOTER (Artilleur Tri-Rail):
   // Patrols floor -> Lock (0.65s dashed laser) -> 3-shot staggered Tri-Rail Burst (140ms) -> 0.85s Mint-Cyan Cooling CRIT window!
-  const edt = dt * (p.freezeTimer > 0 ? 0.35 : 1);
+  const edt = dt * (this.isFrozenAt(e.x, e.y) ? 0.35 : 1);
   const piv = getShooterPivot(e.x, e.floorY, e.shooterHoverY);
   const dxP = p.x - piv.x;
   const dyP = p.y - piv.y;

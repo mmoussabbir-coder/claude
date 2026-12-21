@@ -59,8 +59,8 @@ export function getActiveActor(this: GameSimulation): { x: number; y: number; fa
 export function isEnemyHackable(this: GameSimulation, e: EnemyEntity): boolean {
   if (!e.alive || e.hackStunTimer > 0 || !this.isHackableKind(e.kind)) return false;
   if (this.players.some((pl) => pl.hackedEnemyId === e.id)) return false;
-  // Cross-ability synergy: Cryo Freeze [E] or Slow Time [Q] exposes all hackable units immediately!
-  if (this.player.freezeTimer > 0 || this.player.slowTimer > 0) return true;
+  // Cross-ability synergy: a unit inside a Cryo Freeze [E] circle, or any unit during Slow Time [Q], is exposed at once!
+  if (this.isFrozenAt(e.x, e.y) || this.player.slowTimer > 0) return true;
   switch (e.kind) {
     case 'shooter':
       return e.shooterCoolingTimer > 0.04;
@@ -1765,7 +1765,7 @@ export function updateHackedEnemy(this: GameSimulation, e: EnemyEntity, dt: numb
     // H-12 Manta: agile 360° hydro swim inside Deep Water + ballistic breach glide in air!
     const curC = clamp(Math.floor(e.x / TILE_SIZE), 0, this.level.cols - 1);
     const curR = clamp(Math.floor(e.y / TILE_SIZE), 0, this.level.rows - 1);
-    const inWater = this.tiles[curR][curC] === TileType.WATER && !this.isWaterFrozen();
+    const inWater = this.tiles[curR][curC] === TileType.WATER && !this.isCellFrozen(curC, curR);
 
     if (inWater) {
       const swimSpd = 320;

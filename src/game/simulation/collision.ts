@@ -57,7 +57,7 @@ export function isTileSolid(this: GameSimulation, c: number, r: number, forCrate
       nt === TileType.SWITCH_TRIG ||
       nt === TileType.FALL ||
       nt === TileType.WIND ||
-      (nt === TileType.WATER && this.isWaterFrozen())
+      (nt === TileType.WATER && this.isCellFrozen(c, r))
     );
   }
   const t = this.tiles[r][c];
@@ -106,7 +106,7 @@ export function isTileSolid(this: GameSimulation, c: number, r: number, forCrate
   if (t === TileType.SWITCH_B) {
     return !this.switchBlockOn && (forCrate || !this.switchGhostSet.has(idx));
   }
-  if (t === TileType.WATER && this.isWaterFrozen()) return true;
+  if (t === TileType.WATER && this.isCellFrozen(c, r)) return true;
   if (t === TileType.E_GATE) {
     return (this.gateOpenMap.get(idx) ?? 0) < 0.72;
   }

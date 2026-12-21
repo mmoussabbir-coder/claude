@@ -12,6 +12,7 @@ import {
   HudPlayerBadge,
   HudSnapshot,
   LevelAbilities,
+  FREEZE_RADIUS,
   LevelData,
   MultiplayerMode,
   PlayerSlotConfig,
@@ -361,6 +362,8 @@ export interface PlayerState {
   flipCd: number;
   freezeCd: number;
   freezeTimer: number;
+  /** Tiles this player's freeze circle has touched; they stay frozen until her freeze ends (keys: frozenCellKey). */
+  frozenCells: Set<number>;
   slowCd: number;
   slowTimer: number;
   airJumpsLeft: number;
@@ -1982,6 +1985,7 @@ export class GameSimulation {
     // Warning ticks in the last 1.5 s of Cryo and Slow Time, then an "end" cue and flash.
     const prevFreeze = p.freezeTimer;
     p.freezeTimer = Math.max(0, p.freezeTimer - dt);
+    this.spreadFreeze(p);
     if (prevFreeze > 0 && p.freezeTimer > 0) {
       for (const mark of WARN_TICK_MARKS) {
         if (prevFreeze > mark && p.freezeTimer <= mark) {
@@ -1993,7 +1997,7 @@ export class GameSimulation {
     if (this.prevFreezeActive && p.freezeTimer <= 0) {
       this.freezeEndFlash = 0.55;
       this.audio?.freezeEnd();
-      this.addShockwave(p.x, p.y, 170, '#7ff0ff', 440);
+      this.shatterFreezeField(p);
     }
     this.prevFreezeActive = p.freezeTimer > 0;
     p.slowCd = Math.max(0, p.slowCd - dt);
@@ -2016,9 +2020,12 @@ export class GameSimulation {
     p.flipDeniedTimer = Math.max(0, p.flipDeniedTimer - dt);
     p.gravPickupLock = Math.max(0, p.gravPickupLock - dt);
     if (p.freezeTimer > 0 && Math.random() < 0.3) {
+      // Frost drifting inside the freeze circle, where the cold is.
+      const fa = Math.random() * Math.PI * 2;
+      const fr = Math.sqrt(Math.random()) * FREEZE_RADIUS;
       this.spawnParticles(
-        p.x + (Math.random() - 0.5) * 34,
-        p.y + (Math.random() - 0.5) * 38,
+        p.x + Math.cos(fa) * fr,
+        p.y + Math.sin(fa) * fr,
         1,
         '#7ff0ff',
         40,
@@ -2759,7 +2766,7 @@ export class GameSimulation {
           }
         }
       }
-      if (hitInfo.touchedFloorTile === TileType.ICE || (hitInfo.touchedFloorTile === TileType.WATER && this.isWaterFrozen())) {
+      if (hitInfo.touchedFloorTile === TileType.ICE || (hitInfo.touchedFloorTile === TileType.WATER && this.isCellFrozen(hitInfo.floorCol, hitInfo.floorRow))) {
         p.onSurface = 'ice';
       } else if (hitInfo.touchedFloorTile === TileType.STICKY) {
         p.onSurface = 'sticky';
@@ -2785,7 +2792,7 @@ export class GameSimulation {
         }
       } else if (hitInfo.touchedFloorTile === TileType.GLASS) {
         // Cryo Glass shatters if Nova slows down/stops, unless Dash or Cryo Freeze [E] reinforces it!
-        if (!this.isWaterFrozen() && p.dashTimer <= 0 && Math.abs(p.vx) < 250) {
+        if (!this.isCellFrozen(hitInfo.floorCol, hitInfo.floorRow) && p.dashTimer <= 0 && Math.abs(p.vx) < 250) {
           const gb = this.glassBlocks.find((b) => b.col === hitInfo.floorCol && b.row === hitInfo.floorRow);
           if (gb && gb.state === 'solid') {
             gb.state = 'cracking';
@@ -3269,7 +3276,7 @@ export class GameSimulation {
     if (standingOnHover) p.underfootMaterial = 'hover';
     else if (standingOnCrate) p.underfootMaterial = 'crate';
     else if (hitInfo.touchedFloorTile === TileType.ICE) p.underfootMaterial = 'ice';
-    else if (hitInfo.touchedFloorTile === TileType.WATER && this.isWaterFrozen()) p.underfootMaterial = 'water_ice';
+    else if (hitInfo.touchedFloorTile === TileType.WATER && this.isCellFrozen(hitInfo.floorCol, hitInfo.floorRow)) p.underfootMaterial = 'water_ice';
     else if (hitInfo.touchedFloorTile === TileType.STICKY) p.underfootMaterial = 'sticky';
     else if (hitInfo.touchedFloorTile === TileType.CONVEY_L || hitInfo.touchedFloorTile === TileType.CONVEY_R) p.underfootMaterial = 'conveyor';
     else if (hitInfo.touchedFloorTile === TileType.BRIDGE || hitInfo.touchedFloorTile === TileType.BRIDGE_DECK) p.underfootMaterial = 'bridge';
@@ -3355,7 +3362,7 @@ export class GameSimulation {
             }
           } else if (t === TileType.PLASMA) {
             if (!standingOnShield && px0 < tx + 62 && px1 > tx + 2 && py0 < ty + 64 && py1 > ty + 12) hazardHit = true;
-          } else if (t === TileType.WATER && !this.isWaterFrozen()) {
+          } else if (t === TileType.WATER && !this.isCellFrozen(c, r)) {
             if (px0 < tx + 62 && px1 > tx + 2 && py0 < ty + 64 && py1 > ty + 10) {
               hazardHit = true;
               hitWaterY = ty + 12;
@@ -3375,7 +3382,7 @@ export class GameSimulation {
                 ? px0 < tx + 64 && px1 > tx && py0 < ty + 44 && py1 > ty + 20
                 : px0 < tx + 44 && px1 > tx + 20 && py0 < ty + 64 && py1 > ty;
               if (overlapsBeam) {
-                if (this.isWaterFrozen()) {
+                if (this.isCellFrozen(c, r)) {
                   // Cryo Laser Grind: frozen laser crystallizes into a high-speed safe grind rail!
                   if (isHoriz) {
                     if (p.vy * p.gravDir >= -200) {

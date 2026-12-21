@@ -1,7 +1,7 @@
 // Player abilities and actions: jump, flip, dash, freeze, slow time, chrono snap, interact, damage, pogo, grapple.
 // Methods of GameSimulation, attached to its prototype in ../simulation.ts.
 
-import { GravityDir, Rotation, TILE_SIZE, TileType, WireType, ZONES } from '../types';
+import { FREEZE_DURATION, FREEZE_RADIUS, GravityDir, Rotation, TILE_SIZE, TileType, WireType, ZONES } from '../types';
 import type { GameSimulation, InputState, GrappleNodeEntity, PlayerState } from '../simulation';
 import { clamp } from './helpers';
 import { triggerSoloEchoTwin } from './coopMechanics';
@@ -168,11 +168,13 @@ export function triggerFreeze(this: GameSimulation, playerIndex?: number): void 
   }
   if (this.outcome !== 'none' || this.player.bubbleRespawn || !this.level.abilities.freeze) return;
   if (this.player.freezeCd > 0) return;
-  this.player.freezeTimer = 6.0;
+  this.player.freezeTimer = FREEZE_DURATION;
+  this.player.frozenCells.clear();
+  this.spreadFreeze(this.player);
   this.player.freezeCd = 7.5;
   this.waterFreezeWave = 1.0;
   this.audio?.freeze();
-  this.addShockwave(this.player.x, this.player.y, 240, '#7ff0ff', 580);
+  this.addShockwave(this.player.x, this.player.y, FREEZE_RADIUS, '#7ff0ff', 580);
   this.spawnParticles(this.player.x, this.player.y, 26, '#7ff0ff', 220, 0.55, 4.0, 0, 'shard');
 
   // Cryo Stasis Combat Synergy: Freeze R-29 Glaive Boomerangs / shatter Darts, & Freeze D-30 Dredge mid-breach / Depth Mines!
@@ -185,7 +187,7 @@ export function triggerFreeze(this: GameSimulation, playerIndex?: number): void 
           bm.state !== 'DELAY' &&
           bm.state !== 'DEFLECTED' &&
           bm.state !== 'FROZEN' &&
-          Math.hypot(bm.x - this.player.x, bm.y - this.player.y) <= 270
+          Math.hypot(bm.x - this.player.x, bm.y - this.player.y) <= FREEZE_RADIUS
         ) {
           bm.state = 'FROZEN';
           bm.isCyan = true;
@@ -201,13 +203,13 @@ export function triggerFreeze(this: GameSimulation, playerIndex?: number): void 
       }
       for (let i = e.glaiveDarts.length - 1; i >= 0; i--) {
         const d = e.glaiveDarts[i];
-        if (Math.hypot(d.x - this.player.x, d.y - this.player.y) <= 175) {
+        if (Math.hypot(d.x - this.player.x, d.y - this.player.y) <= FREEZE_RADIUS) {
           this.spawnParticles(d.x, d.y, 8, '#38f9d7', 120, 0.25, 2.8, 0);
           e.glaiveDarts.splice(i, 1);
         }
       }
     } else if (e.kind === 'dredge') {
-      if (e.state === 'breach' && Math.hypot(e.x - this.player.x, e.y - this.player.y) <= 290) {
+      if (e.state === 'breach' && Math.hypot(e.x - this.player.x, e.y - this.player.y) <= FREEZE_RADIUS) {
         e.state = 'frozen_air';
         e.dredgeFreezeTimer = 2.6;
         e.dredgeFreezeMax = 2.6;
@@ -220,7 +222,7 @@ export function triggerFreeze(this: GameSimulation, playerIndex?: number): void 
         tacticalMsg = 'D-30 ÉCHOUÉ EN VOL ! Utilisez Magnet [X/V] ou Dash [Shift] !';
       }
       for (const m of e.dredgeMines) {
-        if (m.state === 'HOSTILE' && Math.hypot(m.x - this.player.x, m.y - this.player.y) <= 280) {
+        if (m.state === 'HOSTILE' && Math.hypot(m.x - this.player.x, m.y - this.player.y) <= FREEZE_RADIUS) {
           m.state = 'FROZEN';
           m.freezeTimer = 2.9;
           m.freezeMax = 2.9;
@@ -233,7 +235,7 @@ export function triggerFreeze(this: GameSimulation, playerIndex?: number): void 
       }
     }
   }
-  this.showToast(tacticalMsg ?? 'Impulsion Cryo active — Eau gelée pendant 6s');
+  this.showToast(tacticalMsg ?? 'Gel actif — tout ce qui est près de toi gèle pendant 6 s');
 }
 
 export function triggerSlowTime(this: GameSimulation, playerIndex?: number): void {

@@ -653,7 +653,7 @@ export function drawNeighborRoomsLive(this: GravityRenderer,
   viewH: number,
   polished: boolean
 ): void {
-  const waterFrozen = sim.isWaterFrozen();
+  const freezeOn = sim.anyFreezeActive();
   for (const nb of sim.edgeNeighbors) {
     const ox = (nb.worldCol - sim.worldCol) * TILE_SIZE;
     const oy = (nb.worldRow - sim.worldRow) * TILE_SIZE;
@@ -711,6 +711,8 @@ export function drawNeighborRoomsLive(this: GravityRenderer,
         const x = c * TILE_SIZE;
         const y = r * TILE_SIZE;
         const rot = ((nb.rotations?.[r]?.[c] ?? 0) & 3) as Rotation;
+        // Freezes are kept in this room's cells; the neighbour's cell (c, r) is (c + dCol, r + dRow) here.
+        const waterFrozen = freezeOn && sim.isCellFrozen(c + nb.worldCol - sim.worldCol, r + nb.worldRow - sim.worldRow);
         if (t === TileType.CRACK && !brokenSet.has(idx)) {
           this.drawCrackedWallTile(ctx, x, y, c, r, nb.tiles, nbTheme, sim.worldTime);
         } else if (t === TileType.ONEWAY) {

@@ -9,7 +9,7 @@ import { clamp } from '../helpers';
 export function updateTether(this: GameSimulation, e: EnemyEntity, dt: number, isAlerted: boolean): boolean {
   const p = this.nearestLivingPlayer(e.x, e.y);
   // UNIT X-16 · THE TETHER (Dyade de Coupure — 3 HP · Standoff patrol, crisp 2-pattern attacks, responsive COUPURE!)
-  const tetherDt = dt * (p.freezeTimer > 0 ? 0.5 : 1);
+  const tetherDt = dt * (this.isFrozenAt(e.x, e.y) ? 0.5 : 1);
   const worldW = this.level.cols * TILE_SIZE;
   const worldH = this.level.rows * TILE_SIZE;
   const clampX = (v: number) => clamp(v, TILE_SIZE + 32, worldW - TILE_SIZE - 32);

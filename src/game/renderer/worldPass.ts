@@ -13,6 +13,7 @@ import { drawFxEventsWorld } from './precisionOverlays';
 import { tileReach } from '../reach';
 import { windStreamCells } from './precisionFx';
 import { drawPlayerAura, drawWorldAmbientLightning } from './atmosphere';
+import { drawFreezeField, drawThawBadge } from './freezeField';
 
 export function drawWorldPass3(this: GravityRenderer, 
   c: CanvasRenderingContext2D,
@@ -28,7 +29,9 @@ export function drawWorldPass3(this: GravityRenderer,
   const maxC = Math.min(cols - 1, Math.ceil((camX + viewW) / TILE_SIZE) + 1);
   const minR = Math.max(0, Math.floor(camY / TILE_SIZE) - 1);
   const maxR = Math.min(rows - 1, Math.ceil((camY + viewH) / TILE_SIZE) + 1);
-  const waterFrozen = sim.isWaterFrozen();
+  // Cryo Freeze [E] only reaches a circle around each casting player: ask per cell.
+  const freezeOn = sim.anyFreezeActive();
+  const coldLeft = (col: number, row: number): number => (freezeOn ? sim.cellFreezeLeft(col, row) : 0);
 
   // 1. ANTIGRAV Zero-G fields
   for (let r = Math.max(0, minR); r <= Math.min(rows - 1, maxR); r++) {
@@ -75,7 +78,6 @@ export function drawWorldPass3(this: GravityRenderer,
 
   // 2. Wiring conduits & Conductive Electric Tubes (viewport-culled & directional port-aware!)
   const maxPortalCd = sim.players.reduce((m, pl) => Math.max(m, pl.portalCd), 0);
-  const maxFreeze = sim.players.reduce((m, pl) => Math.max(m, pl.freezeTimer), 0);
   const maxSlow = sim.players.reduce((m, pl) => Math.max(m, pl.slowTimer), 0);
   const anyTeslaSurf = sim.players.some((pl) => pl.teslaSurf !== null);
   const hlSwitch = sim.players.find((pl) => pl.nearSwitchIdx !== null)?.nearSwitchIdx ?? null;
@@ -187,10 +189,13 @@ export function drawWorldPass3(this: GravityRenderer,
       } else if (t === TileType.PLASMA) {
         this.drawLiquidTile(c, x, y, sim.tiles, col, r, true, false, sim.worldTime, 0, 0);
       } else if (t === TileType.WATER) {
-        this.drawLiquidTile(c, x, y, sim.tiles, col, r, false, waterFrozen, sim.worldTime, sim.waterFreezeWave, maxFreeze);
+        {
+          const left = coldLeft(col, r);
+          this.drawLiquidTile(c, x, y, sim.tiles, col, r, false, left > 0, sim.worldTime, sim.waterFreezeWave, left);
+        }
       } else if (t === TileType.LASER_GATE) {
         const laserInt = sim.laserAnimMap.get(idx) ?? (sim.laserActive ? 1 : 0);
-        this.drawLaserGateTile(c, x, y, col, r, sim.tiles, rot, sim.laserActive, theme, sim.worldTime, laserInt, waterFrozen);
+        this.drawLaserGateTile(c, x, y, col, r, sim.tiles, rot, sim.laserActive, theme, sim.worldTime, laserInt, coldLeft(col, r) > 0);
       } else if (t === TileType.E_GATE) {
         this.drawEGateTile(c, x, y, col, r, sim.tiles, rot, sim.gateOpenMap.get(idx) ?? 0, Boolean(sim.powered[idx]), theme, sim.worldTime);
       } else if (t === TileType.BRIDGE) {
@@ -221,7 +226,7 @@ export function drawWorldPass3(this: GravityRenderer,
         const well = { x: dreamPl.x, y: dreamPl.y, strength: dreamPl.inDreamBlock ? 1 : 0.35 };
         this.drawDreamBlockTile(c, x, y, sim.worldTime, dreamEdgeMask(sim.tiles, col, r), well);
       } else if (t === TileType.WIND) {
-        this.drawWindTurbineTile(c, x, y, rot, sim.worldTime, waterFrozen, windStreamCells(sim, col, r));
+        this.drawWindTurbineTile(c, x, y, rot, sim.worldTime, coldLeft(col, r) > 0, windStreamCells(sim, col, r));
       } else if (t === TileType.BEAT_A || t === TileType.BEAT_B) {
         const isA = t === TileType.BEAT_A;
         const solid = isA ? sim.beatPhaseOn : !sim.beatPhaseOn;
@@ -242,7 +247,7 @@ export function drawWorldPass3(this: GravityRenderer,
         const gb = sim.glassBlocks.find((g) => g.col === col && g.row === r);
         const state = gb ? gb.state : 'solid';
         const crackProg = gb && gb.state === 'cracking' ? clamp(1 - gb.timer / 0.14, 0, 1) : 0;
-        this.drawCryoGlassTile(c, x, y, state, crackProg, waterFrozen, sim.worldTime);
+        this.drawCryoGlassTile(c, x, y, state, crackProg, coldLeft(col, r) > 0, sim.worldTime);
       } else if (t === TileType.ELECTRO_WALL) {
         this.drawElectroWallTile(c, x, y, col, r, sim.tiles, sim.worldTime);
       } else if (t === TileType.TESLA_NODE) {
@@ -614,8 +619,8 @@ export function drawWorldPass3(this: GravityRenderer,
     c.globalAlpha = alpha;
     this.drawEnemyEntity(c, e, sim.worldTime, false, alpha);
     if (e.alive && !sim.players.some((pl) => pl.hackedEnemyId === e.id)) {
-      // Cryo Frost crystal rim when slowed by Cryo Freeze
-      if (maxFreeze > 0) {
+      // Cryo Frost crystal rim on units inside a freeze circle (they are slowed and hackable)
+      if (freezeOn && sim.isFrozenAt(e.x, e.y)) {
         c.strokeStyle = '#7ff0ff';
         c.globalAlpha = 0.55;
         c.lineWidth = 1.8;
@@ -1105,6 +1110,13 @@ export function drawWorldPass3(this: GravityRenderer,
     c.restore();
   }
 
+  // 10a. Cryo Freeze [E] circles around each freezing player (what they touch stays frozen until the end)
+  for (const p of sim.players) {
+    if (p.bubbleRespawn || p.freezeTimer <= 0) continue;
+    drawFreezeField(c, p.x, p.y, p.freezeTimer, sim.worldTime);
+    drawThawBadge(c, p.x, p.y, p.gravDir === 1 ? -1 : 1, p.freezeTimer);
+  }
+
   // 10. Player Grounding Shadow / Zero-G Ring + Per-Player Aura FX + Carried Tubes
   const isMp = sim.players.length > 1;
   for (const p of sim.players) {
@@ -1129,29 +1141,6 @@ export function drawWorldPass3(this: GravityRenderer,
       c.beginPath();
       c.ellipse(0, 0, 22 + Math.sin(sim.worldTime * 6) * 2, 6, 0, 0, Math.PI * 2);
       c.stroke();
-      c.restore();
-    }
-    if (p.freezeTimer > 0) {
-      c.save();
-      c.strokeStyle = '#7ff0ff';
-      c.globalAlpha = 0.48;
-      c.lineWidth = 2;
-      c.beginPath();
-      c.arc(p.x, p.y, 32 + Math.sin(sim.worldTime * 8) * 2, 0, Math.PI * 2);
-      c.stroke();
-      for (let i = 0; i < 4; i++) {
-        const ang = sim.worldTime * 2.6 + (i * Math.PI) / 2;
-        const fx = p.x + Math.cos(ang) * 32;
-        const fy = p.y + Math.sin(ang) * 32;
-        c.fillStyle = '#e0faff';
-        c.beginPath();
-        c.moveTo(fx, fy - 4.5);
-        c.lineTo(fx + 3.2, fy);
-        c.lineTo(fx, fy + 4.5);
-        c.lineTo(fx - 3.2, fy);
-        c.closePath();
-        c.fill();
-      }
       c.restore();
     }
     if (p.inZeroG) {

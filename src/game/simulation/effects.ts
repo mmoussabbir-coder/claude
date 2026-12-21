@@ -341,7 +341,7 @@ export function updateVisualFX(this: GameSimulation, dt: number): void {
           'spark',
           0.96
         );
-      } else if (st === TileType.WATER && !this.isWaterFrozen()) {
+      } else if (st === TileType.WATER && !this.isCellFrozen(sc, sr)) {
         this.spawnParticles(
           (sc + 0.15 + Math.random() * 0.7) * TILE_SIZE,
           (sr + 0.85) * TILE_SIZE,

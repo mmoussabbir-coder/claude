@@ -1,7 +1,7 @@
 // Interactive world: cracked walls, switches, wiring, portals, key doors, special platforming blocks, moving platforms.
 // Methods of GameSimulation, attached to its prototype in ../simulation.ts.
 
-import { Rotation, TILE_SIZE, TileType, WireType, ZONES } from '../types';
+import { FREEZE_RADIUS, Rotation, TILE_SIZE, TileType, WireType, ZONES } from '../types';
 import { canPortConnect, computeWiringPower, getCellPortMask, isElectricTube, PORT_D, PORT_L, PORT_R, PORT_U } from '../wiring';
 import type { CryoPistonState, GameSimulation, InputState, PlayerState } from '../simulation';
 import { clamp } from './helpers';
@@ -604,8 +604,88 @@ export function nearestBeatBlockTiles(sim: GameSimulation): number {
   return nearest;
 }
 
-export function isWaterFrozen(this: GameSimulation): boolean {
+/** True while at least one player's Cryo Freeze [E] is running (somewhere in the room). */
+export function anyFreezeActive(this: GameSimulation): boolean {
   return this.players.some((pl) => !pl.bubbleRespawn && pl.freezeTimer > 0);
+}
+
+/** Key of a tile in PlayerState.frozenCells; it also works for cells a little outside the room (neighbour rooms). */
+function frozenCellKey(c: number, r: number): number {
+  return (r + 1024) * 65536 + (c + 1024);
+}
+
+/**
+ * Cryo Freeze [E] reaches a circle of FREEZE_RADIUS around the player who cast it, and the circle moves with
+ * her. A point is cold while it is inside such a circle. Returns the seconds of cold left there (the longest
+ * of the circles covering it), or 0 when nothing freezes it. Used for enemies and other moving things.
+ */
+export function freezeLeftAt(this: GameSimulation, x: number, y: number): number {
+  let left = 0;
+  for (const pl of this.players) {
+    if (pl.bubbleRespawn || pl.freezeTimer <= left) continue;
+    const dx = x - pl.x;
+    const dy = y - pl.y;
+    if (dx * dx + dy * dy <= FREEZE_RADIUS * FREEZE_RADIUS) left = pl.freezeTimer;
+  }
+  return left;
+}
+
+/**
+ * Tiles: a tile freezes as soon as the circle reaches its centre, and stays frozen until that player's freeze
+ * ends, even once she has moved on. Returns the seconds of ice left on it, or 0.
+ */
+export function cellFreezeLeft(this: GameSimulation, c: number, r: number): number {
+  let left = 0;
+  const key = frozenCellKey(c, r);
+  for (const pl of this.players) {
+    if (pl.bubbleRespawn || pl.freezeTimer <= left) continue;
+    if (pl.frozenCells.has(key)) {
+      left = pl.freezeTimer;
+      continue;
+    }
+    const dx = (c + 0.5) * TILE_SIZE - pl.x;
+    const dy = (r + 0.5) * TILE_SIZE - pl.y;
+    if (dx * dx + dy * dy <= FREEZE_RADIUS * FREEZE_RADIUS) left = pl.freezeTimer;
+  }
+  return left;
+}
+
+export function isCellFrozen(this: GameSimulation, c: number, r: number): boolean {
+  return this.cellFreezeLeft(c, r) > 0;
+}
+
+/** Adds the tiles now inside this player's freeze circle to the ones she has frozen (cleared when it ends). */
+export function spreadFreeze(this: GameSimulation, pl: PlayerState): void {
+  if (pl.freezeTimer <= 0 || pl.bubbleRespawn) return;
+  const reach = Math.ceil(FREEZE_RADIUS / TILE_SIZE);
+  const pc = Math.floor(pl.x / TILE_SIZE);
+  const pr = Math.floor(pl.y / TILE_SIZE);
+  const r2 = FREEZE_RADIUS * FREEZE_RADIUS;
+  for (let r = pr - reach; r <= pr + reach; r++) {
+    for (let c = pc - reach; c <= pc + reach; c++) {
+      const dx = (c + 0.5) * TILE_SIZE - pl.x;
+      const dy = (r + 0.5) * TILE_SIZE - pl.y;
+      if (dx * dx + dy * dy <= r2) pl.frozenCells.add(frozenCellKey(c, r));
+    }
+  }
+}
+
+/** The freeze is over: its ice breaks up, around her and on the water it had frozen. */
+export function shatterFreezeField(this: GameSimulation, pl: PlayerState): void {
+  this.addShockwave(pl.x, pl.y, FREEZE_RADIUS, '#7ff0ff', 440);
+  let n = 0;
+  for (const key of pl.frozenCells) {
+    const c = (key % 65536) - 1024;
+    const r = Math.floor(key / 65536) - 1024;
+    if (this.tiles[r]?.[c] !== TileType.WATER) continue;
+    this.spawnParticles((c + 0.5) * TILE_SIZE, (r + 0.3) * TILE_SIZE, 2, '#e0faff', 110, 0.5, 3, 260, 'shard');
+    if (++n >= 40) break;
+  }
+  pl.frozenCells.clear();
+}
+
+export function isFrozenAt(this: GameSimulation, x: number, y: number): boolean {
+  return this.freezeLeftAt(x, y) > 0;
 }
 
 export function updateNewPlatformingBlocks(this: GameSimulation, dt: number, worldDt: number, playerDt: number, input: InputState): void {
@@ -725,7 +805,6 @@ export function updateSharedPlatformingBlocks(
   const pistonSteps: Array<{ cp: CryoPistonState; dx: number; dy: number; prevCells: number; activeCells: number; frozen: boolean }> = [];
   if (this.cryoPistons.length > 0) {
     this.cryoPistonSolidSet.clear();
-    const frozen = this.isWaterFrozen();
     const pDirs: ReadonlyArray<[number, number]> = [
       [0, -1], // 0: UP
       [1, 0],  // 1: RIGHT
@@ -756,6 +835,8 @@ export function updateSharedPlatformingBlocks(
       }
       cp.maxCells = avail;
       const prevCells = Math.min(avail, Math.ceil(cp.extProg * avail - 0.001));
+      // A piston swells while its base sits inside a freeze circle, and shrinks back once the circle has left.
+      const frozen = this.isCellFrozen(cp.col, cp.row);
       if (frozen && avail > 0) {
         if (cp.extProg === 0 && this.cryoPistonSfxCd <= 0) {
           this.cryoPistonSfxCd = 0.16;
@@ -781,7 +862,7 @@ export function updateSharedPlatformingBlocks(
   for (const pl of this.players) {
     if (pl.kineticWave) {
       pl.kineticWave.cooldown = Math.max(0, pl.kineticWave.cooldown - dt);
-      if (!this.isWaterFrozen()) {
+      if (!this.isFrozenAt(pl.x, pl.y)) {
         pl.kineticWave.timer -= worldDt;
       }
       if (pl.kineticWave.timer <= 0) {
@@ -902,7 +983,7 @@ export function updatePlayerPlatformingBlocks(
 
   // 7. Wind Turbines (4-way directional airflow over the turbine's reach, 4 blocks unless set in the studio — Cryo Freeze [E] stops blades!)
   let inWindStream = false;
-  if (!this.isWaterFrozen() && this.outcome === 'none' && p.dashTimer <= 0 && !p.slamming && !this.grappleActive) {
+  if (this.outcome === 'none' && p.dashTimer <= 0 && !p.slamming && !this.grappleActive) {
     const windDirs: ReadonlyArray<[number, number, number]> = [
       [0, -1, 0], // rot 0: UP
       [1, 0, 1],  // rot 1: RIGHT
@@ -918,6 +999,8 @@ export function updatePlayerPlatformingBlocks(
         const st = this.tiles[sr][sc];
         if (
           st === TileType.WIND &&
+          // A turbine inside a freeze circle stops blowing.
+          !this.isCellFrozen(sc, sr) &&
           ((this.rotations[sr]?.[sc] ?? 0) & 3) === rotMatch &&
           step <= tileReach(TileType.WIND, this.rotations[sr]?.[sc])
         ) {
@@ -1348,11 +1431,11 @@ export function updateWindSound(this: GameSimulation, inStream: boolean, dt: num
     this.windTileCache = { rev: this.tilesRevision, cells };
   }
   let nearest = Infinity;
-  if (!this.isWaterFrozen() && this.outcome === 'none') {
+  if (this.outcome === 'none') {
     for (const pl of this.livingPlayers()) {
       const pc = pl.x / TILE_SIZE;
       const pr = pl.y / TILE_SIZE;
-      for (const [c, r] of this.windTileCache.cells) nearest = Math.min(nearest, Math.hypot(c + 0.5 - pc, r + 0.5 - pr));
+      for (const [c, r] of this.windTileCache.cells) if (!this.isCellFrozen(c, r)) nearest = Math.min(nearest, Math.hypot(c + 0.5 - pc, r + 0.5 - pr));
     }
   }
   const near = windNearness(nearest);

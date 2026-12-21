@@ -32,7 +32,7 @@ import { evaluateGamepadSnapshot, mergeControlInputs, padFamilyOf, padKeyCap, re
 import { createProtocolWorld } from './worlds/protocolWorld';
 import { pickInDirection } from './padMenu';
 import { computeRoomPreviewSignature } from './renderer';
-import { PALETTE_ITEMS, TILE_SIZE, TileType, WireType } from './types';
+import { FREEZE_DURATION, FREEZE_RADIUS, PALETTE_ITEMS, TILE_SIZE, TileType, WireType } from './types';
 import {
   autoAlignNeighborBorders,
   cloneWorld,
@@ -249,9 +249,40 @@ test('simulation survives idle start, flips gravity, dashes, freezes water, and 
 
   // Freeze ability freezes water on Sector 02
   const cryoSim = new GameSimulation(CAMPAIGN_LEVELS[2]); // Sector 02 Cryo Cascade
-  assert.equal(cryoSim.isWaterFrozen(), false);
+  assert.equal(cryoSim.anyFreezeActive(), false);
   cryoSim.triggerFreeze();
-  assert.equal(cryoSim.isWaterFrozen(), true);
+  assert.equal(cryoSim.anyFreezeActive(), true);
+});
+
+test('Cryo Freeze freezes what its circle reaches around the player, and that ice lasts until the freeze ends', () => {
+  const lvl = createEmptyLevel('Freeze Radius', 4, 40, 12);
+  lvl.abilities.freeze = true;
+  for (let c = 1; c < 39; c++) lvl.tiles[10][c] = TileType.WATER;
+  const sim = new GameSimulation(lvl);
+  const p = sim.player;
+  p.x = 5.5 * TILE_SIZE;
+  p.y = 9.5 * TILE_SIZE;
+
+  assert.equal(sim.isTileSolid(6, 10), false, 'water is liquid before the freeze');
+  sim.triggerFreeze();
+  assert.equal(p.freezeTimer, FREEZE_DURATION);
+  assert.equal(sim.isTileSolid(6, 10), true, 'water next to the player freezes');
+  assert.equal(sim.isTileSolid(30, 10), false, 'water far away stays liquid');
+  assert.ok(sim.isFrozenAt(p.x + FREEZE_RADIUS - 1, p.y), 'an enemy just inside the circle is frozen');
+  assert.ok(!sim.isFrozenAt(p.x + FREEZE_RADIUS + 1, p.y), 'one just outside is not');
+
+  // The circle goes with her: the water she reaches freezes, and the ice behind her holds.
+  p.x = 29.5 * TILE_SIZE;
+  sim.spreadFreeze(p);
+  assert.equal(sim.isTileSolid(30, 10), true, 'water she walks up to freezes');
+  assert.equal(sim.isTileSolid(6, 10), true, 'ice she left behind stays until the end');
+  assert.equal(sim.isTileSolid(18, 10), false, 'water she jumped over without the circle reaching it stays liquid');
+
+  // When the time runs out, all of it thaws.
+  p.freezeTimer = 0;
+  assert.equal(sim.isTileSolid(6, 10), false);
+  assert.equal(sim.isTileSolid(30, 10), false);
+  assert.equal(sim.anyFreezeActive(), false);
 });
 
 test('Shield SH-05 blocks front Dash with bounce and shatters on rear Dash into cyan core', () => {
@@ -6057,9 +6088,9 @@ test('All 7 new platforming tiles (DREAM, WIND, BEAT_A/B, BUMPER, GLASS, ELECTRO
   assert.ok(sim.player.vy < -60, `Upward WIND turbine must lift Nova (vy=${sim.player.vy.toFixed(1)})`);
 
   // Freeze turbine -> Nova falls under normal gravity
-  sim.player.freezeTimer = 2.0;
   sim.player.x = 12.5 * TILE_SIZE;
   sim.player.y = 10.5 * TILE_SIZE;
+  sim.player.freezeTimer = 2.0;
   sim.player.vy = 0;
   for (let i = 0; i < 15; i++) sim.step(1 / 60, idleInput);
   assert.ok(sim.player.vy > 150, `Frozen WIND turbine must stop airflow so Nova falls normally (vy=${sim.player.vy.toFixed(1)})`);
@@ -6091,9 +6122,9 @@ test('All 7 new platforming tiles (DREAM, WIND, BEAT_A/B, BUMPER, GLASS, ELECTRO
   assert.ok(sim.player.airJumpsLeft >= 1, 'BUMPER must refill airJumpsLeft');
 
   // GLASS: shatters when Nova stands still, survives when Cryo Freeze [E] is active!
-  sim.player.freezeTimer = 2.0;
   sim.player.x = 26.5 * TILE_SIZE;
   sim.player.y = 11 * TILE_SIZE - sim.player.h * 0.5;
+  sim.player.freezeTimer = 2.0;
   sim.player.vx = 0;
   sim.player.vy = 0;
   sim.player.grounded = true;

@@ -10,6 +10,7 @@ import { artA, drawArtAOneWay } from './artA';
 import { PORTAL_CHANNELS, readPortal } from '../portals';
 import { tracePortalSymbol } from './portalSymbols';
 import { tileReach } from '../reach';
+import { freezeThawBlink, freezeThawWarning } from './freezeField';
 
 /* =========================================================================
    HIGH-CRAFT PROCEDURAL TILE RENDERERS (Shared by Playtest & Level Editor)
@@ -2001,8 +2002,9 @@ export function drawLiquidTile(this: GravityRenderer,
   const kind = isPlasma ? TileType.PLASMA : TileType.WATER;
   const isTop = r === 0 || tiles[r - 1]?.[col] !== kind;
   if (!isPlasma && waterFrozen) {
-    const thawing = freezeTimer > 0 && freezeTimer < 1.5;
-    const thawWarn = thawing ? 0.65 + 0.35 * Math.sin(timeSec * 22) : 1;
+    // Same pulse as the freeze circle around the player, so the ice and the ring warn together.
+    const thawing = freezeThawWarning(freezeTimer) > 0;
+    const thawWarn = freezeThawBlink(freezeTimer);
     const wg = c.createLinearGradient(x, y, x + TILE_SIZE, y + TILE_SIZE);
     wg.addColorStop(0, thawing ? 'rgba(182, 248, 255, 0.72)' : 'rgba(182, 248, 255, 0.92)');
     wg.addColorStop(0.5, 'rgba(92, 208, 245, 0.88)');
@@ -2034,6 +2036,22 @@ export function drawLiquidTile(this: GravityRenderer,
     if (freezeWave > 0.02) {
       c.fillStyle = `rgba(224, 252, 255, ${(freezeWave * 0.52).toFixed(2)})`;
       c.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+    }
+    if (thawing) {
+      // About to melt: the deep water shows through the ice on every dim beat of the warning pulse,
+      // and a crack runs right across the block.
+      const warn = freezeThawWarning(freezeTimer);
+      c.fillStyle = `rgba(12, 74, 110, ${((0.35 + 0.45 * warn) * (1 - thawWarn)).toFixed(3)})`;
+      c.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+      c.strokeStyle = `rgba(255, 255, 255, ${(0.55 + 0.45 * thawWarn).toFixed(2)})`;
+      c.lineWidth = 1.4 + warn;
+      c.beginPath();
+      c.moveTo(x, y + 30);
+      c.lineTo(x + 18, y + 26);
+      c.lineTo(x + 30, y + 38);
+      c.lineTo(x + 46, y + 30);
+      c.lineTo(x + TILE_SIZE, y + 36);
+      c.stroke();
     }
     return;
   }

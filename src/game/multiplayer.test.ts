@@ -378,3 +378,38 @@ test('stepMulti simulates 8 simultaneous players cleanly and evaluateAllGamepads
   assert.equal(results[5].held.left, true);
 });
 
+
+test('each player freezes only the water around themself, and that ice holds until their freeze ends', () => {
+  const lvl = makeTestArena(44, 14);
+  lvl.abilities.freeze = true;
+  for (let c = 1; c < 43; c++) lvl.tiles[12][c] = TileType.SOLID;
+  for (let c = 10; c < 40; c++) lvl.tiles[11][c] = TileType.WATER;
+  const sim = new GameSimulation(lvl);
+  sim.loadLevel(lvl, true, {
+    multiplayer: { mode: 'coop', slots: makeSlots(2), solidPlayers: false },
+  });
+  const [p1, p2] = sim.players;
+  // Both stay within the co-op catch-up distance (about 16 tiles) of each other.
+  p1.x = 6.5 * TILE_SIZE;
+  p1.y = 10.5 * TILE_SIZE;
+  p2.x = 16.5 * TILE_SIZE;
+  p2.y = 9.5 * TILE_SIZE;
+
+  sim.triggerFreeze(1);
+  assert.ok(p2.freezeTimer > 0 && p1.freezeTimer === 0, 'only P2 cast it');
+  assert.equal(sim.isTileSolid(16, 11), true, 'water under P2 freezes');
+  assert.equal(sim.isTileSolid(10, 11), false, 'water next to P1, out of P2 reach, stays liquid');
+
+  // P2 walks on: the ice she made stays, and the water she reaches freezes.
+  p2.x = 22.5 * TILE_SIZE;
+  sim.stepMulti(1 / 60, [IDLE, IDLE]);
+  assert.equal(p2.bubbleRespawn, null);
+  assert.equal(sim.isTileSolid(13, 11), true, 'ice left behind holds');
+  assert.equal(sim.isTileSolid(26, 11), true, 'water she walked up to freezes');
+  assert.equal(sim.isTileSolid(30, 11), false, 'water beyond her reach stays liquid');
+
+  p2.freezeTimer = 0.01;
+  sim.stepMulti(1 / 60, [IDLE, IDLE]);
+  assert.equal(sim.isTileSolid(13, 11), false, 'all of it thaws when her freeze ends');
+  assert.equal(p2.frozenCells.size, 0);
+});

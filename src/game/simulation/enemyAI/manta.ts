@@ -10,7 +10,7 @@ export function updateManta(this: GameSimulation, e: EnemyEntity, dt: number, _i
   // Unit H-12: Basin Hunter — Swim -> Lock (dashed parabola) -> Breach -> Cooling (open cyan core!)
   const dx = p.x - e.x;
   const dy = p.y - e.y;
-  const frozenWater = this.isWaterFrozen();
+  const frozenWater = this.isFrozenAt(e.x, e.y);
 
   if (e.state === 'swim') {
     e.wingSpread += (0 - e.wingSpread) * Math.min(1, dt * 8);

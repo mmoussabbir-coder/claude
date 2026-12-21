@@ -848,6 +848,7 @@ export function runStepMulti(
       p.freezeCd = Math.max(0, p.freezeCd - dt);
       const prevFreeze = p.freezeTimer;
       p.freezeTimer = Math.max(0, p.freezeTimer - dt);
+      this.spreadFreeze(p);
       if (prevFreeze > 0 && p.freezeTimer > 0) {
         for (const mark of WARN_TICK_MARKS) {
           if (prevFreeze > mark && p.freezeTimer <= mark) {
@@ -859,7 +860,7 @@ export function runStepMulti(
       if (p.prevFreezeActive && p.freezeTimer <= 0) {
         this.freezeEndFlash = 0.55;
         this.audio?.freezeEnd();
-        this.addShockwave(p.x, p.y, 170, '#7ff0ff', 440);
+        this.shatterFreezeField(p);
       }
       p.prevFreezeActive = p.freezeTimer > 0;
 
@@ -1451,7 +1452,7 @@ export function runStepMulti(
             }
           }
         }
-        if (hitInfo.touchedFloorTile === TileType.ICE || (hitInfo.touchedFloorTile === TileType.WATER && this.isWaterFrozen())) {
+        if (hitInfo.touchedFloorTile === TileType.ICE || (hitInfo.touchedFloorTile === TileType.WATER && this.isCellFrozen(hitInfo.floorCol, hitInfo.floorRow))) {
           p.onSurface = 'ice';
         } else if (hitInfo.touchedFloorTile === TileType.STICKY) {
           p.onSurface = 'sticky';
@@ -1473,7 +1474,7 @@ export function runStepMulti(
             this.audio?.crumbleShake();
           }
         } else if (hitInfo.touchedFloorTile === TileType.GLASS) {
-          if (!this.isWaterFrozen() && p.dashTimer <= 0 && Math.abs(p.vx) < 250) {
+          if (!this.isCellFrozen(hitInfo.floorCol, hitInfo.floorRow) && p.dashTimer <= 0 && Math.abs(p.vx) < 250) {
             const gb = this.glassBlocks.find((b) => b.col === hitInfo.floorCol && b.row === hitInfo.floorRow);
             if (gb && gb.state === 'solid') {
               gb.state = 'cracking';
@@ -1641,7 +1642,7 @@ export function runStepMulti(
 
       if (standingOnHover) p.underfootMaterial = 'hover';
       else if (hitInfo.touchedFloorTile === TileType.ICE) p.underfootMaterial = 'ice';
-      else if (hitInfo.touchedFloorTile === TileType.WATER && this.isWaterFrozen()) p.underfootMaterial = 'water_ice';
+      else if (hitInfo.touchedFloorTile === TileType.WATER && this.isCellFrozen(hitInfo.floorCol, hitInfo.floorRow)) p.underfootMaterial = 'water_ice';
       else if (hitInfo.touchedFloorTile === TileType.STICKY) p.underfootMaterial = 'sticky';
       else if (hitInfo.touchedFloorTile === TileType.CONVEY_L || hitInfo.touchedFloorTile === TileType.CONVEY_R) p.underfootMaterial = 'conveyor';
       else if (hitInfo.touchedFloorTile === TileType.BRIDGE || hitInfo.touchedFloorTile === TileType.BRIDGE_DECK) p.underfootMaterial = 'bridge';
@@ -1691,7 +1692,7 @@ export function runStepMulti(
               }
             } else if (tTile === TileType.PLASMA) {
               if (!standingOnShield && px0 < tx + 62 && px1 > tx + 2 && py0 < ty + 64 && py1 > ty + 12) hazardHit = true;
-            } else if (tTile === TileType.WATER && !this.isWaterFrozen()) {
+            } else if (tTile === TileType.WATER && !this.isCellFrozen(c, r)) {
               if (px0 < tx + 62 && px1 > tx + 2 && py0 < ty + 64 && py1 > ty + 10) {
                 hazardHit = true;
                 hitWaterY = ty + 12;
@@ -1710,7 +1711,7 @@ export function runStepMulti(
                   ? px0 < tx + 64 && px1 > tx && py0 < ty + 44 && py1 > ty + 20
                   : px0 < tx + 44 && px1 > tx + 20 && py0 < ty + 64 && py1 > ty;
                 if (overlapsBeam) {
-                  if (this.isWaterFrozen()) {
+                  if (this.isCellFrozen(c, r)) {
                     if (isHoriz && p.vy * p.gravDir >= -200) {
                       p.laserGrindTimer = 0.14;
                       p.laserGrindAxis = 'h';
