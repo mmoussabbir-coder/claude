@@ -275,6 +275,138 @@
   animation: gp-crest-pulse 3.2s ease-in-out infinite;
 }
 
+/* =========================================================================
+   UNIVERSAL TACTILE BUTTON EFFECTS & MENU POLISH
+   ========================================================================= */
+@keyframes gp-ripple-ring {
+  0% {
+    opacity: 0.58;
+    transform: translate(-50%, -50%) scale(0.25);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.9);
+  }
+}
+
+@keyframes gp-pad-focus-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 4px rgba(56, 249, 215, 0.2), 0 0 18px rgba(56, 249, 215, 0.32);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(56, 249, 215, 0.14), 0 0 28px rgba(138, 255, 200, 0.52);
+  }
+}
+
+.gp-ripple-ring {
+  position: fixed;
+  width: 44px;
+  height: 44px;
+  border-radius: 9999px;
+  border: 1.5px solid rgba(138, 255, 200, 0.78);
+  background: radial-gradient(circle, rgba(138, 255, 200, 0.24) 0%, rgba(87, 210, 255, 0.08) 55%, transparent 72%);
+  pointer-events: none;
+  z-index: 9999;
+  animation: gp-ripple-ring 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@layer base {
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']) {
+    transition-property: transform, box-shadow, background-color, border-color, color, opacity, filter;
+    transition-duration: 160ms;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  button:not(:disabled):hover,
+  [role='button']:not([aria-disabled='true']):hover {
+    filter: brightness(1.07);
+  }
+
+  button:not(:disabled):active,
+  [role='button']:not([aria-disabled='true']):active {
+    transform: translateY(1px) scale(0.96);
+    filter: brightness(0.96);
+  }
+
+  button:not(:disabled):focus-visible,
+  [role='button']:not([aria-disabled='true']):focus-visible {
+    outline: 2px solid #8affc8;
+    outline-offset: 2px;
+    box-shadow: 0 0 0 4px rgba(138, 255, 200, 0.16);
+  }
+}
+
+/* Signature diagonal light sweep on primary mint CTAs & opt-in .gp-btn-glow buttons */
+.gp-btn-glow,
+button[class*='bg-[#8affc8]']:not(:disabled) {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.gp-btn-glow::after,
+button[class*='bg-[#8affc8]']:not(:disabled)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.42) 48%,
+    rgba(255, 255, 255, 0.1) 58%,
+    transparent 80%
+  );
+  transform: translateX(-125%) skewX(-18deg);
+  transition: transform 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gp-btn-glow:hover::after,
+.gp-btn-glow.gp-pad-focus::after,
+button[class*='bg-[#8affc8]']:not(:disabled):hover::after,
+button[class*='bg-[#8affc8]']:not(:disabled).gp-pad-focus::after {
+  transform: translateX(135%) skewX(-18deg);
+}
+
+.gp-btn-glow:hover,
+button[class*='bg-[#8affc8]']:not(:disabled):hover {
+  box-shadow: 0 6px 24px rgba(138, 255, 200, 0.34), 0 0 0 1px rgba(208, 255, 232, 0.45);
+}
+
+/* Title menu editorial nav links: subtle slide, glow line, icon pop */
+.gp-nav-btn {
+  position: relative;
+  transition: transform 170ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms ease, text-shadow 180ms ease;
+}
+
+.gp-nav-btn:hover,
+.gp-nav-btn.gp-pad-focus {
+  transform: translateX(6px);
+  color: #ffffff;
+  text-shadow: 0 0 16px rgba(138, 255, 200, 0.42);
+}
+
+.gp-nav-btn svg {
+  transition: transform 190ms cubic-bezier(0.22, 1, 0.36, 1), filter 190ms ease;
+}
+
+.gp-nav-btn:hover svg,
+.gp-nav-btn.gp-pad-focus svg {
+  transform: scale(1.14);
+  filter: drop-shadow(0 0 6px currentColor);
+}
+
+/* Controller highlight in menus (see game/padMenu.ts). */
+.gp-pad-focus {
+  outline: 2px solid #38f9d7 !important;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 5px rgba(56, 249, 215, 0.18), 0 0 22px rgba(56, 249, 215, 0.35) !important;
+  animation: gp-pad-focus-pulse 1.5s ease-in-out infinite;
+  transition: outline-offset 0.12s ease, box-shadow 0.12s ease, transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-gp-backdrop-in,
   .animate-gp-modal-in,
@@ -290,19 +422,23 @@
   .animate-gp-letterbox-top,
   .animate-gp-letterbox-bot,
   .animate-gp-title-reveal,
-  .animate-gp-crest-pulse {
+  .animate-gp-crest-pulse,
+  .gp-pad-focus,
+  .gp-ripple-ring {
     animation: none !important;
   }
   .animate-gp-toast-in,
   .animate-gp-unlock-slide {
     transform: translateX(-50%);
   }
-}
-
-/* Controller highlight in menus (see game/padMenu.ts). */
-.gp-pad-focus {
-  outline: 2px solid #38f9d7 !important;
-  outline-offset: 3px;
-  box-shadow: 0 0 0 5px rgba(56, 249, 215, 0.18), 0 0 22px rgba(56, 249, 215, 0.35) !important;
-  transition: outline-offset 0.12s ease, box-shadow 0.12s ease;
+  .gp-btn-glow::after,
+  button[class*='bg-[#8affc8]']:not(:disabled)::after {
+    display: none !important;
+  }
+  button:not(:disabled):active,
+  [role='button']:not([aria-disabled='true']):active,
+  .gp-nav-btn:hover,
+  .gp-nav-btn.gp-pad-focus {
+    transform: none !important;
+  }
 }

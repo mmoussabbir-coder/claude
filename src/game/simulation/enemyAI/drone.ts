@@ -6,7 +6,7 @@ import type { GameSimulation, EnemyEntity } from '../../simulation';
 import { clamp } from '../helpers';
 
 export function updateDrone(this: GameSimulation, e: EnemyEntity, dt: number, isAlerted: boolean): boolean {
-  const p = this.player;
+  const p = this.nearestLivingPlayer(e.x, e.y);
   // Unit D-02: Orbital probe — flies directly to Alarm-announced coordinates when alerted!
   e.timer += dt * (isAlerted ? 1.35 : 1);
   if (isAlerted) {

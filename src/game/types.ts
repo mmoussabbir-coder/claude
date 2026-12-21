@@ -4,7 +4,7 @@ export type AppMode = 'title' | 'playing' | 'paused' | 'gameover' | 'editor';
 
 export type GravityDir = 1 | -1;
 
-export type ZoneId = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+export type ZoneId = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
 
 export interface ZoneTheme {
   id: ZoneId;
@@ -21,8 +21,8 @@ export interface ZoneTheme {
   danger: string;
   blinker: string;
   fgDark: string;
-  particleStyle: 'dust' | 'snow' | 'ember' | 'data' | 'ash';
-  overlayStyle: 'lampFlicker' | 'neonFanSign' | 'spaceStrobe' | 'cavernCrystal';
+  particleStyle: 'dust' | 'snow' | 'ember' | 'data' | 'ash' | 'goldMotes' | 'spores' | 'rain';
+  overlayStyle: 'lampFlicker' | 'neonFanSign' | 'spaceStrobe' | 'cavernCrystal' | 'godRays' | 'bioPulse' | 'neonReflections' | 'eclipseHalo';
   midiRoot: number;
   bpmMs: number;
 }
@@ -32,14 +32,14 @@ export const ZONES: Record<ZoneId, ZoneTheme> = {
     id: 0,
     name: 'THE FALL',
     subtitle: 'Subterranean Entry Shaft',
-    tint: '#101c30',
-    voidDeep: '#080e1a',
-    wall: '#2b4364',
-    wallCore: '#1c2d45',
-    wallEdge: '#4a769f',
-    wallLip: '#78aedb',
+    tint: '#122038',
+    voidDeep: '#070d18',
+    wall: '#2c4668',
+    wallCore: '#17263b',
+    wallEdge: '#5280ab',
+    wallLip: '#88bee8',
     accent: '#57d2ff',
-    ambientLight: '#2f4568',
+    ambientLight: '#22324d',
     danger: '#ff4b6e',
     blinker: '#b478ff',
     fgDark: '#050a14',
@@ -52,14 +52,14 @@ export const ZONES: Record<ZoneId, ZoneTheme> = {
     id: 1,
     name: 'GRAVITY LAB',
     subtitle: 'Inversion Testing Wing',
-    tint: '#1a1636',
-    voidDeep: '#0d0b1e',
-    wall: '#3a3170',
-    wallCore: '#251f4d',
-    wallEdge: '#5f51a8',
-    wallLip: '#8d7ee0',
+    tint: '#1d183d',
+    voidDeep: '#0b091c',
+    wall: '#3c3373',
+    wallCore: '#201a45',
+    wallEdge: '#6657b5',
+    wallLip: '#9d8feb',
     accent: '#c08bff',
-    ambientLight: '#38306e',
+    ambientLight: '#271f52',
     danger: '#ff3e7f',
     blinker: '#5ce1ff',
     fgDark: '#080614',
@@ -72,14 +72,14 @@ export const ZONES: Record<ZoneId, ZoneTheme> = {
     id: 2,
     name: 'FROZEN SECTOR',
     subtitle: 'Cryogenic Conduit Vault',
-    tint: '#0d2432',
-    voidDeep: '#06131c',
-    wall: '#1f4f66',
-    wallCore: '#143545',
-    wallEdge: '#3794b5',
-    wallLip: '#72cde8',
+    tint: '#0e2838',
+    voidDeep: '#051119',
+    wall: '#20526a',
+    wallCore: '#112c3b',
+    wallEdge: '#3ca0c4',
+    wallLip: '#82daf2',
     accent: '#7ff0ff',
-    ambientLight: '#2a5068',
+    ambientLight: '#1d3c4f',
     danger: '#ff5268',
     blinker: '#c08bff',
     fgDark: '#040d14',
@@ -92,17 +92,17 @@ export const ZONES: Record<ZoneId, ZoneTheme> = {
     id: 3,
     name: 'MAGNETIC CORE',
     subtitle: 'Thermal Induction Ring',
-    tint: '#311a20',
-    voidDeep: '#1a0c10',
-    wall: '#6a2c38',
-    wallCore: '#451a23',
-    wallEdge: '#a34a58',
-    wallLip: '#db7684',
+    tint: '#241726',
+    voidDeep: '#120a14',
+    wall: '#45334a',
+    wallCore: '#271c2b',
+    wallEdge: '#805b73',
+    wallLip: '#cf8e99',
     accent: '#ff8a5c',
-    ambientLight: '#522f3a',
+    ambientLight: '#33202e',
     danger: '#ff2e55',
     blinker: '#c77dff',
-    fgDark: '#120709',
+    fgDark: '#0d070e',
     particleStyle: 'ember',
     overlayStyle: 'neonFanSign',
     midiRoot: 41,
@@ -112,14 +112,14 @@ export const ZONES: Record<ZoneId, ZoneTheme> = {
     id: 4,
     name: 'ZERO POINT',
     subtitle: 'Orbital Dock',
-    tint: '#131830',
-    voidDeep: '#090d1f',
-    wall: '#2a3260',
-    wallCore: '#1c2245',
-    wallEdge: '#4b59a5',
-    wallLip: '#798ce0',
+    tint: '#141b36',
+    voidDeep: '#080c1c',
+    wall: '#2d3766',
+    wallCore: '#181e3d',
+    wallEdge: '#5262b3',
+    wallLip: '#8aa0ed',
     accent: '#8affc8',
-    ambientLight: '#313e6b',
+    ambientLight: '#1d284d',
     danger: '#ff3e7f',
     blinker: '#c06cff',
     fgDark: '#050814',
@@ -132,17 +132,17 @@ export const ZONES: Record<ZoneId, ZoneTheme> = {
     id: 5,
     name: 'THE COLLAPSE',
     subtitle: 'Deep Core Spire',
-    tint: '#33120f',
-    voidDeep: '#1b0806',
-    wall: '#6b2420',
-    wallCore: '#461513',
-    wallEdge: '#a83e30',
-    wallLip: '#e0725c',
+    tint: '#1e1417',
+    voidDeep: '#0e090b',
+    wall: '#423034',
+    wallCore: '#251a1d',
+    wallEdge: '#7d5952',
+    wallLip: '#db936a',
     accent: '#ffb03a',
-    ambientLight: '#552923',
+    ambientLight: '#36211d',
     danger: '#ff3344',
     blinker: '#d57bff',
-    fgDark: '#120504',
+    fgDark: '#0b0607',
     particleStyle: 'ash',
     overlayStyle: 'cavernCrystal',
     midiRoot: 40,
@@ -190,9 +190,90 @@ export const ZONES: Record<ZoneId, ZoneTheme> = {
     midiRoot: 46,
     bpmMs: 300,
   },
+  // Biomes from the AI Studio version (not used by the campaign; free for worlds made in the editor).
+  8: {
+    id: 8,
+    name: 'SOLAR CATHEDRAL',
+    subtitle: 'Golden Stained-Glass Sanctum',
+    tint: '#241712',
+    voidDeep: '#0d0712',
+    wall: '#523c34',
+    wallCore: '#281c1a',
+    wallEdge: '#c89252',
+    wallLip: '#f6c978',
+    accent: '#ffd166',
+    ambientLight: '#281a24',
+    danger: '#ff4d6d',
+    blinker: '#f59e0b',
+    fgDark: '#09040c',
+    particleStyle: 'goldMotes',
+    overlayStyle: 'godRays',
+    midiRoot: 50, // D3 — heroic Dorian/Lydian cathedral brass
+    bpmMs: 214,
+  },
+  9: {
+    id: 9,
+    name: 'BIO-ABYSS',
+    subtitle: 'Bioluminescent Coral Trench',
+    tint: '#06202a',
+    voidDeep: '#020b12',
+    wall: '#164652',
+    wallCore: '#0b262e',
+    wallEdge: '#27a39b',
+    wallLip: '#62f2de',
+    accent: '#2ef2d6',
+    ambientLight: '#0c2632',
+    danger: '#ff4fa3',
+    blinker: '#a3ff6b',
+    fgDark: '#02090e',
+    particleStyle: 'spores',
+    overlayStyle: 'bioPulse',
+    midiRoot: 42, // F#2 — deep oceanic Dorian symphony
+    bpmMs: 222,
+  },
+  10: {
+    id: 10,
+    name: 'NEON OVERPASS',
+    subtitle: 'Cyber-Rain Skybridge',
+    tint: '#18102e',
+    voidDeep: '#070614',
+    wall: '#2f2957',
+    wallCore: '#171430',
+    wallEdge: '#5b56ad',
+    wallLip: '#90f1ff',
+    accent: '#38f9ff',
+    ambientLight: '#1c1536',
+    danger: '#ff3b9a',
+    blinker: '#ffb84d',
+    fgDark: '#05040d',
+    particleStyle: 'rain',
+    overlayStyle: 'neonReflections',
+    midiRoot: 48, // C3 — soaring cyber synth-brass anthem
+    bpmMs: 196,
+  },
+  11: {
+    id: 11,
+    name: 'ASTRAL RUINS',
+    subtitle: 'Floating Eclipse Monoliths',
+    tint: '#19142b',
+    voidDeep: '#070511',
+    wall: '#3f355c',
+    wallCore: '#201a36',
+    wallEdge: '#9b8ec9',
+    wallLip: '#f2e8ff',
+    accent: '#e9d5ff',
+    ambientLight: '#221a3b',
+    danger: '#fb7185',
+    blinker: '#99f6e4',
+    fgDark: '#05030b',
+    particleStyle: 'goldMotes',
+    overlayStyle: 'eclipseHalo',
+    midiRoot: 52, // E3 — monumental Lydian-Phrygian eclipse hymn
+    bpmMs: 210,
+  },
 };
 
-export const ZONE_LIST: ZoneTheme[] = [ZONES[0], ZONES[1], ZONES[2], ZONES[3], ZONES[4], ZONES[5], ZONES[6], ZONES[7]];
+export const ZONE_LIST: ZoneTheme[] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((id) => ZONES[id as ZoneId]);
 
 export type Rotation = 0 | 1 | 2 | 3;
 
@@ -263,6 +344,7 @@ export enum WireType {
 /** Placed entity types (objects, progression, enemies) */
 export type EntityKind =
   | 'spawn'
+  | 'spawn_slot'
   | 'exit'
   | 'checkpoint'
   | 'plate'
@@ -326,6 +408,16 @@ export interface PlacedEntity {
   moveSpeed?: number;
   arcDeg?: number;
   arcRadius?: number;
+  /** Optional player slot (2–8) for dedicated multiplayer start pads ('spawn_slot'). */
+  playerSlot?: number;
+  /**
+   * Optional solo echo hold duration (seconds) for co-op pressure plates ('plate').
+   * In solo (1 player), stepping off leaves a holographic echo holding the plate for this duration;
+   * in duo/multiplayer (2+ players), teammates must hold the plate live.
+   */
+  soloHoldSec?: number;
+  /** Group identifier for synchronized multi-player plates (must be held together to latch open). */
+  syncGroup?: string;
 }
 
 export interface LevelAbilities {
@@ -430,7 +522,8 @@ export const PALETTE_ITEMS: PaletteItem[] = [
   { id: 'ent_plate', label: 'Pressure Plate', shortDesc: 'Rotatable [R] floor/ceiling plate', category: 'wiring', layer: 'entity', entityKind: 'plate', rotatable: true, accentColor: '#ff5c8a' },
 
   // Objects
-  { id: 'ent_spawn', label: 'Player Spawn', shortDesc: 'Level start point (unique)', category: 'objects', layer: 'entity', entityKind: 'spawn', accentColor: '#8affc8' },
+  { id: 'ent_spawn', label: 'Player Spawn', shortDesc: 'Level start point (P1 / Solo, unique)', category: 'objects', layer: 'entity', entityKind: 'spawn', accentColor: '#8affc8' },
+  { id: 'ent_spawn_slot', label: 'Spawn Multi (P2–P8)', shortDesc: 'Dedicated start pad for player P2–P8 (Co-op / Race)', category: 'objects', layer: 'entity', entityKind: 'spawn_slot', accentColor: '#57d2ff' },
   { id: 'ent_exit', label: 'Exit Portal', shortDesc: 'Level finish goal (unique)', category: 'objects', layer: 'entity', entityKind: 'exit', accentColor: '#57d2ff' },
   { id: 'ent_checkpoint', label: 'Checkpoint', shortDesc: 'Saves respawn & heals HP', category: 'objects', layer: 'entity', entityKind: 'checkpoint', accentColor: '#8affc8' },
   { id: 'ent_crate', label: 'Gravity Crate', shortDesc: 'Pushable & magnetic [X/V]', category: 'objects', layer: 'entity', entityKind: 'crate', accentColor: '#ffb03a' },
@@ -486,6 +579,39 @@ export interface RenderPipelineFlags {
   emissive: boolean;
   foreground: boolean;
   grayscale: boolean;
+  screenShake?: boolean;
+}
+
+export type MultiplayerMode = 'none' | 'coop' | 'race';
+
+export type PlayerInputKind = 'kbd_solo' | 'kbd_p1' | 'kbd_p2' | 'pad';
+
+export interface PlayerSlotConfig {
+  index: number;
+  colorHex: string;
+  inputKind: PlayerInputKind;
+  padIndex?: number;
+}
+
+export interface HudPlayerBadge {
+  index: number;
+  colorHex: string;
+  hp: number;
+  maxHp: number;
+  gravCharge: number;
+  dashReady: boolean;
+  inBubble: boolean;
+  raceRoomWins: number;
+  deaths?: number;
+  raceFinishTime?: number | null;
+  isHacked?: boolean;
+}
+
+export interface RaceChapterRecord {
+  chapterIndex: number;
+  bestTime: number;
+  winnerSlot: number;
+  updatedAt: number;
 }
 
 export interface HudSnapshot {
@@ -534,6 +660,12 @@ export interface HudSnapshot {
   } | null;
   unlockBannerKey?: AbilityKey | null;
   outcome: 'none' | 'victory' | 'defeat';
+  playerCount: number;
+  mpMode: MultiplayerMode;
+  playersHud: HudPlayerBadge[];
+  raceLastWinner: number | null;
+  raceRoomNumber: number;
+  ghostTimeDiff: number | null;
 }
 
 /** ai = Helios, perigee = the parasite voice, echo = an old recording (unit logs, Dr Varan). */

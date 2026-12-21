@@ -12,6 +12,7 @@ import { clamp } from './helpers';
 import { drawFxEventsWorld } from './precisionOverlays';
 import { tileReach } from '../reach';
 import { windStreamCells } from './precisionFx';
+import { drawPlayerAura, drawWorldAmbientLightning } from './atmosphere';
 
 export function drawWorldPass3(this: GravityRenderer, 
   c: CanvasRenderingContext2D,
@@ -73,6 +74,12 @@ export function drawWorldPass3(this: GravityRenderer,
   }
 
   // 2. Wiring conduits & Conductive Electric Tubes (viewport-culled & directional port-aware!)
+  const maxPortalCd = sim.players.reduce((m, pl) => Math.max(m, pl.portalCd), 0);
+  const maxFreeze = sim.players.reduce((m, pl) => Math.max(m, pl.freezeTimer), 0);
+  const maxSlow = sim.players.reduce((m, pl) => Math.max(m, pl.slowTimer), 0);
+  const anyTeslaSurf = sim.players.some((pl) => pl.teslaSurf !== null);
+  const hlSwitch = sim.players.find((pl) => pl.nearSwitchIdx !== null)?.nearSwitchIdx ?? null;
+  const hlTube = hlSwitch === null ? (sim.players.find((pl) => pl.nearTubeIdx !== null)?.nearTubeIdx ?? null) : null;
   this.drawWiringLayer(
     c,
     sim.tiles,
@@ -85,8 +92,8 @@ export function drawWorldPass3(this: GravityRenderer,
     sim.capacitorCharges,
     sim.worldTime,
     theme,
-    sim.player.nearSwitchIdx,
-    sim.player.nearSwitchIdx === null ? sim.player.nearTubeIdx : null,
+    hlSwitch,
+    hlTube,
     minC,
     maxC,
     minR,
@@ -140,7 +147,7 @@ export function drawWorldPass3(this: GravityRenderer,
           sim.rotations[r]?.[col],
           sim.worldTime,
           sim.portalFlashMap.get(idx) ?? 0,
-          sim.player.portalCd > 0 ? sim.player.portalCd / PORTAL_COOLDOWN : 0
+          maxPortalCd > 0 ? maxPortalCd / PORTAL_COOLDOWN : 0
         );
       } else if (t === TileType.SWITCH_TRIG) {
         this.drawSwitchTriggerTile(c, x, y, sim.switchBlockOn, sim.worldTime, sim.switchFlashTimer);
@@ -180,7 +187,7 @@ export function drawWorldPass3(this: GravityRenderer,
       } else if (t === TileType.PLASMA) {
         this.drawLiquidTile(c, x, y, sim.tiles, col, r, true, false, sim.worldTime, 0, 0);
       } else if (t === TileType.WATER) {
-        this.drawLiquidTile(c, x, y, sim.tiles, col, r, false, waterFrozen, sim.worldTime, sim.waterFreezeWave, sim.player.freezeTimer);
+        this.drawLiquidTile(c, x, y, sim.tiles, col, r, false, waterFrozen, sim.worldTime, sim.waterFreezeWave, maxFreeze);
       } else if (t === TileType.LASER_GATE) {
         const laserInt = sim.laserAnimMap.get(idx) ?? (sim.laserActive ? 1 : 0);
         this.drawLaserGateTile(c, x, y, col, r, sim.tiles, rot, sim.laserActive, theme, sim.worldTime, laserInt, waterFrozen);
@@ -205,8 +212,13 @@ export function drawWorldPass3(this: GravityRenderer,
           );
         }
       } else if (t === TileType.DREAM) {
+        const cx = x + TILE_SIZE * 0.5;
+        const cy = y + TILE_SIZE * 0.5;
+        const dreamPl =
+          sim.players.find((pl) => !pl.bubbleRespawn && pl.inDreamBlock) ??
+          sim.nearestLivingPlayer(cx, cy);
         // Nova bends the field: fully while she flies through it, a little when she is beside it.
-        const well = { x: sim.player.x, y: sim.player.y, strength: sim.player.inDreamBlock ? 1 : 0.35 };
+        const well = { x: dreamPl.x, y: dreamPl.y, strength: dreamPl.inDreamBlock ? 1 : 0.35 };
         this.drawDreamBlockTile(c, x, y, sim.worldTime, dreamEdgeMask(sim.tiles, col, r), well);
       } else if (t === TileType.WIND) {
         this.drawWindTurbineTile(c, x, y, rot, sim.worldTime, waterFrozen, windStreamCells(sim, col, r));
@@ -234,7 +246,7 @@ export function drawWorldPass3(this: GravityRenderer,
       } else if (t === TileType.ELECTRO_WALL) {
         this.drawElectroWallTile(c, x, y, col, r, sim.tiles, sim.worldTime);
       } else if (t === TileType.TESLA_NODE) {
-        const energized = Boolean(sim.teslaSurf) || Boolean(sim.powered[idx]);
+        const energized = anyTeslaSurf || Boolean(sim.powered[idx]);
         this.drawTeslaNodeTile(c, x, y, sim.worldTime, energized);
       } else if (t === TileType.CRYO_PISTON) {
         const cp = sim.cryoPistons.find((p2) => p2.col === col && p2.row === r);
@@ -262,6 +274,242 @@ export function drawWorldPass3(this: GravityRenderer,
     if (px < vx0 || px > vx1 || py < vy0 || py > vy1) continue;
     const depAmt = sim.plateDepressMap.get(pl.id) ?? (pl.pressed || pl.latchedByCrate ? 1 : 0);
     this.drawPlateVisual(c, px, py, pl.rotation, depAmt, theme, sim.worldTime);
+    if (pl.echoTimer > 0 && (pl.soloHoldSec ?? 0) > 0 && !pl.latchedByCrate) {
+      const ratio = Math.max(0, Math.min(1, pl.echoTimer / pl.soloHoldSec!));
+      const warn = pl.echoTimer < 2.5;
+      const pulse = 0.55 + 0.25 * Math.sin(sim.worldTime * (warn ? 14 : 5));
+      const ec = warn ? '#facc15' : '#57d2ff';
+      const cx = px + TILE_SIZE * 0.5;
+      const dirY = pl.rotation === 2 ? 1 : -1;
+      const cy = py + dirY * 30;
+      c.save();
+      c.globalAlpha = pulse * (0.45 + 0.55 * ratio);
+      // Holographic Echo silhouette standing on the plate
+      c.fillStyle = ec;
+      c.beginPath();
+      c.roundRect(cx - 10, cy - 10, 20, 26, 6);
+      c.fill();
+      c.beginPath();
+      c.arc(cx, cy - 16, 8.5, 0, Math.PI * 2);
+      c.fill();
+      // Countdown ring
+      const ringY = py + dirY * 68;
+      c.globalAlpha = 0.92;
+      c.strokeStyle = 'rgba(7, 13, 24, 0.72)';
+      c.lineWidth = 4;
+      c.beginPath();
+      c.arc(cx, ringY, 11, 0, Math.PI * 2);
+      c.stroke();
+      c.strokeStyle = ec;
+      c.lineWidth = 2.6;
+      c.beginPath();
+      c.arc(
+        cx,
+        ringY,
+        11,
+        -Math.PI * 0.5,
+        -Math.PI * 0.5 + Math.PI * 2 * ratio
+      );
+      c.stroke();
+      c.restore();
+    } else if ((pl.soloHoldSec ?? 0) > 0 && !pl.pressed && !pl.latchedByCrate) {
+      // Subtle dual-mode diamond glyph above idle co-op relay plates
+      const cx = px + TILE_SIZE * 0.5;
+      const dirY = pl.rotation === 2 ? 1 : -1;
+      const gy = py + dirY * 22 + Math.sin(sim.worldTime * 3.2 + pl.col) * 2.5;
+      c.save();
+      c.globalAlpha = 0.55;
+      c.strokeStyle = sim.players.length >= 2 ? '#8affc8' : '#57d2ff';
+      c.lineWidth = 1.6;
+      c.beginPath();
+      c.moveTo(cx, gy - 6);
+      c.lineTo(cx + 6, gy);
+      c.lineTo(cx, gy + 6);
+      c.lineTo(cx - 6, gy);
+      c.closePath();
+      c.stroke();
+      c.restore();
+    }
+  }
+
+  // 4b. Synchronized multi-player plate arcs (connect paired `syncGroup` plates visually)
+  const syncGroups = new Map<string, typeof sim.plates>();
+  for (const pl of sim.plates) {
+    if (!pl.syncGroup) continue;
+    let list = syncGroups.get(pl.syncGroup);
+    if (!list) {
+      list = [];
+      syncGroups.set(pl.syncGroup, list);
+    }
+    list.push(pl);
+  }
+  for (const [groupId, list] of syncGroups) {
+    if (list.length < 2) continue;
+    const latched = sim.coopSyncLatched.has(groupId);
+    c.save();
+    c.strokeStyle = latched ? '#8affc8' : '#ffd166';
+    c.lineWidth = latched ? 3 : 2;
+    c.globalAlpha = latched ? 0.85 : 0.45 + 0.25 * Math.sin(sim.worldTime * 6);
+    if (!latched) c.setLineDash([8, 6]);
+    for (let i = 0; i < list.length - 1; i++) {
+      const a = list[i];
+      const b = list[i + 1];
+      const ax = (a.col + 0.5) * TILE_SIZE;
+      const ay = (a.row + 0.72) * TILE_SIZE;
+      const bx = (b.col + 0.5) * TILE_SIZE;
+      const by = (b.row + 0.72) * TILE_SIZE;
+      const mx = (ax + bx) * 0.5;
+      const my = Math.min(ay, by) - 34;
+      c.beginPath();
+      c.moveTo(ax, ay);
+      c.quadraticCurveTo(mx, my, bx, by);
+      c.stroke();
+    }
+    c.setLineDash([]);
+    for (const pl of list) {
+      const px = (pl.col + 0.5) * TILE_SIZE;
+      const py = pl.rotation === 2 ? pl.row * TILE_SIZE + 20 : (pl.row + 1) * TILE_SIZE - 26;
+      c.globalAlpha = latched ? 0.95 : 0.75 + 0.2 * Math.sin(sim.worldTime * 6);
+      c.beginPath();
+      c.arc(px, py, 9, 0, Math.PI * 2);
+      c.stroke();
+      c.beginPath();
+      c.arc(px, py, 4, 0, Math.PI * 2);
+      c.fillStyle = latched ? '#8affc8' : '#ffd166';
+      c.fill();
+    }
+    c.restore();
+  }
+
+  // 4c. Physical Team Chain (when `chainedPlayers` is ON) or soft Co-op Energy Tether
+  if (sim.players.length >= 2) {
+    const living = sim.livingPlayers();
+    if (sim.chainedPlayers) {
+      const MAX_LEN = 260;
+      for (let i = 0; i < living.length - 1; i++) {
+        const a = living[i];
+        const b = living[i + 1];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 6) continue;
+        const tension = Math.max(0, Math.min(1, dist / MAX_LEN));
+        const sag = Math.max(0, 1 - tension) * 34;
+        const mx = (a.x + b.x) * 0.5;
+        const my = (a.y + b.y) * 0.5 + sag;
+        const chainColor = tension > 0.92 ? '#ff4d5a' : tension > 0.72 ? '#facc15' : '#8affc8';
+        const linkCount = Math.max(5, Math.min(20, Math.round(dist / 16)));
+        c.save();
+        // Subtle glow backing line when taut
+        if (tension > 0.72) {
+          c.strokeStyle = chainColor;
+          c.globalAlpha = 0.25 + (tension - 0.72) * 1.4;
+          c.lineWidth = 7;
+          c.beginPath();
+          c.moveTo(a.x, a.y);
+          c.quadraticCurveTo(mx, my, b.x, b.y);
+          c.stroke();
+        }
+        // Individual interlocking oval chain links along the catenary curve
+        c.globalAlpha = 0.96;
+        for (let k = 0; k <= linkCount; k++) {
+          const u = k / linkCount;
+          const inv = 1 - u;
+          const lx = inv * inv * a.x + 2 * inv * u * mx + u * u * b.x;
+          const ly = inv * inv * a.y + 2 * inv * u * my + u * u * b.y;
+          const tx = 2 * inv * (mx - a.x) + 2 * u * (b.x - mx);
+          const ty = 2 * inv * (my - a.y) + 2 * u * (b.y - my);
+          const ang = Math.atan2(ty, tx);
+          c.save();
+          c.translate(lx, ly);
+          c.rotate(ang);
+          c.strokeStyle = k % 2 === 0 ? chainColor : '#dbeafe';
+          c.lineWidth = 2.4;
+          c.fillStyle = 'rgba(11, 16, 36, 0.7)';
+          c.beginPath();
+          c.ellipse(0, 0, 7.5, k % 2 === 0 ? 3.8 : 2.1, 0, 0, Math.PI * 2);
+          c.fill();
+          c.stroke();
+          c.restore();
+        }
+        // Anchor rings on each player's waist
+        for (const endP of [a, b]) {
+          c.fillStyle = chainColor;
+          c.beginPath();
+          c.arc(endP.x, endP.y, 4.2, 0, Math.PI * 2);
+          c.fill();
+        }
+        c.restore();
+      }
+    } else {
+      for (let i = 0; i < living.length; i++) {
+        const a = living[i];
+        for (let j = i + 1; j < living.length; j++) {
+          const b = living[j];
+          const dist = Math.hypot(a.x - b.x, a.y - b.y);
+          if (dist > 230 || dist < 12) continue;
+          const alpha = Math.max(0, 1 - dist / 230) * 0.58;
+          const grad = c.createLinearGradient(a.x, a.y, b.x, b.y);
+          grad.addColorStop(0, a.colorHex || '#57d2ff');
+          grad.addColorStop(1, b.colorHex || '#8affc8');
+          const mx = (a.x + b.x) * 0.5;
+          const my = (a.y + b.y) * 0.5 + Math.sin(sim.worldTime * 7 + i + j) * 8;
+          c.save();
+          c.globalAlpha = alpha;
+          c.strokeStyle = grad;
+          c.lineWidth = dist < 110 ? 3 : 2;
+          c.beginPath();
+          c.moveTo(a.x, a.y);
+          c.quadraticCurveTo(mx, my, b.x, b.y);
+          c.stroke();
+          c.restore();
+        }
+      }
+    }
+  }
+
+  // 4d. Solo Holographic Echo Twin ([C] place / [Up+C] swap)
+  if (sim.coopEchoTwin && sim.players.length === 1) {
+    const tw = sim.coopEchoTwin;
+    const pulse = 0.6 + 0.25 * Math.sin(tw.pulse);
+    c.save();
+    c.translate(tw.x, tw.y);
+    if (tw.gravDir === -1) c.scale(1, -1);
+    c.globalAlpha = pulse;
+    c.strokeStyle = '#57d2ff';
+    c.fillStyle = 'rgba(87, 210, 255, 0.34)';
+    c.lineWidth = 2.2;
+    // Outer spinning halo ring
+    c.beginPath();
+    c.arc(0, 0, 26, tw.pulse * 0.5, tw.pulse * 0.5 + Math.PI * 1.45);
+    c.stroke();
+    // Hologram Nova silhouette
+    c.beginPath();
+    c.roundRect(-11, -14, 22, 32, 7);
+    c.fill();
+    c.stroke();
+    c.beginPath();
+    c.arc(0, -14, 9, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = '#e0f7ff';
+    c.fillRect(tw.facing > 0 ? 1 : -8, -17, 7, 4);
+    c.restore();
+
+    // Subtle key badge above the Echo Twin
+    c.save();
+    c.globalAlpha = 0.85;
+    c.font = 'bold 9px monospace';
+    c.textAlign = 'center';
+    c.fillStyle = '#07131e';
+    c.beginPath();
+    c.roundRect(tw.x - 24, tw.y - 48, 48, 14, 4);
+    c.fill();
+    c.strokeStyle = '#57d2ff';
+    c.lineWidth = 1;
+    c.stroke();
+    c.fillStyle = '#e0f7ff';
+    c.fillText('ÉCHO · C', tw.x, tw.y - 38);
+    c.restore();
   }
 
   // 5. Moving Platforms (viewport-culled)
@@ -346,8 +594,8 @@ export function drawWorldPass3(this: GravityRenderer,
   this.drawPrecisionScenery(c, sim, vx0, vx1, vy0, vy1);
   for (const gn of sim.grappleNodes) {
     if (gn.x < vx0 || gn.x > vx1 || gn.y < vy0 || gn.y > vy1) continue;
-    const isAct = sim.grappleActive?.nodeId === gn.id;
-    const inRange = Math.hypot(sim.player.x - gn.x, sim.player.y - gn.y) <= 290;
+    const isAct = sim.players.some((pl) => pl.grappleActive?.nodeId === gn.id);
+    const inRange = sim.players.some((pl) => !pl.bubbleRespawn && Math.hypot(pl.x - gn.x, pl.y - gn.y) <= 290);
     this.drawGrappleNodeVisual(c, gn.x, gn.y, sim.worldTime, isAct, inRange);
   }
 
@@ -365,9 +613,9 @@ export function drawWorldPass3(this: GravityRenderer,
     c.save();
     c.globalAlpha = alpha;
     this.drawEnemyEntity(c, e, sim.worldTime, false, alpha);
-    if (e.alive && e.id !== sim.hackedEnemyId) {
+    if (e.alive && !sim.players.some((pl) => pl.hackedEnemyId === e.id)) {
       // Cryo Frost crystal rim when slowed by Cryo Freeze
-      if (sim.player.freezeTimer > 0) {
+      if (maxFreeze > 0) {
         c.strokeStyle = '#7ff0ff';
         c.globalAlpha = 0.55;
         c.lineWidth = 1.8;
@@ -384,7 +632,7 @@ export function drawWorldPass3(this: GravityRenderer,
         c.stroke();
       }
       // Slow-Time violet chrono dilation halo
-      if (sim.player.slowTimer > 0) {
+      if (maxSlow > 0) {
         c.strokeStyle = '#a78bfa';
         c.globalAlpha = 0.62;
         c.lineWidth = 2;
@@ -471,40 +719,42 @@ export function drawWorldPass3(this: GravityRenderer,
       c.restore();
     }
 
-    // Unit M-11 Magnet -> Live curved magenta tractor arcs pulling player & metal crates (520px vortex!)
+    // Unit M-11 Magnet -> Live curved magenta tractor arcs pulling living players & metal crates (520px vortex!)
     if (e.kind === 'magnet' && e.state === 'attract') {
-      const pdx = sim.player.x - e.x;
-      const pdy = sim.player.y - e.y;
-      const pdist = Math.hypot(pdx, pdy);
-      if (pdist > 20 && pdist < 520) {
-        const strength = clamp(1 - pdist / 520, 0.3, 1);
-        const nx = -pdy / pdist;
-        const ny = pdx / pdist;
-        const mx = (e.x + sim.player.x) * 0.5;
-        const my = (e.y + sim.player.y) * 0.5;
-        c.save();
-        c.lineCap = 'round';
-        for (let strand = -1; strand <= 1; strand += 2) {
-          const bend = strand * (26 + Math.sin(sim.worldTime * 15 + strand) * 12);
-          c.strokeStyle = '#ff2a85';
-          c.globalAlpha = 0.5 + strength * 0.42;
-          c.lineWidth = 2.8 + strength * 1.8;
-          c.setLineDash([12, 7]);
-          c.lineDashOffset = sim.worldTime * 230;
+      for (const pl of sim.livingPlayers()) {
+        const pdx = pl.x - e.x;
+        const pdy = pl.y - e.y;
+        const pdist = Math.hypot(pdx, pdy);
+        if (pdist > 20 && pdist < 520) {
+          const strength = clamp(1 - pdist / 520, 0.3, 1);
+          const nx = -pdy / pdist;
+          const ny = pdx / pdist;
+          const mx = (e.x + pl.x) * 0.5;
+          const my = (e.y + pl.y) * 0.5;
+          c.save();
+          c.lineCap = 'round';
+          for (let strand = -1; strand <= 1; strand += 2) {
+            const bend = strand * (26 + Math.sin(sim.worldTime * 15 + strand) * 12);
+            c.strokeStyle = '#ff2a85';
+            c.globalAlpha = 0.5 + strength * 0.42;
+            c.lineWidth = 2.8 + strength * 1.8;
+            c.setLineDash([12, 7]);
+            c.lineDashOffset = sim.worldTime * 230;
+            c.beginPath();
+            c.moveTo(pl.x, pl.y);
+            c.quadraticCurveTo(mx + nx * bend, my + ny * bend, e.x, e.y);
+            c.stroke();
+          }
+          c.setLineDash([]);
+          c.strokeStyle = '#ffd1e8';
+          c.globalAlpha = 0.65 * strength;
+          c.lineWidth = 1.5;
           c.beginPath();
-          c.moveTo(sim.player.x, sim.player.y);
-          c.quadraticCurveTo(mx + nx * bend, my + ny * bend, e.x, e.y);
+          c.moveTo(pl.x, pl.y);
+          c.lineTo(e.x, e.y);
           c.stroke();
+          c.restore();
         }
-        c.setLineDash([]);
-        c.strokeStyle = '#ffd1e8';
-        c.globalAlpha = 0.65 * strength;
-        c.lineWidth = 1.5;
-        c.beginPath();
-        c.moveTo(sim.player.x, sim.player.y);
-        c.lineTo(e.x, e.y);
-        c.stroke();
-        c.restore();
       }
       for (const cr of sim.crates) {
         const cdx = cr.x - e.x;
@@ -527,26 +777,28 @@ export function drawWorldPass3(this: GravityRenderer,
     }
   }
 
-  // Hyper-Fronde Balistique Cyan Bézier Ribbon (when launched through Z-22 Slingshot Gate)
-  if (sim.player.slingshotTrail.length >= 2) {
-    const pts = sim.player.slingshotTrail;
-    c.save();
-    c.lineCap = 'round';
-    for (let i = 0; i < pts.length - 1; i++) {
-      const frac = 1 - i / (pts.length - 1);
-      c.strokeStyle = '#38f9d7';
-      c.globalAlpha = 0.72 * frac;
-      c.lineWidth = Math.max(1.5, 13 * frac);
-      c.beginPath();
-      c.moveTo(pts[i].x, pts[i].y);
-      c.lineTo(pts[i + 1].x, pts[i + 1].y);
-      c.stroke();
-      c.strokeStyle = '#ffffff';
-      c.globalAlpha = 0.88 * frac;
-      c.lineWidth = Math.max(0.8, 4.5 * frac);
-      c.stroke();
+  // Hyper-Fronde Balistique Bézier Ribbon (when launched through Z-22 Slingshot Gate)
+  for (const pl of sim.players) {
+    if (pl.slingshotTrail.length >= 2) {
+      const pts = pl.slingshotTrail;
+      c.save();
+      c.lineCap = 'round';
+      for (let i = 0; i < pts.length - 1; i++) {
+        const frac = 1 - i / (pts.length - 1);
+        c.strokeStyle = sim.players.length > 1 ? pl.colorHex : '#38f9d7';
+        c.globalAlpha = 0.72 * frac;
+        c.lineWidth = Math.max(1.5, 13 * frac);
+        c.beginPath();
+        c.moveTo(pts[i].x, pts[i].y);
+        c.lineTo(pts[i + 1].x, pts[i + 1].y);
+        c.stroke();
+        c.strokeStyle = '#ffffff';
+        c.globalAlpha = 0.88 * frac;
+        c.lineWidth = Math.max(0.8, 4.5 * frac);
+        c.stroke();
+      }
+      c.restore();
     }
-    c.restore();
   }
 
   // 8. Projectiles, Friendly Hack Bolts & Enemy Acoustic / Magnetic / Boss Gravity Waves
@@ -654,7 +906,7 @@ export function drawWorldPass3(this: GravityRenderer,
     const cpDeploy = sim.checkpointDeployMap.get(cp.id) ?? (cp.active ? 1 : 0);
     this.drawCheckpointVisual(c, cp.x, cp.y, cp.active, sim.worldTime, theme, cpDeploy);
     const isAct = cp.active;
-    if (isAct && sim.worldMode && Math.hypot(sim.player.x - cp.x, sim.player.y - (cp.y - 30)) < 85) {
+    if (isAct && sim.worldMode && sim.players.some((pl) => !pl.bubbleRespawn && Math.hypot(pl.x - cp.x, pl.y - (cp.y - 30)) < 85)) {
       c.save();
       c.fillStyle = 'rgba(7, 16, 32, 0.92)';
       c.strokeStyle = '#38f9d7';
@@ -705,13 +957,14 @@ export function drawWorldPass3(this: GravityRenderer,
         c.restore();
       }
     } else if (isDelivering) {
+      const delPl = sim.nearestLivingPlayer(col.x, sy);
       c.save();
       c.strokeStyle = '#57d2ff';
       c.globalAlpha = 0.78;
       c.lineWidth = 2.4;
       c.beginPath();
       c.moveTo(col.x, sy);
-      c.lineTo(sim.player.x, sim.player.y);
+      c.lineTo(delPl.x, delPl.y);
       c.stroke();
       c.fillStyle = 'rgba(56, 249, 215, 0.35)';
       c.beginPath();
@@ -725,7 +978,8 @@ export function drawWorldPass3(this: GravityRenderer,
 
   // Metroidvania Room Doors & Ability Capsules
   for (const door of sim.roomDoors) {
-    const prox = clamp(1 - Math.hypot(sim.player.x - door.x, sim.player.y - door.y) / 145, 0, 1);
+    const minDist = sim.players.reduce((m, pl) => Math.min(m, Math.hypot(pl.x - door.x, pl.y - door.y)), Infinity);
+    const prox = clamp(1 - minDist / 145, 0, 1);
     this.drawRoomDoorPortal(c, door.x, door.y, door.rotation, Boolean(door.targetRoomId), sim.worldTime, undefined, prox);
   }
 
@@ -851,295 +1105,297 @@ export function drawWorldPass3(this: GravityRenderer,
     c.restore();
   }
 
-  // 10. Player Grounding Shadow / Zero-G Ring + Afterimages + 7-Part Articulated Robot
-  const p = sim.player;
-  if (p.shadowBlend > 0.05) {
-    const sh = this.castShadow(sim, p.x, p.y, p.h * 0.5, p.gravDir);
-    if (sh) {
-      const f = clamp(1 - sh.dist / 200, 0.15, 1) * p.shadowBlend;
-      c.fillStyle = `rgba(6, 9, 22, ${0.62 * f})`;
-      c.beginPath();
-      c.ellipse(p.x, sh.y - p.gravDir * 2, 21 * f, 5 * f, 0, 0, Math.PI * 2);
-      c.fill();
+  // 10. Player Grounding Shadow / Zero-G Ring + Per-Player Aura FX + Carried Tubes
+  const isMp = sim.players.length > 1;
+  for (const p of sim.players) {
+    if (p.bubbleRespawn) continue;
+    if (p.shadowBlend > 0.05) {
+      const sh = this.castShadow(sim, p.x, p.y, p.h * 0.5, p.gravDir);
+      if (sh) {
+        const f = clamp(1 - sh.dist / 200, 0.15, 1) * p.shadowBlend;
+        c.fillStyle = `rgba(6, 9, 22, ${0.62 * f})`;
+        c.beginPath();
+        c.ellipse(p.x, sh.y - p.gravDir * 2, 21 * f, 5 * f, 0, 0, Math.PI * 2);
+        c.fill();
+      }
     }
-  }
-  if (p.shadowBlend < 0.95) {
-    const ringA = (1 - p.shadowBlend) * 0.6;
-    c.save();
-    c.translate(p.x, p.y + 18);
-    c.strokeStyle = theme.accent;
-    c.globalAlpha = ringA;
-    c.lineWidth = 1.8;
-    c.beginPath();
-    c.ellipse(0, 0, 22 + Math.sin(sim.worldTime * 6) * 2, 6, 0, 0, Math.PI * 2);
-    c.stroke();
-    c.restore();
-  }
-  if (p.freezeTimer > 0) {
-    c.save();
-    c.strokeStyle = '#7ff0ff';
-    c.globalAlpha = 0.48;
-    c.lineWidth = 2;
-    c.beginPath();
-    c.arc(p.x, p.y, 32 + Math.sin(sim.worldTime * 8) * 2, 0, Math.PI * 2);
-    c.stroke();
-    for (let i = 0; i < 4; i++) {
-      const ang = sim.worldTime * 2.6 + (i * Math.PI) / 2;
-      const fx = p.x + Math.cos(ang) * 32;
-      const fy = p.y + Math.sin(ang) * 32;
-      c.fillStyle = '#e0faff';
+    if (p.shadowBlend < 0.95) {
+      const ringA = (1 - p.shadowBlend) * 0.6;
+      c.save();
+      c.translate(p.x, p.y + 18);
+      c.strokeStyle = isMp ? p.colorHex : theme.accent;
+      c.globalAlpha = ringA;
+      c.lineWidth = 1.8;
       c.beginPath();
-      c.moveTo(fx, fy - 4.5);
-      c.lineTo(fx + 3.2, fy);
-      c.lineTo(fx, fy + 4.5);
-      c.lineTo(fx - 3.2, fy);
-      c.closePath();
-      c.fill();
+      c.ellipse(0, 0, 22 + Math.sin(sim.worldTime * 6) * 2, 6, 0, 0, Math.PI * 2);
+      c.stroke();
+      c.restore();
     }
-    c.restore();
-  }
-  if (p.inZeroG) {
-    c.save();
-    c.strokeStyle = '#8affc8';
-    c.globalAlpha = 0.25 + 0.12 * Math.sin(sim.worldTime * 5);
-    c.lineWidth = 1.4;
-    c.setLineDash([4, 6]);
-    c.beginPath();
-    c.arc(p.x, p.y, 28, sim.worldTime * 1.4, sim.worldTime * 1.4 + Math.PI * 2);
-    c.stroke();
-    c.setLineDash([]);
-    c.restore();
-  }
-  if (p.slowTimer > 0) {
-    c.save();
-    c.strokeStyle = '#a78bfa';
-    c.globalAlpha = 0.52;
-    c.lineWidth = 2;
-    c.setLineDash([8, 5]);
-    c.beginPath();
-    c.arc(p.x, p.y, 38 + Math.sin(sim.worldTime * 10) * 2, sim.worldTime * 2, sim.worldTime * 2 + Math.PI * 2);
-    c.stroke();
-    c.setLineDash([]);
-    c.restore();
-  }
-  // Live Grapple Magnetic Tether Beam
-  if (sim.grappleActive) {
-    const gx = sim.grappleActive.x;
-    const gy = sim.grappleActive.y;
-    c.save();
-    c.strokeStyle = 'rgba(56, 249, 215, 0.34)';
-    c.lineWidth = 10;
-    c.lineCap = 'round';
-    c.beginPath();
-    c.moveTo(p.x, p.y);
-    c.lineTo(gx, gy);
-    c.stroke();
-
-    c.strokeStyle = '#ffd166';
-    c.lineWidth = 3;
-    c.setLineDash([12, 6]);
-    c.lineDashOffset = -sim.worldTime * 220;
-    c.beginPath();
-    c.moveTo(p.x, p.y);
-    c.lineTo(gx, gy);
-    c.stroke();
-    c.setLineDash([]);
-
-    c.strokeStyle = '#ffffff';
-    c.lineWidth = 1.6;
-    c.beginPath();
-    c.moveTo(p.x, p.y);
-    c.lineTo(gx, gy);
-    c.stroke();
-    c.restore();
-  }
-  // Live Chrono-Snap Holographic Anchor & Tether [T]
-  if (sim.chronoAnchor) {
-    const ca = sim.chronoAnchor;
-    const frac = clamp(ca.timer / Math.max(0.1, ca.maxTimer), 0, 1);
-    c.save();
-    // Dashed violet temporal tether connecting Anchor to Nova
-    c.strokeStyle = 'rgba(192, 132, 252, 0.42)';
-    c.lineWidth = 2;
-    c.setLineDash([7, 7]);
-    c.lineDashOffset = sim.worldTime * 90;
-    c.beginPath();
-    c.moveTo(ca.x, ca.y);
-    c.lineTo(p.x, p.y);
-    c.stroke();
-    c.setLineDash([]);
-
-    // Translucent holographic Nova echo
-    c.translate(ca.x, ca.y);
-    const aura = c.createRadialGradient(0, 0, 4, 0, 0, 34);
-    aura.addColorStop(0, 'rgba(192, 132, 252, 0.55)');
-    aura.addColorStop(1, 'rgba(192, 132, 252, 0)');
-    c.fillStyle = aura;
-    c.beginPath();
-    c.arc(0, 0, 34, 0, Math.PI * 2);
-    c.fill();
-
-    // Silhouette body + visor
-    c.fillStyle = 'rgba(216, 180, 254, 0.48)';
-    c.strokeStyle = '#e879f9';
-    c.lineWidth = 2;
-    c.beginPath();
-    c.roundRect(-12, -18, 24, 36, 9);
-    c.fill();
-    c.stroke();
-    c.fillStyle = '#ffffff';
-    c.fillRect(ca.facing > 0 ? 1 : -9, -11, 8, 5);
-
-    // Circular temporal countdown ring
-    c.strokeStyle = '#e879f9';
-    c.lineWidth = 3;
-    c.beginPath();
-    c.arc(0, 0, 28, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * frac);
-    c.stroke();
-    c.restore();
-  }
-  // Cryo Laser Grind frost spark arc beneath Nova's boots
-  if (p.laserGrindTimer > 0) {
-    c.save();
-    c.strokeStyle = '#7dd3fc';
-    c.lineWidth = 4;
-    c.beginPath();
-    c.arc(p.x, p.y + 18, 22, Math.PI * 0.12, Math.PI * 0.88);
-    c.stroke();
-    c.strokeStyle = '#ffffff';
-    c.lineWidth = 2;
-    c.beginPath();
-    c.arc(p.x, p.y + 18, 17, Math.PI * 0.18, Math.PI * 0.82);
-    c.stroke();
-    c.restore();
-  }
-  // Pogo downward crescent blade arc
-  if (p.pogoAnimTimer > 0) {
-    const prog = clamp(1 - p.pogoAnimTimer / 0.22, 0, 1);
-    const alpha = 1 - prog;
-    c.save();
-    c.translate(p.x, p.y + p.gravDir * (p.h * 0.55 + prog * 8));
-    if (p.gravDir === -1) c.scale(1, -1);
-    c.strokeStyle = '#38f9d7';
-    c.globalAlpha = alpha * 0.92;
-    c.lineWidth = 6 * (1 - prog * 0.5);
-    c.lineCap = 'round';
-    c.beginPath();
-    c.arc(0, -14, 30 + prog * 8, Math.PI * 0.18, Math.PI * 0.82);
-    c.stroke();
-    c.strokeStyle = '#ffffff';
-    c.lineWidth = 2.4 * (1 - prog * 0.4);
-    c.beginPath();
-    c.arc(0, -14, 30 + prog * 8, Math.PI * 0.25, Math.PI * 0.75);
-    c.stroke();
-    c.restore();
-  }
-  // Plongée / Slam high-energy downward impact cone
-  if (p.slamming) {
-    c.save();
-    c.translate(p.x, p.y + p.gravDir * 10);
-    if (p.gravDir === -1) c.scale(1, -1);
-    const sg = c.createLinearGradient(0, -16, 0, 34);
-    sg.addColorStop(0, 'rgba(255, 183, 3, 0)');
-    sg.addColorStop(0.6, 'rgba(255, 183, 3, 0.55)');
-    sg.addColorStop(1, 'rgba(255, 255, 255, 0.92)');
-    c.fillStyle = sg;
-    c.beginPath();
-    c.moveTo(-24, -14);
-    c.lineTo(24, -14);
-    c.lineTo(0, 34);
-    c.closePath();
-    c.fill();
-    c.restore();
-  }
-  // Wall-Slide contact friction glow
-  if (p.wallSlideDir !== 0) {
-    c.save();
-    const wx = p.x + p.wallSlideDir * (p.w * 0.5 + 1);
-    c.strokeStyle = '#8affc8';
-    c.globalAlpha = 0.72;
-    c.lineWidth = 2.4;
-    c.beginPath();
-    c.moveTo(wx, p.y - 16);
-    c.lineTo(wx, p.y + 16);
-    c.stroke();
-    c.restore();
-  }
-  if (p.magnetMode !== 'off') {
-    const attract = p.magnetMode === 'attract';
-    const magCol = attract ? '#57d2ff' : '#f472b6';
-    c.save();
-    if (p.magnetTarget) {
-      const tx = p.magnetTarget.x;
-      const ty = p.magnetTarget.y;
-      const ang = Math.atan2(ty - p.y, tx - p.x);
-      const dist = Math.hypot(tx - p.x, ty - p.y);
-
-      // Outer translucent tractor cone
-      c.strokeStyle = magCol;
-      c.globalAlpha = 0.25;
-      c.lineWidth = 14;
+    if (p.freezeTimer > 0) {
+      c.save();
+      c.strokeStyle = '#7ff0ff';
+      c.globalAlpha = 0.48;
+      c.lineWidth = 2;
+      c.beginPath();
+      c.arc(p.x, p.y, 32 + Math.sin(sim.worldTime * 8) * 2, 0, Math.PI * 2);
+      c.stroke();
+      for (let i = 0; i < 4; i++) {
+        const ang = sim.worldTime * 2.6 + (i * Math.PI) / 2;
+        const fx = p.x + Math.cos(ang) * 32;
+        const fy = p.y + Math.sin(ang) * 32;
+        c.fillStyle = '#e0faff';
+        c.beginPath();
+        c.moveTo(fx, fy - 4.5);
+        c.lineTo(fx + 3.2, fy);
+        c.lineTo(fx, fy + 4.5);
+        c.lineTo(fx - 3.2, fy);
+        c.closePath();
+        c.fill();
+      }
+      c.restore();
+    }
+    if (p.inZeroG) {
+      c.save();
+      c.strokeStyle = '#8affc8';
+      c.globalAlpha = 0.25 + 0.12 * Math.sin(sim.worldTime * 5);
+      c.lineWidth = 1.4;
+      c.setLineDash([4, 6]);
+      c.beginPath();
+      c.arc(p.x, p.y, 28, sim.worldTime * 1.4, sim.worldTime * 1.4 + Math.PI * 2);
+      c.stroke();
+      c.setLineDash([]);
+      c.restore();
+    }
+    if (p.slowTimer > 0) {
+      c.save();
+      c.strokeStyle = '#a78bfa';
+      c.globalAlpha = 0.52;
+      c.lineWidth = 2;
+      c.setLineDash([8, 5]);
+      c.beginPath();
+      c.arc(p.x, p.y, 38 + Math.sin(sim.worldTime * 10) * 2, sim.worldTime * 2, sim.worldTime * 2 + Math.PI * 2);
+      c.stroke();
+      c.setLineDash([]);
+      c.restore();
+    }
+    // Live Grapple Magnetic Tether Beam
+    if (p.grappleActive) {
+      const gx = p.grappleActive.x;
+      const gy = p.grappleActive.y;
+      c.save();
+      c.strokeStyle = 'rgba(56, 249, 215, 0.34)';
+      c.lineWidth = 10;
       c.lineCap = 'round';
       c.beginPath();
       c.moveTo(p.x, p.y);
-      c.lineTo(tx, ty);
+      c.lineTo(gx, gy);
       c.stroke();
 
-      // Crisp dashed energy filament
-      c.globalAlpha = 0.85;
-      c.lineWidth = 2.4;
-      c.setLineDash([10, 6]);
-      c.lineDashOffset = (attract ? 1 : -1) * sim.worldTime * 95;
+      c.strokeStyle = '#ffd166';
+      c.lineWidth = 3;
+      c.setLineDash([12, 6]);
+      c.lineDashOffset = -sim.worldTime * 220;
       c.beginPath();
       c.moveTo(p.x, p.y);
-      c.lineTo(tx, ty);
+      c.lineTo(gx, gy);
       c.stroke();
       c.setLineDash([]);
 
-      // 4 animated magnetic flux rings traveling along beam
-      for (let i = 0; i < 4; i++) {
-        const phase = ((sim.worldTime * 1.9 + i * 0.25) % 1);
-        const frac = attract ? 1 - phase : phase;
-        const rx = p.x + (tx - p.x) * frac;
-        const ry = p.y + (ty - p.y) * frac;
-        c.save();
-        c.translate(rx, ry);
-        c.rotate(ang);
-        c.globalAlpha = 0.8 * Math.sin(frac * Math.PI);
-        c.strokeStyle = '#ffffff';
-        c.lineWidth = 1.8;
-        c.beginPath();
-        c.ellipse(0, 0, 4, 8 + frac * 7, 0, 0, Math.PI * 2);
-        c.stroke();
-        c.restore();
-      }
-      if (dist > 10) {
-        c.globalAlpha = 0.55;
-        c.strokeStyle = magCol;
-        c.lineWidth = 2;
-        c.beginPath();
-        c.arc(tx, ty, 30 + Math.sin(sim.worldTime * 12) * 3, 0, Math.PI * 2);
-        c.stroke();
-      }
-    } else {
-      // Subtle idle magnet pulse ring around player when holding X/V
-      const r = attract
-        ? 44 - ((sim.worldTime * 48) % 24)
-        : 22 + ((sim.worldTime * 48) % 24);
-      c.strokeStyle = magCol;
-      c.globalAlpha = 0.45;
+      c.strokeStyle = '#ffffff';
+      c.lineWidth = 1.6;
+      c.beginPath();
+      c.moveTo(p.x, p.y);
+      c.lineTo(gx, gy);
+      c.stroke();
+      c.restore();
+    }
+    // Live Chrono-Snap Holographic Anchor & Tether [T]
+    if (p.chronoAnchor) {
+      const ca = p.chronoAnchor;
+      const frac = clamp(ca.timer / Math.max(0.1, ca.maxTimer), 0, 1);
+      c.save();
+      c.strokeStyle = 'rgba(192, 132, 252, 0.42)';
+      c.lineWidth = 2;
+      c.setLineDash([7, 7]);
+      c.lineDashOffset = sim.worldTime * 90;
+      c.beginPath();
+      c.moveTo(ca.x, ca.y);
+      c.lineTo(p.x, p.y);
+      c.stroke();
+      c.setLineDash([]);
+
+      c.translate(ca.x, ca.y);
+      const aura = c.createRadialGradient(0, 0, 4, 0, 0, 34);
+      aura.addColorStop(0, 'rgba(192, 132, 252, 0.55)');
+      aura.addColorStop(1, 'rgba(192, 132, 252, 0)');
+      c.fillStyle = aura;
+      c.beginPath();
+      c.arc(0, 0, 34, 0, Math.PI * 2);
+      c.fill();
+
+      c.fillStyle = 'rgba(216, 180, 254, 0.48)';
+      c.strokeStyle = '#e879f9';
       c.lineWidth = 2;
       c.beginPath();
-      c.arc(p.x, p.y, r, 0, Math.PI * 2);
+      c.roundRect(-12, -18, 24, 36, 9);
+      c.fill();
       c.stroke();
+      c.fillStyle = '#ffffff';
+      c.fillRect(ca.facing > 0 ? 1 : -9, -11, 8, 5);
+
+      c.strokeStyle = '#e879f9';
+      c.lineWidth = 3;
+      c.beginPath();
+      c.arc(0, 0, 28, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * frac);
+      c.stroke();
+      c.restore();
     }
-    c.restore();
+    // Cryo Laser Grind frost spark arc beneath Nova's boots
+    if (p.laserGrindTimer > 0) {
+      c.save();
+      c.strokeStyle = '#7dd3fc';
+      c.lineWidth = 4;
+      c.beginPath();
+      c.arc(p.x, p.y + 18, 22, Math.PI * 0.12, Math.PI * 0.88);
+      c.stroke();
+      c.strokeStyle = '#ffffff';
+      c.lineWidth = 2;
+      c.beginPath();
+      c.arc(p.x, p.y + 18, 17, Math.PI * 0.18, Math.PI * 0.82);
+      c.stroke();
+      c.restore();
+    }
+    // Pogo downward crescent blade arc
+    if (p.pogoAnimTimer > 0) {
+      const prog = clamp(1 - p.pogoAnimTimer / 0.22, 0, 1);
+      const alpha = 1 - prog;
+      c.save();
+      c.translate(p.x, p.y + p.gravDir * (p.h * 0.55 + prog * 8));
+      if (p.gravDir === -1) c.scale(1, -1);
+      c.strokeStyle = isMp ? p.colorHex : '#38f9d7';
+      c.globalAlpha = alpha * 0.92;
+      c.lineWidth = 6 * (1 - prog * 0.5);
+      c.lineCap = 'round';
+      c.beginPath();
+      c.arc(0, -14, 30 + prog * 8, Math.PI * 0.18, Math.PI * 0.82);
+      c.stroke();
+      c.strokeStyle = '#ffffff';
+      c.lineWidth = 2.4 * (1 - prog * 0.4);
+      c.beginPath();
+      c.arc(0, -14, 30 + prog * 8, Math.PI * 0.25, Math.PI * 0.75);
+      c.stroke();
+      c.restore();
+    }
+    // Plongée / Slam high-energy downward impact cone
+    if (p.slamming) {
+      c.save();
+      c.translate(p.x, p.y + p.gravDir * 10);
+      if (p.gravDir === -1) c.scale(1, -1);
+      const sg = c.createLinearGradient(0, -16, 0, 34);
+      sg.addColorStop(0, 'rgba(255, 183, 3, 0)');
+      sg.addColorStop(0.6, 'rgba(255, 183, 3, 0.55)');
+      sg.addColorStop(1, 'rgba(255, 255, 255, 0.92)');
+      c.fillStyle = sg;
+      c.beginPath();
+      c.moveTo(-24, -14);
+      c.lineTo(24, -14);
+      c.lineTo(0, 34);
+      c.closePath();
+      c.fill();
+      c.restore();
+    }
+    // Wall-Slide contact friction glow
+    if (p.wallSlideDir !== 0) {
+      c.save();
+      const wx = p.x + p.wallSlideDir * (p.w * 0.5 + 1);
+      c.strokeStyle = isMp ? p.colorHex : '#8affc8';
+      c.globalAlpha = 0.72;
+      c.lineWidth = 2.4;
+      c.beginPath();
+      c.moveTo(wx, p.y - 16);
+      c.lineTo(wx, p.y + 16);
+      c.stroke();
+      c.restore();
+    }
+    if (p.magnetMode !== 'off') {
+      const attract = p.magnetMode === 'attract';
+      const magCol = attract ? '#57d2ff' : '#f472b6';
+      c.save();
+      if (p.magnetTarget) {
+        const tx = p.magnetTarget.x;
+        const ty = p.magnetTarget.y;
+        const ang = Math.atan2(ty - p.y, tx - p.x);
+        const dist = Math.hypot(tx - p.x, ty - p.y);
+
+        c.strokeStyle = magCol;
+        c.globalAlpha = 0.25;
+        c.lineWidth = 14;
+        c.lineCap = 'round';
+        c.beginPath();
+        c.moveTo(p.x, p.y);
+        c.lineTo(tx, ty);
+        c.stroke();
+
+        c.globalAlpha = 0.85;
+        c.lineWidth = 2.4;
+        c.setLineDash([10, 6]);
+        c.lineDashOffset = (attract ? 1 : -1) * sim.worldTime * 95;
+        c.beginPath();
+        c.moveTo(p.x, p.y);
+        c.lineTo(tx, ty);
+        c.stroke();
+        c.setLineDash([]);
+
+        for (let i = 0; i < 4; i++) {
+          const phase = ((sim.worldTime * 1.9 + i * 0.25) % 1);
+          const frac = attract ? 1 - phase : phase;
+          const rx = p.x + (tx - p.x) * frac;
+          const ry = p.y + (ty - p.y) * frac;
+          c.save();
+          c.translate(rx, ry);
+          c.rotate(ang);
+          c.globalAlpha = 0.8 * Math.sin(frac * Math.PI);
+          c.strokeStyle = '#ffffff';
+          c.lineWidth = 1.8;
+          c.beginPath();
+          c.ellipse(0, 0, 4, 8 + frac * 7, 0, 0, Math.PI * 2);
+          c.stroke();
+          c.restore();
+        }
+        if (dist > 10) {
+          c.globalAlpha = 0.55;
+          c.strokeStyle = magCol;
+          c.lineWidth = 2;
+          c.beginPath();
+          c.arc(tx, ty, 30 + Math.sin(sim.worldTime * 12) * 3, 0, Math.PI * 2);
+          c.stroke();
+        }
+      } else {
+        const r = attract
+          ? 44 - ((sim.worldTime * 48) % 24)
+          : 22 + ((sim.worldTime * 48) % 24);
+        c.strokeStyle = magCol;
+        c.globalAlpha = 0.45;
+        c.lineWidth = 2;
+        c.beginPath();
+        c.arc(p.x, p.y, r, 0, Math.PI * 2);
+        c.stroke();
+      }
+      c.restore();
+    }
+    if (p.carriedTube) {
+      this.drawCarriedTubeAndGhost(c, sim, theme, p);
+    }
   }
+
+  // 10b. Live in-world micro-lightning arcs (Tesla nodes, energized sources/capacitors, electro-walls, plasma)
+  drawWorldAmbientLightning(c, sim, theme, camX, camY, viewW, viewH, false);
 
   if (!this.deferPlayer) this.drawPlayerLayer(c, sim, theme);
 
   // BotW Fast-Travel Arrival Cyan/Gold Sheikah Pillar
   if (sim.botwWarpTimer > 0) {
+    const p = sim.player;
     const wf = clamp(sim.botwWarpTimer / 0.65, 0, 1);
     c.save();
     const wg = c.createLinearGradient(0, p.y - 180, 0, p.y + 32);
@@ -1157,32 +1413,30 @@ export function drawWorldPass3(this: GravityRenderer,
     c.restore();
   }
 
-  // 10b. Magnetic Conduit Carry Cradle & Holographic Grid-Snap Ghost
-  if (p.carriedTube) {
-    this.drawCarriedTubeAndGhost(c, sim, theme);
-  }
-
   // 10c. Neural Hack [H] World Overlays (Cyan Windows, [H] HACK Target Lock, Tether, Battery Arc, Stun Sparks)
   this.drawNeuralHackWorldFX(c, sim);
 
   // 11. Shockwaves, Water Splashes, Switch Link Pulses, Portal Warp, Tumbling Debris, Multi-Shape Particles & Floating Text
   for (const sw of sim.shockwaves) {
+    if (sw.r <= 0 || sw.alpha <= 0) continue;
     c.save();
     c.globalAlpha = sw.alpha;
     c.strokeStyle = sw.color;
     c.lineWidth = 3;
     c.beginPath();
-    c.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
+    c.arc(sw.x, sw.y, Math.max(0.5, sw.r), 0, Math.PI * 2);
     c.stroke();
     c.restore();
   }
   for (const ws of sim.waterSplashes) {
+    if (ws.r <= 0 || ws.alpha <= 0) continue;
+    const rx = Math.max(0.5, ws.r);
     c.save();
     c.globalAlpha = ws.alpha;
     c.strokeStyle = ws.color;
     c.lineWidth = 2.4;
     c.beginPath();
-    c.ellipse(ws.x, ws.y, ws.r, ws.r * 0.34, 0, 0, Math.PI * 2);
+    c.ellipse(ws.x, ws.y, rx, rx * 0.34, 0, 0, Math.PI * 2);
     c.stroke();
     c.restore();
   }
@@ -1343,54 +1597,37 @@ export function drawWorldPass3(this: GravityRenderer,
   c.globalAlpha = 1;
 }
 
-/** Nova, her afterimages, the exit ascension and the death/respawn orbs. Drawn after the lightmap when lighting is on. */
+/** Nova(s), afterimages, solo time-trial ghost, exit ascension, respawn bubbles and death/respawn orbs. */
 export function drawPlayerLayer(this: GravityRenderer, c: CanvasRenderingContext2D, sim: GameSimulation, theme: ZoneTheme): void {
   if (this.hidePlayer) return;
-  const p = sim.player;
-  // Conducteur Tesla: on a wire she is the current, only electricity is drawn (see teslaForm.ts).
-  const tesla = updateTeslaForm(sim);
-  if (sim.teslaSurf) {
-    drawTeslaCurrent(c, sim, tesla);
-    drawFxEventsWorld(c, sim);
-    return;
+  const isMp = sim.players.length > 1;
+
+  // Solo Time-Trial Ghost hologram (drawn underneath live Nova)
+  if (!isMp && sim.ghostPose) {
+    const gp = sim.ghostPose;
+    c.save();
+    const tint = gp.dashing ? '#57d2ff' : '#a5f3fc';
+    c.globalAlpha = 0.34;
+    this.drawRobot7Parts(c, sim, theme, gp.x, gp.y, gp.facing, gp.gravDir, 0, true, 0.34, tint);
+    c.strokeStyle = '#67e8f9';
+    c.globalAlpha = 0.38;
+    c.lineWidth = 1.4;
+    c.beginPath();
+    c.arc(gp.x, gp.y, 24 + Math.sin(sim.worldTime * 5) * 1.5, 0, Math.PI * 2);
+    c.stroke();
+    c.restore();
   }
+
   for (const ai of sim.afterimages) {
     this.drawRobot7Parts(c, sim, theme, ai.x, ai.y, ai.facing, ai.flip, ai.tilt, true, ai.alpha, ai.tint);
   }
-  if (sim.victoryAscension) {
-    const va = sim.victoryAscension;
-    const u = clamp(va.timer / Math.max(0.01, va.dur), 0, 1);
-    const px = sim.exitPoint.x;
-    const py = sim.exitPoint.y - 52;
-    c.save();
-    c.strokeStyle = theme.accent;
-    c.globalAlpha = 0.85 * (1 - u * 0.4);
-    c.lineWidth = 2.6;
-    c.beginPath();
-    c.arc(px, py, 36 * (1 - u * 0.7), u * 8, u * 8 + Math.PI * 1.5);
-    c.stroke();
-    c.translate(p.x, p.y);
-    const sc = Math.max(0.15, 1 - u * 0.82);
-    c.scale(sc, sc);
-    c.rotate(u * Math.PI * 3.5);
-    c.translate(-p.x, -p.y);
-    this.drawRobot7Parts(c, sim, theme, p.x, p.y, p.facing, p.visualFlip, p.tiltAngle, false, 1 - u * 0.3);
-    c.restore();
-  } else if (!sim.celesteRespawn) {
-    const reform = teslaReformProgress(sim, tesla);
-    if (reform < 1) {
-      // Just off a wire: she reforms from the current.
-      drawTeslaReform(c, sim, reform, (alpha, tint) =>
-        this.drawRobot7Parts(c, sim, theme, p.x, p.y, p.facing, p.visualFlip, p.tiltAngle, tint !== undefined, alpha, tint)
-      );
-    } else {
-      this.drawRobot7Parts(c, sim, theme, p.x, p.y, p.facing, p.visualFlip, p.tiltAngle, false, 1);
-    }
-  } else {
+
+  if (sim.celesteRespawn) {
     const cr = sim.celesteRespawn;
+    const p = sim.player;
     // Death freeze frame: for a few frames Nova is a white silhouette where she died.
     if (cr.phase === 'burst' && cr.timer < 0) {
-      this.drawRobot7Parts(c, sim, theme, cr.deathX, cr.deathY, p.facing, p.visualFlip, p.tiltAngle, true, 1, '#ffffff');
+      this.drawRobot7Parts(c, sim, theme, cr.deathX, cr.deathY, p.facing, p.visualFlip, p.tiltAngle, true, 1, '#ffffff', p);
       drawFxEventsWorld(c, sim);
       return;
     }
@@ -1404,8 +1641,11 @@ export function drawPlayerLayer(this: GravityRenderer, c: CanvasRenderingContext
 
     c.save();
     if (cr.phase === 'reform' && frac > 0.55) {
-      c.globalAlpha = (frac - 0.55) / 0.45;
-      this.drawRobot7Parts(c, sim, theme, ox, oy, p.facing, cr.targetGravDir, 0, false, c.globalAlpha);
+      const a = (frac - 0.55) / 0.45;
+      for (const pl of sim.players) {
+        c.globalAlpha = a;
+        this.drawRobot7Parts(c, sim, theme, pl.x, pl.y, pl.facing, cr.targetGravDir, 0, false, a, undefined, pl);
+      }
     }
     for (let i = 0; i < 8; i++) {
       const ang = (i * Math.PI) / 4 + (cr.phase === 'burst' ? frac * 1.15 : (1 - frac) * 1.85);
@@ -1423,6 +1663,186 @@ export function drawPlayerLayer(this: GravityRenderer, c: CanvasRenderingContext
       c.fill();
     }
     c.restore();
+    drawFxEventsWorld(c, sim);
+    return;
   }
+
+  for (const p of sim.players) {
+    if (p.bubbleRespawn) {
+      const b = p.bubbleRespawn;
+      const bob = Math.sin(sim.worldTime * 5 + p.playerIndex) * 3;
+      const bx = p.x;
+      const by = p.y + bob;
+      const pulse = 1 + Math.sin(sim.worldTime * 7) * 0.05;
+      const col = p.colorHex || '#38f9d7';
+
+      // Curled miniature Nova suspended inside the rescue bubble
+      c.save();
+      c.translate(bx, by);
+      c.scale(0.68, 0.68);
+      c.translate(-bx, -by);
+      this.drawRobot7Parts(c, sim, theme, bx, by, p.facing, 1, Math.sin(sim.worldTime * 3) * 0.08, false, 0.9, undefined, p);
+      c.restore();
+
+      // Translucent iridescent bubble shell
+      c.save();
+      const bg = c.createRadialGradient(bx - 8, by - 8, 3, bx, by, 26 * pulse);
+      bg.addColorStop(0, 'rgba(255, 255, 255, 0.14)');
+      bg.addColorStop(0.7, `${col}26`);
+      bg.addColorStop(1, `${col}88`);
+      c.fillStyle = bg;
+      c.beginPath();
+      c.arc(bx, by, 26 * pulse, 0, Math.PI * 2);
+      c.fill();
+
+      c.strokeStyle = col;
+      c.lineWidth = 2.4;
+      c.stroke();
+
+      // Specular crescent highlight
+      c.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+      c.lineWidth = 2;
+      c.lineCap = 'round';
+      c.beginPath();
+      c.arc(bx, by, 19 * pulse, -Math.PI * 0.82, -Math.PI * 0.42);
+      c.stroke();
+
+      // Countdown progress ring (when timer > 0)
+      if (!b.catchup && b.timer > 0) {
+        const prog = clamp(b.timer / 2.2, 0, 1);
+        c.strokeStyle = '#ffffff';
+        c.globalAlpha = 0.72;
+        c.lineWidth = 2;
+        c.beginPath();
+        c.arc(bx, by, 31, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * (1 - prog));
+        c.stroke();
+      }
+      c.restore();
+    } else if (sim.victoryAscension) {
+      const va = sim.victoryAscension;
+      const u = clamp(va.timer / Math.max(0.01, va.dur), 0, 1);
+      const px = sim.exitPoint.x;
+      const py = sim.exitPoint.y - 52;
+      c.save();
+      c.strokeStyle = isMp ? p.colorHex : theme.accent;
+      c.globalAlpha = 0.85 * (1 - u * 0.4);
+      c.lineWidth = 2.6;
+      c.beginPath();
+      c.arc(px, py, 36 * (1 - u * 0.7), u * 8, u * 8 + Math.PI * 1.5);
+      c.stroke();
+      c.translate(p.x, p.y);
+      const sc = Math.max(0.15, 1 - u * 0.82);
+      c.scale(sc, sc);
+      c.rotate(u * Math.PI * 3.5);
+      c.translate(-p.x, -p.y);
+      this.drawRobot7Parts(c, sim, theme, p.x, p.y, p.facing, p.visualFlip, p.tiltAngle, false, 1 - u * 0.3, undefined, p);
+      c.restore();
+    } else {
+      const tesla = updateTeslaForm(sim, p);
+      if (p.teslaSurf) {
+        drawTeslaCurrent(c, sim, tesla, p);
+      } else {
+        drawPlayerAura(c, p, theme, sim.worldTime, isMp, p.gravCharge > 0);
+        const reform = teslaReformProgress(sim, tesla, p);
+        if (reform < 1) {
+          drawTeslaReform(c, sim, reform, (alpha, tint) =>
+            this.drawRobot7Parts(c, sim, theme, p.x, p.y, p.facing, p.visualFlip, p.tiltAngle, tint !== undefined, alpha, tint, p),
+            p
+          );
+        } else {
+          this.drawRobot7Parts(c, sim, theme, p.x, p.y, p.facing, p.visualFlip, p.tiltAngle, false, 1, undefined, p);
+        }
+      }
+    }
+
+    // Subtle P1..P4 identification tag above head in multiplayer
+    if (isMp && !sim.victoryAscension) {
+      const tagY = p.y - 44;
+      const tag = `P${p.playerIndex + 1}`;
+      const col = p.colorHex || '#38f9d7';
+      c.save();
+      c.font = '800 10px "JetBrains Mono", monospace';
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillStyle = 'rgba(6, 10, 22, 0.86)';
+      c.strokeStyle = col;
+      c.lineWidth = 1.4;
+      c.beginPath();
+      c.roundRect(p.x - 13, tagY - 8, 26, 15, 4);
+      c.fill();
+      c.stroke();
+      c.fillStyle = col;
+      c.fillText(tag, p.x, tagY);
+      c.restore();
+    }
+  }
+
+  // Render live remote online multiplayer peers (WebSocket interpolated snapshots)
+  if (this.remotePeers && this.remotePeers.length > 0) {
+    for (const peer of this.remotePeers) {
+      const col = peer.colorHex || '#57d2ff';
+      c.save();
+      if (peer.inBubble) {
+        c.fillStyle = `${col}33`;
+        c.strokeStyle = col;
+        c.lineWidth = 2;
+        c.beginPath();
+        c.arc(peer.x, peer.y, 26, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+      } else {
+        const g = c.createRadialGradient(peer.x, peer.y, 4, peer.x, peer.y, 42);
+        g.addColorStop(0, `${col}55`);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        c.fillStyle = g;
+        c.beginPath();
+        c.arc(peer.x, peer.y, 42, 0, Math.PI * 2);
+        c.fill();
+      }
+      c.translate(peer.x, peer.y);
+      c.scale(peer.sx || 1, peer.sy || 1);
+      c.translate(-peer.x, -peer.y);
+      this.drawRobot7Parts(
+        c,
+        sim,
+        theme,
+        peer.x,
+        peer.y,
+        peer.facing,
+        peer.visualFlip || 1,
+        peer.tiltAngle || 0,
+        peer.dashActive,
+        peer.inBubble ? 0.8 : 0.94,
+        col
+      );
+      c.restore();
+
+      // Floating name tag above peer
+      const tagY = peer.y - 44;
+      const label = (peer.name || `P${peer.slotIndex + 1}`).slice(0, 14);
+      c.save();
+      c.font = '700 10px "JetBrains Mono", monospace';
+      const tw = Math.max(28, c.measureText(label).width + 12);
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillStyle = 'rgba(6, 10, 22, 0.88)';
+      c.strokeStyle = col;
+      c.lineWidth = 1.4;
+      c.beginPath();
+      c.roundRect(peer.x - tw * 0.5, tagY - 8, tw, 16, 4);
+      c.fill();
+      c.stroke();
+      c.fillStyle = col;
+      c.fillText(label, peer.x, tagY);
+
+      if (peer.emote) {
+        c.font = '700 14px sans-serif';
+        c.fillStyle = '#ffffff';
+        c.fillText(peer.emote, peer.x, tagY - 22);
+      }
+      c.restore();
+    }
+  }
+
   drawFxEventsWorld(c, sim);
 }

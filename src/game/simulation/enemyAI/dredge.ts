@@ -6,7 +6,7 @@ import type { GameSimulation, EnemyEntity } from '../../simulation';
 import { clamp } from '../helpers';
 
 export function updateDredge(this: GameSimulation, e: EnemyEntity, dt: number, _isAlerted: boolean): boolean {
-  const p = this.player;
+  const p = this.nearestLivingPlayer(e.x, e.y);
   const edt = dt;
   // UNIT D-30 · DREDGE (Sub-Surface Hydrodynamic Shark + Ballistic Breaches + Depth Mines)
   const alerted = e.alertedTimer > 0;
@@ -256,7 +256,7 @@ export function updateDredge(this: GameSimulation, e: EnemyEntity, dt: number, _
       ((Math.abs(p.x - cb.x) < 74 && Math.abs(p.y - cb.y) < 18) ||
         (Math.abs(p.y - cb.y) < 74 && Math.abs(p.x - cb.x) < 18))
     ) {
-      this.damagePlayer(false);
+      this.damagePlayer(false, p);
     }
     if (cb.life <= 0) e.dredgeCrossBlasts.splice(i, 1);
   }
@@ -271,7 +271,7 @@ export function updateDredge(this: GameSimulation, e: EnemyEntity, dt: number, _
     const sc = Math.floor(sw.x / TILE_SIZE);
     const sr = Math.floor(sw.y / TILE_SIZE);
     if (Math.hypot(p.x - sw.x, p.y - sw.y) < 20 && p.dashTimer <= 0) {
-      this.damagePlayer(false);
+      this.damagePlayer(false, p);
       e.dredgeSplashWaves.splice(i, 1);
       continue;
     }
@@ -366,7 +366,7 @@ export function updateDredge(this: GameSimulation, e: EnemyEntity, dt: number, _
       this.spawnParticles(e.x, e.dredgeSurfaceY - e.surface * 10, 14, '#95addb', 200, 0.32, 3.2, 30);
       this.showToast('BLINDÉ — Attendez la Percée (ventre cyan) ou Freeze [E] !');
     } else if (e.state !== 'frozen_air' && e.state !== 'stun_recover' && this.hasLineOfSight(e.x, e.y, p.x, p.y)) {
-      this.damagePlayer(false);
+      this.damagePlayer(false, p);
     }
   }
   return true;

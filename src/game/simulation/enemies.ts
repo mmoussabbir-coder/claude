@@ -357,11 +357,12 @@ export function updateEnemies(this: GameSimulation, dt: number): void {
       continue;
     }
 
+    const isHackedByAny = this.players.some((pl) => pl.hackedEnemyId === e.id);
     // Open-world streaming bubble: simulate visible & adjacent rooms live in real time, sleep distant off-screen wings
     if (
       this.continuousRegions.length > 0 &&
       e.kind !== 'boss' &&
-      e.id !== this.hackedEnemyId &&
+      !isHackedByAny &&
       e.alertedTimer <= 0 &&
       (Math.abs(e.x - camCenterX) > activeHalfW || Math.abs(e.y - camCenterY) > activeHalfH)
     ) {
@@ -385,7 +386,7 @@ export function updateEnemies(this: GameSimulation, dt: number): void {
     }
 
     // Skip hostile AI & contact damage for the actively hacked unit
-    if (e.id === this.hackedEnemyId) {
+    if (isHackedByAny) {
       continue;
     }
 
@@ -480,24 +481,26 @@ export function updateEnemies(this: GameSimulation, dt: number): void {
     // Apply belt carry to any grounded hostile enemy standing on a Conveyor
     this.applyConveyorToEnemy(e, edt);
 
-    // Player collision with enemy (including multi-segment hit check for W-15 Coil)
-    let hitEnemy = Math.hypot(p.x - e.x, p.y - e.y) < e.radius + 17;
-    let coilHitSegIdx = 0;
-    if (e.kind === 'coil' && e.coilSegs.length === 5) {
-      hitEnemy = false;
-      let bestDist = Infinity;
-      for (let i = 0; i < e.coilSegs.length; i++) {
-        const segR = i === 0 ? 18 : i === 4 ? 14 : 15;
-        const d = Math.hypot(p.x - e.coilSegs[i].x, p.y - e.coilSegs[i].y);
-        if (d < segR + 16 && d < bestDist) {
-          bestDist = d;
-          hitEnemy = true;
-          coilHitSegIdx = i;
+    // Player collision with enemy across all living players (including multi-segment hit check for W-15 Coil)
+    for (const p of this.livingPlayers()) {
+      if (!e.alive) break;
+      let hitEnemy = Math.hypot(p.x - e.x, p.y - e.y) < e.radius + 17;
+      let coilHitSegIdx = 0;
+      if (e.kind === 'coil' && e.coilSegs.length === 5) {
+        hitEnemy = false;
+        let bestDist = Infinity;
+        for (let i = 0; i < e.coilSegs.length; i++) {
+          const segR = i === 0 ? 18 : i === 4 ? 14 : 15;
+          const d = Math.hypot(p.x - e.coilSegs[i].x, p.y - e.coilSegs[i].y);
+          if (d < segR + 16 && d < bestDist) {
+            bestDist = d;
+            hitEnemy = true;
+            coilHitSegIdx = i;
+          }
         }
       }
-    }
+      if (!hitEnemy) continue;
 
-    if (hitEnemy) {
       if (p.dashTimer > 0) {
         // 1. Armored Deflection Checks
         const deflectDash = (fxX: number, fxColor: string, toastMsg: string) => {
@@ -520,26 +523,26 @@ export function updateEnemies(this: GameSimulation, dt: number): void {
           const frontHit = (p.x - e.x) * e.facing > -6 && e.aegisPower > 0.35;
           if (frontHit) {
             deflectDash(e.x + e.facing * 20, '#e879f9', 'Blocked by SH-05 Aegis! Flank from behind to shatter');
-            continue;
+            break;
           }
         } else if (e.kind === 'magnet' && e.state !== 'repulse') {
           deflectDash(e.x, '#f472b6', 'BLINDÉ — Dash M-11 Magnet when its cyan dipole opens!');
-          continue;
+          break;
         } else if (e.kind === 'manta' && e.state !== 'breach' && e.state !== 'cooling') {
           deflectDash(e.x, '#e879f9', 'BLINDÉ — Strike H-12 Manta mid-breach or during cyan cooling!');
-          continue;
+          break;
         } else if (e.kind === 'cutter' && e.state !== 'overheat') {
           deflectDash(e.x, '#ff2e97', 'BLINDÉ — Dash C-13 Cutter when its blades splay open (cyan overheat)!');
-          continue;
+          break;
         } else if (e.kind === 'lens' && e.state !== 'overheat') {
           deflectDash(e.x, '#67f2e8', 'BLINDÉ — Strike L-14 Lens when its cyan prism core opens!');
-          continue;
+          break;
         } else if (e.kind === 'coil' && e.state !== 'anchored' && coilHitSegIdx < 3) {
           deflectDash(e.x, '#c06cff', 'BLINDÉ — Hit W-15 Coil cyan tail or strike while anchored!');
-          continue;
+          break;
         } else if (e.kind === 'boss' && e.state !== 'overheat') {
           deflectDash(e.x, '#ff2a78', 'BLINDÉ — Strike Sentinel Prime Ω-01 when its cyan Core opens!');
-          continue;
+          break;
         }
 
         // 2. Multi-HP Damage Handling (Turret T-03 2-HP, Shooter R-08 2-HP w/ Cooling CRIT, & Boss Ω-01 6-HP)
@@ -560,9 +563,8 @@ export function updateEnemies(this: GameSimulation, dt: number): void {
           if (e.kind === 'boss') {
             const enteringOverdrive = !e.overdrive && e.hp <= 3;
             e.overdrive = e.hp <= 3;
-            e.timer = Math.min(e.timer, 0.22); // Wrap overheat window cleanly after critical strike
+            e.timer = Math.min(e.timer, 0.22);
             e.bossComboLeft = e.overdrive ? 3 : 2;
-            // Reposition Boss anchor to the opposite side of the arena + emit radial knockback wave to break camping!
             const shiftSide = p.x >= e.baseX ? -1 : 1;
             e.bossAnchorX = clamp(
               e.baseX + shiftSide * 145,
@@ -614,7 +616,7 @@ export function updateEnemies(this: GameSimulation, dt: number): void {
             this.spawnParticles(e.x, e.y, 18, '#ff2266', 230, 0.42, 3.6, 120);
             this.showToast('T-03 Turret damaged (1 HP left) — Dash again to destroy!');
           }
-          continue;
+          break;
         }
 
         // 3. Enemy / Boss Neutralized!
@@ -672,7 +674,6 @@ export function updateEnemies(this: GameSimulation, dt: number): void {
         this.audio?.destroy();
         if (e.kind === 'parasite' || isBossKO) this.audio?.powerUp();
 
-        // Defeating Sentinel Prime Ω-01 automatically unlocks/energizes all Exit Switches in the arena!
         if (isBossKO) {
           for (let r = 0; r < this.level.rows; r++) {
             for (let c = 0; c < this.level.cols; c++) {
@@ -739,8 +740,8 @@ export function updateEnemies(this: GameSimulation, dt: number): void {
               : `${e.kind.toUpperCase()} neutralized! (+${pts})`
           );
         }
+        break;
       } else {
-        // Do not deal unfair passive setup/retreat damage during Coil coiling, post-attack return grace, NOR through solid walls!
         if ((e.kind === 'coil' && e.state === 'coil') || e.returnGraceTimer > 0) {
           continue;
         }
@@ -750,9 +751,8 @@ export function updateEnemies(this: GameSimulation, dt: number): void {
           continue;
         }
         const hpBefore = p.hp;
-        this.damagePlayer(false);
-        if (e.kind === 'shield' && !this.celesteRespawn && this.outcome === 'none') {
-          // SH-05 Shield Bash: damages AND forcefully pushes Nova backward & slightly upward!
+        this.damagePlayer(false, p);
+        if (e.kind === 'shield' && !this.celesteRespawn && !p.bubbleRespawn && this.outcome === 'none') {
           const pushDir = Math.abs(p.x - e.x) > 4 ? (p.x >= e.x ? 1 : -1) : e.facing;
           p.vx = pushDir * 440;
           p.vy = -245 * p.gravDir;
@@ -767,7 +767,6 @@ export function updateEnemies(this: GameSimulation, dt: number): void {
             this.spawnParticles(e.x + e.facing * 18, e.y, 12, '#e879f9', 190, 0.34, 3.2, 40);
           }
         } else if (e.kind === 'magnet' && e.state === 'attract') {
-          // Player got sucked into Magnet M-11 -> push away & reset armored
           const away = p.x >= e.x ? 1 : -1;
           p.vx = away * 360;
           p.vy = -220 * p.gravDir;
@@ -776,7 +775,6 @@ export function updateEnemies(this: GameSimulation, dt: number): void {
           e.timer = 1.45;
           this.addShockwave(e.x, e.y, 88, '#ff2a85', 380);
         } else if (e.kind === 'coil' && e.state === 'strike') {
-          // Coil caught the player mid-strike -> smoothly return to active with return grace!
           e.state = 'active';
           e.timer = 1.05;
           e.returnGraceTimer = 0.65;
@@ -792,7 +790,7 @@ export function updateEnemies(this: GameSimulation, dt: number): void {
 
 export function updateProjectiles(this: GameSimulation, dt: number): void {
   const theme = ZONES[this.level.zone];
-  const p = this.player;
+  const living = this.livingPlayers();
   for (let i = this.projectiles.length - 1; i >= 0; i--) {
     const pr = this.projectiles[i];
     pr.life -= dt;
@@ -814,7 +812,7 @@ export function updateProjectiles(this: GameSimulation, dt: number): void {
     let shieldBlocked = false;
     for (const s of this.enemies) {
       if (!s.alive || s.kind !== 'shield') continue;
-      if (s.id !== this.hackedEnemyId && s.shieldBulwarkTimer <= 0) continue;
+      if (!this.players.some((pl) => pl.hackedEnemyId === s.id) && s.shieldBulwarkTimer <= 0) continue;
       if (Math.hypot(pr.x - (s.x + s.facing * 14), pr.y - s.y) < pr.radius + 34) {
         if (s.shieldBulwarkTimer > 0 || s.shieldParryTimer > 0) {
           this.reflectProjectileFromShield(s, pr.x, pr.y, pr.vx, pr.vy);
@@ -830,10 +828,13 @@ export function updateProjectiles(this: GameSimulation, dt: number): void {
       }
     }
     if (shieldBlocked) continue;
-    if (Math.hypot(p.x - pr.x, p.y - pr.y) < pr.radius + 16) {
-      this.projectiles.splice(i, 1);
-      if (p.dashTimer <= 0) {
-        this.damagePlayer(false);
+    for (const pl of living) {
+      if (Math.hypot(pl.x - pr.x, pl.y - pr.y) < pr.radius + 16) {
+        this.projectiles.splice(i, 1);
+        if (pl.dashTimer <= 0) {
+          this.damagePlayer(false, pl);
+        }
+        break;
       }
     }
   }
@@ -845,30 +846,32 @@ export function updateProjectiles(this: GameSimulation, dt: number): void {
     if (w.floorOnly && w.dirX) {
       w.x += w.dirX * w.speed * dt;
       w.alpha = Math.max(0, 1 - w.r / w.maxR);
-      // Break cleanly when floor wave impacts a solid wall, thin beam, hover platform, or crate
       const dynWaveHit = this.checkDynamicOrThinPointHit(w.x, w.y - 12, 2);
       if (this.isTileSolid(Math.floor(w.x / TILE_SIZE), Math.floor((w.y - 12) / TILE_SIZE), false) || dynWaveHit.hit) {
         this.spawnParticles(w.x, w.y - 10, 8, dynWaveHit.hit ? (dynWaveHit.color ?? w.color) : w.color, 130, 0.25, 2.8, 120);
         this.enemyWaves.splice(i, 1);
         continue;
       }
-      // Tight AABB synced 1:1 with drawn wave crest at (w.x, w.y): crest spans [w.x - 24*dir, w.x + 12*dir], height [w.y - 34, w.y]
-      const relAlong = (p.x - w.x) * w.dirX;
-      const pBottom = p.y + p.h * 0.5;
-      const pTop = p.y - p.h * 0.5;
-      if (relAlong > -26 && relAlong < 14 && pBottom > w.y - 30 && pTop < w.y + 4 && this.hasLineOfSight(w.x, w.y - 12, p.x, p.y)) {
-        if (p.dashTimer <= 0) {
-          if (w.lethal) this.damagePlayer(false);
-          p.vx += w.dirX * w.pushForce;
-          p.vy = -210 * p.gravDir;
+      for (const pl of living) {
+        const relAlong = (pl.x - w.x) * w.dirX;
+        const pBottom = pl.y + pl.h * 0.5;
+        const pTop = pl.y - pl.h * 0.5;
+        if (relAlong > -26 && relAlong < 14 && pBottom > w.y - 30 && pTop < w.y + 4 && this.hasLineOfSight(w.x, w.y - 12, pl.x, pl.y)) {
+          if (pl.dashTimer <= 0) {
+            if (w.lethal) this.damagePlayer(false, pl);
+            pl.vx += w.dirX * w.pushForce;
+            pl.vy = -210 * pl.gravDir;
+          }
         }
       }
     } else {
       w.alpha = Math.max(0, 1 - w.r / w.maxR);
-      const dist = Math.hypot(p.x - w.x, p.y - w.y);
-      if (Math.abs(dist - w.r) < 18 && p.dashTimer <= 0 && dist > 1 && this.hasLineOfSight(w.x, w.y, p.x, p.y)) {
-        p.vx += ((p.x - w.x) / dist) * w.pushForce * dt * 8;
-        p.vy += ((p.y - w.y) / dist) * w.pushForce * dt * 4;
+      for (const pl of living) {
+        const dist = Math.hypot(pl.x - w.x, pl.y - w.y);
+        if (Math.abs(dist - w.r) < 18 && pl.dashTimer <= 0 && dist > 1 && this.hasLineOfSight(w.x, w.y, pl.x, pl.y)) {
+          pl.vx += ((pl.x - w.x) / dist) * w.pushForce * dt * 8;
+          pl.vy += ((pl.y - w.y) / dist) * w.pushForce * dt * 4;
+        }
       }
     }
     if (w.r >= w.maxR) {

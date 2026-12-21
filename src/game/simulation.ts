@@ -9,9 +9,12 @@ import {
   EdgeNeighborRoom,
   FootstepMaterial,
   GravityDir,
+  HudPlayerBadge,
   HudSnapshot,
   LevelAbilities,
   LevelData,
+  MultiplayerMode,
+  PlayerSlotConfig,
   RoomDeltaState,
   RoomTransitionRequest,
   Rotation,
@@ -22,6 +25,7 @@ import {
   ZoneId,
   ZONES,
 } from './types';
+import type { GhostPose } from './ghosts';
 import { findSeamlessTargetAtEdge } from './worldSchema';
 import { isCarryableWire } from './wiring';
 import {
@@ -58,6 +62,12 @@ import * as worldMechanicsMethods from './simulation/worldMechanics';
 import * as collisionMethods from './simulation/collision';
 import * as enemiesMethods from './simulation/enemies';
 import * as precisionMethods from './simulation/precision';
+import * as multiplayerMethods from './simulation/multiplayer';
+import {
+  evaluateSyncPlates,
+  stepSoloEchoTwin,
+  type CoopEchoTwin,
+} from './simulation/coopMechanics';
 
 export const MAX_PARTICLES = 400;
 
@@ -411,6 +421,51 @@ export interface PlayerState {
   chronoSnapCd: number;
   laserGrindTimer: number;
   laserGrindAxis: 'h' | 'v' | null;
+  // Multiplayer & per-player scoped runtime state
+  playerIndex: number;
+  colorHex: string;
+  deaths: number;
+  raceRoomWins: number;
+  raceFinishTime: number | null;
+  bubbleRespawn: {
+    timer: number;
+    grace: number;
+    targetX: number;
+    targetY: number;
+    restoreFullHp: boolean;
+    catchup?: boolean;
+  } | null;
+  switchContact: boolean;
+  lastDashBreakTime: number;
+  teslaSurf: TeslaSurfState | null;
+  teslaExitCd: number;
+  /** Jumped from Mag-Grip: no run-up in the air until she lands. */
+  glueJump: boolean;
+  /** Last stood on Mag-Grip (kept in the air, for a jump right off its edge). */
+  glueGround: boolean;
+  grappleActive: { nodeId: string; x: number; y: number; timer: number; dirX: number; dirY: number } | null;
+  chronoAnchor: ChronoAnchorState | null;
+  kineticWave: KineticWaveState | null;
+  safeRespawnPoint: { x: number; y: number; gravDir: GravityDir };
+  precisionAnchorPending: boolean;
+  anchorGravCharge: number;
+  anchorSwitchOn: boolean;
+  readableStoryId: string | null;
+  readUpHeld: boolean;
+  windGustCd: number;
+  windStreamPrev: boolean;
+  fallPeakVy: number;
+  lowHpSmokeCd: number;
+  prevSlowActive: boolean;
+  prevFreezeActive: boolean;
+  laserGrindSfxCd: number;
+  hackedEnemyId: string | null;
+  hackBattery: number;
+  hackCooldown: number;
+  hackActionCd: number;
+  hackLinkVisualTimer: number;
+  hackBodyDanger: boolean;
+  hackCandidateId: string | null;
 }
 
 export interface CrateEntity {
@@ -436,6 +491,12 @@ export interface PlateEntity {
   rotation: Rotation;
   pressed: boolean;
   latchedByCrate: boolean;
+  /** Configured hold duration in solo mode (seconds). Ignored in 2+ player co-op. */
+  soloHoldSec?: number;
+  /** Remaining solo holographic echo hold timer (seconds). */
+  echoTimer: number;
+  /** Group identifier for synchronized multi-player plates. */
+  syncGroup?: string;
 }
 
 export interface MovingPlatform {
@@ -875,6 +936,12 @@ export interface WorldLoadOptions {
     visualFlip?: number;
     tiltAngle?: number;
   };
+  multiplayer?: {
+    mode: MultiplayerMode;
+    slots: PlayerSlotConfig[];
+    solidPlayers: boolean;
+    chainedPlayers?: boolean;
+  };
 }
 
 export const ABILITY_LABELS: Record<AbilityKey, { title: string; subtitle: string; color: string }> = {
@@ -913,9 +980,19 @@ export class GameSimulation {
   public switchBlockOn = true;
   public switchToggleCd = 0;
   /** Nova was against a selector after the last move: it fires again only once she has left it. */
-  public switchContact = false;
+  public get switchContact(): boolean {
+    return this.player.switchContact;
+  }
+  public set switchContact(v: boolean) {
+    this.player.switchContact = v;
+  }
   /** worldTime of the last block a dash broke (one impact freeze per dash). */
-  public lastDashBreakTime = -1;
+  public get lastDashBreakTime(): number {
+    return this.player.lastDashBreakTime;
+  }
+  public set lastDashBreakTime(v: number) {
+    this.player.lastDashBreakTime = v;
+  }
   public switchFlashTimer = 0;
   public switchGhostSet = new Set<number>();
   public bounceAnimMap = new Map<number, number>();
@@ -982,33 +1059,106 @@ export class GameSimulation {
   public portalWarpAnim: { x: number; y: number; color: string; timer: number; dur: number; kind: 'in' | 'out' } | null = null;
   public unlockBannerKey: AbilityKey | null = null;
   public unlockBannerTimer = 0;
-  fallPeakVy = 0;
-  lowHpSmokeCd = 0;
-  prevSlowActive = false;
-  prevFreezeActive = false;
+  public coopEchoTwin: CoopEchoTwin | null = null;
+  public coopSyncLatched = new Set<string>();
+  public coopBoostCds = new Map<number, number>();
+  public coopRelayCd = 0;
+  public lastInputUp = false;
+  get fallPeakVy(): number {
+    return this.player.fallPeakVy;
+  }
+  set fallPeakVy(v: number) {
+    this.player.fallPeakVy = v;
+  }
+  get lowHpSmokeCd(): number {
+    return this.player.lowHpSmokeCd;
+  }
+  set lowHpSmokeCd(v: number) {
+    this.player.lowHpSmokeCd = v;
+  }
+  get prevSlowActive(): boolean {
+    return this.player.prevSlowActive;
+  }
+  set prevSlowActive(v: boolean) {
+    this.player.prevSlowActive = v;
+  }
+  get prevFreezeActive(): boolean {
+    return this.player.prevFreezeActive;
+  }
+  set prevFreezeActive(v: boolean) {
+    this.player.prevFreezeActive = v;
+  }
   shardComboCount = 0;
   shardComboTimer = 0;
   gateSfxCd = 0;
   bridgeSfxCd = 0;
   bulletBlockSfxCd = 0;
 
-  public player: PlayerState;
+  public players: PlayerState[] = [];
+  public _activePlayerIdx = 0;
+  public get player(): PlayerState {
+    return this.players[this._activePlayerIdx] ?? this.players[0];
+  }
+  public set player(v: PlayerState) {
+    this.players[this._activePlayerIdx] = v;
+  }
+  public mpMode: MultiplayerMode = 'none';
+  public playerSlots: PlayerSlotConfig[] = [];
+  public solidPlayers = false;
+  public chainedPlayers = false;
+  public raceLastWinner: number | null = null;
+  public raceRoomNumber = 1;
+  public raceAwardedRegions = new Set<string>();
+  public ghostPose: GhostPose | null = null;
+  public ghostTimeDiff: number | null = null;
+
   public spawnPoint: { x: number; y: number };
-  public safeRespawnPoint: { x: number; y: number; gravDir: GravityDir } = { x: 160, y: 160, gravDir: 1 };
+  public mpSpawnPoints: Record<number, { x: number; y: number }> = {};
+  public get safeRespawnPoint(): { x: number; y: number; gravDir: GravityDir } {
+    return this.player.safeRespawnPoint;
+  }
+  public set safeRespawnPoint(v: { x: number; y: number; gravDir: GravityDir }) {
+    this.player.safeRespawnPoint = v;
+  }
   /** Precision mode: after entering a new room the next safe floor becomes the respawn anchor. */
-  precisionAnchorPending = false;
+  get precisionAnchorPending(): boolean {
+    return this.player.precisionAnchorPending;
+  }
+  set precisionAnchorPending(v: boolean) {
+    this.player.precisionAnchorPending = v;
+  }
   /** Gravity charge the player had when the current respawn anchor was taken. */
-  anchorGravCharge = 0;
+  get anchorGravCharge(): number {
+    return this.player.anchorGravCharge;
+  }
+  set anchorGravCharge(v: number) {
+    this.player.anchorGravCharge = v;
+  }
   /** Precision rules: switch blocks as they were when the room's anchor was taken. */
-  anchorSwitchOn = true;
+  get anchorSwitchOn(): boolean {
+    return this.player.anchorSwitchOn;
+  }
+  set anchorSwitchOn(v: boolean) {
+    this.player.anchorSwitchOn = v;
+  }
   /** Cracked walls broken since the room's anchor: precision rules rebuild them when Nova respawns. */
   cracksSinceAnchor: number[] = [];
   /** Airlock jump between two chapters of a precision world (see checkPortalEntry). */
   public portalJump: { t: number; half: number; from: PortalSeamSide; to: PortalSeamSide; swapped: boolean } | null = null;
   public portalCd = 0;
   // Wind ambience (see updateWindSound).
-  public windGustCd = 0;
-  public windStreamPrev = false;
+  public get windGustCd(): number {
+    return this.player.windGustCd;
+  }
+  public set windGustCd(v: number) {
+    this.player.windGustCd = v;
+  }
+  public get windStreamPrev(): boolean {
+    return this.player.windStreamPrev;
+  }
+  public set windStreamPrev(v: boolean) {
+    this.player.windStreamPrev = v;
+  }
   public windTileCache: { rev: number; cells: Array<[number, number]> } | null = null;
   public fxEvents: FxEvent[] = [];
   public haptics: HapticKind[] = [];
@@ -1043,7 +1193,12 @@ export class GameSimulation {
   public dashCrystals: DashCrystalEntity[] = [];
   public zipTracks: ZipTrackEntity[] = [];
   public grappleNodes: GrappleNodeEntity[] = [];
-  public grappleActive: { nodeId: string; x: number; y: number; timer: number; dirX: number; dirY: number } | null = null;
+  public get grappleActive(): { nodeId: string; x: number; y: number; timer: number; dirX: number; dirY: number } | null {
+    return this.player.grappleActive;
+  }
+  public set grappleActive(v: { nodeId: string; x: number; y: number; timer: number; dirX: number; dirY: number } | null) {
+    this.player.grappleActive = v;
+  }
   public beatPhaseOn = true;
   public beatTimer = 0;
   public readonly beatPeriod = 1.6;
@@ -1052,15 +1207,50 @@ export class GameSimulation {
   public bumperAnimMap = new Map<number, number>();
   public cryoPistons: CryoPistonState[] = [];
   public cryoPistonSolidSet = new Set<number>();
-  public teslaSurf: TeslaSurfState | null = null;
-  teslaExitCd = 0;
+  public get teslaSurf(): TeslaSurfState | null {
+    return this.player.teslaSurf;
+  }
+  public set teslaSurf(v: TeslaSurfState | null) {
+    this.player.teslaSurf = v;
+  }
+  get teslaExitCd(): number {
+    return this.player.teslaExitCd;
+  }
+  set teslaExitCd(v: number) {
+    this.player.teslaExitCd = v;
+  }
+  public get chronoAnchor(): ChronoAnchorState | null {
+    return this.player.chronoAnchor;
+  }
+  public set chronoAnchor(v: ChronoAnchorState | null) {
+    this.player.chronoAnchor = v;
+  }
+  public get kineticWave(): KineticWaveState | null {
+    return this.player.kineticWave;
+  }
+  public set kineticWave(v: KineticWaveState | null) {
+    this.player.kineticWave = v;
+  }
+  get laserGrindSfxCd(): number {
+    return this.player.laserGrindSfxCd;
+  }
+  set laserGrindSfxCd(v: number) {
+    this.player.laserGrindSfxCd = v;
+  }
   /** Nova's jump left from Mag-Grip: no run-up in the air either, until she lands (or a wire, a wall takes her). */
-  glueJump = false;
+  get glueJump(): boolean {
+    return this.player.glueJump;
+  }
+  set glueJump(v: boolean) {
+    this.player.glueJump = v;
+  }
   /** Nova last stood on Mag-Grip (kept in the air, for a jump right off its edge). */
-  glueGround = false;
-  public chronoAnchor: ChronoAnchorState | null = null;
-  public kineticWave: KineticWaveState | null = null;
-  laserGrindSfxCd = 0;
+  get glueGround(): boolean {
+    return this.player.glueGround;
+  }
+  set glueGround(v: boolean) {
+    this.player.glueGround = v;
+  }
   cryoPistonSfxCd = 0;
   public enemies: EnemyEntity[] = [];
   conveyorCarriedEnemies = new Set<string>();
@@ -1099,8 +1289,18 @@ export class GameSimulation {
   public pendingAbilityUnlock: AbilityKey | null = null;
   public pendingCutsceneTrigger: string | null = null;
   /** Optional story trigger Nova is standing at (the renderer shows the Read prompt). */
-  public readableStoryId: string | null = null;
-  private readUpHeld = true;
+  public get readableStoryId(): string | null {
+    return this.player.readableStoryId;
+  }
+  public set readableStoryId(v: string | null) {
+    this.player.readableStoryId = v;
+  }
+  get readUpHeld(): boolean {
+    return this.player.readUpHeld;
+  }
+  set readUpHeld(v: boolean) {
+    this.player.readUpHeld = v;
+  }
   public lastCheckpointSaved: { id: string; x: number; y: number } | null = null;
   public doorTransitionCd = 0;
   entryEdgeSuppress: EdgeDirection | null = null;
@@ -1148,14 +1348,49 @@ export class GameSimulation {
   magnetSfxCd = 0;
 
   // Neural Hack [H] state
-  public hackedEnemyId: string | null = null;
-  public hackBattery = 0;
+  public get hackedEnemyId(): string | null {
+    return this.player.hackedEnemyId;
+  }
+  public set hackedEnemyId(v: string | null) {
+    this.player.hackedEnemyId = v;
+  }
+  public get hackBattery(): number {
+    return this.player.hackBattery;
+  }
+  public set hackBattery(v: number) {
+    this.player.hackBattery = v;
+  }
   public readonly hackMaxBattery = 22.0;
-  public hackCooldown = 0;
-  public hackActionCd = 0;
-  public hackLinkVisualTimer = 0;
-  public hackBodyDanger = false;
-  public hackCandidateId: string | null = null;
+  public get hackCooldown(): number {
+    return this.player.hackCooldown;
+  }
+  public set hackCooldown(v: number) {
+    this.player.hackCooldown = v;
+  }
+  public get hackActionCd(): number {
+    return this.player.hackActionCd;
+  }
+  public set hackActionCd(v: number) {
+    this.player.hackActionCd = v;
+  }
+  public get hackLinkVisualTimer(): number {
+    return this.player.hackLinkVisualTimer;
+  }
+  public set hackLinkVisualTimer(v: number) {
+    this.player.hackLinkVisualTimer = v;
+  }
+  public get hackBodyDanger(): boolean {
+    return this.player.hackBodyDanger;
+  }
+  public set hackBodyDanger(v: boolean) {
+    this.player.hackBodyDanger = v;
+  }
+  public get hackCandidateId(): string | null {
+    return this.player.hackCandidateId;
+  }
+  public set hackCandidateId(v: string | null) {
+    this.player.hackCandidateId = v;
+  }
   public hackBolts: FriendlyHackBolt[] = [];
   public hackBeams: FriendlyHackBeam[] = [];
   public hackPowerNodes = new Map<number, number>();
@@ -1195,8 +1430,39 @@ export class GameSimulation {
 
     this.spawnPoint = { x: 2.5 * TILE_SIZE, y: (this.level.rows - 3) * TILE_SIZE };
     this.exitPoint = { x: (this.level.cols - 3) * TILE_SIZE, y: (this.level.rows - 3) * TILE_SIZE };
-    this.player = this.createInitialPlayer();
+    this._activePlayerIdx = 0;
+    this.players = [this.createInitialPlayer(0, '#8affc8')];
     this.loadLevel(level, true, worldOpts);
+  }
+
+  public withPlayer<T>(p: PlayerState, fn: () => T): T {
+    const prevIdx = this._activePlayerIdx;
+    const idx = this.players.indexOf(p);
+    this._activePlayerIdx = idx >= 0 ? idx : 0;
+    try {
+      return fn();
+    } finally {
+      this._activePlayerIdx = prevIdx;
+    }
+  }
+
+  public livingPlayers(): PlayerState[] {
+    return this.players.filter((pl) => !pl.bubbleRespawn);
+  }
+
+  public nearestLivingPlayer(x: number, y: number): PlayerState {
+    let best: PlayerState | null = null;
+    let bestD = Infinity;
+    for (let i = 0; i < this.players.length; i++) {
+      const pl = this.players[i];
+      if (pl.bubbleRespawn) continue;
+      const d = (pl.x - x) * (pl.x - x) + (pl.y - y) * (pl.y - y);
+      if (d < bestD) {
+        bestD = d;
+        best = pl;
+      }
+    }
+    return best ?? this.players[0];
   }
 
   public setCutsceneMode(
@@ -1290,8 +1556,16 @@ export class GameSimulation {
   }
 
   /* =========================================================================
-     MAIN 60 FPS SIMULATION STEP
+     MAIN 60 FPS SIMULATION STEP (1P + MULTIPLAYER DISPATCH)
      ========================================================================= */
+  public stepMulti(rawDt: number, inputs: InputState[], titleDemoMode = false): void {
+    if (this.players.length <= 1 && inputs.length <= 1) {
+      this.step(rawDt, inputs[0] ?? { left: false, right: false, up: false, down: false, jumpHeld: false }, titleDemoMode);
+      return;
+    }
+    this.runStepMulti(rawDt, inputs, titleDemoMode);
+  }
+
   public step(rawDt: number, input: InputState, titleDemoMode = false): void {
     const dt = Math.min(rawDt || 0.016, 0.05);
     const p = this.player;
@@ -1330,25 +1604,36 @@ export class GameSimulation {
         this.camera.y += (camTy - this.camera.y) * Math.min(1, dt * 11.5);
 
         if (cr.phase === 'burst' && cr.timer >= cr.duration) {
-          p.x = cr.targetX;
-          p.y = cr.targetY;
-          p.prevX = cr.targetX;
-          p.prevY = cr.targetY;
-          p.vx = 0;
-          p.vy = 0;
-          p.gravDir = cr.targetGravDir;
-          p.visualFlip = cr.targetGravDir;
-          p.inZeroG = false;
-          p.inHorizonZeroG = false;
-          p.horizonInverted = false;
-          p.inDreamBlock = false;
-          this.refillDash(true);
-          p.dashTimer = 0;
-          p.dashBuf = 0;
-          p.airJumpsLeft = this.level.abilities.doubleJump ? 1 : 0;
+          for (let pi = 0; pi < this.players.length; pi++) {
+            const pl = this.players[pi];
+            const stagger = this.players.length > 1 ? (pi - (this.players.length - 1) * 0.5) * 16 : 0;
+            pl.x = cr.targetX + stagger;
+            pl.y = cr.targetY;
+            pl.prevX = pl.x;
+            pl.prevY = pl.y;
+            pl.vx = 0;
+            pl.vy = 0;
+            pl.gravDir = cr.targetGravDir;
+            pl.visualFlip = cr.targetGravDir;
+            pl.inZeroG = false;
+            pl.inHorizonZeroG = false;
+            pl.horizonInverted = false;
+            pl.inDreamBlock = false;
+            pl.bubbleRespawn = null;
+            this.refillDash(true, pl);
+            pl.dashTimer = 0;
+            pl.dashBuf = 0;
+            pl.airJumpsLeft = this.level.abilities.doubleJump ? 1 : 0;
+            if (this.level.precision) {
+              pl.gravCharge = this.anchorGravCharge;
+            }
+            if (cr.restoreFullHp) {
+              pl.hp = pl.maxHp;
+            }
+            pl.invuln = 0.9;
+            this.resetAntenna(pl);
+          }
           if (this.level.precision) {
-            // Back to the charge held when the anchor was taken, and every crystal is ready again.
-            p.gravCharge = this.anchorGravCharge;
             this.setSwitchStateQuiet(this.anchorSwitchOn);
             // A wall broken in a wrong try stands again: a choice that can't be undone stays a choice, not a dead end.
             this.restoreCracksSinceAnchor();
@@ -1360,15 +1645,12 @@ export class GameSimulation {
             }
           }
           if (cr.restoreFullHp) {
-            p.hp = p.maxHp;
             this.showToast(
               cr.returnToCheckpoint
                 ? 'Coque détruite — Retour à la dernière Balise (5/5)'
                 : `Reconstitution complète — Coque restaurée (${p.hp}/${p.maxHp})`
             );
           }
-          p.invuln = 0.9;
-          this.resetAntenna();
           if (cr.returnToCheckpoint) {
             for (const c of this.crates) {
               if (!c.dockedPlateId) {
@@ -1412,9 +1694,11 @@ export class GameSimulation {
           this.audio?.celesteReform();
         } else if (cr.phase === 'reform' && cr.timer >= cr.duration) {
           this.celesteRespawn = null;
-          this.applySquash(0.74, 1.3);
-          this.addShockwave(p.x, p.y, 82, cr.color, 360);
-          this.spawnParticles(p.x, p.y, 12, cr.color, 130, 0.3, 2.8, 0);
+          for (const pl of this.players) {
+            this.applySquash(0.74, 1.3, pl);
+            this.addShockwave(pl.x, pl.y, 82, cr.color, 360);
+            this.spawnParticles(pl.x, pl.y, 12, cr.color, 130, 0.3, 2.8, 0);
+          }
         }
         return;
       }
@@ -1947,8 +2231,9 @@ export class GameSimulation {
               curTs.dirY = nextCell.row - curTs.curRow;
             } else {
               // Terminal end of wire — erupt at high speed with Dash & Double Jump restored!
-              const outDx = curTs.dirX;
-              const outDy = curTs.dirY;
+              const exitDir = this.getTeslaExitDir(curTs.targetCol, curTs.targetRow, curTs.dirX, curTs.dirY);
+              const outDx = exitDir.dx;
+              const outDy = exitDir.dy;
               const aheadBlocked = this.isTileSolid(curTs.targetCol + outDx, curTs.targetRow + outDy, false);
               if (aheadBlocked && outDy === 0) {
                 p.vx = outDx * 360;
@@ -2753,7 +3038,28 @@ export class GameSimulation {
           }
         }
       }
+      if (!pl.pressed && this.coopEchoTwin) {
+        const twin = this.coopEchoTwin;
+        const tRefY = pl.rotation === 2 ? twin.y - 20 : twin.y + 20;
+        if (Math.abs(twin.x - plX) < 34 && Math.abs(tRefY - plY) < 24) {
+          pl.pressed = true;
+        }
+      }
+      // Adaptive Solo Relay: in 1-player mode, stepping on a co-op plate leaves an Echo hold timer.
+      if (this.players.length === 1 && !pl.latchedByCrate && (pl.soloHoldSec ?? 0) > 0) {
+        if (pl.pressed) {
+          pl.echoTimer = pl.soloHoldSec!;
+        } else if (pl.echoTimer > 0) {
+          pl.echoTimer = Math.max(0, pl.echoTimer - dt);
+          if (pl.echoTimer > 0) pl.pressed = true;
+        }
+      } else {
+        pl.echoTimer = 0;
+      }
     }
+    this.lastInputUp = input.up;
+    evaluateSyncPlates(this);
+    stepSoloEchoTwin(this, dt);
 
     let standingOnCrate = false;
     p.pushingCrate = false;
@@ -3111,15 +3417,23 @@ export class GameSimulation {
         }
       }
     }
-    // Falling out of the world (a pit with no floor, either gravity) also kills.
+    // Falling out of the world (a pit with no floor, either gravity) also kills — or returns safely if Assist Invincible is on.
+    let voidFall = false;
     if (!hazardHit && this.outcome === 'none' && !this.celesteRespawn) {
       const worldH = this.level.rows * TILE_SIZE;
-      if (p.gravDir > 0 ? p.y > worldH + 96 : p.y < -96) hazardHit = true;
+      if (p.gravDir > 0 ? p.y > worldH + 96 : p.y < -96) {
+        hazardHit = true;
+        voidFall = true;
+      }
     }
     if (hazardHit) {
       if (hitWaterY !== null) {
         this.waterSplashes.push({ x: p.x, y: hitWaterY, r: 6, maxR: 48, alpha: 0.9, color: '#7dd3fc' });
         this.spawnParticles(p.x, hitWaterY, 14, '#7dd3fc', 190, 0.45, 3.2, 420, 'droplet');
+      }
+      if (voidFall && this.assist.invincible) {
+        this.smartRespawn();
+        return;
       }
       this.damagePlayer(true);
     } else if (
@@ -4041,6 +4355,24 @@ export class GameSimulation {
         : null,
       unlockBannerKey: this.unlockBannerKey,
       outcome: this.outcome,
+      playerCount: this.players.length,
+      mpMode: this.mpMode,
+      playersHud: this.players.map((pl): HudPlayerBadge => ({
+        index: pl.playerIndex,
+        colorHex: pl.colorHex,
+        hp: pl.hp,
+        maxHp: pl.maxHp,
+        dashReady: pl.dashCd <= 0 && (!pl.airDashUsed || pl.grounded || pl.inZeroG),
+        gravCharge: pl.gravCharge,
+        deaths: pl.deaths,
+        inBubble: pl.bubbleRespawn !== null,
+        raceRoomWins: pl.raceRoomWins,
+        raceFinishTime: pl.raceFinishTime,
+        isHacked: pl.hackedEnemyId !== null,
+      })),
+      raceLastWinner: this.raceLastWinner,
+      raceRoomNumber: this.raceRoomNumber,
+      ghostTimeDiff: this.ghostTimeDiff,
     };
   }
 }
@@ -4056,5 +4388,6 @@ export interface GameSimulation
     MethodsOf<typeof worldMechanicsMethods>,
     MethodsOf<typeof collisionMethods>,
     MethodsOf<typeof enemiesMethods>,
-    MethodsOf<typeof precisionMethods> {}
-attachMethods(GameSimulation, [levelLoadingMethods, effectsMethods, playerActionsMethods, hackMethods, tubesMethods, worldMechanicsMethods, collisionMethods, enemiesMethods, precisionMethods]);
+    MethodsOf<typeof precisionMethods>,
+    MethodsOf<typeof multiplayerMethods> {}
+attachMethods(GameSimulation, [levelLoadingMethods, effectsMethods, playerActionsMethods, hackMethods, tubesMethods, worldMechanicsMethods, collisionMethods, enemiesMethods, precisionMethods, multiplayerMethods]);

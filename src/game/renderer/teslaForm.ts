@@ -3,7 +3,7 @@
 // dissolves into it at the node where she enters, and reforms from it where she leaves.
 // Plain helpers, called from drawPlayerLayer (worldPass.ts); not attached to the renderer.
 
-import type { GameSimulation } from '../simulation';
+import type { GameSimulation, PlayerState } from '../simulation';
 
 /** How long Nova takes to reform after leaving a wire (s). */
 export const TESLA_REFORM_TIME = 0.26;
@@ -22,24 +22,25 @@ interface FormState {
   exitT: number;
 }
 
-const states = new WeakMap<GameSimulation, FormState>();
+const states = new WeakMap<PlayerState, FormState>();
 
-/** Follows Nova going into and out of a wire (call once per frame, before drawing her). */
-export function updateTeslaForm(sim: GameSimulation): FormState {
-  let s = states.get(sim);
+/** Follows a player going into and out of a wire (call once per frame, before drawing them). */
+export function updateTeslaForm(sim: GameSimulation, p: PlayerState = sim.player): FormState {
+  let s = states.get(p);
   if (!s) {
     s = { surfing: false, enterT: -1e9, enterX: 0, enterY: 0, exitT: -1e9 };
-    states.set(sim, s);
+    states.set(p, s);
   }
   const now = sim.worldTime;
   // The clock restarts when a level loads: forget transitions "from the future".
   if (s.enterT > now) s.enterT = -1e9;
   if (s.exitT > now) s.exitT = -1e9;
-  const surfing = sim.teslaSurf !== null;
+  const ts = p.teslaSurf !== undefined ? p.teslaSurf : sim.teslaSurf;
+  const surfing = ts !== null;
   if (surfing && !s.surfing) {
     s.enterT = now;
-    s.enterX = sim.player.x;
-    s.enterY = sim.player.y;
+    s.enterX = p.x;
+    s.enterY = p.y;
   } else if (!surfing && s.surfing) {
     s.exitT = now;
   }
@@ -48,8 +49,9 @@ export function updateTeslaForm(sim: GameSimulation): FormState {
 }
 
 /** 0 → 1 while Nova reforms after a wire, 1 when she is whole. */
-export function teslaReformProgress(sim: GameSimulation, s: FormState): number {
-  if (sim.teslaSurf) return 0;
+export function teslaReformProgress(sim: GameSimulation, s: FormState, p: PlayerState = sim.player): number {
+  const ts = p.teslaSurf !== undefined ? p.teslaSurf : sim.teslaSurf;
+  if (ts) return 0;
   const k = (sim.worldTime - s.exitT) / TESLA_REFORM_TIME;
   return k >= 1 || k < 0 ? 1 : k;
 }
@@ -77,12 +79,13 @@ function bolt(c: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y
 }
 
 /** Nova as electricity, riding the wire. */
-export function drawTeslaCurrent(c: CanvasRenderingContext2D, sim: GameSimulation, s: FormState): void {
-  const ts = sim.teslaSurf;
+export function drawTeslaCurrent(c: CanvasRenderingContext2D, sim: GameSimulation, s: FormState, p: PlayerState = sim.player): void {
+  const ts = p.teslaSurf !== undefined ? p.teslaSurf : sim.teslaSurf;
   if (!ts) return;
-  const p = sim.player;
   const time = sim.worldTime;
   const tick = Math.floor(time * 30);
+  const isMp = (sim.players?.length ?? 1) > 1;
+  const mpTint = isMp ? p.colorHex : ARC;
 
   c.save();
   c.lineCap = 'round';
@@ -93,7 +96,7 @@ export function drawTeslaCurrent(c: CanvasRenderingContext2D, sim: GameSimulatio
   if (sinceEnter >= 0 && sinceEnter < TESLA_DISSOLVE_TIME) {
     const k = sinceEnter / TESLA_DISSOLVE_TIME;
     c.globalAlpha = 1 - k;
-    c.strokeStyle = ARC;
+    c.strokeStyle = mpTint;
     c.lineWidth = 3 * (1 - k) + 1;
     c.beginPath();
     c.arc(s.enterX, s.enterY, 46 * (1 - k) + 6, 0, Math.PI * 2);
@@ -105,15 +108,15 @@ export function drawTeslaCurrent(c: CanvasRenderingContext2D, sim: GameSimulatio
   // Trail along the wire: a soft glow, then two bright strands crackling around it.
   const trail = ts.trail;
   if (trail.length >= 2) {
-    c.globalAlpha = 1;
-    c.strokeStyle = `rgba(${GLOW}, 0.28)`;
+    c.globalAlpha = sim.players.length > 1 ? 0.35 : 1;
+    c.strokeStyle = sim.players.length > 1 ? p.colorHex : `rgba(${GLOW}, 0.28)`;
     c.lineWidth = 14;
     c.beginPath();
     c.moveTo(trail[0].x, trail[0].y);
     for (let i = 1; i < trail.length; i++) c.lineTo(trail[i].x, trail[i].y);
     c.stroke();
     for (let strand = 0; strand < 2; strand++) {
-      c.strokeStyle = strand === 0 ? CORE : ARC;
+      c.strokeStyle = strand === 0 ? CORE : mpTint;
       c.lineWidth = strand === 0 ? 2.4 : 1.6;
       c.beginPath();
       for (let i = 0; i < trail.length - 1; i++) {
@@ -137,8 +140,8 @@ export function drawTeslaCurrent(c: CanvasRenderingContext2D, sim: GameSimulatio
   c.scale(1.45, 0.85);
   const glow = c.createRadialGradient(0, 0, 1, 0, 0, 30);
   glow.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
-  glow.addColorStop(0.35, `rgba(${GLOW}, 0.75)`);
-  glow.addColorStop(1, `rgba(${GLOW}, 0)`);
+  glow.addColorStop(0.35, sim.players.length > 1 ? p.colorHex : `rgba(${GLOW}, 0.75)`);
+  glow.addColorStop(1, 'rgba(56, 249, 215, 0)');
   c.fillStyle = glow;
   c.beginPath();
   c.arc(0, 0, 30, 0, Math.PI * 2);
@@ -151,7 +154,7 @@ export function drawTeslaCurrent(c: CanvasRenderingContext2D, sim: GameSimulatio
   c.arc(p.x, p.y, 5.5 * pulse, 0, Math.PI * 2);
   c.fill();
 
-  c.strokeStyle = ARC;
+  c.strokeStyle = mpTint;
   c.lineWidth = 1.6;
   c.beginPath();
   for (let i = 0; i < 4; i++) {
@@ -171,21 +174,22 @@ export function drawTeslaReform(
   c: CanvasRenderingContext2D,
   sim: GameSimulation,
   k: number,
-  drawBody: (alpha: number, tint?: string) => void
+  drawBody: (alpha: number, tint?: string) => void,
+  p: PlayerState = sim.player
 ): void {
-  const p = sim.player;
   const tick = Math.floor(sim.worldTime * 30);
   const ease = k * k * (3 - 2 * k);
+  const arcCol = sim.players.length > 1 ? p.colorHex : ARC;
   drawBody(ease);
   // The electric silhouette, flickering out.
   const flicker = tick % 2 === 0 ? 1 : 0.65;
-  drawBody((1 - ease) * 0.95 * flicker, ARC);
+  drawBody((1 - ease) * 0.95 * flicker, arcCol);
 
   c.save();
   c.globalCompositeOperation = 'lighter';
   c.lineCap = 'round';
   c.lineJoin = 'round';
-  c.strokeStyle = ARC;
+  c.strokeStyle = arcCol;
   c.lineWidth = 1.8;
   c.globalAlpha = 1 - ease;
   const reach = 12 + 44 * (1 - ease);

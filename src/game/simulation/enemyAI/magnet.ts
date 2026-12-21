@@ -6,7 +6,7 @@ import type { GameSimulation, EnemyEntity } from '../../simulation';
 import { clamp } from '../helpers';
 
 export function updateMagnet(this: GameSimulation, e: EnemyEntity, dt: number, isAlerted: boolean): boolean {
-  const p = this.player;
+  const p = this.nearestLivingPlayer(e.x, e.y);
   // Unit M-11: Dipole Magnet — Balanced 440px Pull -> Repulse Blast -> Generous 1.25s Cyan Counter Window
   e.rotorAngle += dt * (e.state === 'attract' ? 8.0 : e.state === 'repulse' ? 1.5 : 2.6);
   e.ringAngle2 -= dt * (e.state === 'attract' ? 6.4 : 2.0);

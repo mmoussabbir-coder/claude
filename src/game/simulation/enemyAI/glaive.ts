@@ -6,7 +6,7 @@ import type { GameSimulation, EnemyEntity } from '../../simulation';
 import { clamp } from '../helpers';
 
 export function updateGlaive(this: GameSimulation, e: EnemyEntity, dt: number, _isAlerted: boolean): boolean {
-  const p = this.player;
+  const p = this.nearestLivingPlayer(e.x, e.y);
   const edt = dt;
   // UNIT R-29 · GLAIVE (Oblique Falcon-Chassis + Dynamic Boomerang-Glaive)
   const alerted = e.alertedTimer > 0;
@@ -215,7 +215,7 @@ export function updateGlaive(this: GameSimulation, e: EnemyEntity, dt: number, _
     const dc = Math.floor(dart.x / TILE_SIZE);
     const dr = Math.floor(dart.y / TILE_SIZE);
     if (Math.hypot(p.x - dart.x, p.y - dart.y) < 17 && p.dashTimer <= 0) {
-      this.damagePlayer(false);
+      this.damagePlayer(false, p);
       e.glaiveDarts.splice(i, 1);
       continue;
     }
@@ -392,7 +392,7 @@ export function updateGlaive(this: GameSimulation, e: EnemyEntity, dt: number, _
           this.spawnParticles(bm.x, bm.y, 18, '#38f9d7', 240, 0.38, 3.4, 0);
           this.showToast('RETOUR CYAN !');
         } else if (bm.state !== 'FROZEN' && p.dashTimer <= 0 && this.hasLineOfSight(bm.x, bm.y, p.x, p.y)) {
-          this.damagePlayer(false);
+          this.damagePlayer(false, p);
         }
       }
     }
@@ -413,7 +413,7 @@ export function updateGlaive(this: GameSimulation, e: EnemyEntity, dt: number, _
       this.spawnParticles(e.x, e.y, 14, '#95addb', 200, 0.32, 3.2, 30);
       this.showToast('BLINDÉ — Renvoyez son Boomerang CYAN (Dash [Shift] ou Magnet [X/V]) !');
     } else if (this.hasLineOfSight(e.x, e.y, p.x, p.y)) {
-      this.damagePlayer(false);
+      this.damagePlayer(false, p);
     }
   }
   return true;

@@ -13,8 +13,8 @@ export interface TeslaCurrentVoice {
   stop(fast?: boolean): void;
 }
 
-/** Spark pitches (Hz): a major pentatonic, so random picks always sound in tune together. */
-const SPARKS = [1760, 1975.5, 2217.5, 2637, 2960, 3520];
+/** Spark pitches (Hz): D Lydian crystal tones, bright & electric yet musical. */
+const SPARKS = [1480, 1661.2, 1760, 1975.5, 2217.5, 2637, 2960, 3520];
 
 export function startTeslaCurrent(ctx: AudioContext, out: AudioNode, noise: AudioBuffer | null): TeslaCurrentVoice {
   const t = ctx.currentTime;
@@ -22,7 +22,7 @@ export function startTeslaCurrent(ctx: AudioContext, out: AudioNode, noise: Audi
 
   const master = ctx.createGain();
   master.gain.setValueAtTime(0.0001, t);
-  master.gain.exponentialRampToValueAtTime(0.17, t + 0.06);
+  master.gain.exponentialRampToValueAtTime(0.18, t + 0.06);
   master.connect(out);
 
   // Flow: soft band of noise, its centre drifting with a slow LFO.
@@ -32,46 +32,47 @@ export function startTeslaCurrent(ctx: AudioContext, out: AudioNode, noise: Audi
     n.loop = true;
     const band = ctx.createBiquadFilter();
     band.type = 'bandpass';
-    band.Q.value = 0.9;
-    band.frequency.setValueAtTime(900, t);
-    band.frequency.exponentialRampToValueAtTime(1500, t + 0.5);
+    band.Q.value = 1.25;
+    band.frequency.setValueAtTime(920, t);
+    band.frequency.exponentialRampToValueAtTime(1750, t + 0.45);
     const drift = ctx.createOscillator();
-    drift.frequency.value = 0.7;
+    drift.frequency.value = 1.1;
     const driftDepth = ctx.createGain();
-    driftDepth.gain.value = 260;
+    driftDepth.gain.value = 340;
     drift.connect(driftDepth);
     driftDepth.connect(band.frequency);
     const g = ctx.createGain();
-    g.gain.value = 0.32;
+    g.gain.value = 0.28;
     n.connect(band);
     band.connect(g);
     g.connect(master);
     sources.push(n, drift);
   }
 
-  // Hum: a fifth of sines through a gentle tremolo, gliding up as she gathers speed.
+  // Singing coil hum: resonant fifth with warm FM edge gliding upward as speed builds.
   const trem = ctx.createGain();
-  trem.gain.value = 0.75;
+  trem.gain.value = 0.72;
   const tremLfo = ctx.createOscillator();
   tremLfo.type = 'sine';
-  tremLfo.frequency.value = 6.5;
+  tremLfo.frequency.value = 7.4;
   const tremDepth = ctx.createGain();
-  tremDepth.gain.value = 0.22;
+  tremDepth.gain.value = 0.24;
   tremLfo.connect(tremDepth);
   tremDepth.connect(trem.gain);
   trem.connect(master);
   sources.push(tremLfo);
-  const hum: Array<[number, number, number]> = [
-    [220, -4, 0.3],
-    [330, 5, 0.2],
-    [660, 0, 0.05],
+  const hum: Array<[number, OscillatorType, number, number]> = [
+    [110, 'sine', -3, 0.2],
+    [220, 'triangle', -5, 0.26],
+    [330, 'sine', 6, 0.22],
+    [660, 'sine', -2, 0.07],
   ];
-  for (const [hz, cents, vol] of hum) {
+  for (const [hz, type, cents, vol] of hum) {
     const o = ctx.createOscillator();
-    o.type = 'sine';
+    o.type = type;
     o.detune.value = cents;
     o.frequency.setValueAtTime(hz, t);
-    o.frequency.exponentialRampToValueAtTime(hz * 1.12, t + 0.6);
+    o.frequency.exponentialRampToValueAtTime(hz * 1.16, t + 0.65);
     const g = ctx.createGain();
     g.gain.value = vol;
     o.connect(g);
@@ -79,27 +80,41 @@ export function startTeslaCurrent(ctx: AudioContext, out: AudioNode, noise: Audi
     sources.push(o);
   }
 
-  // Sparks: a few soft pings, scheduled a little ahead.
+  // Stereo sparks: crystalline glass pings & occasional faint arc ticks around the player's ears.
   const LOOKAHEAD = 0.25;
-  let nextSpark = t + 0.08 + Math.random() * 0.1;
+  let nextSpark = t + 0.07 + Math.random() * 0.09;
   const schedule = () => {
     const now = ctx.currentTime;
     if (nextSpark < now) nextSpark = now + 0.02;
     while (nextSpark < now + LOOKAHEAD) {
       const at = nextSpark;
       const o = ctx.createOscillator();
+      const mod = ctx.createOscillator();
+      const modG = ctx.createGain();
+      const hz = SPARKS[Math.floor(Math.random() * SPARKS.length)];
       o.type = 'sine';
-      o.frequency.value = SPARKS[Math.floor(Math.random() * SPARKS.length)];
+      o.frequency.value = hz;
+      mod.type = 'sine';
+      mod.frequency.value = hz * 2.75;
+      modG.gain.setValueAtTime(hz * 0.45, at);
+      modG.gain.exponentialRampToValueAtTime(1, at + 0.045);
+      mod.connect(modG);
+      modG.connect(o.frequency);
       const g = ctx.createGain();
-      const peak = 0.12 + Math.random() * 0.1;
+      const peak = 0.09 + Math.random() * 0.09;
       g.gain.setValueAtTime(0.0001, at);
-      g.gain.exponentialRampToValueAtTime(peak, at + 0.004);
-      g.gain.exponentialRampToValueAtTime(0.0001, at + 0.09);
+      g.gain.exponentialRampToValueAtTime(peak, at + 0.003);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + 0.11);
+      const pan = ctx.createStereoPanner();
+      pan.pan.value = (Math.random() * 2 - 1) * 0.72;
       o.connect(g);
-      g.connect(master);
+      g.connect(pan);
+      pan.connect(master);
       o.start(at);
-      o.stop(at + 0.1);
-      nextSpark += 0.11 + Math.random() * 0.16;
+      mod.start(at);
+      o.stop(at + 0.12);
+      mod.stop(at + 0.12);
+      nextSpark += 0.09 + Math.random() * 0.15;
     }
   };
   schedule();

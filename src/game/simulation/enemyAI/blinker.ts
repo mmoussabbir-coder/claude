@@ -6,7 +6,7 @@ import type { GameSimulation, EnemyEntity } from '../../simulation';
 import { clamp } from '../helpers';
 
 export function updateBlinker(this: GameSimulation, e: EnemyEntity, dt: number, isAlerted: boolean): boolean {
-  const p = this.player;
+  const p = this.nearestLivingPlayer(e.x, e.y);
   // Unit B-07: Split-shell phase warper — warps toward Alarm-announced position when alerted!
   e.timer -= dt * (isAlerted ? 1.4 : 1);
   const curA = e.anchors[e.anchorIdx];

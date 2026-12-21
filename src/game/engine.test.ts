@@ -6909,3 +6909,109 @@ test('Optional story: walking past a terminal does not start it; Up in front of 
   sim.step(1 / 60, { ...idleInput, up: true });
   assert.equal(sim.pendingCutsceneTrigger, 'cs_log', 'Up reads it');
 });
+
+test('Tesla surf and wiring strictly respect Electric Tube directional ports and never leak through closed walls', () => {
+  // Exact layout reported in Nether:
+  // (4, 10) TESLA_NODE -> (5, 10) TUBE_ELBOW rot=3 (PORT_L | PORT_U)
+  // Upward branch: (5, 9..7) CONDUIT
+  // Adjacent closed-side branch to the right: (6..10, 10) CONDUIT
+  const lvl = createEmptyLevel('Tesla Tube Directionality', 3, 18, 14);
+  const rots = ensureRotationsGrid(lvl);
+  lvl.rotations = rots;
+  lvl.abilities.dash = true;
+  for (let c = 1; c < 17; c++) lvl.tiles[12][c] = TileType.SOLID;
+
+  lvl.tiles[10][4] = TileType.TESLA_NODE;
+  lvl.wires![10][5] = WireType.TUBE_ELBOW;
+  rots[10][5] = 3; // PORT_L | PORT_U (connects Left to TESLA_NODE and Up to vertical wire; RIGHT is CLOSED)
+  lvl.wires![9][5] = WireType.CONDUIT;
+  lvl.wires![8][5] = WireType.CONDUIT;
+  lvl.wires![7][5] = WireType.CONDUIT;
+  for (let c = 6; c <= 10; c++) {
+    lvl.wires![10][c] = WireType.CONDUIT;
+  }
+
+  const sim = new GameSimulation(lvl);
+  sim.player.x = 3.6 * TILE_SIZE;
+  sim.player.y = 10.5 * TILE_SIZE;
+  sim.player.vx = 0;
+  sim.player.vy = 0;
+  sim.player.grounded = false;
+  sim.player.dashCd = 0;
+
+  // Even while holding RIGHT, Nova must turn UP through the elbow tube and NEVER surf onto (6..10, 10)
+  sim.triggerDash({ ...idleInput, right: true });
+  const visited: Array<{ c: number; r: number }> = [];
+  let enteredTesla = false;
+  let exitedUp = false;
+  for (let i = 0; i < 40; i++) {
+    sim.step(1 / 60, { ...idleInput, right: true });
+    if (sim.teslaSurf) {
+      enteredTesla = true;
+      visited.push({ c: sim.teslaSurf.targetCol, r: sim.teslaSurf.targetRow });
+    } else if (enteredTesla) {
+      exitedUp = sim.player.vy < -500;
+      break;
+    }
+  }
+  assert.equal(enteredTesla, true, 'Dashing into TESLA_NODE must start Tesla surf');
+  assert.equal(
+    visited.some((cell) => cell.c >= 6 && cell.r === 10),
+    false,
+    `Tesla surf must NOT pass through the closed right side of the elbow tube (visited=${JSON.stringify(visited)})`
+  );
+  assert.equal(
+    visited.some((cell) => cell.c === 5 && cell.r === 7),
+    true,
+    `Tesla surf must follow the open UP port of the elbow tube (visited=${JSON.stringify(visited)})`
+  );
+  assert.equal(exitedUp, true, `Tesla surf must erupt upward at the top of the upward wire (vy=${sim.player.vy})`);
+
+  // Also check unaligned elbow (rot=0: PORT_U | PORT_R -> PORT_L facing TESLA_NODE is closed)
+  const blockedLvl = createEmptyLevel('Tesla Tube Blocked Entry', 3, 16, 14);
+  const blockedRots = ensureRotationsGrid(blockedLvl);
+  blockedLvl.rotations = blockedRots;
+  blockedLvl.abilities.dash = true;
+  for (let c = 1; c < 15; c++) blockedLvl.tiles[12][c] = TileType.SOLID;
+  blockedLvl.tiles[10][4] = TileType.TESLA_NODE;
+  blockedLvl.wires![10][5] = WireType.TUBE_ELBOW;
+  blockedRots[10][5] = 0; // PORT_U | PORT_R — left side facing TESLA_NODE is closed!
+  blockedLvl.wires![9][5] = WireType.CONDUIT;
+
+  const blockedSim = new GameSimulation(blockedLvl);
+  blockedSim.player.x = 3.6 * TILE_SIZE;
+  blockedSim.player.y = 10.5 * TILE_SIZE;
+  blockedSim.player.grounded = false;
+  blockedSim.player.dashCd = 0;
+  blockedSim.triggerDash({ ...idleInput, right: true });
+  let leakedIntoClosedTube = false;
+  for (let i = 0; i < 20; i++) {
+    blockedSim.step(1 / 60, { ...idleInput, right: true });
+    if (blockedSim.teslaSurf) leakedIntoClosedTube = true;
+  }
+  assert.equal(leakedIntoClosedTube, false, 'Tesla surf must not enter an electric tube through a closed port');
+
+  // Verify computeWiringPower also treats TESLA_NODE as a conductive 4-way hub while respecting elbow ports
+  const pwrLvl = createEmptyLevel('Tesla Wiring Hub', 3, 12, 12);
+  const pwrRots = ensureRotationsGrid(pwrLvl);
+  pwrLvl.rotations = pwrRots;
+  pwrLvl.wires![5][3] = WireType.SOURCE;
+  pwrLvl.tiles[5][4] = TileType.TESLA_NODE;
+  pwrLvl.wires![5][5] = WireType.TUBE_ELBOW;
+  pwrRots[5][5] = 3; // PORT_L | PORT_U
+  pwrLvl.wires![4][5] = WireType.CONDUIT;
+  pwrLvl.wires![5][6] = WireType.CONDUIT;
+  const pwrRes = computeWiringPower({
+    cols: pwrLvl.cols,
+    rows: pwrLvl.rows,
+    tiles: pwrLvl.tiles,
+    wires: pwrLvl.wires!,
+    rotations: pwrRots,
+    activeSwitches: new Set(),
+    activePlates: [],
+    aliveParasites: [],
+    capacitorCharges: new Map(),
+  });
+  assert.equal(pwrRes.powered[4 * pwrLvl.cols + 5], 1, 'Upward wire from elbow tube should be energized');
+  assert.equal(pwrRes.powered[5 * pwrLvl.cols + 6], 0, 'Rightward wire behind closed elbow side must stay unpowered');
+});

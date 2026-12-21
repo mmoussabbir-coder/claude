@@ -1,0 +1,150 @@
+import type { LevelData, MultiplayerMode } from './types';
+
+export const MAX_ONLINE_PLAYERS = 8;
+/** Highest chapter number a room may ask for (the game checks it exists; this only bounds the message). */
+export const MAX_ONLINE_CHAPTER = 64;
+
+// Keep in exact sync with the 10 distinct colors in MultiplayerJoinModal.
+export const ONLINE_COLOR_HEXES: ReadonlyArray<string> = [
+  '#ff4d5a',
+  '#ff9429',
+  '#ffe033',
+  '#2ee56e',
+  '#22e6f0',
+  '#4f8cff',
+  '#b366ff',
+  '#ff66c4',
+  '#c48a5a',
+  '#f8fafc',
+];
+
+export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+export const ROOM_CODE_REGEX = /^[A-HJ-NP-Z2-9]{4}$/;
+
+export function normalizeRoomCode(raw: string): string {
+  return raw.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+}
+
+export function isValidRoomCode(raw: string): boolean {
+  return ROOM_CODE_REGEX.test(raw);
+}
+
+export function isAllowedColorHex(hex: string): boolean {
+  return ONLINE_COLOR_HEXES.includes(hex.toLowerCase());
+}
+
+export function sanitizeDisplayName(raw: string, fallback = 'Pilote'): string {
+  const clean = raw.replace(/[\u0000-\u001F\u007F]/g, '').trim().slice(0, 20);
+  return clean || fallback;
+}
+
+export type OnlineGameMode = Exclude<MultiplayerMode, 'none'>;
+
+export interface OnlinePlayerInfo {
+  id: string;
+  slotIndex: number;
+  name: string;
+  colorHex: string;
+  ready: boolean;
+  isHost: boolean;
+  connected: boolean;
+  raceRoomWins: number;
+  deaths: number;
+  finishTime: number | null;
+}
+
+export interface OnlineRoomSnapshot {
+  code: string;
+  hostId: string;
+  status: 'lobby' | 'playing';
+  mode: OnlineGameMode;
+  chapterIndex: number;
+  customCode: string | null;
+  customLevelName: string | null;
+  customLevel?: LevelData | null;
+  solidPlayers: boolean;
+  startedAt: number | null;
+  players: OnlinePlayerInfo[];
+}
+
+export interface OnlinePeerMotionState {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  facing: 1 | -1;
+  gravDir: 1 | -1;
+  visualFlip: number;
+  tiltAngle: number;
+  sx: number;
+  sy: number;
+  state: 'idle' | 'run' | 'jump' | 'fall' | 'dash' | 'zerog';
+  runCycle: number;
+  dashActive: boolean;
+  inBubble: boolean;
+  hp: number;
+  maxHp: number;
+  gravCharge: number;
+  roomId: string;
+  raceRoomWins: number;
+  deaths: number;
+  seq: number;
+}
+
+export type ClientWsMessage =
+  | {
+      type: 'room:create';
+      name: string;
+      colorHex: string;
+      mode: OnlineGameMode;
+      chapterIndex: number;
+      solidPlayers: boolean;
+      customCode?: string | null;
+      customLevel?: LevelData | null;
+    }
+  | {
+      type: 'room:join';
+      code: string;
+      name: string;
+      colorHex: string;
+      reconnectToken?: string;
+    }
+  | { type: 'room:leave' }
+  | { type: 'room:update_player'; name?: string; colorHex?: string; ready?: boolean }
+  | {
+      type: 'room:update_settings';
+      mode?: OnlineGameMode;
+      chapterIndex?: number;
+      solidPlayers?: boolean;
+      customCode?: string | null;
+      customLevel?: LevelData | null;
+    }
+  | { type: 'room:start' }
+  | { type: 'room:return_lobby' }
+  | { type: 'game:state'; state: OnlinePeerMotionState }
+  | {
+      type: 'game:event';
+      kind: 'exit' | 'death' | 'room_win' | 'emote';
+      roomId?: string;
+      elapsedTime?: number;
+      emote?: string;
+    }
+  | { type: 'ping' };
+
+export type ServerWsMessage =
+  | { type: 'room:joined'; selfId: string; reconnectToken: string; room: OnlineRoomSnapshot }
+  | { type: 'room:snapshot'; room: OnlineRoomSnapshot }
+  | { type: 'room:started'; room: OnlineRoomSnapshot; startedAt: number }
+  | { type: 'room:returned'; room: OnlineRoomSnapshot }
+  | { type: 'game:peer_state'; peerId: string; state: OnlinePeerMotionState }
+  | {
+      type: 'game:peer_event';
+      peerId: string;
+      kind: 'exit' | 'death' | 'room_win' | 'emote';
+      roomId?: string;
+      elapsedTime?: number;
+      emote?: string;
+      serverTime: number;
+    }
+  | { type: 'room:error'; code: string; message: string }
+  | { type: 'pong'; serverTime: number };

@@ -79,8 +79,8 @@ export function drawGravityCrystalVisual(
 }
 
 /** Orb orbiting Nova while she holds a gravity charge; red ring when a flip was refused. */
-export function drawGravChargeCue(this: GravityRenderer, c: CanvasRenderingContext2D, sim: GameSimulation, x: number, y: number, vFlip: number): void {
-  const p = sim.player;
+export function drawGravChargeCue(this: GravityRenderer, c: CanvasRenderingContext2D, sim: GameSimulation, x: number, y: number, vFlip: number, player = sim.player): void {
+  const p = player;
   const t = sim.worldTime;
   c.save();
   if (p.gravCharge > 0) {

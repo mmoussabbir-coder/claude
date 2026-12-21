@@ -120,26 +120,6 @@ export function drawArtABackdrop(
   for (let x = px; x < viewW; x += far.width) ctx.drawImage(far, x, py);
   ctx.restore();
 
-  // slow light shafts
-  ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
-  for (let i = 0; i < 3; i++) {
-    const sx = ((i * 520 - bgCamX * 0.4) % (viewW + 600) + viewW + 600) % (viewW + 600) - 300;
-    const a = 0.035 + 0.02 * Math.sin(time * 0.4 + i * 2);
-    const sg = ctx.createLinearGradient(0, 0, 0, viewH);
-    sg.addColorStop(0, `rgba(170, 210, 200, ${a})`);
-    sg.addColorStop(1, 'rgba(170, 210, 200, 0)');
-    ctx.fillStyle = sg;
-    ctx.beginPath();
-    ctx.moveTo(sx, 0);
-    ctx.lineTo(sx + 110, 0);
-    ctx.lineTo(sx + 330, viewH);
-    ctx.lineTo(sx + 140, viewH);
-    ctx.closePath();
-    ctx.fill();
-  }
-  ctx.restore();
-
   // painted rooms, aligned 1:1 with their tiles
   const regions =
     sim.continuousRegions.length > 0
@@ -646,8 +626,9 @@ function drawNovaPuppet(
   tilt: number,
   isGhost: boolean,
   ghostAlpha: number,
+  player = sim.player,
 ): void {
-  const p = sim.player;
+  const p = player;
   const t = sim.worldTime;
   const head = puppetImgs.head!;
   const body = puppetImgs.body!;
@@ -733,7 +714,7 @@ function drawNovaPuppet(
   if (live) {
     const rx = worldX(SRC.scarfRoot[0]);
     const ry = worldY(SRC.scarfRoot[1] + bob);
-    updateRope(sim, rx, ry, vFlip, facing, t);
+    updateRope(p, rx, ry, vFlip, facing, t);
     drawScarfRibbon(c, t);
   }
 
@@ -870,12 +851,13 @@ export function drawNovaA(
   isGhost: boolean,
   ghostAlpha: number,
   tint?: string,
+  player = sim.player,
 ): void {
   if (puppetReady()) {
-    drawNovaPuppet(c, sim, x, y, facing, vFlip, tilt, isGhost, ghostAlpha);
+    drawNovaPuppet(c, sim, x, y, facing, vFlip, tilt, isGhost, ghostAlpha, player);
     return;
   }
-  const p = sim.player;
+  const p = player;
   const t = sim.worldTime;
   const running = !isGhost && p.state === 'run';
   const runPh = running ? p.runCycle : 0;
@@ -887,7 +869,7 @@ export function drawNovaA(
   if (!isGhost && x === p.x && y === p.y) {
     const neckX = x - facing * 5 * S;
     const neckY = y + (23 - (23 - 3) * S) * vFlip;
-    updateRope(sim, neckX, neckY, vFlip, facing, t);
+    updateRope(p, neckX, neckY, vFlip, facing, t);
     c.save();
     c.strokeStyle = A.cable;
     c.lineCap = 'round';
@@ -1020,9 +1002,9 @@ export function drawNovaA(
 }
 
 /** Bloom sources for Nova in direction A: lens and antenna tip only. */
-export function drawNovaAEmissive(c: CanvasRenderingContext2D, sim: GameSimulation): void {
-  const p = sim.player;
-  if (novaGlow.valid && puppetReady()) {
+export function drawNovaAEmissive(c: CanvasRenderingContext2D, sim: GameSimulation, player = sim.player): void {
+  const p = player;
+  if (novaGlow.valid && puppetReady() && sim.players.length <= 1) {
     c.fillStyle = A.amber;
     c.beginPath();
     c.arc(novaGlow.lensX, novaGlow.lensY, 5, 0, Math.PI * 2);
@@ -1033,7 +1015,7 @@ export function drawNovaAEmissive(c: CanvasRenderingContext2D, sim: GameSimulati
   }
   const hx = p.x + p.facing * 6 * NOVA_SCALE;
   const hy = p.y + (23 - (23 + 8) * NOVA_SCALE) * p.visualFlip;
-  c.fillStyle = A.amber;
+  c.fillStyle = sim.players.length > 1 ? p.colorHex : A.amber;
   c.beginPath();
   c.arc(hx, hy, 6, 0, Math.PI * 2);
   c.fill();

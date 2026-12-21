@@ -6,7 +6,7 @@ import type { GameSimulation, EnemyEntity } from '../../simulation';
 import { clamp } from '../helpers';
 
 export function updateLattice(this: GameSimulation, e: EnemyEntity, dt: number, isAlerted: boolean): boolean {
-  const p = this.player;
+  const p = this.nearestLivingPlayer(e.x, e.y);
   // UNIT F-21 · LATTICE (Grappe Fractale — 4 Shards · Dash Cyan Relay Shard -> Shatter + Instant Dash Reset!)
   const worldW = this.level.cols * TILE_SIZE;
   const worldH = this.level.rows * TILE_SIZE;
@@ -211,7 +211,7 @@ export function updateLattice(this: GameSimulation, e: EnemyEntity, dt: number, 
       const sa = e.latticeShards[link.a];
       const sb = e.latticeShards[link.b];
       if (sa?.alive && sb?.alive && this.distPointToSegment(p.x, p.y, sa.x, sa.y, sb.x, sb.y) < 12 && this.hasLineOfSight((sa.x + sb.x) * 0.5, (sa.y + sb.y) * 0.5, p.x, p.y)) {
-        this.damagePlayer(false);
+        this.damagePlayer(false, p);
         break;
       }
     }
@@ -268,7 +268,7 @@ export function updateLattice(this: GameSimulation, e: EnemyEntity, dt: number, 
           break;
         }
         } else if (e.latticePhase !== 'telegraph' && e.returnGraceTimer <= 0 && this.hasLineOfSight(s.x, s.y, p.x, p.y)) {
-        this.damagePlayer(false);
+        this.damagePlayer(false, p);
         break;
       }
     }

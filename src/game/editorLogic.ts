@@ -152,8 +152,36 @@ export function applyBrushInPlace(
     }
     // Replace any existing entity on the exact same cell
     level.entities = level.entities.filter((e) => !(e.col === col && e.row === row));
+    let extraOverrides: Partial<PlacedEntity> = {};
+    if (kind === 'spawn_slot') {
+      const requested = entityOverrides?.playerSlot;
+      const usedSlots = new Set(
+        level.entities
+          .filter((e) => e.kind === 'spawn_slot' && typeof e.playerSlot === 'number')
+          .map((e) => e.playerSlot!)
+      );
+      let slot =
+        typeof requested === 'number' && Number.isInteger(requested) && requested >= 2 && requested <= 8
+          ? requested
+          : 2;
+      if (typeof requested !== 'number') {
+        for (let s = 2; s <= 8; s++) {
+          if (!usedSlots.has(s)) {
+            slot = s;
+            break;
+          }
+        }
+        // If all 7 slots already exist, move slot 8 cleanly instead of duplicating
+        if (usedSlots.size >= 7) {
+          slot = 8;
+        }
+      }
+      level.entities = level.entities.filter((e) => !(e.kind === 'spawn_slot' && e.playerSlot === slot));
+      extraOverrides = { playerSlot: slot };
+    }
     level.entities.push({
       ...(entityOverrides ?? {}),
+      ...extraOverrides,
       id: nextEntityId(kind),
       kind,
       col,

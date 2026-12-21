@@ -1,33 +1,42 @@
 {
   "name": "gravity-protocol",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite --port=3000 --host=127.0.0.1",
+    "dev": "tsx server.ts",
+    "start": "node server.ts",
     "build": "vite build",
     "preview": "vite preview",
-    "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",
+    "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/game/engine.test.ts src/game/protocol.test.ts src/game/audio.test.ts src/game/foundry.test.ts src/game/abyss.test.ts src/game/central.test.ts src/game/archives.test.ts src/game/roomEdits.test.ts src/game/portals.test.ts src/game/conveyors.test.ts src/game/teslaForm.test.ts src/game/reach.test.ts",
+    "test": "tsx --test src/game/engine.test.ts src/game/protocol.test.ts src/game/audio.test.ts src/game/foundry.test.ts src/game/abyss.test.ts src/game/central.test.ts src/game/archives.test.ts src/game/coopChain.test.ts src/game/roomEdits.test.ts src/game/portals.test.ts src/game/conveyors.test.ts src/game/teslaForm.test.ts src/game/reach.test.ts src/game/platform.test.ts src/game/settings.test.ts src/game/multiplayer.test.ts src/game/multiHack.test.ts src/game/shareOnline.test.ts src/game/padMenu.test.ts src/game/editorGamepad.test.ts src/game/saveSlots.test.ts src/game/qa.test.ts",
     "solve:foundry": "tsx scripts/solve-rooms.ts foundry",
     "solve:abyss": "tsx scripts/solve-rooms.ts abyss"
   },
   "dependencies": {
+    "@google/genai": "^2.4.0",
     "@tailwindcss/vite": "^4.3.3",
+    "@types/ws": "^8.18.2",
     "@vitejs/plugin-react": "^6.1.1",
+    "dotenv": "^17.2.3",
+    "express": "^4.21.2",
+    "firebase": "^13.5.1",
     "lucide-react": "^0.546.0",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
-    "vite": "^8.3.0"
+    "vite": "^8.3.0",
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@types/node": "^22.14.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.4.21",
+    "esbuild": "^0.27.0",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "@types/express": "^4.17.21"
   }
 }

@@ -1374,7 +1374,10 @@ export function drawElectroWallTile(this: GravityRenderer,
 
   // Crackling rose-amber voltage rails along every exposed side
   const isSame = (dc: number, dr: number) => tiles[r + dr]?.[col + dc] === TileType.ELECTRO_WALL;
-  const drawEdgeArc = (x1: number, y1: number, x2: number, y2: number, seed: number) => {
+  const pulse = 0.78 + 0.22 * Math.sin(time * 5);
+  const drawEdgeArc = (x1: number, y1: number, x2: number, y2: number, _seed: number) => {
+    c.save();
+    c.globalAlpha = pulse;
     c.strokeStyle = '#ff3e7f';
     c.lineWidth = 3.2;
     c.beginPath();
@@ -1383,20 +1386,12 @@ export function drawElectroWallTile(this: GravityRenderer,
     c.stroke();
 
     c.strokeStyle = '#ffd166';
-    c.lineWidth = 1.6;
+    c.lineWidth = 1.4;
     c.beginPath();
-    const segs = 4;
-    for (let i = 0; i <= segs; i++) {
-      const f = i / segs;
-      const bx = x1 + (x2 - x1) * f;
-      const by = y1 + (y2 - y1) * f;
-      const jit = i === 0 || i === segs ? 0 : Math.sin(time * 28 + seed + i * 2.1) * 3.2;
-      const nx = y1 === y2 ? 0 : jit;
-      const ny = x1 === x2 ? 0 : jit;
-      if (i === 0) c.moveTo(bx + nx, by + ny);
-      else c.lineTo(bx + nx, by + ny);
-    }
+    c.moveTo(x1, y1);
+    c.lineTo(x2, y2);
     c.stroke();
+    c.restore();
   };
 
   if (!isSame(0, -1)) drawEdgeArc(2, 2, TILE_SIZE - 2, 2, col * 3 + r);
@@ -1955,18 +1950,24 @@ export function drawSpikeTile(this: GravityRenderer, c: CanvasRenderingContext2D
   c.translate(x + TILE_SIZE * 0.5, y + TILE_SIZE * 0.5);
   c.rotate(rot * Math.PI * 0.5);
   c.translate(-TILE_SIZE * 0.5, -TILE_SIZE * 0.5);
-  c.fillStyle = '#27172a';
-  c.fillRect(0, TILE_SIZE - 8, TILE_SIZE, 8);
+  c.fillStyle = '#1b0e1f';
+  c.fillRect(0, TILE_SIZE - 9, TILE_SIZE, 9);
+  c.fillStyle = theme.danger;
+  c.fillRect(2, TILE_SIZE - 9, TILE_SIZE - 4, 2);
   for (let i = 0; i < 4; i++) {
     const sx = i * 16;
-    c.fillStyle = theme.danger;
     c.beginPath();
     c.moveTo(sx + 1, TILE_SIZE - 8);
     c.lineTo(sx + 8, 22);
     c.lineTo(sx + 15, TILE_SIZE - 8);
     c.closePath();
+    c.strokeStyle = '#120714';
+    c.lineWidth = 2.4;
+    c.lineJoin = 'round';
+    c.stroke();
+    c.fillStyle = theme.danger;
     c.fill();
-    c.fillStyle = '#ffd4e4';
+    c.fillStyle = '#ffe1ec';
     c.beginPath();
     c.moveTo(sx + 6, TILE_SIZE - 8);
     c.lineTo(sx + 8, 24);
@@ -1974,10 +1975,10 @@ export function drawSpikeTile(this: GravityRenderer, c: CanvasRenderingContext2D
     c.closePath();
     c.fill();
     if (glintPhase < 0.6) {
-      const gAlpha = Math.sin((glintPhase / 0.6) * Math.PI) * 0.85;
+      const gAlpha = Math.sin((glintPhase / 0.6) * Math.PI) * 0.9;
       c.fillStyle = `rgba(255, 255, 255, ${gAlpha.toFixed(2)})`;
       c.beginPath();
-      c.arc(sx + 8, 25, 2.2, 0, Math.PI * 2);
+      c.arc(sx + 8, 24.5, 2.3, 0, Math.PI * 2);
       c.fill();
     }
   }
@@ -2038,17 +2039,15 @@ export function drawLiquidTile(this: GravityRenderer,
   }
   const grad = c.createLinearGradient(x, y, x, y + TILE_SIZE);
   if (isPlasma) {
-    grad.addColorStop(0, 'rgba(255, 62, 127, 0.92)');
-    grad.addColorStop(1, 'rgba(85, 14, 48, 1)');
+    grad.addColorStop(0, 'rgba(255, 52, 118, 0.96)');
+    grad.addColorStop(1, 'rgba(72, 10, 38, 1)');
   } else {
-    grad.addColorStop(0, 'rgba(56, 189, 248, 0.72)');
-    grad.addColorStop(1, 'rgba(12, 74, 110, 0.92)');
+    grad.addColorStop(0, 'rgba(56, 189, 248, 0.76)');
+    grad.addColorStop(1, 'rgba(12, 74, 110, 0.94)');
   }
   c.fillStyle = grad;
   c.fillRect(x, isTop ? y + 8 : y, TILE_SIZE, isTop ? TILE_SIZE - 8 : TILE_SIZE);
   if (isTop) {
-    c.strokeStyle = isPlasma ? '#ffd6e6' : '#bae6fd';
-    c.lineWidth = isPlasma ? 3 : 2.5;
     c.beginPath();
     const speed = isPlasma ? 8 : 5;
     const freq = isPlasma ? 0.08 : 0.09;
@@ -2057,6 +2056,13 @@ export function drawLiquidTile(this: GravityRenderer,
       if (px === 0) c.moveTo(x + px, y + 10 + wave);
       else c.lineTo(x + px, y + 10 + wave);
     }
+    if (isPlasma) {
+      c.strokeStyle = 'rgba(24, 4, 14, 0.75)';
+      c.lineWidth = 5.5;
+      c.stroke();
+    }
+    c.strokeStyle = isPlasma ? '#ffe2ee' : '#bae6fd';
+    c.lineWidth = isPlasma ? 3 : 2.5;
     c.stroke();
     if (isPlasma) {
       const rPhase = (timeSec * 1.4 + col * 0.37) % 1;

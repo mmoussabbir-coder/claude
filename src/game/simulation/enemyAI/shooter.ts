@@ -7,7 +7,7 @@ import type { GameSimulation, Shockwave, EnemyEntity } from '../../simulation';
 import { clamp } from '../helpers';
 
 export function updateShooter(this: GameSimulation, e: EnemyEntity, dt: number, isAlerted: boolean): boolean {
-  const p = this.player;
+  const p = this.nearestLivingPlayer(e.x, e.y);
   // Unit R-08 · THE SHOOTER (Artilleur Tri-Rail):
   // Patrols floor -> Lock (0.65s dashed laser) -> 3-shot staggered Tri-Rail Burst (140ms) -> 0.85s Mint-Cyan Cooling CRIT window!
   const edt = dt * (p.freezeTimer > 0 ? 0.35 : 1);
@@ -344,7 +344,7 @@ export function updateShooter(this: GameSimulation, e: EnemyEntity, dt: number, 
     let blockedByShield = false;
     for (const s of this.enemies) {
       if (!s.alive || s.kind !== 'shield') continue;
-      if (s.id !== this.hackedEnemyId && s.shieldBulwarkTimer <= 0) continue;
+      if (!this.players.some((pl) => pl.hackedEnemyId === s.id) && s.shieldBulwarkTimer <= 0) continue;
       if (Math.hypot(b.x - (s.x + s.facing * 14), b.y - s.y) < 38) {
         if (s.shieldBulwarkTimer > 0 || s.shieldParryTimer > 0) {
           this.reflectProjectileFromShield(s, b.x, b.y, b.vx, b.vy);
@@ -365,7 +365,7 @@ export function updateShooter(this: GameSimulation, e: EnemyEntity, dt: number, 
       this.spawnParticles(b.x, b.y, 10, '#f0abfc', 165, 0.3, 2.6, 120);
       e.shooterBolts.splice(bi, 1);
       if (p.dashTimer <= 0) {
-        this.damagePlayer(false);
+        this.damagePlayer(false, p);
       }
       continue;
     }

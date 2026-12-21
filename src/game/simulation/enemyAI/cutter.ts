@@ -6,7 +6,7 @@ import type { GameSimulation, EnemyEntity } from '../../simulation';
 import { clamp } from '../helpers';
 
 export function updateCutter(this: GameSimulation, e: EnemyEntity, dt: number, isAlerted: boolean): boolean {
-  const p = this.player;
+  const p = this.nearestLivingPlayer(e.x, e.y);
   // Unit C-13: Surface Reaper — Aggressive Patrol -> Fast Arm -> High-Speed Slash (780 px/s!) -> Overheat (Cyan Vulnerable!)
   const dx = p.x - e.x;
   const dy = p.y - e.y;

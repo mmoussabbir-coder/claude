@@ -33,6 +33,8 @@ import {
   ClipboardCopy,
   ClipboardPaste,
   Route,
+  Share2,
+  Users,
 } from 'lucide-react';
 import { ABILITY_LABELS } from '../game/simulation';
 import {
@@ -74,6 +76,7 @@ import {
 } from '../game/types';
 import { CutsceneOverlay } from './CutsceneOverlay';
 import { DRAFT_TEMPLATES, type DraftSummary, type StudioWorldChoice } from '../game/studioWorlds';
+import { chaptersOf } from '../game/chapterStats';
 
 interface WorldAtlasPanelProps {
   world: WorldData;
@@ -83,6 +86,9 @@ interface WorldAtlasPanelProps {
   onSelectRoom: (roomId: string, openRoomEditor?: boolean) => void;
   onSaveWorld: () => void;
   onPlayWorldFrom: (roomId: string) => void;
+  onPlayWorldMulti?: (roomId: string) => void;
+  onShareWorld?: () => void;
+  mpTestCount?: number;
   /** The open world is the game's own (the campaign players get), not a draft. */
   isGameWorld?: boolean;
   /** Drafts in the library, listed in the world picker. */
@@ -378,6 +384,9 @@ export const WorldAtlasPanel: React.FC<WorldAtlasPanelProps> = ({
   onSelectRoom,
   onSaveWorld,
   onPlayWorldFrom,
+  onPlayWorldMulti,
+  onShareWorld,
+  mpTestCount = 4,
   isGameWorld = false,
   drafts = [],
   autosaveState,
@@ -1192,6 +1201,28 @@ export const WorldAtlasPanel: React.FC<WorldAtlasPanelProps> = ({
                 Sauvegarder
               </button>
             )}
+            {onShareWorld && (
+              <button
+                type="button"
+                onClick={onShareWorld}
+                title="Partager ce monde dans la communauté (GW-XXXXXX)"
+                className="inline-flex items-center gap-1 h-7 px-2 rounded bg-[#241c3d] border border-[#facc15]/70 text-[11px] font-display font-bold uppercase tracking-wider text-[#ffe784] hover:border-[#facc15] hover:text-white cursor-pointer"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+                Partager
+              </button>
+            )}
+            {onPlayWorldMulti && (
+              <button
+                type="button"
+                onClick={() => onPlayWorldMulti(world.startRoomId)}
+                title="Choisir les couleurs et manettes/clavier pour tester le monde en multijoueur"
+                className="inline-flex items-center gap-1 h-7 px-2 rounded bg-[#142847] border border-[#57d2ff]/80 text-[11px] font-display font-bold uppercase tracking-wider text-[#57d2ff] hover:bg-[#1a3963] cursor-pointer"
+              >
+                <Users className="w-3.5 h-3.5" />
+                Multi
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onPlayWorldFrom(world.startRoomId)}
@@ -1202,6 +1233,52 @@ export const WorldAtlasPanel: React.FC<WorldAtlasPanelProps> = ({
             </button>
           </div>
         </div>
+
+        {/* Chapter Jump Strip (makes far-right chapters like Ch.8 LE RELAIS 1 click away) */}
+        {(() => {
+          const atlasChapters = chaptersOf(world);
+          if (atlasChapters.length < 2) return null;
+          return (
+            <div className="flex items-center gap-1 px-2.5 py-1 bg-[#080d1e] border-b border-[#1f2950] overflow-x-auto shrink-0">
+              <span className="text-[9.5px] font-mono-tabular uppercase tracking-wider text-[#6e81b5] mr-1 shrink-0">
+                Chapitres
+              </span>
+              {atlasChapters.map((ch) => {
+                const isActive = ch.roomIds.includes(currentRoomId);
+                return (
+                  <button
+                    key={ch.index}
+                    type="button"
+                    onClick={() => {
+                      const room = world.rooms.find((r) => r.level.id === ch.firstRoomId);
+                      if (!room) return;
+                      setHasSelection(true);
+                      onSelectRoom(room.level.id, false);
+                      const el = viewportElRef.current;
+                      if (el) {
+                        const rect = el.getBoundingClientRect();
+                        const nextZoom = Math.max(atlasZoom, 0.75);
+                        const z = BASE_PX_PER_TILE * nextZoom;
+                        if (nextZoom !== atlasZoom) setAtlasZoom(nextZoom);
+                        setPan({
+                          x: Math.round(rect.width * 0.5 - (room.worldCol + room.level.cols * 0.5) * z),
+                          y: Math.round(rect.height * 0.5 - (room.worldRow + room.level.rows * 0.5) * z),
+                        });
+                      }
+                    }}
+                    className={`h-6 px-2 rounded text-[10px] font-mono-tabular font-bold border whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                      isActive
+                        ? 'bg-[#8affc8] border-[#8affc8] text-[#07131e]'
+                        : 'bg-[#0e1633] border-[#263264] text-[#b4c5eb] hover:border-[#57d2ff] hover:text-white'
+                    }`}
+                  >
+                    Ch.{ch.index} · {ch.title || `Zone ${ch.zone + 1}`} ({ch.roomIds.length})
+                  </button>
+                );
+              })}
+            </div>
+          );
+        })()}
 
         {/* Interactive Free-Pan & Zoom Carved Silhouette Map */}
         <div
@@ -1895,6 +1972,16 @@ export const WorldAtlasPanel: React.FC<WorldAtlasPanelProps> = ({
                     Jouer ici
                   </button>
                 </div>
+                {onPlayWorldMulti && (
+                  <button
+                    type="button"
+                    onClick={() => onPlayWorldMulti(rLvl.id)}
+                    className="w-full inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-md bg-[#142847] border border-[#57d2ff]/70 text-[#57d2ff] text-[11px] font-display font-bold uppercase cursor-pointer hover:bg-[#1a3963]"
+                  >
+                    <Users className="w-3.5 h-3.5" />
+                    Tester ici (Multi)
+                  </button>
+                )}
 
                 {(() => {
                   const nav = roomNavigation(world, rLvl.id);
@@ -1905,6 +1992,7 @@ export const WorldAtlasPanel: React.FC<WorldAtlasPanelProps> = ({
                     <div className="grid grid-cols-2 gap-1.5">
                       <button
                         type="button"
+                        data-atlas-room-nav="prev"
                         disabled={!nav.prev}
                         title={nav.prev ? `Salle précédente : ${nav.prev.name}` : 'Première salle'}
                         onClick={() => nav.prev && selectAndCentreRoom(nav.prev.roomId)}
@@ -1915,6 +2003,7 @@ export const WorldAtlasPanel: React.FC<WorldAtlasPanelProps> = ({
                       </button>
                       <button
                         type="button"
+                        data-atlas-room-nav="next"
                         disabled={!nav.next}
                         title={nav.next ? `Salle suivante : ${nav.next.name}` : 'Dernière salle'}
                         onClick={() => nav.next && selectAndCentreRoom(nav.next.roomId)}

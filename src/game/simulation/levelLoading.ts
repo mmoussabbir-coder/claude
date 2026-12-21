@@ -9,7 +9,7 @@ import { MAX_PARTICLES } from '../simulation';
 import { clamp } from './helpers';
 import { tileReach } from '../reach';
 
-export function createInitialPlayer(this: GameSimulation): PlayerState {
+export function createInitialPlayer(this: GameSimulation, playerIndex = 0, colorHex = '#8affc8'): PlayerState {
   return {
     x: this.spawnPoint.x,
     y: this.spawnPoint.y,
@@ -101,6 +101,41 @@ export function createInitialPlayer(this: GameSimulation): PlayerState {
     chronoSnapCd: 0,
     laserGrindTimer: 0,
     laserGrindAxis: null,
+    playerIndex,
+    colorHex,
+    deaths: 0,
+    raceRoomWins: 0,
+    raceFinishTime: null,
+    bubbleRespawn: null,
+    switchContact: false,
+    lastDashBreakTime: -1,
+    teslaSurf: null,
+    teslaExitCd: 0,
+    glueJump: false,
+    glueGround: false,
+    grappleActive: null,
+    chronoAnchor: null,
+    kineticWave: null,
+    safeRespawnPoint: { x: this.spawnPoint.x, y: this.spawnPoint.y, gravDir: 1 },
+    precisionAnchorPending: false,
+    anchorGravCharge: 0,
+    anchorSwitchOn: true,
+    readableStoryId: null,
+    readUpHeld: true,
+    windGustCd: 0,
+    windStreamPrev: false,
+    fallPeakVy: 0,
+    lowHpSmokeCd: 0,
+    prevSlowActive: false,
+    prevFreezeActive: false,
+    laserGrindSfxCd: 0,
+    hackedEnemyId: null,
+    hackBattery: 0,
+    hackCooldown: 0,
+    hackActionCd: 0,
+    hackLinkVisualTimer: 0,
+    hackBodyDanger: false,
+    hackCandidateId: null,
   };
 }
 
@@ -193,6 +228,10 @@ export function loadLevel(this: GameSimulation, level: LevelData, fullReset = tr
   this.playedCutsceneIds = new Set(cw?.playedCutscenes ?? worldOpts?.playedCutscenes ?? []);
   this.activatedCheckpointIds = new Set(worldOpts?.activatedCheckpoints ?? []);
   this.celesteRespawn = null;
+  this.coopEchoTwin = null;
+  this.coopSyncLatched.clear();
+  this.coopBoostCds.clear();
+  this.coopRelayCd = 0;
   this.botwWarpTimer = 0;
   this.pendingTransition = null;
   this.pendingAbilityUnlock = null;
@@ -293,6 +332,7 @@ export function loadLevel(this: GameSimulation, level: LevelData, fullReset = tr
 
   // Default fallback spawn/exit
   this.spawnPoint = { x: 2.5 * TILE_SIZE, y: (this.level.rows - 3) * TILE_SIZE - 23 };
+  this.mpSpawnPoints = {};
   this.exitPoint = { x: (this.level.cols - 2.5) * TILE_SIZE, y: (this.level.rows - 2) * TILE_SIZE };
 
   // Extract crumble blocks, wiring gate/bridge nodes & pre-index SOURCE/CAPACITOR cells once
@@ -348,6 +388,15 @@ export function loadLevel(this: GameSimulation, level: LevelData, fullReset = tr
       case 'spawn':
         this.spawnPoint = { x: cx, y: floorY - 24 };
         break;
+      case 'spawn_slot': {
+        if (this.currentRegionId) {
+          const originRoom = this.entityOriginRoom[e.id];
+          if (originRoom && originRoom !== this.currentRegionId) break;
+        }
+        const slot = Math.max(2, Math.min(8, Math.round(Number(e.playerSlot) || 2)));
+        this.mpSpawnPoints[slot] = { x: cx, y: floorY - 24 };
+        break;
+      }
       case 'exit':
         this.hasExit = true;
         this.exitPoint = { x: cx, y: floorY };
@@ -409,6 +458,9 @@ export function loadLevel(this: GameSimulation, level: LevelData, fullReset = tr
           rotation: ((e.rotation ?? 0) & 3) as Rotation,
           pressed: false,
           latchedByCrate: false,
+          soloHoldSec: e.soloHoldSec,
+          echoTimer: 0,
+          syncGroup: e.syncGroup,
         });
         this.plateDepressMap.set(e.id, 0);
         break;
@@ -1204,7 +1256,52 @@ export function loadLevel(this: GameSimulation, level: LevelData, fullReset = tr
     this.doorTransitionCd = 0.08;
   }
 
-  this.player = this.createInitialPlayer();
+  if (worldOpts?.multiplayer) {
+    this.mpMode = worldOpts.multiplayer.mode;
+    this.playerSlots = worldOpts.multiplayer.slots.map((s) => ({ ...s }));
+    this.solidPlayers = worldOpts.multiplayer.solidPlayers;
+    this.chainedPlayers = Boolean(worldOpts.multiplayer.chainedPlayers);
+  } else if (fullReset && worldOpts !== undefined) {
+    this.mpMode = 'none';
+    this.playerSlots = [];
+    this.solidPlayers = false;
+    this.chainedPlayers = false;
+  }
+  this.raceLastWinner = null;
+  this.raceRoomNumber = 1;
+  this.raceAwardedRegions = new Set<string>(this.currentRegionId ? [this.currentRegionId] : []);
+
+  const slots = this.playerSlots.length > 0 ? this.playerSlots : [];
+  const pCount = slots.length >= 2 ? slots.length : 1;
+  this._activePlayerIdx = 0;
+  this.players = [];
+  for (let pi = 0; pi < pCount; pi++) {
+    const colHex =
+      slots[pi]?.colorHex ??
+      ['#ff4d5a', '#ff9429', '#ffe033', '#2ee56e', '#22e6f0', '#4f8cff', '#b366ff', '#ff66c4'][pi] ??
+      '#2ee56e';
+    const pl = this.createInitialPlayer(pi, colHex);
+    const customPad = this.mpSpawnPoints[pi + 1];
+    if (customPad) {
+      pl.x = customPad.x;
+      pl.y = customPad.y;
+      pl.prevX = customPad.x;
+      pl.prevY = customPad.y;
+    } else if (pCount > 1) {
+      const step = Math.min(18, 72 / (pCount - 1));
+      const stagger = (pi - (pCount - 1) * 0.5) * step;
+      const candX = this.spawnPoint.x + stagger;
+      const candRow = clamp(Math.floor(this.spawnPoint.y / TILE_SIZE), 0, this.level.rows - 1);
+      const leftCol = clamp(Math.floor((candX - pl.w * 0.4) / TILE_SIZE), 0, this.level.cols - 1);
+      const rightCol = clamp(Math.floor((candX + pl.w * 0.4) / TILE_SIZE), 0, this.level.cols - 1);
+      if (!this.isTileSolid(leftCol, candRow, false) && !this.isTileSolid(rightCol, candRow, false)) {
+        pl.x = candX;
+        pl.prevX = candX;
+      }
+    }
+    this.players.push(pl);
+  }
+
   this.keysHeld = worldOpts?.carryOver?.keysHeld ?? 0;
   this.laserActive = true;
   this.anyPlateActive = false;
@@ -1214,20 +1311,22 @@ export function loadLevel(this: GameSimulation, level: LevelData, fullReset = tr
   this.trauma = 0;
   if (worldOpts?.carryOver) {
     const co = worldOpts.carryOver;
-    if (co.maxHp !== undefined) this.player.maxHp = co.maxHp;
-    if (co.hp !== undefined) this.player.hp = Math.max(1, Math.min(this.player.maxHp, co.hp));
-    if (co.vx !== undefined) this.player.vx = co.vx;
-    if (co.vy !== undefined) this.player.vy = co.vy;
-    if (co.gravDir !== undefined) {
-      this.player.gravDir = co.gravDir;
-      this.player.visualFlip = co.visualFlip ?? co.gravDir;
+    for (const pl of this.players) {
+      if (co.maxHp !== undefined) pl.maxHp = co.maxHp;
+      if (co.hp !== undefined) pl.hp = Math.max(1, Math.min(pl.maxHp, co.hp));
+      if (co.vx !== undefined) pl.vx = co.vx;
+      if (co.vy !== undefined) pl.vy = co.vy;
+      if (co.gravDir !== undefined) {
+        pl.gravDir = co.gravDir;
+        pl.visualFlip = co.visualFlip ?? co.gravDir;
+      }
+      if (co.tiltAngle !== undefined) pl.tiltAngle = co.tiltAngle;
+      if (co.facing !== undefined) pl.facing = co.facing;
+      pl.invuln = 0.12;
     }
-    if (co.tiltAngle !== undefined) this.player.tiltAngle = co.tiltAngle;
-    if (co.facing !== undefined) this.player.facing = co.facing;
     if (co.score !== undefined) this.score = co.score;
     if (co.elapsedTime !== undefined) this.elapsedTime = co.elapsedTime;
     if (co.deaths !== undefined) this.deaths = co.deaths;
-    this.player.invuln = 0.12;
   } else if (fullReset) {
     this.score = 0;
     this.deaths = 0;
@@ -1236,10 +1335,16 @@ export function loadLevel(this: GameSimulation, level: LevelData, fullReset = tr
 
   if (worldOpts?.continuousWorld?.saveSpawnPx) {
     this.spawnPoint = { ...worldOpts.continuousWorld.saveSpawnPx };
-    this.player.x = this.spawnPoint.x;
-    this.player.y = this.spawnPoint.y;
-    this.player.prevX = this.spawnPoint.x;
-    this.player.prevY = this.spawnPoint.y;
+    for (let pi = 0; pi < this.players.length; pi++) {
+      const customPad = this.mpSpawnPoints[pi + 1];
+      if (customPad) continue;
+      const pl = this.players[pi];
+      const stagger = this.players.length > 1 ? (pi - (this.players.length - 1) * 0.5) * 18 : 0;
+      pl.x = this.spawnPoint.x + stagger;
+      pl.y = this.spawnPoint.y;
+      pl.prevX = pl.x;
+      pl.prevY = pl.y;
+    }
   }
   if (fullReset) {
     const actCps = this.checkpoints.filter((cp) => cp.active);
@@ -1250,17 +1355,19 @@ export function loadLevel(this: GameSimulation, level: LevelData, fullReset = tr
       this.lastCheckpointAnchor = null;
     }
   }
-  this.safeRespawnPoint = { x: this.player.x, y: this.player.y, gravDir: this.player.gravDir };
-  this.precisionAnchorPending = false;
-  if (isSeamlessEntry && prevAntenna && prevAntenna.length === 4) {
-    this.player.antenna = prevAntenna.map((node) => ({
-      x: node.x + dxOff,
-      y: node.y + dyOff,
-      ox: node.ox + dxOff,
-      oy: node.oy + dyOff,
-    }));
-  } else {
-    this.resetAntenna();
+  for (const pl of this.players) {
+    pl.safeRespawnPoint = { x: pl.x, y: pl.y, gravDir: pl.gravDir };
+    pl.precisionAnchorPending = false;
+    if (isSeamlessEntry && prevAntenna && prevAntenna.length === 4 && pl === this.player) {
+      pl.antenna = prevAntenna.map((node) => ({
+        x: node.x + dxOff,
+        y: node.y + dyOff,
+        ox: node.ox + dxOff,
+        oy: node.oy + dyOff,
+      }));
+    } else {
+      this.resetAntenna(pl);
+    }
   }
   this.recomputeWiring();
   this.autoTileDirty = true;
@@ -1408,66 +1515,73 @@ export function computeSafeBlinkerAnchors(this: GameSimulation, col: number, row
 export function smartRespawn(this: GameSimulation): void {
   if (this.outcome !== 'none') return;
   this.celesteRespawn = null;
-  this.hackedEnemyId = null;
-  this.hackBattery = 0;
-  this.hackLinkVisualTimer = 0;
-  this.hackBodyDanger = false;
-  this.hackCandidateId = null;
   this.hackBolts = [];
   this.hackBeams = [];
   this.hackPowerNodes.clear();
   this.lensBeamHitSwitches.clear();
   this.lensBeamHitEnemies.clear();
-  this.returnCarriedTubeToOrigin();
-  const anchor = this.safeRespawnPoint ?? { x: this.spawnPoint.x, y: this.spawnPoint.y, gravDir: 1 as GravityDir };
-  this.player.x = anchor.x;
-  this.player.y = anchor.y;
-  this.player.vx = 0;
-  this.player.vy = 0;
-  this.player.gravDir = anchor.gravDir;
-  this.player.visualFlip = anchor.gravDir;
-  this.player.dashTimer = 0;
-  this.player.dashCd = 0;
-  this.player.dashBuf = 0;
-  this.player.slamming = false;
-  this.player.inDreamBlock = false;
   this.audio?.setDreamHum(false, true);
   this.audio?.setTeslaCurrent(false, true);
-  this.player.wallSlideDir = 0;
-  this.player.wallCoyoteTimer = 0;
-  this.player.wallCoyoteDir = 0;
-  this.player.wallJumpLockTimer = 0;
-  this.player.lastWallJumpDir = 0;
-  this.player.airDashUsed = false;
-  this.player.pogoAnimTimer = 0;
-  this.player.pogoGraceTimer = 0;
-  this.player.bunnyHopTimer = 0;
-  this.player.bunnyHopVx = 0;
-  this.player.bumperCd = 0;
-  this.player.chronoSnapCd = 0;
-  this.player.laserGrindTimer = 0;
-  this.player.laserGrindAxis = null;
-  this.grappleActive = null;
-  this.teslaSurf = null;
-  this.teslaExitCd = 0;
-  this.chronoAnchor = null;
-  this.kineticWave = null;
-  this.player.slingshotTimer = 0;
-  this.player.slingshotTargetId = null;
-  this.player.slingshotTrail = [];
-  this.player.prevX = anchor.x;
-  this.player.prevY = anchor.y;
-  this.player.dropThroughTimer = 0;
-  this.player.inZeroG = false;
-  this.player.inHorizonZeroG = false;
-  this.player.horizonInverted = false;
-  this.player.invuln = 0.85;
+  const anchor = this.safeRespawnPoint ?? { x: this.spawnPoint.x, y: this.spawnPoint.y, gravDir: 1 as GravityDir };
+  for (let pi = 0; pi < this.players.length; pi++) {
+    const pl = this.players[pi];
+    this.withPlayer(pl, () => {
+      this.returnCarriedTubeToOrigin();
+      pl.hackedEnemyId = null;
+      pl.hackBattery = 0;
+      pl.hackLinkVisualTimer = 0;
+      pl.hackBodyDanger = false;
+      pl.hackCandidateId = null;
+      pl.bubbleRespawn = null;
+      const stagger = this.players.length > 1 ? (pi - (this.players.length - 1) * 0.5) * 16 : 0;
+      pl.x = anchor.x + stagger;
+      pl.y = anchor.y;
+      pl.vx = 0;
+      pl.vy = 0;
+      pl.gravDir = anchor.gravDir;
+      pl.visualFlip = anchor.gravDir;
+      pl.dashTimer = 0;
+      pl.dashCd = 0;
+      pl.dashBuf = 0;
+      pl.slamming = false;
+      pl.inDreamBlock = false;
+      pl.wallSlideDir = 0;
+      pl.wallCoyoteTimer = 0;
+      pl.wallCoyoteDir = 0;
+      pl.wallJumpLockTimer = 0;
+      pl.lastWallJumpDir = 0;
+      pl.airDashUsed = false;
+      pl.pogoAnimTimer = 0;
+      pl.pogoGraceTimer = 0;
+      pl.bunnyHopTimer = 0;
+      pl.bunnyHopVx = 0;
+      pl.bumperCd = 0;
+      pl.chronoSnapCd = 0;
+      pl.laserGrindTimer = 0;
+      pl.laserGrindAxis = null;
+      pl.grappleActive = null;
+      pl.teslaSurf = null;
+      pl.teslaExitCd = 0;
+      pl.chronoAnchor = null;
+      pl.kineticWave = null;
+      pl.slingshotTimer = 0;
+      pl.slingshotTargetId = null;
+      pl.slingshotTrail = [];
+      pl.prevX = pl.x;
+      pl.prevY = pl.y;
+      pl.dropThroughTimer = 0;
+      pl.inZeroG = false;
+      pl.inHorizonZeroG = false;
+      pl.horizonInverted = false;
+      pl.invuln = 0.85;
+      this.resetAntenna(pl);
+    });
+  }
   this.cameraFocusX = anchor.x;
   this.cameraFocusY = anchor.y;
   this.cameraLookX = 0;
   this.cameraLookY = 0;
   this.cameraLookHoldTimer = 0;
-  this.resetAntenna();
 
   for (const c of this.crates) {
     if (!c.dockedPlateId) {
@@ -1517,25 +1631,32 @@ export function fastTravelToPoint(this: GameSimulation, localX: number, localY: 
   if (this.outcome !== 'none') return;
   const theme = ZONES[this.level.zone];
   this.celesteRespawn = null;
-  if (this.hackedEnemyId !== null) this.ejectHack('manual');
-  this.returnCarriedTubeToOrigin();
-  this.player.x = localX;
-  this.player.y = localY;
-  this.player.prevX = localX;
-  this.player.prevY = localY;
-  this.player.vx = 0;
-  this.player.vy = 0;
-  this.player.gravDir = 1;
-  this.player.visualFlip = 1;
-  this.player.dashTimer = 0;
-  this.player.inZeroG = false;
-  this.player.inHorizonZeroG = false;
-  this.player.horizonInverted = false;
-  this.player.hp = this.player.maxHp;
-  this.player.invuln = 1.0;
+  for (let pi = 0; pi < this.players.length; pi++) {
+    const pl = this.players[pi];
+    this.withPlayer(pl, () => {
+      if (pl.hackedEnemyId !== null) this.ejectHack('manual');
+      this.returnCarriedTubeToOrigin();
+      const stagger = this.players.length > 1 ? (pi - (this.players.length - 1) * 0.5) * 16 : 0;
+      pl.bubbleRespawn = null;
+      pl.x = localX + stagger;
+      pl.y = localY;
+      pl.prevX = pl.x;
+      pl.prevY = pl.y;
+      pl.vx = 0;
+      pl.vy = 0;
+      pl.gravDir = 1;
+      pl.visualFlip = 1;
+      pl.dashTimer = 0;
+      pl.inZeroG = false;
+      pl.inHorizonZeroG = false;
+      pl.horizonInverted = false;
+      pl.hp = pl.maxHp;
+      pl.invuln = 1.0;
+      pl.safeRespawnPoint = { x: pl.x, y: pl.y, gravDir: 1 };
+      this.resetAntenna(pl);
+    });
+  }
   this.lastCheckpointAnchor = { x: localX, y: localY };
-  this.safeRespawnPoint = { x: localX, y: localY, gravDir: 1 };
-  this.resetAntenna();
   this.projectiles = [];
   this.enemyWaves = [];
 
@@ -1567,19 +1688,22 @@ export function fastTravelToPoint(this: GameSimulation, localX: number, localY: 
   this.showToast(label ? `Téléportation Balise : ${label}` : 'Téléportation vers la Balise');
 }
 
-export function triggerCelesteRespawn(this: GameSimulation, restoreFullHp: boolean, returnToCheckpoint = false): void {
+export function triggerCelesteRespawn(this: GameSimulation, restoreFullHp: boolean, returnToCheckpoint = false, targetPlayer?: PlayerState): void {
   const theme = ZONES[this.level.zone];
-  const p = this.player;
-  this.returnCarriedTubeToOrigin();
-  this.deaths++;
-  p.vx = 0;
-  p.vy = 0;
-  p.dashTimer = 0;
-  p.slingshotTimer = 0;
-  p.slingshotTargetId = null;
-  p.slingshotTrail = [];
-  p.dropThroughTimer = 0;
-  p.invuln = 0.95;
+  const p = targetPlayer ?? this.player;
+  this.withPlayer(p, () => {
+    this.returnCarriedTubeToOrigin();
+    this.deaths++;
+    p.deaths++;
+    p.vx = 0;
+    p.vy = 0;
+    p.dashTimer = 0;
+    p.slingshotTimer = 0;
+    p.slingshotTargetId = null;
+    p.slingshotTrail = [];
+    p.dropThroughTimer = 0;
+    p.invuln = 0.95;
+  });
   this.audio?.setThrusterHum(false);
   this.audio?.setDreamHum(false, true);
   this.audio?.setTeslaCurrent(false, true);

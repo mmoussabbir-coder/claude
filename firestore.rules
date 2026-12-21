@@ -1,0 +1,347 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidShareCode(code) {
+      return code is string
+        && code.size() == 6
+        && code.matches('^[A-HJ-NP-Z2-9]{6}$');
+    }
+
+    function isValidAbilities(a) {
+      return a is map
+        && a.keys().hasAll(['gravityFlip', 'dash', 'freeze', 'slowTime', 'magnet', 'doubleJump', 'hacking'])
+        && a.keys().hasOnly(['gravityFlip', 'dash', 'freeze', 'slowTime', 'magnet', 'doubleJump', 'hacking'])
+        && a.gravityFlip is bool
+        && a.dash is bool
+        && a.freeze is bool
+        && a.slowTime is bool
+        && a.magnet is bool
+        && a.doubleJump is bool
+        && a.hacking is bool;
+    }
+
+    function isValidGridList(lst, rows) {
+      return lst is list
+        && lst.size() == rows
+        && rows >= 10
+        && rows <= 36
+        && lst[0] is string
+        && lst[0].size() <= 1024;
+    }
+
+    function isValidEntitiesList(ents) {
+      return ents is list
+        && ents.size() <= 200
+        && (ents.size() == 0 || ents[0] is map);
+    }
+
+    function isValidSharedLevel(data, code) {
+      return data.keys().hasAll([
+          'code', 'ownerUid', 'authorName', 'name', 'hint',
+          'zone', 'cols', 'rows', 'visibility', 'abilities',
+          'tilesRows', 'wiresRows', 'rotationsRows', 'entities',
+          'plays', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'code', 'ownerUid', 'authorName', 'name', 'hint',
+          'zone', 'cols', 'rows', 'visibility', 'abilities',
+          'tilesRows', 'wiresRows', 'rotationsRows', 'entities',
+          'plays', 'createdAt', 'updatedAt'
+        ])
+        && data.code is string
+        && isValidShareCode(data.code)
+        && data.code == code
+        && data.ownerUid is string
+        && data.ownerUid.size() >= 1
+        && data.ownerUid.size() <= 128
+        && data.ownerUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.authorName is string
+        && data.authorName.size() >= 1
+        && data.authorName.size() <= 40
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 42
+        && data.hint is string
+        && data.hint.size() <= 180
+        && data.zone is int
+        && data.zone >= 0
+        && data.zone <= 5
+        && data.cols is int
+        && data.cols >= 12
+        && data.cols <= 96
+        && data.rows is int
+        && data.rows >= 10
+        && data.rows <= 36
+        && data.visibility is string
+        && data.visibility in ['public', 'unlisted']
+        && isValidAbilities(data.abilities)
+        && isValidGridList(data.tilesRows, data.rows)
+        && isValidGridList(data.wiresRows, data.rows)
+        && isValidGridList(data.rotationsRows, data.rows)
+        && isValidEntitiesList(data.entities)
+        && data.plays is int
+        && data.plays >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /sharedLevels/{code} {
+      // Anyone with a valid 6-character code can load and play the shared level
+      allow get: if isValidShareCode(code);
+
+      // Community browser queries may only list explicitly public levels
+      allow list: if existing().visibility == 'public';
+
+      // Publishing requires a verified Google account matching ownerUid
+      allow create: if isVerifiedUser()
+        && isValidShareCode(code)
+        && isValidSharedLevel(incoming(), code)
+        && incoming().ownerUid == request.auth.uid
+        && incoming().plays == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      // Action-based update: creator edits OR atomic +1 play count by a verified user
+      allow update: if isVerifiedUser()
+        && isValidShareCode(code)
+        && isValidSharedLevel(incoming(), code)
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Owner updates level content/metadata
+          (
+            existing().ownerUid == request.auth.uid
+            && incoming().ownerUid == existing().ownerUid
+            && incoming().code == existing().code
+            && incoming().createdAt == existing().createdAt
+            && incoming().plays == existing().plays
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'authorName', 'name', 'hint', 'zone', 'cols', 'rows',
+              'visibility', 'abilities', 'tilesRows', 'wiresRows',
+              'rotationsRows', 'entities', 'updatedAt'
+            ])
+          )
+          ||
+          // Action 2: Increment plays counter by exactly 1
+          (
+            incoming().plays == existing().plays + 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['plays', 'updatedAt'])
+          )
+        );
+
+      // Only the creator can delete their shared level
+      allow delete: if isVerifiedUser()
+        && isValidShareCode(code)
+        && existing().ownerUid == request.auth.uid;
+    }
+
+    function isValidRoomKey(roomKey) {
+      return roomKey is string
+        && roomKey.size() == 4
+        && roomKey.matches('^r[0-9]{3}$');
+    }
+
+    function isValidCutscenesList(list) {
+      return list is list
+        && list.size() <= 16
+        && (list.size() == 0 || list[0] is map);
+    }
+
+    function isValidSharedWorld(data, code) {
+      return data.keys().hasAll([
+          'code', 'ownerUid', 'authorName', 'name', 'startRoomId',
+          'startZone', 'startAbilities', 'roomCount', 'cutscenes',
+          'visibility', 'plays', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'code', 'ownerUid', 'authorName', 'name', 'startRoomId',
+          'startZone', 'startAbilities', 'roomCount', 'cutscenes',
+          'visibility', 'plays', 'createdAt', 'updatedAt'
+        ])
+        && data.code is string
+        && isValidShareCode(data.code)
+        && data.code == code
+        && data.ownerUid is string
+        && data.ownerUid.size() >= 1
+        && data.ownerUid.size() <= 128
+        && data.ownerUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.authorName is string
+        && data.authorName.size() >= 1
+        && data.authorName.size() <= 40
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 44
+        && data.startRoomId is string
+        && data.startRoomId.size() >= 1
+        && data.startRoomId.size() <= 64
+        && data.startZone is int
+        && data.startZone >= 0
+        && data.startZone <= 5
+        && isValidAbilities(data.startAbilities)
+        && data.roomCount is int
+        && data.roomCount >= 1
+        && data.roomCount <= 120
+        && isValidCutscenesList(data.cutscenes)
+        && data.visibility is string
+        && data.visibility in ['public', 'unlisted']
+        && data.plays is int
+        && data.plays >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSharedWorldRoom(data, roomKey) {
+      return data.keys().hasAll([
+          'roomKey', 'roomId', 'ownerUid', 'name', 'hint',
+          'zone', 'cols', 'rows', 'worldCol', 'worldRow',
+          'abilities', 'tilesRows', 'wiresRows', 'rotationsRows',
+          'entities', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'roomKey', 'roomId', 'ownerUid', 'name', 'hint',
+          'zone', 'cols', 'rows', 'worldCol', 'worldRow',
+          'abilities', 'tilesRows', 'wiresRows', 'rotationsRows',
+          'entities', 'updatedAt'
+        ])
+        && data.roomKey is string
+        && isValidRoomKey(data.roomKey)
+        && data.roomKey == roomKey
+        && data.roomId is string
+        && data.roomId.size() >= 1
+        && data.roomId.size() <= 64
+        && data.ownerUid is string
+        && data.ownerUid.size() >= 1
+        && data.ownerUid.size() <= 128
+        && data.ownerUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 42
+        && data.hint is string
+        && data.hint.size() <= 180
+        && data.zone is int
+        && data.zone >= 0
+        && data.zone <= 5
+        && data.cols is int
+        && data.cols >= 12
+        && data.cols <= 96
+        && data.rows is int
+        && data.rows >= 10
+        && data.rows <= 36
+        && data.worldCol is int
+        && data.worldCol >= -5000
+        && data.worldCol <= 5000
+        && data.worldRow is int
+        && data.worldRow >= -5000
+        && data.worldRow <= 5000
+        && isValidAbilities(data.abilities)
+        && isValidGridList(data.tilesRows, data.rows)
+        && isValidGridList(data.wiresRows, data.rows)
+        && isValidGridList(data.rotationsRows, data.rows)
+        && isValidEntitiesList(data.entities)
+        && data.updatedAt is timestamp;
+    }
+
+    match /sharedWorlds/{code} {
+      // Anyone with a valid 6-character code can load and play the shared world
+      allow get: if isValidShareCode(code);
+
+      // Community browser queries may only list explicitly public worlds
+      allow list: if existing().visibility == 'public';
+
+      // Publishing requires a verified Google account matching ownerUid
+      allow create: if isVerifiedUser()
+        && isValidShareCode(code)
+        && isValidSharedWorld(incoming(), code)
+        && incoming().ownerUid == request.auth.uid
+        && incoming().plays == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      // Action-based update: creator edits OR atomic +1 play count by a verified user
+      allow update: if isVerifiedUser()
+        && isValidShareCode(code)
+        && isValidSharedWorld(incoming(), code)
+        && incoming().updatedAt == request.time
+        && (
+          (
+            existing().ownerUid == request.auth.uid
+            && incoming().ownerUid == existing().ownerUid
+            && incoming().code == existing().code
+            && incoming().createdAt == existing().createdAt
+            && incoming().plays == existing().plays
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'authorName', 'name', 'startRoomId', 'startZone',
+              'startAbilities', 'roomCount', 'cutscenes', 'visibility', 'updatedAt'
+            ])
+          )
+          ||
+          (
+            incoming().plays == existing().plays + 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['plays', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidShareCode(code)
+        && existing().ownerUid == request.auth.uid;
+
+      match /rooms/{roomKey} {
+        // Anyone with the parent world's valid 6-character code can load its rooms
+        allow get: if isValidShareCode(code)
+          && isValidRoomKey(roomKey)
+          && exists(/databases/$(database)/documents/sharedWorlds/$(code));
+
+        allow list: if isValidShareCode(code)
+          && exists(/databases/$(database)/documents/sharedWorlds/$(code));
+
+        // Master Gate: writing or deleting a room requires being the verified owner of the parent world
+        allow create: if isVerifiedUser()
+          && isValidShareCode(code)
+          && isValidRoomKey(roomKey)
+          && isValidSharedWorldRoom(incoming(), roomKey)
+          && incoming().ownerUid == request.auth.uid
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/sharedWorlds/$(code))
+          && get(/databases/$(database)/documents/sharedWorlds/$(code)).data.ownerUid == request.auth.uid;
+
+        allow update: if isVerifiedUser()
+          && isValidShareCode(code)
+          && isValidRoomKey(roomKey)
+          && isValidSharedWorldRoom(incoming(), roomKey)
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().ownerUid == request.auth.uid
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/sharedWorlds/$(code))
+          && get(/databases/$(database)/documents/sharedWorlds/$(code)).data.ownerUid == request.auth.uid;
+
+        allow delete: if isVerifiedUser()
+          && isValidShareCode(code)
+          && isValidRoomKey(roomKey)
+          && existing().ownerUid == request.auth.uid
+          && exists(/databases/$(database)/documents/sharedWorlds/$(code))
+          && get(/databases/$(database)/documents/sharedWorlds/$(code)).data.ownerUid == request.auth.uid;
+      }
+    }
+  }
+}

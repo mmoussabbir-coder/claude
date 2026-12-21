@@ -6,7 +6,7 @@ import type { GameSimulation, EnemyEntity } from '../../simulation';
 import { clamp } from '../helpers';
 
 export function updateManta(this: GameSimulation, e: EnemyEntity, dt: number, _isAlerted: boolean): boolean {
-  const p = this.player;
+  const p = this.nearestLivingPlayer(e.x, e.y);
   // Unit H-12: Basin Hunter — Swim -> Lock (dashed parabola) -> Breach -> Cooling (open cyan core!)
   const dx = p.x - e.x;
   const dy = p.y - e.y;

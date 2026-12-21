@@ -2,7 +2,7 @@
 // Methods of GameSimulation, attached to its prototype in ../simulation.ts.
 
 import { TILE_SIZE, TileType } from '../types';
-import type { GameSimulation, ParticleKind } from '../simulation';
+import type { GameSimulation, ParticleKind, PlayerState } from '../simulation';
 import { MAX_PARTICLES } from '../simulation';
 import { clamp } from './helpers';
 
@@ -122,9 +122,10 @@ export function addShockwave(this: GameSimulation, x: number, y: number, maxR: n
   this.shockwaves.push({ x, y, r: 8, maxR, color, speed, alpha: 0.95 });
 }
 
-export function applySquash(this: GameSimulation, sx: number, sy: number): void {
-  this.player.sx = sx;
-  this.player.sy = sy;
+export function applySquash(this: GameSimulation, sx: number, sy: number, target?: PlayerState): void {
+  const p = target ?? this.player;
+  p.sx = sx;
+  p.sy = sy;
 }
 
 export function emitBlockSparks(this: GameSimulation, x: number, y: number, color = '#38f9d7'): void {
@@ -135,20 +136,21 @@ export function emitBlockSparks(this: GameSimulation, x: number, y: number, colo
   }
 }
 
-export function resetAntenna(this: GameSimulation): void {
-  this.player.antenna = [];
+export function resetAntenna(this: GameSimulation, target?: PlayerState): void {
+  const p = target ?? this.player;
+  p.antenna = [];
   for (let i = 0; i < 4; i++) {
-    this.player.antenna.push({
-      x: this.player.x - i * 5,
-      y: this.player.y - 22 - i * 4,
-      ox: this.player.x - i * 5,
-      oy: this.player.y - 22 - i * 4,
+    p.antenna.push({
+      x: p.x - i * 5,
+      y: p.y - 22 - i * 4,
+      ox: p.x - i * 5,
+      oy: p.y - 22 - i * 4,
     });
   }
 }
 
-export function updateVerletAntenna(this: GameSimulation, dt: number): void {
-  const p = this.player;
+export function updateVerletAntenna(this: GameSimulation, dt: number, target?: PlayerState): void {
+  const p = target ?? this.player;
   const ax = p.x - p.facing * 6;
   const ay = p.y - p.visualFlip * (p.h * 0.45);
   const nodes = p.antenna;
@@ -214,34 +216,35 @@ export function updateVisualFX(this: GameSimulation, dt: number): void {
     pt.y += pt.vy * dt;
     pt.rot += pt.vrot * dt;
   }
+  const safeDt = Math.max(0, dt);
   for (let i = this.shockwaves.length - 1; i >= 0; i--) {
     const sw = this.shockwaves[i];
-    sw.r += sw.speed * dt;
-    sw.alpha = Math.max(0, 1 - sw.r / sw.maxR);
+    sw.r = Math.max(0, sw.r + sw.speed * safeDt);
+    sw.alpha = Math.max(0, 1 - sw.r / Math.max(1, sw.maxR));
     if (sw.r >= sw.maxR) this.shockwaves.splice(i, 1);
   }
   for (let i = this.afterimages.length - 1; i >= 0; i--) {
-    this.afterimages[i].alpha -= dt * 3.8;
+    this.afterimages[i].alpha -= safeDt * 3.8;
     if (this.afterimages[i].alpha <= 0) this.afterimages.splice(i, 1);
   }
 
   // Floating score / status popups
   for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
     const ft = this.floatingTexts[i];
-    ft.life -= dt;
+    ft.life -= safeDt;
     if (ft.life <= 0) {
       this.floatingTexts.splice(i, 1);
       continue;
     }
-    ft.y += ft.vy * dt;
-    ft.vy *= Math.pow(0.92, dt * 60);
+    ft.y += ft.vy * safeDt;
+    ft.vy *= Math.pow(0.92, safeDt * 60);
   }
 
   // Water splash rings
   for (let i = this.waterSplashes.length - 1; i >= 0; i--) {
     const ws = this.waterSplashes[i];
-    ws.r += 110 * dt;
-    ws.alpha = Math.max(0, 1 - ws.r / ws.maxR);
+    ws.r = Math.max(0, ws.r + 110 * safeDt);
+    ws.alpha = Math.max(0, 1 - ws.r / Math.max(1, ws.maxR));
     if (ws.r >= ws.maxR) this.waterSplashes.splice(i, 1);
   }
 
@@ -408,15 +411,16 @@ export function updateVisualFX(this: GameSimulation, dt: number): void {
     }
   }
 
-  // Smooth pickup swoop animations toward Nova
+  // Smooth pickup swoop animations toward nearest living Nova
   for (let i = this.pickupBurstAnims.length - 1; i >= 0; i--) {
     const pb = this.pickupBurstAnims[i];
     pb.t += dt;
     const u = clamp(pb.t / pb.dur, 0, 1);
     const ease = u * u * (3 - 2 * u);
     const arcLift = Math.sin(u * Math.PI) * 24;
-    pb.x = pb.startX + (this.player.x - pb.startX) * ease;
-    pb.y = pb.startY + (this.player.y - pb.startY) * ease - arcLift;
+    const tgtP = this.nearestLivingPlayer(pb.startX, pb.startY);
+    pb.x = pb.startX + (tgtP.x - pb.startX) * ease;
+    pb.y = pb.startY + (tgtP.y - pb.startY) * ease - arcLift;
     if (u >= 1) this.pickupBurstAnims.splice(i, 1);
   }
 

@@ -32,7 +32,27 @@ import {
   Sparkles,
   MousePointer,
   Trash2,
+  Share2,
+  Users,
+  Gamepad2,
 } from 'lucide-react';
+import { ShareLevelModal } from './ShareLevelModal';
+import { EditorQuickHub } from './EditorQuickHub';
+import { MultiplayerJoinModal, MP_COLOR_PALETTE, type MultiplayerLaunchConfig } from './MultiplayerJoinModal';
+import type { KeyboardLayout, PadFamily } from '../game/controls';
+import {
+  EditorPadCursor,
+  computeAutoPan,
+  cycleEditorTool,
+  cycleHubTab,
+  cyclePaletteIndex,
+  editorPadHintLabels,
+  nextEditorZoom,
+  pollBrowserEditorGamepad,
+  type EditorHubTab,
+  type EditorPadMode,
+} from '../game/editorGamepad';
+import { PadMenuNavigator } from '../game/padMenu';
 import { staleRoomEditsOf, worldContentPrint } from '../game/roomEdits';
 import {
   buildPortalNetwork,
@@ -115,14 +135,25 @@ interface LevelEditorProps {
   initialLevel: LevelData;
   customLevels: LevelData[];
   onSaveLevel: (level: LevelData) => LevelData;
-  onPlayTest: (level: LevelData) => void;
+  onPlayTest: (
+    level: LevelData,
+    mpTest?: { mode: 'coop' | 'race'; count?: number; slots?: MultiplayerLaunchConfig['slots']; solidPlayers: boolean; chainedPlayers?: boolean }
+  ) => void;
   onExitEditor: () => void;
   onUpdateWorkingLevel: (level: LevelData) => void;
   initialWorld?: WorldData;
   initialStudioTab?: 'room' | 'atlas';
   onSaveWorld?: (world: WorldData) => WorldData;
   onUpdateWorkingWorld?: (world: WorldData) => void;
-  onPlayWorldFromRoom?: (world: WorldData, roomId: string) => void;
+  onPlayWorldFromRoom?: (
+    world: WorldData,
+    roomId: string,
+    mpTest?: { mode: 'coop' | 'race'; count?: number; slots?: MultiplayerLaunchConfig['slots']; solidPlayers: boolean; chainedPlayers?: boolean }
+  ) => void;
+  onPlaySharedWorld?: (world: WorldData) => void;
+  onImportSharedWorld?: (world: WorldData) => void;
+  keyboardLayout?: KeyboardLayout;
+  initialMpConfig?: MultiplayerLaunchConfig;
   /** Editing the campaign itself: saving keeps your room edits, and a room can go back to the game's version. */
   campaignMode?: boolean;
   /** Campaign mode: forgets your edits of a room and returns the campaign as the game builds it. */
@@ -320,6 +351,12 @@ const PaletteIcon: React.FC<{ item: PaletteItem }> = ({ item }) => {
         <>
           <rect x="8" y="6" width="12" height="16" rx="4" fill="#e6f2ff" />
           <rect x="11" y="9" width="7" height="4" rx="1" fill={c} />
+        </>
+      )}
+      {item.id === 'ent_spawn_slot' && (
+        <>
+          <rect x="6" y="5" width="16" height="18" rx="4" fill="none" stroke={c} strokeWidth="1.8" strokeDasharray="3 2" />
+          <text x="14" y="17.5" textAnchor="middle" fill={c} fontSize="9" fontWeight="700" fontFamily="monospace">P+</text>
         </>
       )}
       {item.id === 'ent_exit' && (
@@ -653,6 +690,10 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
   onSaveWorld,
   onUpdateWorkingWorld,
   onPlayWorldFromRoom,
+  onPlaySharedWorld,
+  onImportSharedWorld,
+  keyboardLayout = 'azerty',
+  initialMpConfig,
   campaignMode = false,
   onRestoreRoom,
   onAutosaveWorld,
@@ -688,6 +729,27 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
   const [showGrid, setShowGrid] = useState(true);
   const [showWiring, setShowWiring] = useState(true);
   const [showLighting, setShowLighting] = useState(false);
+  const [showMpPreview, setShowMpPreview] = useState(false);
+  const [mpTestMode, setMpTestMode] = useState<'coop' | 'race'>(initialMpConfig?.mode ?? 'coop');
+  const [mpTestSolid, setMpTestSolid] = useState(initialMpConfig?.solidPlayers ?? false);
+  const [mpTestChained, setMpTestChained] = useState(Boolean(initialMpConfig?.chainedPlayers));
+  const [mpLobbyOpen, setMpLobbyOpen] = useState(false);
+  const [mpLobbyScope, setMpLobbyScope] = useState<'room' | 'world'>('room');
+  const [mpLobbyRoomId, setMpLobbyRoomId] = useState<string>(initialLevel.id);
+  const [mpDraftConfig, setMpDraftConfig] = useState<MultiplayerLaunchConfig>(() =>
+    initialMpConfig && initialMpConfig.slots.length >= 2
+      ? initialMpConfig
+      : {
+          mode: 'coop',
+          solidPlayers: false,
+          chainedPlayers: false,
+          chapterIndex: 1,
+          slots: [
+            { index: 0, colorHex: MP_COLOR_PALETTE[0].hex, inputKind: 'kbd_p1' },
+            { index: 1, colorHex: MP_COLOR_PALETTE[1].hex, inputKind: 'kbd_p2' },
+          ],
+        }
+  );
   const [zoom, setZoom] = useState(0.82);
 
   const [resizeCols, setResizeCols] = useState(level.cols);
@@ -696,6 +758,8 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
   const [resizeAsk, setResizeAsk] = useState<{ x: 'left' | 'right'; y: 'top' | 'bottom' } | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [jsonModalOpen, setJsonModalOpen] = useState(false);
+  const [shareModalOpen, setShareModalOpen] = useState(false);
+  const [shareDefaultTarget, setShareDefaultTarget] = useState<'level' | 'world'>('level');
   const [jsonText, setJsonText] = useState('');
   const [jsonError, setJsonError] = useState<string | null>(null);
 
@@ -712,6 +776,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
   const showGridRef = useRef(showGrid);
   const showWiringRef = useRef(showWiring);
   const showLightingRef = useRef(showLighting);
+  const showMpPreviewRef = useRef(showMpPreview);
   const selectedItemRef = useRef<PaletteItem | null>(null);
   const [selectedCell, setSelectedCell] = useState<{ col: number; row: number } | null>(null);
   const selectedCellRef = useRef<{ col: number; row: number } | null>(null);
@@ -731,6 +796,33 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
   const brushRotationRef = useRef<Rotation>(brushRotation);
   const toolRef = useRef<EditorTool>(tool);
   const rectDragRef = useRef<{ c0: number; r0: number; c1: number; r1: number } | null>(null);
+  const [padConnected, setPadConnected] = useState(false);
+  const [padFamily, setPadFamily] = useState<PadFamily>('xbox');
+  const [padMode, setPadMode] = useState<EditorPadMode>('canvas');
+  const [hubTab, setHubTab] = useState<EditorHubTab>('blocks');
+  const [recentItemIds, setRecentItemIds] = useState<string[]>([
+    'tile_solid',
+    'tile_thin_solid',
+    'tile_oneway',
+    'tile_bounce',
+    'tile_portal',
+    'tile_spike',
+  ]);
+  const padModeRef = useRef<EditorPadMode>('canvas');
+  const hubTabRef = useRef<EditorHubTab>('blocks');
+  const categoryRef = useRef<PaletteCategory>(category);
+  const padCursorActiveRef = useRef(false);
+  const padCursorRef = useRef(new EditorPadCursor());
+  const padMenuRef = useRef<PadMenuNavigator | null>(null);
+  const padButtonsRef = useRef<boolean[]>([]);
+  const padDragRef = useRef<'none' | 'paint' | 'erase'>('none');
+  const padDragBtnRef = useRef<'paint' | 'erase' | null>(null);
+  const padWorkingLevelRef = useRef<LevelData | null>(null);
+  const padModalOpenRef = useRef(false);
+  padModalOpenRef.current = jsonModalOpen || shareModalOpen || mpLobbyOpen;
+  useEffect(() => { padModeRef.current = padMode; }, [padMode]);
+  useEffect(() => { hubTabRef.current = hubTab; }, [hubTab]);
+  useEffect(() => { categoryRef.current = category; }, [category]);
 
   const dragStateRef = useRef<{
     active: boolean;
@@ -937,6 +1029,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
   useEffect(() => { showGridRef.current = showGrid; }, [showGrid]);
   useEffect(() => { showWiringRef.current = showWiring; }, [showWiring]);
   useEffect(() => { showLightingRef.current = showLighting; }, [showLighting]);
+  useEffect(() => { showMpPreviewRef.current = showMpPreview; }, [showMpPreview]);
   useEffect(() => { selectedItemRef.current = selectedItem; }, [selectedItem]);
   useEffect(() => { studioViewRef.current = studioView; }, [studioView]);
   useEffect(() => { brushRotationRef.current = brushRotation; }, [brushRotation]);
@@ -983,6 +1076,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
     setSelectedId(item.id);
     setSelectedCell(null);
     setBrushPanelDismissed(false);
+    setRecentItemIds((prev) => [item.id, ...prev.filter((id) => id !== item.id)].slice(0, 6));
     if (item.entityKind === 'plat_h') {
       setBrushMoveDist(1.3);
       setBrushMoveSpeed(1.15);
@@ -1154,6 +1248,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
           showGrid: showGridRef.current,
           showWiring: showWiringRef.current,
           showLighting: showLightingRef.current,
+          showMpPreview: showMpPreviewRef.current,
           hoverCol: hoverRef.current.col,
           hoverRow: hoverRef.current.row,
           selectedCell: selectedCellRef.current,
@@ -1166,6 +1261,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
           worldRow: worldOriginRef.current?.worldRow,
           edgeNeighbors: worldNeighborsRef.current,
           portalTargets: portalTargetsRef.current,
+          padCursorActive: padCursorActiveRef.current && padModeRef.current === 'canvas' && studioViewRef.current === 'room',
         },
         viewW,
         viewH,
@@ -1414,6 +1510,8 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const cell = screenToTile(e.clientX, e.clientY);
+    padCursorActiveRef.current = false;
+    padCursorRef.current.syncCell(cell.col, cell.row);
     updateHoverCell(cell);
 
     const drag = dragStateRef.current;
@@ -1565,10 +1663,612 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
   const handlePlayTestClick = () => {
     if (hasErrors) {
       const firstErr = validationIssues.find((i) => i.severity === 'error');
-      flashNotice(`Cannot Play Test: ${firstErr?.message ?? 'Fix level errors first.'}`);
+      flashNotice(`Test impossible : ${firstErr?.message ?? 'Corrige les erreurs du niveau.'}`);
       return;
     }
     onPlayTest(level);
+  };
+
+  // Fresh callback bag so the gamepad polling loop always reads up-to-date editor state without re-mounting.
+  const padActionsRef = useRef<{
+    selectedItem: PaletteItem;
+    brushValue: number;
+    allowBorder: boolean;
+    fitView: () => void;
+    commitLevel: (next: LevelData) => void;
+    flashNotice: (msg: string) => void;
+    getBrushOverrides: (item: PaletteItem) => Partial<PlacedEntity> | undefined;
+    playtest: () => void;
+    applyEyedropper: (col: number, row: number) => void;
+    applyRotateAt: (col: number, row: number) => void;
+    cycleItem: (step: number) => void;
+    cycleTool: () => void;
+    rotateBrush: () => void;
+    undo: () => void;
+    redo: () => void;
+    cycleZoom: () => void;
+    closeInspector: () => void;
+    openInspector: (col: number, row: number) => void;
+    stepRoom: (dir: -1 | 1) => void;
+  }>({
+    selectedItem,
+    brushValue,
+    allowBorder: Boolean(workingWorld),
+    fitView,
+    commitLevel,
+    flashNotice,
+    getBrushOverrides: getBrushEntityOverrides,
+    playtest: handlePlayTestClick,
+    applyEyedropper: () => {},
+    applyRotateAt: () => {},
+    cycleItem: () => {},
+    cycleTool: () => {},
+    rotateBrush: () => {},
+    undo: () => {},
+    redo: () => {},
+    cycleZoom: () => {},
+    closeInspector: () => {},
+    openInspector: () => {},
+    stepRoom: () => {},
+  });
+
+  padActionsRef.current = {
+    selectedItem,
+    brushValue,
+    allowBorder: Boolean(workingWorld),
+    fitView,
+    commitLevel,
+    flashNotice,
+    getBrushOverrides: getBrushEntityOverrides,
+    playtest: handlePlayTestClick,
+    applyEyedropper: (col, row) => {
+      const picked = pickPaletteIdAt(levelRef.current, col, row, PALETTE_ITEMS);
+      if (!picked) {
+        flashNotice('Rien à prélever sur cette case');
+        return;
+      }
+      setSelectedId(picked);
+      const item = PALETTE_ITEMS.find((p) => p.id === picked);
+      if (item) setCategory(item.category);
+      const pickedEnt = levelRef.current.entities.find((ent) => ent.col === col && ent.row === row);
+      if (pickedEnt?.rotation !== undefined) setBrushRotation(pickedEnt.rotation);
+      else if (item?.rotatable) {
+        const rot = ((levelRef.current.rotations?.[row]?.[col] ?? 0) & 3) as Rotation;
+        setBrushRotation(rot);
+      }
+      setSelectedCell(null);
+      setBrushPanelDismissed(false);
+      setTool('brush');
+      audioEngine.uiClick(true);
+      flashNotice(`Pipette : ${item?.label ?? picked}`);
+    },
+    applyRotateAt: (col, row) => {
+      const res = rotateCellAt(levelRef.current, col, row, Boolean(workingWorldRef.current));
+      if (res.rotated) {
+        commitLevel(res.level);
+        cacheVersionRef.current += 1;
+        audioEngine.tubeRotate();
+        flashNotice(`Pivoté : ${res.label}`);
+      } else {
+        flashNotice('Case non pivotable');
+      }
+    },
+    cycleItem: (step) => {
+      const curIdx = PALETTE_ITEMS.findIndex((p) => p.id === selectedItemRef.current?.id);
+      const nextItem = PALETTE_ITEMS[cyclePaletteIndex(curIdx, PALETTE_ITEMS.length, step)];
+      if (!nextItem) return;
+      selectPaletteItem(nextItem);
+      setCategory(nextItem.category);
+      audioEngine.uiHover();
+      flashNotice(nextItem.label);
+    },
+    cycleTool: () => {
+      const nextTool = cycleEditorTool(toolRef.current, 1);
+      setTool(nextTool);
+      audioEngine.uiClick(false);
+      const labels: Record<EditorTool, string> = {
+        brush: 'Outil : Pinceau',
+        erase: 'Outil : Gomme',
+        rect: 'Outil : Rectangle',
+        fill: 'Outil : Remplissage',
+        select: 'Outil : Sélection',
+        rotate: 'Outil : Pivoter',
+        eyedropper: 'Outil : Pipette',
+      };
+      flashNotice(labels[nextTool]);
+    },
+    rotateBrush: () => {
+      audioEngine.init();
+      audioEngine.tubeRotate();
+      setBrushRotation((r) => {
+        const nr = (((r + 1) & 3) as Rotation);
+        flashNotice(`Angle : ${nr * 90}°`);
+        return nr;
+      });
+    },
+    undo: () => {
+      setHistory((h) => undoHistory(h));
+      audioEngine.editorErase();
+      flashNotice('Annulé');
+    },
+    redo: () => {
+      setHistory((h) => redoHistory(h));
+      audioEngine.editorPlace();
+      flashNotice('Rétabli');
+    },
+    cycleZoom: () => {
+      const vp = viewportRef.current;
+      const worldW = levelRef.current.cols * TILE_SIZE;
+      const worldH = levelRef.current.rows * TILE_SIZE;
+      const fitZ = vp
+        ? Math.max(0.45, Math.min(1.15, Math.min((vp.clientWidth - 48) / worldW, (vp.clientHeight - 48) / worldH)))
+        : 0.78;
+      const nextZ = nextEditorZoom(zoomRef.current, fitZ);
+      setZoom(nextZ);
+      audioEngine.uiClick(false);
+      flashNotice(`Zoom : ${Math.round(nextZ * 100)}%`);
+    },
+    closeInspector: () => setSelectedCell(null),
+    openInspector: (col, row) => setSelectedCell({ col, row }),
+    stepRoom: (dir) => {
+      const w = workingWorldRef.current;
+      if (!w) return;
+      const nav = roomNavigation(w, levelRef.current.id);
+      const target = dir < 0 ? nav.prev : nav.next;
+      if (!target) {
+        flashNotice(dir < 0 ? 'Première salle du monde' : 'Dernière salle du monde');
+        return;
+      }
+      loadRoomIntoEditor(w, target.roomId, true);
+      audioEngine.init();
+      audioEngine.uiClick(false);
+      const short = target.name.includes('—') ? target.name.split('—').slice(1).join('—').trim() : target.name;
+      flashNotice(`Salle : ${short}`);
+    },
+  };
+
+  // Dedicated gamepad polling loop for the Level Editor (runs smoothly at 60Hz when a pad is connected).
+  useEffect(() => {
+    let raf = 0;
+    let timer = 0;
+    let disposed = false;
+    let lastNow = performance.now();
+    let prevConnected = false;
+    let prevFamily: PadFamily = 'xbox';
+    // Ignore any button still held from the screen that opened the editor (prevents accidental Back/Exit click!)
+    let primed = false;
+
+    const finishPadStroke = () => {
+      if (padDragRef.current !== 'none' && padWorkingLevelRef.current) {
+        const finished = padWorkingLevelRef.current;
+        padWorkingLevelRef.current = null;
+        padDragRef.current = 'none';
+        padDragBtnRef.current = null;
+        dragStateRef.current.workingLevel = null;
+        padActionsRef.current.commitLevel(finished);
+      } else {
+        padDragRef.current = 'none';
+        padDragBtnRef.current = null;
+        padWorkingLevelRef.current = null;
+      }
+    };
+
+    const schedule = (ms: number) => {
+      if (disposed) return;
+      if (ms > 0) {
+        timer = window.setTimeout(() => {
+          if (!disposed) raf = requestAnimationFrame(tick);
+        }, ms);
+      } else {
+        raf = requestAnimationFrame(tick);
+      }
+    };
+
+    const tick = (now: number) => {
+      if (disposed) return;
+      const dt = Math.max(0, Math.min(0.1, (now - lastNow) / 1000));
+      lastNow = now;
+
+      const pad = pollBrowserEditorGamepad(padButtonsRef.current);
+      padButtonsRef.current = pad.nextButtons;
+
+      if (pad.connected !== prevConnected) {
+        prevConnected = pad.connected;
+        setPadConnected(pad.connected);
+        if (pad.connected) {
+          padCursorActiveRef.current = true;
+          const cur = levelRef.current;
+          if (hoverRef.current.col < 0) {
+            const startC = Math.max(1, Math.floor(cur.cols / 2));
+            const startR = Math.max(1, Math.floor(cur.rows / 2));
+            padCursorRef.current.syncCell(startC, startR);
+            updateHoverCell({ col: startC, row: startR });
+          }
+        }
+      }
+      if (pad.connected && pad.family !== prevFamily) {
+        prevFamily = pad.family;
+        setPadFamily(pad.family);
+      }
+
+      if (!pad.connected) {
+        primed = false;
+        finishPadStroke();
+        padMenuRef.current?.reset();
+        schedule(220);
+        return;
+      }
+
+      // First connected frame after entering the editor: absorb currently held buttons so no edge fires!
+      if (!primed) {
+        primed = true;
+        schedule(0);
+        return;
+      }
+
+      const acts = padActionsRef.current;
+      const inHub = !padModalOpenRef.current && studioViewRef.current === 'room' && padModeRef.current === 'hub';
+      const inMenu =
+        padModalOpenRef.current ||
+        studioViewRef.current === 'atlas' ||
+        padModeRef.current === 'menu' ||
+        inHub;
+
+      // View / Share opens/closes the unified Quick Hub (directly on Salles & Mondes when a world is open!)
+      if (pad.toggleModeEdge && !padModalOpenRef.current && studioViewRef.current === 'room') {
+        finishPadStroke();
+        const nextMode: EditorPadMode = padModeRef.current === 'canvas' ? 'hub' : 'canvas';
+        if (nextMode === 'hub' && workingWorldRef.current) {
+          hubTabRef.current = 'worlds';
+          setHubTab('worlds');
+        }
+        padModeRef.current = nextMode;
+        setPadMode(nextMode);
+        audioEngine.init();
+        audioEngine.uiClick(true);
+        if (nextMode === 'canvas') {
+          padMenuRef.current?.reset();
+          padCursorActiveRef.current = true;
+        }
+        schedule(0);
+        return;
+      }
+
+      if (inMenu) {
+        finishPadStroke();
+        const nav = (padMenuRef.current ??= new PadMenuNavigator());
+
+        // Inside the Quick Hub: LB/RB switch tab, LT/RT switch block category (on Blocs) or step Prev/Next room (other tabs), B/View close back to canvas
+        if (inHub) {
+          if (pad.prevItemEdge || pad.nextItemEdge) {
+            const nextTab = cycleHubTab(hubTabRef.current, pad.nextItemEdge ? 1 : -1);
+            hubTabRef.current = nextTab;
+            setHubTab(nextTab);
+            nav.reset();
+            schedule(0);
+            return;
+          }
+          if (pad.undoEdge || pad.redoEdge) {
+            if (hubTabRef.current === 'blocks') {
+              const curCatIdx = CATEGORIES.findIndex((c) => c.id === categoryRef.current);
+              const nextCat = CATEGORIES[cyclePaletteIndex(curCatIdx, CATEGORIES.length, pad.redoEdge ? 1 : -1)];
+              if (nextCat) {
+                categoryRef.current = nextCat.id;
+                setCategory(nextCat.id);
+                nav.reset();
+              }
+            } else if (workingWorldRef.current) {
+              acts.stepRoom(pad.redoEdge ? 1 : -1);
+              nav.reset();
+            }
+            schedule(0);
+            return;
+          }
+          if (pad.eraseEdge) {
+            padModeRef.current = 'canvas';
+            setPadMode('canvas');
+            padCursorActiveRef.current = true;
+            nav.reset();
+            audioEngine.uiClick(false);
+            schedule(0);
+            return;
+          }
+          if (pad.playtestEdge) {
+            padModeRef.current = 'canvas';
+            setPadMode('canvas');
+            acts.playtest();
+            schedule(0);
+            return;
+          }
+        } else if (pad.eraseEdge && !padModalOpenRef.current && studioViewRef.current === 'room') {
+          padModeRef.current = 'canvas';
+          setPadMode('canvas');
+          padCursorActiveRef.current = true;
+          nav.reset();
+          audioEngine.uiClick(false);
+          acts.flashNotice('Manette : Mode Curseur');
+          schedule(0);
+          return;
+        }
+        // In Atlas view (no modal open): LB/RB or LT/RT directly jumps Previous / Next room!
+        if (
+          studioViewRef.current === 'atlas' &&
+          !padModalOpenRef.current &&
+          (pad.prevItemEdge || pad.nextItemEdge || pad.undoEdge || pad.redoEdge)
+        ) {
+          const dir = pad.nextItemEdge || pad.redoEdge ? 'next' : 'prev';
+          const btn = document.querySelector<HTMLButtonElement>(`[data-atlas-room-nav="${dir}"]`);
+          if (btn && !btn.disabled) {
+            btn.click();
+            audioEngine.init();
+            audioEngine.uiClick(false);
+          }
+          schedule(0);
+          return;
+        }
+        if (pad.playtestEdge && !padModalOpenRef.current && studioViewRef.current === 'room') {
+          acts.playtest();
+          schedule(0);
+          return;
+        }
+        // In Atlas view with no dialog open, do NOT let B accidentally exit back to Title screen!
+        const safeBack = studioViewRef.current === 'atlas' && !padModalOpenRef.current ? false : pad.eraseEdge;
+        nav.update(
+          {
+            up: pad.dpadUp || pad.ly < -0.45,
+            down: pad.dpadDown || pad.ly > 0.45,
+            left: pad.dpadLeft || pad.lx < -0.45,
+            right: pad.dpadRight || pad.lx > 0.45,
+            confirm: pad.paintEdge,
+            back: safeBack,
+          },
+          now
+        );
+        schedule(0);
+        return;
+      }
+
+      // Canvas cursor mode
+      padMenuRef.current?.reset();
+      if (pad.active) padCursorActiveRef.current = true;
+
+      const curLevel = levelRef.current;
+      const step = padCursorRef.current.step(pad, dt, now, curLevel.cols, curLevel.rows, zoomRef.current);
+
+      if (step.panDx !== 0 || step.panDy !== 0) {
+        camRef.current.x += step.panDx;
+        camRef.current.y += step.panDy;
+      }
+
+      if (step.moved) {
+        updateHoverCell({ col: step.col, row: step.row });
+        const vp = viewportRef.current;
+        if (vp) {
+          const p = computeAutoPan(
+            step.col,
+            step.row,
+            TILE_SIZE,
+            camRef.current.x,
+            camRef.current.y,
+            vp.clientWidth,
+            vp.clientHeight,
+            zoomRef.current
+          );
+          camRef.current.x = p.camX;
+          camRef.current.y = p.camY;
+        }
+        if (rectDragRef.current) {
+          rectDragRef.current = { ...rectDragRef.current, c1: step.col, r1: step.row };
+        }
+      }
+
+      // Quick actions
+      if (pad.playtestEdge) {
+        finishPadStroke();
+        acts.playtest();
+        schedule(0);
+        return;
+      }
+      if (pad.rotateEdge) acts.rotateBrush();
+      // Y / △ opens the fast 2D Quick Palette Hub directly on the Blocs tab!
+      if (pad.toolCycleEdge) {
+        finishPadStroke();
+        hubTabRef.current = 'blocks';
+        setHubTab('blocks');
+        padModeRef.current = 'hub';
+        setPadMode('hub');
+        audioEngine.init();
+        audioEngine.uiClick(true);
+        schedule(0);
+        return;
+      }
+      // LB / RB quickly cycles the active drawing tool without leaving the canvas!
+      if (pad.prevItemEdge || pad.nextItemEdge) {
+        finishPadStroke();
+        const nextTool = cycleEditorTool(toolRef.current, pad.nextItemEdge ? 1 : -1);
+        setTool(nextTool);
+        audioEngine.uiClick(false);
+        const labels: Record<EditorTool, string> = {
+          brush: 'Outil : Pinceau',
+          erase: 'Outil : Gomme',
+          rect: 'Outil : Rectangle',
+          fill: 'Outil : Remplissage',
+          select: 'Outil : Sélection',
+          rotate: 'Outil : Pivoter',
+          eyedropper: 'Outil : Pipette',
+        };
+        acts.flashNotice(labels[nextTool]);
+      }
+      if (pad.undoEdge) {
+        finishPadStroke();
+        acts.undo();
+      }
+      if (pad.redoEdge) {
+        finishPadStroke();
+        acts.redo();
+      }
+      if (pad.zoomCycleEdge) acts.cycleZoom();
+      if (pad.eyedropEdge) acts.applyEyedropper(step.col, step.row);
+
+      // Erase button (B / ○): cancels rect/inspector first, else hold-to-erase single undoable stroke
+      if (pad.eraseEdge) {
+        if (rectDragRef.current) {
+          rectDragRef.current = null;
+          acts.flashNotice('Rectangle annulé');
+        } else if (selectedCellRef.current) {
+          acts.closeInspector();
+        } else {
+          audioEngine.init();
+          const next = eraseCellAt(curLevel, step.col, step.row, acts.allowBorder);
+          padWorkingLevelRef.current = next;
+          dragStateRef.current.workingLevel = next;
+          padDragRef.current = 'erase';
+          padDragBtnRef.current = 'erase';
+          cacheVersionRef.current += 1;
+          audioEngine.editorErase();
+        }
+      } else if (pad.eraseHeld && padDragBtnRef.current === 'erase' && step.moved && padWorkingLevelRef.current) {
+        eraseCellInPlace(padWorkingLevelRef.current, step.col, step.row, acts.allowBorder);
+        cacheVersionRef.current += 1;
+      } else if (!pad.eraseHeld && padDragBtnRef.current === 'erase') {
+        finishPadStroke();
+      }
+
+      // Paint / Apply tool button (A / ✕)
+      const activeTool = toolRef.current;
+      if (pad.paintEdge) {
+        audioEngine.init();
+        if (activeTool === 'erase') {
+          const next = eraseCellAt(curLevel, step.col, step.row, acts.allowBorder);
+          padWorkingLevelRef.current = next;
+          dragStateRef.current.workingLevel = next;
+          padDragRef.current = 'erase';
+          padDragBtnRef.current = 'paint';
+          cacheVersionRef.current += 1;
+          audioEngine.editorErase();
+        } else if (activeTool === 'select') {
+          acts.openInspector(step.col, step.row);
+        } else if (activeTool === 'rotate') {
+          acts.applyRotateAt(step.col, step.row);
+        } else if (activeTool === 'eyedropper') {
+          acts.applyEyedropper(step.col, step.row);
+        } else if (activeTool === 'fill') {
+          const filled = applyFloodFill(curLevel, step.col, step.row, acts.selectedItem, acts.brushValue, acts.allowBorder);
+          acts.commitLevel(filled);
+          audioEngine.editorPlace();
+        } else if (activeTool === 'rect') {
+          if (!rectDragRef.current) {
+            rectDragRef.current = { c0: step.col, r0: step.row, c1: step.col, r1: step.row };
+            acts.flashNotice('Rectangle : déplace puis rappuie pour remplir');
+          } else {
+            const { c0, r0 } = rectDragRef.current;
+            rectDragRef.current = null;
+            const next = applyRectFill(
+              curLevel,
+              c0,
+              r0,
+              step.col,
+              step.row,
+              acts.selectedItem,
+              acts.brushValue,
+              acts.allowBorder,
+              acts.getBrushOverrides(acts.selectedItem)
+            );
+            acts.commitLevel(next);
+            audioEngine.editorPlace();
+          }
+        } else {
+          const next = applyBrushAt(
+            curLevel,
+            step.col,
+            step.row,
+            acts.selectedItem,
+            acts.brushValue,
+            acts.allowBorder,
+            acts.getBrushOverrides(acts.selectedItem)
+          );
+          padWorkingLevelRef.current = next;
+          dragStateRef.current.workingLevel = next;
+          padDragRef.current = 'paint';
+          padDragBtnRef.current = 'paint';
+          cacheVersionRef.current += 1;
+          audioEngine.editorPlace();
+        }
+      } else if (pad.paintHeld && padDragBtnRef.current === 'paint' && step.moved && padWorkingLevelRef.current) {
+        if (padDragRef.current === 'paint') {
+          applyBrushInPlace(
+            padWorkingLevelRef.current,
+            step.col,
+            step.row,
+            acts.selectedItem,
+            acts.brushValue,
+            acts.allowBorder,
+            acts.getBrushOverrides(acts.selectedItem)
+          );
+          cacheVersionRef.current += 1;
+        } else if (padDragRef.current === 'erase') {
+          eraseCellInPlace(padWorkingLevelRef.current, step.col, step.row, acts.allowBorder);
+          cacheVersionRef.current += 1;
+        }
+      } else if (!pad.paintHeld && padDragBtnRef.current === 'paint') {
+        finishPadStroke();
+      }
+
+      schedule(0);
+    };
+
+    schedule(0);
+    return () => {
+      disposed = true;
+      cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
+      finishPadStroke();
+    };
+  }, []);
+
+  const openMpLobby = (scope: 'room' | 'world', roomId?: string) => {
+    setMpDraftConfig((prev) => ({
+      ...prev,
+      mode: mpTestMode,
+      solidPlayers: mpTestSolid,
+      chainedPlayers: mpTestChained,
+    }));
+    setMpLobbyScope(scope);
+    setMpLobbyRoomId(roomId ?? level.id);
+    setMpLobbyOpen(true);
+  };
+
+  const handleConfirmMpLobby = (cfg: MultiplayerLaunchConfig) => {
+    setMpDraftConfig(cfg);
+    setMpTestMode(cfg.mode);
+    setMpTestSolid(cfg.solidPlayers);
+    setMpTestChained(Boolean(cfg.chainedPlayers));
+    setMpLobbyOpen(false);
+    const payload = {
+      mode: cfg.mode,
+      slots: cfg.slots,
+      solidPlayers: cfg.solidPlayers,
+      chainedPlayers: Boolean(cfg.chainedPlayers),
+    };
+    if (mpLobbyScope === 'world' && workingWorld && onPlayWorldFromRoom) {
+      saveWorldNow(true);
+      onPlayWorldFromRoom(workingWorld, mpLobbyRoomId || workingWorld.startRoomId, payload);
+      return;
+    }
+    const blockingErrors = validationIssues.filter(
+      (i) => i.severity === 'error' && !(workingWorld && /spawn/i.test(i.message))
+    );
+    if (blockingErrors.length > 0) {
+      flashNotice(`Test Multi impossible : ${blockingErrors[0].message}`);
+      return;
+    }
+    onPlayTest(level, payload);
+  };
+
+  const openShareFor = (target: 'level' | 'world') => {
+    setShareDefaultTarget(target);
+    setMpLobbyOpen(false);
+    setShareModalOpen(true);
   };
 
   const specialLinks = useMemo(
@@ -1630,6 +2330,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
         <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
+            data-pad-skip-default="true"
             onClick={handleExitClick}
             className="inline-flex items-center gap-1 px-2 h-8 rounded-md bg-[#141c3b] border border-[#324078] text-[11px] font-display font-semibold uppercase tracking-wider text-[#c9d8f8] hover:border-[#8affc8] hover:text-white cursor-pointer whitespace-nowrap"
           >
@@ -1769,6 +2470,17 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
             >
               <Sun className="w-3.5 h-3.5" />
             </button>
+            <button
+              type="button"
+              aria-label="Aperçu Multijoueur"
+              title="Aperçu des spawns P1–P8 (multijoueur)"
+              onClick={() => setShowMpPreview((v) => !v)}
+              className={`h-8 px-1.5 flex items-center justify-center rounded-md border text-xs cursor-pointer ${
+                showMpPreview ? 'bg-[#172840] border-[#57d2ff] text-[#57d2ff]' : 'bg-[#121936] border-[#2c3769] text-[#8d9ec9]'
+              }`}
+            >
+              <Users className="w-3.5 h-3.5" />
+            </button>
           </div>
 
           <div className="hidden 2xl:flex items-center gap-1">
@@ -1813,6 +2525,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
           {workingWorld && (
             <button
               type="button"
+              data-start={studioView === 'atlas' ? 'true' : undefined}
               onClick={() => setStudioView((v) => (v === 'atlas' ? 'room' : 'atlas'))}
               className={`inline-flex items-center gap-1 px-2 h-8 rounded-md border text-[11px] font-display font-bold uppercase tracking-wider cursor-pointer whitespace-nowrap ${
                 studioView === 'atlas'
@@ -1841,6 +2554,16 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
 
               <button
                 type="button"
+                onClick={() => openShareFor('level')}
+                title="Partager cette salle ou le monde par code court"
+                className="inline-flex items-center gap-1 px-2 h-8 rounded-md bg-[#241c3d] border border-[#facc15]/70 text-[11px] font-display font-semibold uppercase tracking-wider text-[#ffe784] hover:border-[#facc15] hover:text-white cursor-pointer whitespace-nowrap"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+                <span className="hidden xl:inline">Partager</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={handleSave}
                 title="Sauvegarder"
                 className="inline-flex items-center gap-1 px-2 h-8 rounded-md bg-[#172447] border border-[#4b59a5] text-[11px] font-display font-semibold uppercase tracking-wider text-white hover:border-[#8affc8] hover:text-[#8affc8] cursor-pointer whitespace-nowrap"
@@ -1862,6 +2585,37 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
               )}
             </>
           )}
+
+          {studioView === 'atlas' && workingWorld && (
+            <button
+              type="button"
+              onClick={() => openShareFor('world')}
+              title="Partager ce monde dans la communauté (GW-XXXXXX)"
+              className="inline-flex items-center gap-1 px-2 h-8 rounded-md bg-[#241c3d] border border-[#facc15]/70 text-[11px] font-display font-semibold uppercase tracking-wider text-[#ffe784] hover:border-[#facc15] hover:text-white cursor-pointer whitespace-nowrap"
+            >
+              <Share2 className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Partager</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() =>
+              openMpLobby(
+                studioView === 'atlas' && workingWorld ? 'world' : 'room',
+                studioView === 'atlas' && workingWorld ? workingWorld.startRoomId : level.id
+              )
+            }
+            title="Configurer les joueurs (couleurs & manettes/clavier) et tester en multijoueur"
+            className={`inline-flex items-center gap-1 px-2 h-8 rounded-md border text-[11px] font-display font-bold uppercase tracking-wider cursor-pointer whitespace-nowrap ${
+              mpLobbyOpen
+                ? 'bg-[#57d2ff] border-[#57d2ff] text-[#07131e]'
+                : 'bg-[#142847] border-[#57d2ff]/80 text-[#57d2ff] hover:bg-[#1a3963]'
+            }`}
+          >
+            <Users className="w-3.5 h-3.5" />
+            Multi
+          </button>
 
           {workingWorld && onPlayWorldFromRoom && studioView === 'room' && (
             <button
@@ -1909,6 +2663,8 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
             saveWorldNow(true);
             onPlayWorldFromRoom?.(workingWorld, roomId);
           }}
+          onPlayWorldMulti={onPlayWorldFromRoom ? (roomId) => openMpLobby('world', roomId) : undefined}
+          onShareWorld={() => openShareFor('world')}
           isGameWorld={campaignMode}
           drafts={drafts}
           autosaveState={onAutosaveWorld ? autosaveState : undefined}
@@ -2219,6 +2975,70 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
                 </div>
               </div>
 
+              {/* Multiplayer (2–8 Players) */}
+              <div className="pt-3 border-t border-[#222c56] space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-mono-tabular uppercase tracking-wider text-[#57d2ff] flex items-center gap-1.5">
+                    <Users className="w-3.5 h-3.5" /> Multijoueur (2–8J)
+                  </span>
+                  <span className="text-[10px] font-mono-tabular text-[#9db0dc]">
+                    {level.entities.filter((e) => e.kind === 'spawn_slot').length}/7 pads P2–P8
+                  </span>
+                </div>
+                <p className="text-[10px] text-[#8d9ec9] leading-snug">
+                  Sans pads P2–P8, les joueurs apparaissent groupés autour de SPAWN (P1).
+                </p>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setMpTestMode('coop')}
+                    className={`py-1 rounded text-[11px] font-display font-bold uppercase border cursor-pointer ${
+                      mpTestMode === 'coop' ? 'bg-[#13293f] border-[#8affc8] text-white' : 'bg-[#0e142d] border-[#293464] text-[#9eb1dc]'
+                    }`}
+                  >
+                    Co-op
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMpTestMode('race')}
+                    className={`py-1 rounded text-[11px] font-display font-bold uppercase border cursor-pointer ${
+                      mpTestMode === 'race' ? 'bg-[#2a1a42] border-[#facc15] text-white' : 'bg-[#0e142d] border-[#293464] text-[#9eb1dc]'
+                    }`}
+                  >
+                    Course
+                  </button>
+                </div>
+                <div className="flex gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowMpPreview((v) => !v)}
+                    className={`flex-1 py-1.5 rounded-md border text-[11px] font-display font-semibold uppercase cursor-pointer ${
+                      showMpPreview
+                        ? 'bg-[#172840] border-[#57d2ff] text-[#57d2ff]'
+                        : 'bg-[#121936] border-[#2d3869] text-[#c5d4f5] hover:border-[#57d2ff]'
+                    }`}
+                  >
+                    {showMpPreview ? 'Masquer P1–P8' : 'Voir P1–P8'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openMpLobby('room', level.id)}
+                    className="flex-1 py-1.5 rounded-md bg-[#57d2ff] text-[#07131e] text-[11px] font-display font-bold uppercase cursor-pointer hover:bg-[#7ddcff]"
+                  >
+                    Choisir &amp; Tester
+                  </button>
+                </div>
+                {workingWorld && onPlayWorldFromRoom && (
+                  <button
+                    type="button"
+                    onClick={() => openMpLobby('world', level.id)}
+                    className="w-full py-1.5 rounded-md bg-[#13293f] border border-[#38f9d7]/80 text-[#38f9d7] text-[11px] font-display font-bold uppercase cursor-pointer hover:bg-[#1a3963]"
+                  >
+                    Tester le monde (Multi)
+                  </button>
+                )}
+              </div>
+
               {/* Level Hint */}
               <div className="pt-3 border-t border-[#222c56]">
                 <label className="block text-[11px] font-mono-tabular uppercase tracking-wider text-[#90a3d1] mb-1.5">
@@ -2410,6 +3230,56 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
                     Case vide. Cliquez sur un bloc, un câble ou une plateforme pour régler ses paramètres sans rien écraser.
                   </p>
                 )}
+
+                {ent && ent.kind === 'spawn_slot' && (() => {
+                  const slotColors = ['#ff4d5a', '#ff9429', '#ffe033', '#2ee56e', '#22e6f0', '#4f8cff', '#b366ff', '#ff66c4'];
+                  const curSlot = Math.max(2, Math.min(8, Math.round(Number(ent.playerSlot) || 2)));
+                  const assignSlot = (targetSlot: number) => {
+                    if (targetSlot === curSlot) return;
+                    const nextEntities = level.entities.map((item) => {
+                      if (item.id === ent.id) return { ...item, playerSlot: targetSlot };
+                      // Swap cleanly if another pad already owns targetSlot
+                      if (item.kind === 'spawn_slot' && item.playerSlot === targetSlot) {
+                        return { ...item, playerSlot: curSlot };
+                      }
+                      return item;
+                    });
+                    commitLevel({ ...level, entities: nextEntities, updatedAt: Date.now() });
+                    flashNotice(`Pad assigné à P${targetSlot}`);
+                  };
+                  return (
+                    <div className="p-2.5 rounded-lg bg-[#090d1f] border border-[#25305c] space-y-2">
+                      <div className="text-[10px] font-mono-tabular uppercase tracking-wider text-[#9db0dc]">
+                        Emplacement joueur (Co-op / Course)
+                      </div>
+                      <div className="grid grid-cols-7 gap-1">
+                        {[2, 3, 4, 5, 6, 7, 8].map((slot) => {
+                          const active = curSlot === slot;
+                          const color = slotColors[slot - 1] ?? '#57d2ff';
+                          return (
+                            <button
+                              key={slot}
+                              type="button"
+                              onClick={() => assignSlot(slot)}
+                              className={`h-7 rounded text-[11px] font-mono-tabular font-bold border cursor-pointer transition-transform ${
+                                active ? 'scale-105 text-[#07131e]' : 'bg-[#0e142d] text-[#c2d2f4]'
+                              }`}
+                              style={{
+                                borderColor: active ? '#fff' : color,
+                                backgroundColor: active ? color : '#0e142d',
+                              }}
+                            >
+                              P{slot}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <p className="text-[10px] text-[#8d9ec9] leading-snug">
+                        Si un autre pad utilise déjà ce numéro, leurs numéros sont échangés.
+                      </p>
+                    </div>
+                  );
+                })()}
 
                 {isPortalTile(tile) && (() => {
                   const portal = readPortal(tile, level.rotations?.[sr]?.[sc]);
@@ -3195,6 +4065,17 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
                       </div>
                     )}
                     <div className="flex items-center gap-1.5 bg-[#0b1024]/92 border border-[#2c386e] p-1.5 rounded-lg shadow-lg">
+                      {padConnected && (() => {
+                        const h = editorPadHintLabels(padFamily);
+                        return (
+                          <span
+                            className="px-1.5 py-0.5 rounded bg-[#142047] border border-[#3a4d8f] text-[10px] font-mono-tabular font-bold text-[#8affc8] shrink-0"
+                            title="Changer de salle avec la manette"
+                          >
+                            {h.hub} · {h.undo}/{h.redo}
+                          </span>
+                        );
+                      })()}
                       <button
                         type="button"
                         data-room-nav="prev"
@@ -3232,9 +4113,47 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
               <span className="shrink-0">
                 {level.cols}×{level.rows}
               </span>
-              <span className="hidden xl:inline text-[#6e82b5] truncate">
-                · [S] Sélection / Paramètres · [R] Pivoter · Clic droit Gomme · Clic molette / Espace+Glisser Caméra · Molette Zoom
-              </span>
+              {padConnected ? (
+                (() => {
+                  const h = editorPadHintLabels(padFamily);
+                  return (
+                    <span className="inline-flex items-center gap-1.5 text-[#a8c0f0] truncate">
+                      <button
+                        type="button"
+                        data-editor-open-palette="true"
+                        onClick={() => {
+                          setHubTab('blocks');
+                          setPadMode('hub');
+                        }}
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#142947] border border-[#38f9d7]/70 text-[10px] font-bold uppercase text-[#8affc8] cursor-pointer"
+                        title="Ouvrir la palette rapide des blocs"
+                      >
+                        <Gamepad2 className="w-3 h-3" />
+                        {h.palette} Blocs
+                      </button>
+                      <button
+                        type="button"
+                        data-editor-open-hub="true"
+                        onClick={() => {
+                          setHubTab('worlds');
+                          setPadMode('hub');
+                        }}
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#142047] border border-[#4b59a5] text-[10px] font-bold uppercase text-[#c9d8f8] cursor-pointer"
+                        title="Ouvrir le menu rapide (Outils, Salles, Mondes, Paramètres)"
+                      >
+                        {h.hub} {workingWorld ? 'Salles' : 'Menu'}
+                      </button>
+                      <span className="hidden lg:inline text-[#8da3d4] truncate">
+                        {`${h.paint} Poser · ${h.erase} Gomme · ${h.rotate} Pivoter · ${h.prevTool}/${h.nextTool} Outil · ${h.undo}/${h.redo} Annul. · ${h.play} Tester`}
+                      </span>
+                    </span>
+                  );
+                })()
+              ) : (
+                <span className="hidden xl:inline text-[#6e82b5] truncate">
+                  · [S] Sélection / Paramètres · [R] Pivoter · Clic droit Gomme · Clic molette / Espace+Glisser Caméra · Molette Zoom
+                </span>
+              )}
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
@@ -3330,6 +4249,136 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {mpLobbyOpen && (
+        <MultiplayerJoinModal
+          chapters={[]}
+          initialConfig={{ ...mpDraftConfig, mode: mpTestMode, solidPlayers: mpTestSolid, chainedPlayers: mpTestChained }}
+          keyboardLayout={keyboardLayout}
+          hideChapterPick
+          targetLabel={mpLobbyScope === 'world' && workingWorld ? workingWorld.name : level.name}
+          scopeToggle={
+            workingWorld && onPlayWorldFromRoom
+              ? {
+                  value: mpLobbyScope,
+                  onChange: setMpLobbyScope,
+                  roomName: level.name,
+                  worldName: workingWorld.name,
+                }
+              : undefined
+          }
+          onStart={handleConfirmMpLobby}
+          onClose={() => setMpLobbyOpen(false)}
+        />
+      )}
+
+      {shareModalOpen && (
+        <ShareLevelModal
+          levelToPublish={level}
+          worldToPublish={workingWorld ?? undefined}
+          defaultPublishTarget={workingWorld ? shareDefaultTarget : 'level'}
+          initialTab="publish"
+          onPlayLevel={(shared) => onPlayTest(shared)}
+          onImportToEditor={(shared, code) => {
+            commitLevel(shared);
+            flashNotice(`Code importé : ${code}`);
+          }}
+          onPlayWorld={onPlaySharedWorld}
+          onImportWorldToEditor={onImportSharedWorld}
+          onClose={() => setShareModalOpen(false)}
+        />
+      )}
+      {studioView === 'room' && padMode === 'hub' && !jsonModalOpen && !shareModalOpen && !mpLobbyOpen && (
+        <EditorQuickHub
+          tab={hubTab}
+          onChangeTab={setHubTab}
+          family={padFamily}
+          category={category}
+          onChangeCategory={setCategory}
+          selectedId={selectedId}
+          recentIds={recentItemIds}
+          renderPaletteIcon={(item) => <PaletteIcon item={item} />}
+          onPickItem={(item) => {
+            selectPaletteItem(item);
+            setCategory(item.category);
+            if (tool === 'erase' || tool === 'select' || tool === 'rotate' || tool === 'eyedropper') {
+              setTool('brush');
+            }
+            setPadMode('canvas');
+            padCursorActiveRef.current = true;
+            audioEngine.uiClick(true);
+            flashNotice(item.label);
+          }}
+          tool={tool}
+          onPickTool={(nextT) => {
+            setTool(nextT);
+            audioEngine.uiClick(false);
+          }}
+          brushRotation={brushRotation}
+          onSetRotation={(r) => {
+            setBrushRotation(r);
+            audioEngine.tubeRotate();
+          }}
+          canUndo={history.past.length > 0}
+          canRedo={history.future.length > 0}
+          onUndo={() => setHistory((h) => undoHistory(h))}
+          onRedo={() => setHistory((h) => redoHistory(h))}
+          onFitView={fitView}
+          onPlayRoom={handlePlayTestClick}
+          onPlayWorld={
+            workingWorld && onPlayWorldFromRoom
+              ? () => {
+                  saveWorldNow(true);
+                  onPlayWorldFromRoom(workingWorld, level.id);
+                }
+              : undefined
+          }
+          onOpenMulti={() => openMpLobby('room', level.id)}
+          onSave={handleSave}
+          onOpenShare={() => openShareFor('level')}
+          onOpenJson={openJsonModal}
+          onOpenAtlas={() => setStudioView('atlas')}
+          onOpenFullSettings={() => {
+            setSidebarTab('settings');
+            setPadMode('menu');
+          }}
+          onExit={handleExitClick}
+          level={level}
+          showGrid={showGrid}
+          showWiring={showWiring}
+          showLighting={showLighting}
+          showMpPreview={showMpPreview}
+          onToggleGrid={() => setShowGrid((v) => !v)}
+          onToggleWiring={() => setShowWiring((v) => !v)}
+          onToggleLighting={() => setShowLighting((v) => !v)}
+          onToggleMpPreview={() => setShowMpPreview((v) => !v)}
+          onSetZone={(z) => commitLevel({ ...level, zone: z })}
+          onToggleAbility={(key) =>
+            commitLevel({
+              ...level,
+              abilities: { ...level.abilities, [key]: !level.abilities[key] },
+            })
+          }
+          world={workingWorld}
+          campaignMode={campaignMode}
+          drafts={drafts}
+          onSelectRoom={
+            workingWorld ? (roomId) => loadRoomIntoEditor(workingWorld, roomId, true) : undefined
+          }
+          onOpenWorld={
+            onOpenStudioWorld
+              ? (choice) => {
+                  saveWorldNow(false);
+                  onOpenStudioWorld(choice);
+                }
+              : undefined
+          }
+          onClose={() => {
+            setPadMode('canvas');
+            padCursorActiveRef.current = true;
+          }}
+        />
       )}
     </div>
   );

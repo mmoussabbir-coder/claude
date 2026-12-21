@@ -7,7 +7,7 @@ import type { GameSimulation, EnemyEntity } from '../../simulation';
 import { clamp } from '../helpers';
 
 export function updateTether(this: GameSimulation, e: EnemyEntity, dt: number, isAlerted: boolean): boolean {
-  const p = this.player;
+  const p = this.nearestLivingPlayer(e.x, e.y);
   // UNIT X-16 · THE TETHER (Dyade de Coupure — 3 HP · Standoff patrol, crisp 2-pattern attacks, responsive COUPURE!)
   const tetherDt = dt * (p.freezeTimer > 0 ? 0.5 : 1);
   const worldW = this.level.cols * TILE_SIZE;
@@ -254,7 +254,7 @@ export function updateTether(this: GameSimulation, e: EnemyEntity, dt: number, i
             this.addFloatingText(midX, midY - 22, 'COUPURE!', '#38f9d7', 1.15);
             this.showToast('COUPURE ! Cordon coupé + Dash rechargé — Frappez un cœur cyan !');
           } else if (e.state !== 'scissor' && e.returnGraceTimer <= 0 && this.hasLineOfSight((anc.ax + anc.bx) * 0.5, (anc.ay + anc.by) * 0.5, p.x, p.y)) {
-            this.damagePlayer(false);
+            this.damagePlayer(false, p);
           }
         }
       }
@@ -318,7 +318,7 @@ export function updateTether(this: GameSimulation, e: EnemyEntity, dt: number, i
             break;
           }
         } else if (e.state !== 'scissor' && e.state !== 'rupture' && e.returnGraceTimer <= 0 && this.hasLineOfSight(nd.x, nd.y, p.x, p.y)) {
-          this.damagePlayer(false);
+          this.damagePlayer(false, p);
           break;
         }
       }

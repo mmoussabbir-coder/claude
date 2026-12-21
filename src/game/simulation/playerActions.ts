@@ -2,11 +2,15 @@
 // Methods of GameSimulation, attached to its prototype in ../simulation.ts.
 
 import { GravityDir, Rotation, TILE_SIZE, TileType, WireType, ZONES } from '../types';
-import type { GameSimulation, InputState, GrappleNodeEntity, Checkpoint } from '../simulation';
+import type { GameSimulation, InputState, GrappleNodeEntity, PlayerState } from '../simulation';
 import { clamp } from './helpers';
+import { triggerSoloEchoTwin } from './coopMechanics';
 
-export function triggerJump(this: GameSimulation, input?: InputState): void {
-  if (this.outcome !== 'none') return;
+export function triggerJump(this: GameSimulation, input?: InputState, playerIndex?: number): void {
+  if (playerIndex !== undefined && this.players[playerIndex]) {
+    return this.withPlayer(this.players[playerIndex], () => this.triggerJump(input));
+  }
+  if (this.outcome !== 'none' || this.player.bubbleRespawn) return;
   if (this.hackedEnemyId !== null) {
     this.triggerHackedUnitAction(
       input ?? {
@@ -25,8 +29,11 @@ export function triggerJump(this: GameSimulation, input?: InputState): void {
   this.player.jumpBuf = 0.12;
 }
 
-export function triggerFlip(this: GameSimulation): void {
-  if (this.outcome !== 'none' || !this.level.abilities.gravityFlip) return;
+export function triggerFlip(this: GameSimulation, playerIndex?: number): void {
+  if (playerIndex !== undefined && this.players[playerIndex]) {
+    return this.withPlayer(this.players[playerIndex], () => this.triggerFlip());
+  }
+  if (this.outcome !== 'none' || this.player.bubbleRespawn || !this.level.abilities.gravityFlip) return;
   if (this.hackedEnemyId !== null) return;
   if (this.player.flipCd > 0 || this.player.inZeroG) return;
   if (this.level.precision) {
@@ -83,8 +90,11 @@ export function triggerFlip(this: GameSimulation): void {
   }
 }
 
-export function triggerDash(this: GameSimulation, input: InputState): void {
-  if (this.outcome !== 'none') return;
+export function triggerDash(this: GameSimulation, input: InputState, playerIndex?: number): void {
+  if (playerIndex !== undefined && this.players[playerIndex]) {
+    return this.withPlayer(this.players[playerIndex], () => this.triggerDash(input));
+  }
+  if (this.outcome !== 'none' || this.player.bubbleRespawn) return;
   if (this.hackedEnemyId !== null) {
     this.triggerHackedUnitAction(input, false);
     return;
@@ -152,8 +162,11 @@ export function triggerDash(this: GameSimulation, input: InputState): void {
   );
 }
 
-export function triggerFreeze(this: GameSimulation): void {
-  if (this.outcome !== 'none' || !this.level.abilities.freeze) return;
+export function triggerFreeze(this: GameSimulation, playerIndex?: number): void {
+  if (playerIndex !== undefined && this.players[playerIndex]) {
+    return this.withPlayer(this.players[playerIndex], () => this.triggerFreeze());
+  }
+  if (this.outcome !== 'none' || this.player.bubbleRespawn || !this.level.abilities.freeze) return;
   if (this.player.freezeCd > 0) return;
   this.player.freezeTimer = 6.0;
   this.player.freezeCd = 7.5;
@@ -223,8 +236,11 @@ export function triggerFreeze(this: GameSimulation): void {
   this.showToast(tacticalMsg ?? 'Impulsion Cryo active — Eau gelée pendant 6s');
 }
 
-export function triggerSlowTime(this: GameSimulation): void {
-  if (this.outcome !== 'none' || !this.level.abilities.slowTime) return;
+export function triggerSlowTime(this: GameSimulation, playerIndex?: number): void {
+  if (playerIndex !== undefined && this.players[playerIndex]) {
+    return this.withPlayer(this.players[playerIndex], () => this.triggerSlowTime());
+  }
+  if (this.outcome !== 'none' || this.player.bubbleRespawn || !this.level.abilities.slowTime) return;
   if (this.player.slowCd > 0) return;
   this.player.slowTimer = 4.5;
   this.player.slowCd = 8.0;
@@ -236,8 +252,11 @@ export function triggerSlowTime(this: GameSimulation): void {
 }
 
 /** Ancrage Temporel [T]: Press 1 drops a 3s violet holographic echo; Press 2 snaps Nova back while preserving switches/keys/shards! */
-export function triggerChronoSnap(this: GameSimulation): boolean {
-  if (this.outcome !== 'none' || !this.level.abilities.slowTime) return false;
+export function triggerChronoSnap(this: GameSimulation, playerIndex?: number): boolean {
+  if (playerIndex !== undefined && this.players[playerIndex]) {
+    return this.withPlayer(this.players[playerIndex], () => this.triggerChronoSnap());
+  }
+  if (this.outcome !== 'none' || this.player.bubbleRespawn || !this.level.abilities.slowTime) return false;
   if (this.hackedEnemyId !== null || this.teslaSurf) return false;
   const p = this.player;
   if (!this.chronoAnchor) {
@@ -295,8 +314,11 @@ export function triggerChronoSnap(this: GameSimulation): boolean {
   return true;
 }
 
-export function triggerInteract(this: GameSimulation): void {
-  if (this.outcome !== 'none') return;
+export function triggerInteract(this: GameSimulation, playerIndex?: number): void {
+  if (playerIndex !== undefined && this.players[playerIndex]) {
+    return this.withPlayer(this.players[playerIndex], () => this.triggerInteract());
+  }
+  if (this.outcome !== 'none' || this.player.bubbleRespawn) return;
   const theme = ZONES[this.level.zone];
   const actor = this.getActiveActor();
 
@@ -369,51 +391,95 @@ export function triggerInteract(this: GameSimulation): void {
     return;
   }
 
-  // Priority 3: Flip nearby Switch Trigger block (TileType.SWITCH_TRIG) within interact reach!
+  // Priority 4: Solo Holographic Echo Twin ([C] place/recall, [Up+C] swap) in co-op relay rooms
+  if (triggerSoloEchoTwin(this, this.lastInputUp)) {
+    return;
+  }
+
+  // Priority 5: Flip nearby Switch Trigger block (TileType.SWITCH_TRIG) within interact reach!
   this.toggleSwitchesNearby(actor.x, actor.y, 78);
 }
 
-export function damagePlayer(this: GameSimulation, instantHazard: boolean): void {
-  if (this.outcome !== 'none' || this.celesteRespawn || this.assist.invincible) return;
-  if (!instantHazard && this.player.invuln > 0) return;
-  if (this.hackedEnemyId !== null) {
-    this.ejectHack('body_hit');
-  }
-  if (this.level.precision) {
-    // Precision rules: no health, every hit is an instant respawn on the last safe floor.
-    this.trauma = Math.min(1, this.trauma + 0.5);
-    this.triggerCelesteRespawn(false, false);
-    return;
-  }
+export function damagePlayer(this: GameSimulation, instantHazard: boolean, targetPlayer?: PlayerState): void {
+  const p = targetPlayer ?? this.player;
+  this.withPlayer(p, () => {
+    if (this.outcome !== 'none' || this.celesteRespawn || this.assist.invincible || p.bubbleRespawn) return;
+    if (!instantHazard && p.invuln > 0) return;
+    if (p.hackedEnemyId !== null) {
+      this.ejectHack('body_hit');
+    }
 
-  const theme = ZONES[this.level.zone];
-  this.player.hp = Math.max(0, this.player.hp - 1);
-  this.player.hitFlash = 0.08;
-  this.hitstop = 0.05;
-  this.trauma = Math.min(1, this.trauma + 0.72);
-  this.damageVignetteAlpha = 0.78;
-  this.damageVignetteDirX = -this.player.facing;
-  this.damageVignetteDirY = 0;
-  this.chromaticFlash = 0.65;
-  this.spawnParticles(this.player.x, this.player.y, 24, theme.danger, 240, 0.5, 4, 160, 'spark');
-  this.addFloatingText(this.player.x, this.player.y - 26, '-1 ♥', '#ff2a78', 1.15);
+    const enterBubbleOrFullReset = (restoreFullHp: boolean, returnToCheckpoint: boolean) => {
+      const aliveOthers = this.players.filter((pl) => pl !== p && !pl.bubbleRespawn);
+      if (this.players.length > 1 && aliveOthers.length > 0) {
+        const theme = ZONES[this.level.zone];
+        this.returnCarriedTubeToOrigin();
+        this.deaths++;
+        p.deaths++;
+        const anchor = p.safeRespawnPoint ?? { x: this.spawnPoint.x, y: this.spawnPoint.y, gravDir: 1 as GravityDir };
+        p.bubbleRespawn = {
+          timer: 1.85,
+          grace: 0.45,
+          targetX: anchor.x,
+          targetY: anchor.y,
+          restoreFullHp,
+        };
+        p.vx = 0;
+        p.vy = 0;
+        p.dashTimer = 0;
+        p.dashBuf = 0;
+        p.slamming = false;
+        p.slingshotTimer = 0;
+        p.slingshotTargetId = null;
+        p.slingshotTrail = [];
+        p.inDreamBlock = false;
+        p.inZeroG = false;
+        p.invuln = 0.9;
+        this.audio?.celesteDeath();
+        this.addShockwave(p.x, p.y, 110, p.colorHex || theme.danger, 420);
+        this.spawnParticles(p.x, p.y, 20, p.colorHex || theme.danger, 220, 0.4, 3.4, 0);
+        this.pushFx('death', p.x, p.y, p.gravDir, p.colorHex || theme.danger);
+        return;
+      }
+      this.triggerCelesteRespawn(restoreFullHp, returnToCheckpoint, p);
+    };
 
-  // 0-HP Hollow Knight-style shatter: returns to last synchronized Checkpoint Balise with full Hull!
-  if (this.player.hp <= 0) {
-    this.triggerCelesteRespawn(true, true);
-    return;
-  }
+    if (this.level.precision) {
+      // Precision rules: no health, every hit is an instant respawn on the last safe floor.
+      this.trauma = Math.min(1, this.trauma + 0.5);
+      enterBubbleOrFullReset(false, false);
+      return;
+    }
 
-  // Single-hit hazard with remaining hearts: crisp Celeste safe-ledge reassembly keeping current HP
-  if (instantHazard) {
-    this.triggerCelesteRespawn(false, false);
-    return;
-  }
+    const theme = ZONES[this.level.zone];
+    p.hp = Math.max(0, p.hp - 1);
+    p.hitFlash = 0.08;
+    this.hitstop = 0.05;
+    this.trauma = Math.min(1, this.trauma + 0.72);
+    this.damageVignetteAlpha = 0.78;
+    this.damageVignetteDirX = -p.facing;
+    this.damageVignetteDirY = 0;
+    this.chromaticFlash = 0.65;
+    this.spawnParticles(p.x, p.y, 24, theme.danger, 240, 0.5, 4, 160, 'spark');
+    this.addFloatingText(p.x, p.y - 26, '-1 ♥', '#ff2a78', 1.15);
 
-  this.audio?.hurt();
-  this.player.invuln = 1.15;
-  this.player.vx = -this.player.facing * 240;
-  this.player.vy = -190 * this.player.gravDir;
+    // 0-HP Hollow Knight-style shatter: returns to last synchronized Checkpoint Balise with full Hull!
+    if (p.hp <= 0) {
+      enterBubbleOrFullReset(true, true);
+      return;
+    }
+
+    // Single-hit hazard with remaining hearts: crisp Celeste safe-ledge reassembly keeping current HP
+    if (instantHazard) {
+      enterBubbleOrFullReset(false, false);
+      return;
+    }
+
+    this.audio?.hurt();
+    p.invuln = 1.15;
+    p.vx = -p.facing * 240;
+    p.vy = -190 * p.gravDir;
+  });
 }
 
 export function tryGrappleSnap(this: GameSimulation): boolean {

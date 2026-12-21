@@ -291,6 +291,38 @@ export function validateLevel(level: LevelData, opts: { inWorld?: boolean } = {}
     }
   }
 
+  // Multiplayer spawn pads (P2–P8)
+  const mpSpawns = level.entities.filter((e) => e.kind === 'spawn_slot');
+  const seenSlots = new Set<number>();
+  for (const s of mpSpawns) {
+    const t = level.tiles[s.row]?.[s.col];
+    const slotLabel = `P${Math.max(2, Math.min(8, Math.round(Number(s.playerSlot) || 2)))}`;
+    if (t === TileType.SOLID || t === TileType.CRACK || t === TileType.PLASMA || t === TileType.SPIKE) {
+      issues.push({ severity: 'error', message: `Spawn Multi (${slotLabel}) is overlapping a solid or lethal tile.` });
+    }
+    const slotNum = Math.max(2, Math.min(8, Math.round(Number(s.playerSlot) || 2)));
+    if (seenSlots.has(slotNum)) {
+      issues.push({ severity: 'warning', message: `Duplicate Spawn Multi slot (${slotLabel}).` });
+    } else {
+      seenSlots.add(slotNum);
+    }
+  }
+  if (!opts.inWorld && mpSpawns.length === 0 && spawns.length === 1) {
+    const s = spawns[0];
+    const leftBlocked = [TileType.SOLID, TileType.CRACK, TileType.PLASMA, TileType.SPIKE].includes(
+      level.tiles[s.row]?.[s.col - 1]
+    );
+    const rightBlocked = [TileType.SOLID, TileType.CRACK, TileType.PLASMA, TileType.SPIKE].includes(
+      level.tiles[s.row]?.[s.col + 1]
+    );
+    if (leftBlocked && rightBlocked) {
+      issues.push({
+        severity: 'warning',
+        message: 'Tight P1 spawn for 8-player multiplayer — widen corridor or add P2–P8 spawn pads.',
+      });
+    }
+  }
+
   // Warnings for disconnected puzzles
   let hasKeyDoor = false;
   let hasEGateOrBridge = false;
@@ -398,9 +430,10 @@ export function parseLevelJson(raw: string): { ok: true; level: LevelData } | { 
       }
     }
     const zoneNum = Number(obj.zone);
-    const zone: ZoneId = zoneNum >= 0 && zoneNum <= 7 ? (zoneNum as ZoneId) : 4;
+    const zone: ZoneId = zoneNum >= 0 && zoneNum <= 11 ? (zoneNum as ZoneId) : 4;
     const validEntityKinds = new Set<EntityKind>([
       'spawn',
+      'spawn_slot',
       'exit',
       'checkpoint',
       'plate',
@@ -474,6 +507,9 @@ export function parseLevelJson(raw: string): { ok: true; level: LevelData } | { 
             }
             if (typeof e.arcRadius === 'number' && Number.isFinite(e.arcRadius)) {
               parsed.arcRadius = Math.max(0.4, Math.min(10, e.arcRadius));
+            }
+            if (typeof e.playerSlot === 'number' && Number.isFinite(e.playerSlot)) {
+              parsed.playerSlot = Math.max(2, Math.min(8, Math.round(e.playerSlot)));
             }
             return parsed;
           })

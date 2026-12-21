@@ -6,7 +6,7 @@ import type { GameSimulation, EnemyEntity } from '../../simulation';
 import { clamp } from '../helpers';
 
 export function updateJumper(this: GameSimulation, e: EnemyEntity, dt: number, isAlerted: boolean): boolean {
-  const p = this.player;
+  const p = this.nearestLivingPlayer(e.x, e.y);
   // Unit J-04: Kinetic charging parabolic leaper — leaps aggressively toward Alarm-announced position!
   const tgtX = isAlerted ? e.alertTargetX : p.x;
   const tgtY = isAlerted ? e.alertTargetY : p.y;

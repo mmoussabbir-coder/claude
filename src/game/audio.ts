@@ -1,9 +1,35 @@
 import { CutsceneMood, CutsceneSpeakerId, FootstepMaterial, ZONES, ZoneId } from './types';
 import { cueTracks, type MusicManifest } from './audio/musicCues';
+import {
+  getBossMusicProfile,
+  NAMED_MUSIC_PROFILES,
+  sceneFromMusicCue,
+  type ComposedMusicProfile,
+  type MusicScene,
+} from './audio/musicThemes';
 import { footstepPatch, landPatch, playPatch, SFX, type PatchOptions, type SfxName, type SfxPatch } from './audio/sfxPatches';
 import { WorldAmbience, type AudioFrame } from './audio/worldAmbience';
 import { startDreamHum, type DreamHumVoice } from './audio/dreamHum';
 import { startTeslaCurrent, type TeslaCurrentVoice } from './audio/teslaCurrent';
+import {
+  createSpaceImpulse,
+  getSceneTimbre,
+  makeWarmthCurve,
+  playInstrumentNote,
+  shardNoteHz,
+  type PercussionStyle,
+} from './audio/soundPalette';
+import {
+  playChatterBurst,
+  playCombTwang,
+  playDopplerSweep,
+  playFormantVoice,
+  playRingModVoice,
+  playSubImpact,
+  playWavefoldVoice,
+} from './audio/enemyStudio';
+
+export type { MusicScene } from './audio/musicThemes';
 
 export interface CutsceneVoiceProfile {
   baseHz: number;
@@ -152,6 +178,8 @@ export function computeDialogueCharAudio(
 const AUDIO_SETTINGS_KEY = 'gravity_protocol_audio_v1';
 
 export interface AudioSettings {
+  /** Master volume, 0 … 1. */
+  masterVolume?: number;
   musicVolume: number;
   /** 0 … 2: above 1 the effects are compressed louder. */
   sfxVolume: number;
@@ -159,6 +187,7 @@ export interface AudioSettings {
   voiceVolume: number;
 }
 
+const DEFAULT_MASTER_VOLUME = 1.0;
 const DEFAULT_VOICE_VOLUME = 0.5;
 
 export const clampSfxVolume = (v: number) => Math.max(0, Math.min(2, v));
@@ -170,6 +199,7 @@ export function loadAudioSettings(): AudioSettings {
       if (raw) {
         const p = JSON.parse(raw) as Partial<AudioSettings>;
         return {
+          masterVolume: typeof p.masterVolume === 'number' ? Math.max(0, Math.min(1, p.masterVolume)) : DEFAULT_MASTER_VOLUME,
           musicVolume: typeof p.musicVolume === 'number' ? Math.max(0, Math.min(1, p.musicVolume)) : 0.78,
           sfxVolume: typeof p.sfxVolume === 'number' ? clampSfxVolume(p.sfxVolume) : 0.85,
           voiceVolume: typeof p.voiceVolume === 'number' ? Math.max(0, Math.min(1, p.voiceVolume)) : DEFAULT_VOICE_VOLUME,
@@ -179,7 +209,12 @@ export function loadAudioSettings(): AudioSettings {
   } catch {
     // Ignore storage errors
   }
-  return { musicVolume: 0.78, sfxVolume: 0.85, voiceVolume: DEFAULT_VOICE_VOLUME };
+  return {
+    masterVolume: DEFAULT_MASTER_VOLUME,
+    musicVolume: 0.78,
+    sfxVolume: 0.85,
+    voiceVolume: DEFAULT_VOICE_VOLUME,
+  };
 }
 
 export function saveAudioSettings(settings: AudioSettings): void {
@@ -188,6 +223,7 @@ export function saveAudioSettings(settings: AudioSettings): void {
       localStorage.setItem(
         AUDIO_SETTINGS_KEY,
         JSON.stringify({
+          masterVolume: Math.max(0, Math.min(1, settings.masterVolume ?? DEFAULT_MASTER_VOLUME)),
           musicVolume: Math.max(0, Math.min(1, settings.musicVolume)),
           sfxVolume: clampSfxVolume(settings.sfxVolume),
           voiceVolume: Math.max(0, Math.min(1, settings.voiceVolume)),
@@ -209,6 +245,7 @@ export interface BiomeMusicProfile {
   bassPhrases?: ReadonlyArray<ReadonlyArray<number | null>>;
   arpPhrases?: ReadonlyArray<ReadonlyArray<number | null>>;
   leadPhrases?: ReadonlyArray<ReadonlyArray<number | null>>;
+  counterPhrases?: ReadonlyArray<ReadonlyArray<number | null>>;
   padChords: ReadonlyArray<ReadonlyArray<number>>;
   kickSteps: ReadonlyArray<number>;
   snareSteps: ReadonlyArray<number>;
@@ -219,6 +256,14 @@ export interface BiomeMusicProfile {
   bassCutoff: number;
   echoMix: number;
   ambientCalm?: boolean;
+  epic?: boolean;
+  /** Optional tempo override (ms per 16th step) so calm/grand OSTs breathe naturally. */
+  stepMsOverride?: number;
+  /** Optional bar indices where drums & brass swells are active (rests on other bars for true OST progression). */
+  kickBars?: ReadonlyArray<number>;
+  snareBars?: ReadonlyArray<number>;
+  hatBars?: ReadonlyArray<number>;
+  swellBars?: ReadonlyArray<number>;
 }
 
 const BASE_BIOME_PROFILES: Record<Exclude<ZoneId, 6 | 7>, Omit<BiomeMusicProfile, 'stepMs'>> = {
@@ -569,6 +614,465 @@ const BASE_BIOME_PROFILES: Record<Exclude<ZoneId, 6 | 7>, Omit<BiomeMusicProfile
     bassCutoff: 320,
     echoMix: 0.42,
   },
+
+  // 8: SOLAR CATHEDRAL — 16-bar sacred cinematic D Dorian/minor OST (~49s full arc, zero piercing highs)
+  // Intro (0-3): Dm9 → Bbmaj7 → C6 → A7sus4 (hushed choir & piano awakening, no drums)
+  // Theme A (4-7): Dm → Gm9 → Fmaj7 → C6 (lyrical melody sings, gentle pulse enters)
+  // Bridge (8-11): Bbmaj7 → C → Am7 → Dm9 (hopeful lift & counter-melody dialogue)
+  // Climax & Resolve (12-15): Gm9 → A7sus4 → Bbmaj7 → Dm9 (grand warmth, tender release)
+  // midiRoot = 50 (D3): melody stays between +12 (D4=293Hz) and +26 (E5=659Hz).
+  8: {
+    label: 'Solar Requiem',
+    epic: true,
+    stepMsOverride: 192,
+    barBassRoots: [0, -4, -2, 7, 0, 5, 3, -2, -4, -2, 7, 0, 5, 7, -4, 0],
+    bassOffsets: [0, null, null, null, 7, null, null, null, 0, null, null, null, 5, null, null, null],
+    bassPhrases: [
+      // Intro (gentle breathing roots)
+      [0, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+      [0, null, null, null, null, null, null, null, 7, null, null, null, null, null, null, null],
+      [0, null, null, null, null, null, 7, null, null, null, null, null, null, null, null, null],
+      [0, null, null, null, null, null, 7, null, 12, null, null, null, null, null, 7, null],
+      // Theme A (warm steady support)
+      [0, null, null, null, 7, null, null, null, 0, null, null, null, 12, null, 7, null],
+      [0, null, null, null, 7, null, null, null, 10, null, null, null, 7, null, 5, null],
+      [0, null, null, null, 7, null, null, null, 12, null, null, null, 7, null, 4, null],
+      [0, null, null, null, 7, null, null, null, 5, null, null, null, 7, null, 10, null],
+      // Bridge (flowing ascending motion)
+      [0, null, null, 7, null, null, 12, null, 7, null, null, null, 5, null, null, null],
+      [0, null, null, 4, null, null, 7, null, 12, null, null, null, 7, null, null, null],
+      [0, null, null, 7, null, null, 12, null, 10, null, null, null, 7, null, 3, null],
+      [0, null, null, null, 7, null, null, null, 12, null, null, null, 7, null, 5, null],
+      // Climax & gentle resolve
+      [0, null, 7, null, 12, null, null, null, 12, null, 7, null, 5, null, 3, null],
+      [0, null, 7, null, 12, null, 7, null, 7, null, 12, null, 7, null, 5, null],
+      [0, null, null, null, 7, null, null, null, 12, null, null, null, 7, null, null, null],
+      [0, null, null, null, null, null, 7, null, 0, null, null, null, null, null, null, null],
+    ],
+    arpOffsets: [12, null, null, 19, null, null, 15, null, 12, null, null, 19, null, null, 14, null],
+    arpPhrases: [
+      // Intro (delicate cathedral harp)
+      [12, null, null, null, 19, null, null, null, 15, null, null, null, 14, null, null, null],
+      [8, null, null, null, 15, null, null, null, 12, null, null, null, 19, null, null, null],
+      [10, null, null, null, 14, null, null, null, 19, null, null, null, 14, null, null, null],
+      [12, null, null, 19, null, null, 17, null, 14, null, null, 12, null, null, 10, null],
+      // Theme A (flowing 8th pulse)
+      [12, null, 15, null, 19, null, 22, null, 19, null, 15, null, 14, null, 12, null],
+      [10, null, 14, null, 17, null, 21, null, 17, null, 14, null, 12, null, 10, null],
+      [8, null, 12, null, 15, null, 19, null, 15, null, 12, null, 10, null, 12, null],
+      [10, null, 14, null, 19, null, 22, null, 19, null, 17, null, 14, null, null, null],
+      // Bridge (lifted breathing arps)
+      [8, null, null, 12, 15, null, null, 19, 15, null, null, 12, 10, null, null, null],
+      [10, null, null, 14, 17, null, null, 22, 19, null, null, 17, 14, null, null, null],
+      [7, null, null, 12, 15, null, null, 19, 17, null, null, 15, 14, null, null, null],
+      [12, null, 15, null, 19, null, 24, null, 22, null, 19, null, 17, null, 14, null],
+      // Climax & tender close
+      [12, null, 17, null, 19, null, 22, null, 24, null, 22, null, 19, null, 17, null],
+      [14, null, 17, null, 19, null, 24, null, 22, null, 19, null, 17, null, 14, null],
+      [8, null, null, null, 12, null, null, null, 15, null, null, null, 12, null, null, null],
+      [12, null, null, null, 19, null, null, null, 12, null, null, null, null, null, null, null],
+    ],
+    leadOffsets: [19, null, null, null, null, null, 22, null, 21, null, null, null, 19, null, null, null],
+    leadPhrases: [
+      // Intro: quiet solitary piano motif
+      [null, null, null, null, null, null, null, null, 19, null, null, null, 17, null, null, null],
+      [15, null, null, null, null, null, 17, null, 19, null, null, null, null, null, null, null],
+      [null, null, 14, null, null, null, 17, null, 19, null, null, null, 22, null, null, null],
+      [21, null, null, null, 19, null, null, null, 17, null, null, null, 14, null, null, null],
+      // Theme A: noble memorable D Dorian melody
+      [19, null, null, 22, 24, null, null, null, 22, null, null, 19, 17, null, null, null],
+      [17, null, null, 19, 22, null, null, null, 24, null, null, 22, 21, null, null, null],
+      [19, null, null, 17, 15, null, null, 17, 19, null, null, null, 22, null, null, null],
+      [21, null, null, null, 19, null, 17, null, 14, null, null, null, null, null, null, null],
+      // Bridge: warm rising hope
+      [22, null, null, null, 24, null, null, 26, 24, null, null, null, 22, null, 19, null],
+      [24, null, null, null, 26, null, null, 24, 22, null, null, null, 19, null, null, null],
+      [22, null, null, 24, 26, null, null, null, 24, null, 22, null, 21, null, null, null],
+      [19, null, null, null, 22, null, null, null, 24, null, null, 22, 19, null, null, null],
+      // Climax & poignant return
+      [26, null, null, null, 24, null, null, 22, 24, null, null, null, 26, null, 24, null],
+      [24, null, null, 22, 21, null, null, null, 19, null, null, 17, 19, null, null, null],
+      [22, null, null, null, 19, null, null, null, 17, null, null, null, 15, null, null, null],
+      [14, null, null, null, 12, null, null, null, null, null, null, null, null, null, null, null],
+    ],
+    counterPhrases: [
+      [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+      [null, null, null, null, null, null, null, null, 12, null, null, null, null, null, null, null],
+      [null, null, null, null, null, null, null, null, 14, null, null, null, null, null, null, null],
+      [12, null, null, null, null, null, null, null, 10, null, null, null, null, null, null, null],
+      [12, null, null, null, null, null, null, null, 14, null, null, null, null, null, null, null],
+      [10, null, null, null, null, null, null, null, 12, null, null, null, null, null, null, null],
+      [12, null, null, null, null, null, null, null, 10, null, null, null, null, null, null, null],
+      [14, null, null, null, 12, null, null, null, 10, null, null, null, null, null, null, null],
+      [15, null, null, null, null, null, 14, null, 12, null, null, null, null, null, null, null],
+      [14, null, null, null, null, null, 17, null, 15, null, null, null, null, null, null, null],
+      [12, null, null, null, 15, null, null, null, 14, null, null, null, 12, null, null, null],
+      [14, null, null, null, 15, null, null, null, 17, null, null, null, 14, null, null, null],
+      [17, null, null, null, 15, null, null, null, 14, null, null, null, 17, null, null, null],
+      [15, null, null, null, 14, null, null, null, 12, null, null, null, 14, null, null, null],
+      [12, null, null, null, null, null, null, null, 10, null, null, null, null, null, null, null],
+      [12, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+    ],
+    padChords: [
+      [0, 7, 12, 15],  // Dm (warm low)
+      [-4, 3, 8, 12],  // Bbmaj7
+      [-2, 5, 10, 14], // C6
+      [-5, 2, 7, 10],  // A7sus4
+      [0, 7, 12, 14],  // Dm9
+      [5, 8, 12, 17],  // Gm9
+      [3, 7, 10, 15],  // Fmaj7
+      [-2, 5, 10, 14], // C
+      [-4, 3, 8, 12],  // Bbmaj7
+      [-2, 5, 10, 14], // C
+      [-5, 0, 7, 12],  // Am7
+      [0, 7, 12, 15],  // Dm9
+      [5, 8, 12, 17],  // Gm9
+      [-5, 2, 7, 14],  // A7sus4
+      [-4, 3, 8, 12],  // Bbmaj7
+      [0, 7, 12, 14],  // Dm9 resolve
+    ],
+    kickSteps: [0, 8],
+    snareSteps: [12],
+    hatSteps: [4, 12],
+    kickBars: [4, 5, 6, 7, 8, 10, 12, 13],
+    snareBars: [5, 7, 12, 13],
+    hatBars: [4, 5, 6, 7, 12, 13],
+    swellBars: [4, 6, 8, 12, 13],
+    bassWave: 'sine',
+    arpWave: 'sine',
+    leadWave: 'triangle',
+    bassCutoff: 340,
+    echoMix: 0.44,
+  },
+
+  // 9: BIO-ABYSS — Mysterious yet epic F# Dorian oceanic symphony (8 evolving bars)
+  // Progression: F#m9 → Dmaj7 → E6 → F#m → Bm9 → Dmaj7 → C#7sus4 → F#m
+  9: {
+    label: 'Trench Ascent',
+    epic: true,
+    barBassRoots: [0, -4, -2, 0, 5, -4, 7, 0],
+    bassOffsets: [0, null, null, 7, null, null, 12, null, 0, null, null, 7, null, null, 5, null],
+    bassPhrases: [
+      [0, null, null, 7, null, null, 12, null, 0, null, null, 7, null, null, 5, null],
+      [0, null, null, 4, null, null, 7, null, 12, null, null, 7, null, null, 4, null],
+      [0, null, null, 7, null, null, 11, null, 12, null, null, 7, null, null, null, null],
+      [0, null, null, 7, null, null, 12, null, 7, null, null, 5, null, null, 3, null],
+      [0, null, 0, null, 7, null, 12, null, 10, null, null, 7, null, null, 5, null],
+      [0, null, null, 7, null, null, 12, null, 14, null, null, 12, null, null, 7, null],
+      [0, null, 7, null, 12, null, 7, null, 12, null, 7, null, 5, null, 2, null],
+      [0, null, null, 7, null, null, 12, null, null, null, 7, null, null, null, null, null],
+    ],
+    arpOffsets: [12, 19, null, 24, 27, null, 26, null, 19, 24, null, 27, 31, null, 26, null],
+    arpPhrases: [
+      [12, 19, null, 24, 27, null, 26, null, 19, 24, null, 27, 31, null, 26, null],
+      [15, 20, null, 24, 27, null, 31, null, 24, 27, null, 31, 34, null, 27, null],
+      [14, 19, null, 22, 26, null, 29, null, 22, 26, null, 29, 31, null, 26, null],
+      [12, 19, null, 24, 26, null, 27, null, 24, 26, null, 27, 29, null, 24, null],
+      [17, 20, null, 24, 29, null, 31, null, 24, 29, null, 31, 34, null, 29, null],
+      [15, 20, null, 24, 28, null, 31, null, 24, 28, null, 31, 36, null, 31, null],
+      [14, 19, null, 24, 26, null, 31, null, 26, 24, null, 22, 19, null, 17, null],
+      [12, 19, null, 24, 27, null, 31, null, 26, 24, null, 19, null, null, null, null],
+    ],
+    leadOffsets: [24, null, null, null, 27, null, null, 26, 24, null, null, null, 31, null, null, null],
+    leadPhrases: [
+      [24, null, null, null, 27, null, null, 26, 24, null, null, null, 31, null, null, null],
+      [null, null, 27, null, null, null, 31, null, 34, null, null, null, 31, null, 27, null],
+      [26, null, null, null, 29, null, null, 31, 33, null, null, null, 29, null, 26, null],
+      [27, null, null, null, 26, null, null, 24, 22, null, null, null, 24, null, null, null],
+      [29, null, null, null, 31, null, null, 34, 36, null, null, null, 34, null, 31, null],
+      [32, null, null, null, 31, null, null, 27, 31, null, null, null, 34, null, null, null],
+      [31, null, null, 29, 27, null, null, 26, 29, null, null, null, 26, null, 24, null],
+      [24, null, null, null, null, null, 27, null, 24, null, null, null, null, null, null, null],
+    ],
+    counterPhrases: [
+      [19, null, null, null, null, null, null, null, 15, null, null, null, null, null, null, null],
+      [20, null, null, null, null, null, 24, null, 27, null, null, null, null, null, null, null],
+      [22, null, null, null, 26, null, null, null, 22, null, null, null, null, null, null, null],
+      [19, null, null, null, 22, null, null, null, 24, null, null, null, null, null, null, null],
+      [24, null, null, null, 27, null, null, null, 29, null, null, null, null, null, null, null],
+      [27, null, null, null, 24, null, null, null, 22, null, null, null, null, null, null, null],
+      [26, null, null, null, 24, null, null, null, 22, null, null, null, 19, null, null, null],
+      [19, null, null, null, 15, null, null, null, 12, null, null, null, null, null, null, null],
+    ],
+    padChords: [
+      [12, 15, 19, 26], // F#m9
+      [8, 12, 15, 22],  // Dmaj7
+      [10, 14, 19, 22], // E6
+      [12, 15, 19, 24], // F#m
+      [17, 20, 24, 29], // Bm9
+      [8, 12, 15, 24],  // Dmaj7 wide
+      [14, 19, 22, 26], // C#7sus4
+      [12, 15, 19, 26], // F#m
+    ],
+    kickSteps: [0, 10],
+    snareSteps: [6],
+    hatSteps: [3, 7, 11, 15],
+    bassWave: 'sine',
+    arpWave: 'sine',
+    leadWave: 'triangle',
+    bassCutoff: 360,
+    echoMix: 0.46,
+  },
+
+  // 10: NEON OVERPASS — 16-bar nocturnal rain-washed C Dorian OST (Tycho / Vangelis mood, zero sawtooth buzz)
+  // Intro (0-3): Cm9 → Abmaj7 → Bb6 → G7sus4 (warm misty synth rain, no drums)
+  // Groove A (4-7): Cm9 → Eb6 → Fm9 → Bb6 (hypnotic warm bass pulse & kalimba melody)
+  // Bridge (8-11): Abmaj7 → Bb → Gm7 → Cm9 (reflective night-sky suspension, drums drop back)
+  // Climax & Drift (12-15): Fm9 → Abmaj7 → Bb6 → Cm9 (lush velvet climax easing back into rain)
+  // midiRoot = 48 (C3): melody stays between +12 (C4=262Hz) and +27 (Eb5=622Hz).
+  10: {
+    label: 'Midnight Viaduct',
+    epic: true,
+    stepMsOverride: 184,
+    barBassRoots: [0, -4, -2, -5, 0, 3, 5, -2, -4, -2, 7, 0, 5, -4, -2, 0],
+    bassOffsets: [0, null, null, null, 7, null, null, null, 0, null, null, null, 10, null, null, null],
+    bassPhrases: [
+      // Intro (breathing rain sub)
+      [0, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+      [0, null, null, null, null, null, null, null, 7, null, null, null, null, null, null, null],
+      [0, null, null, null, null, null, 7, null, null, null, null, null, null, null, null, null],
+      [0, null, null, null, 7, null, null, null, 12, null, null, null, 7, null, null, null],
+      // Groove A (velvet steady pulse — never manic!)
+      [0, null, null, 0, null, null, 7, null, 0, null, null, 10, null, null, 7, null],
+      [0, null, null, 0, null, null, 7, null, 12, null, null, 7, null, null, 5, null],
+      [0, null, null, 0, null, null, 7, null, 10, null, null, 7, null, null, 3, null],
+      [0, null, null, 7, null, null, 12, null, 7, null, null, 5, null, null, 7, null],
+      // Bridge (open sky float)
+      [0, null, null, null, 7, null, null, null, 12, null, null, null, 7, null, null, null],
+      [0, null, null, null, 7, null, null, null, 10, null, null, null, 7, null, null, null],
+      [0, null, null, null, 7, null, null, null, 12, null, null, null, 3, null, null, null],
+      [0, null, null, 7, null, null, 12, null, 10, null, null, 7, null, null, 5, null],
+      // Climax & calm night drift
+      [0, null, null, 0, 7, null, null, 12, 0, null, null, 7, 10, null, null, 7],
+      [0, null, null, 7, 12, null, null, 7, 0, null, null, 5, 7, null, null, 12],
+      [0, null, null, null, 7, null, null, null, 12, null, null, null, null, null, null, null],
+      [0, null, null, null, null, null, 7, null, null, null, null, null, null, null, null, null],
+    ],
+    arpOffsets: [12, null, 15, null, 19, null, 22, null, 19, null, 15, null, 14, null, 12, null],
+    arpPhrases: [
+      // Intro (sparse raindrops on piano)
+      [12, null, null, null, 19, null, null, null, null, null, 15, null, null, null, null, null],
+      [8, null, null, null, 15, null, null, null, null, null, 19, null, null, null, null, null],
+      [10, null, null, null, 17, null, null, null, 14, null, null, null, 19, null, null, null],
+      [12, null, null, 14, 15, null, null, 19, 17, null, null, 15, 14, null, null, null],
+      // Groove A (gentle shimmering 8ths with rests)
+      [12, null, 15, null, 19, null, 22, null, null, null, 19, null, 15, null, 14, null],
+      [15, null, 19, null, 22, null, 26, null, null, null, 22, null, 19, null, 15, null],
+      [12, null, 17, null, 20, null, 24, null, null, null, 20, null, 17, null, 15, null],
+      [10, null, 14, null, 17, null, 22, null, null, null, 19, null, 17, null, 14, null],
+      // Bridge (suspended reflective echoes)
+      [12, null, null, 15, null, null, 20, null, 19, null, null, null, 15, null, null, null],
+      [14, null, null, 17, null, null, 22, null, 19, null, null, null, 17, null, null, null],
+      [10, null, null, 15, null, null, 19, null, 17, null, null, null, 14, null, null, null],
+      [12, null, 15, null, 19, null, 22, null, 24, null, 22, null, 19, null, 15, null],
+      // Climax & calm fade
+      [17, null, 20, null, 24, null, 26, null, 24, null, 20, null, 17, null, 15, null],
+      [15, null, 19, null, 22, null, 26, null, 22, null, 19, null, 15, null, 12, null],
+      [10, null, null, null, 14, null, null, null, 19, null, null, null, 14, null, null, null],
+      [12, null, null, null, 19, null, null, null, null, null, 12, null, null, null, null, null],
+    ],
+    leadOffsets: [19, null, null, 22, 24, null, null, null, 22, null, null, 19, 17, null, null, null],
+    leadPhrases: [
+      // Intro: dreamy night call
+      [null, null, null, null, 19, null, null, null, 17, null, null, null, 15, null, null, null],
+      [null, null, 15, null, 19, null, null, null, 22, null, null, null, null, null, null, null],
+      [17, null, null, null, 19, null, null, null, 22, null, null, null, 19, null, null, null],
+      [15, null, null, null, 14, null, null, null, 12, null, null, null, null, null, null, null],
+      // Groove A: soulful midnight drive melody
+      [19, null, null, 22, 24, null, null, null, 22, null, null, 19, 17, null, null, null],
+      [19, null, null, 24, 26, null, null, null, 24, null, null, 22, 19, null, null, null],
+      [20, null, null, 24, 22, null, null, 20, 19, null, null, null, 17, null, null, null],
+      [17, null, null, 19, 22, null, null, 19, 15, null, null, null, null, null, null, null],
+      // Bridge: floating synth-wave nostalgia
+      [24, null, null, null, 22, null, null, 20, 19, null, null, null, 22, null, null, null],
+      [22, null, null, null, 24, null, null, 26, 24, null, null, null, 22, null, null, null],
+      [22, null, null, 20, 19, null, null, null, 17, null, null, null, 19, null, null, null],
+      [20, null, null, null, 22, null, null, null, 24, null, null, 22, 19, null, null, null],
+      // Climax & dissolve back to rain
+      [26, null, null, 24, 22, null, null, null, 24, null, null, 26, 27, null, null, null],
+      [24, null, null, 22, 19, null, null, null, 22, null, null, 19, 17, null, null, null],
+      [19, null, null, null, 15, null, null, null, 17, null, null, null, 14, null, null, null],
+      [12, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+    ],
+    counterPhrases: [
+      [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+      [null, null, null, null, null, null, null, null, 12, null, null, null, null, null, null, null],
+      [null, null, null, null, null, null, null, null, 14, null, null, null, null, null, null, null],
+      [null, null, null, null, 12, null, null, null, 10, null, null, null, null, null, null, null],
+      [12, null, null, null, null, null, null, null, 15, null, null, null, null, null, null, null],
+      [15, null, null, null, null, null, null, null, 14, null, null, null, null, null, null, null],
+      [17, null, null, null, null, null, null, null, 15, null, null, null, null, null, null, null],
+      [14, null, null, null, null, null, null, null, 12, null, null, null, null, null, null, null],
+      [15, null, null, null, null, null, 12, null, 15, null, null, null, null, null, null, null],
+      [14, null, null, null, null, null, 17, null, 14, null, null, null, null, null, null, null],
+      [12, null, null, null, 15, null, null, null, 14, null, null, null, null, null, null, null],
+      [15, null, null, null, 14, null, null, null, 12, null, null, null, null, null, null, null],
+      [17, null, null, null, 15, null, null, null, 14, null, null, null, 17, null, null, null],
+      [15, null, null, null, 12, null, null, null, 14, null, null, null, 12, null, null, null],
+      [12, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+      [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+    ],
+    padChords: [
+      [0, 7, 12, 15],  // Cm
+      [-4, 3, 8, 12],  // Abmaj7
+      [-2, 5, 10, 14], // Bb6
+      [-5, 2, 7, 10],  // G7sus4
+      [0, 7, 12, 14],  // Cm9
+      [3, 7, 10, 15],  // Eb6
+      [5, 8, 12, 17],  // Fm9
+      [-2, 5, 10, 14], // Bb6
+      [-4, 3, 8, 12],  // Abmaj7
+      [-2, 5, 10, 14], // Bb
+      [-5, 0, 7, 10],  // Gm7
+      [0, 7, 12, 15],  // Cm9
+      [5, 8, 12, 17],  // Fm9
+      [-4, 3, 8, 12],  // Abmaj7
+      [-2, 5, 10, 14], // Bb6
+      [0, 7, 12, 14],  // Cm9
+    ],
+    kickSteps: [0, 10],
+    snareSteps: [8],
+    hatSteps: [4, 12],
+    kickBars: [4, 5, 6, 7, 12, 13],
+    snareBars: [5, 7, 12, 13],
+    hatBars: [4, 5, 6, 7, 11, 12, 13],
+    swellBars: [4, 8, 12, 13],
+    bassWave: 'sine',
+    arpWave: 'sine',
+    leadWave: 'triangle',
+    bassCutoff: 340,
+    echoMix: 0.46,
+  },
+
+  // 11: ASTRAL RUINS — 16-bar celestial cosmic E minor/Lydian OST (~50s arc, awe-inspiring & soothing)
+  // Intro (0-3): Em9 → Cmaj7 → D6 → Bsus4 (floating choir & singing bowls in deep space)
+  // Theme A (4-7): Em9 → Gmaj7 → Am9 → D6 (vast orbital melody blooms)
+  // Bridge (8-11): Cmaj7 → D → Bm7 → Em (poignant cosmic modulation & dialogue)
+  // Climax & Eclipse (12-15): Am9 → Cmaj7 → Bsus4 → Em9 (breathtaking summit & quiet stars)
+  // midiRoot = 52 (E3): melody stays between +12 (E4=330Hz) and +24 (E5=659Hz).
+  11: {
+    label: 'Eclipse Sovereign',
+    epic: true,
+    stepMsOverride: 196,
+    barBassRoots: [0, -4, -2, -5, 0, 3, 5, -2, -4, -2, -5, 0, 5, -4, -5, 0],
+    bassOffsets: [0, null, null, null, 7, null, null, null, 0, null, null, null, null, null, null, null],
+    bassPhrases: [
+      // Intro (deep stillness)
+      [0, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+      [0, null, null, null, null, null, null, null, 7, null, null, null, null, null, null, null],
+      [0, null, null, null, null, null, 7, null, null, null, null, null, null, null, null, null],
+      [0, null, null, null, 7, null, null, null, 12, null, null, null, null, null, null, null],
+      // Theme A
+      [0, null, null, null, 7, null, null, null, 12, null, null, null, 7, null, null, null],
+      [0, null, null, null, 7, null, null, null, 11, null, null, null, 7, null, null, null],
+      [0, null, null, null, 7, null, null, null, 12, null, null, null, 5, null, null, null],
+      [0, null, null, null, 7, null, null, null, 5, null, null, null, 7, null, null, null],
+      // Bridge
+      [0, null, null, null, 4, null, null, null, 7, null, null, null, 12, null, null, null],
+      [0, null, null, null, 7, null, null, null, 10, null, null, null, 7, null, null, null],
+      [0, null, null, null, 7, null, null, null, 12, null, null, null, 3, null, null, null],
+      [0, null, null, null, 7, null, null, null, 12, null, null, null, 7, null, 5, null],
+      // Climax & starlight settle
+      [0, null, 7, null, 12, null, null, null, 10, null, null, 7, 5, null, null, null],
+      [0, null, 7, null, 12, null, null, null, 7, null, null, 4, 7, null, null, null],
+      [0, null, null, null, 7, null, null, null, 12, null, null, null, null, null, null, null],
+      [0, null, null, null, null, null, null, null, 0, null, null, null, null, null, null, null],
+    ],
+    arpOffsets: [12, null, null, 19, null, null, 16, null, 12, null, null, 19, null, null, 14, null],
+    arpPhrases: [
+      // Intro (crystalline singing bowls breathing in space)
+      [12, null, null, null, null, null, 19, null, null, null, null, null, 16, null, null, null],
+      [8, null, null, null, null, null, 16, null, null, null, null, null, 12, null, null, null],
+      [10, null, null, null, null, null, 17, null, null, null, null, null, 14, null, null, null],
+      [11, null, null, null, 14, null, null, null, 19, null, null, null, 14, null, null, null],
+      // Theme A (sweeping orbital waves)
+      [12, null, null, 15, 19, null, null, 23, 19, null, null, 15, 14, null, null, null],
+      [11, null, null, 15, 19, null, null, 23, 19, null, null, 15, 11, null, null, null],
+      [12, null, null, 17, 20, null, null, 24, 20, null, null, 17, 12, null, null, null],
+      [10, null, null, 14, 19, null, null, 22, 17, null, null, 14, 12, null, null, null],
+      // Bridge
+      [8, null, 12, null, 16, null, 20, null, 16, null, 12, null, 11, null, null, null],
+      [10, null, 14, null, 17, null, 22, null, 19, null, 17, null, 14, null, null, null],
+      [7, null, 11, null, 14, null, 19, null, 16, null, 14, null, 11, null, null, null],
+      [12, null, 15, null, 19, null, 23, null, 19, null, 17, null, 15, null, 14, null],
+      // Climax & quiet resolve
+      [12, null, 17, null, 20, null, 24, null, 20, null, 17, null, 14, null, null, null],
+      [8, null, 12, null, 16, null, 20, null, 23, null, 20, null, 16, null, null, null],
+      [11, null, null, null, 14, null, null, null, 19, null, null, null, 11, null, null, null],
+      [12, null, null, null, null, null, null, null, 19, null, null, null, null, null, null, null],
+    ],
+    leadOffsets: [16, null, null, null, 19, null, null, null, 21, null, null, null, 19, null, null, null],
+    leadPhrases: [
+      // Intro: distant choir whisper
+      [null, null, null, null, null, null, null, null, 12, null, null, null, 16, null, null, null],
+      [16, null, null, null, 19, null, null, null, null, null, null, null, 16, null, null, null],
+      [14, null, null, null, 17, null, null, null, 19, null, null, null, null, null, null, null],
+      [18, null, null, null, 16, null, null, null, 14, null, null, null, null, null, null, null],
+      // Theme A: expansive cosmic hymn
+      [19, null, null, null, 23, null, null, null, 24, null, null, 23, 19, null, null, null],
+      [19, null, null, null, 21, null, null, null, 23, null, null, 19, 16, null, null, null],
+      [20, null, null, null, 22, null, null, 24, 22, null, null, null, 20, null, null, null],
+      [19, null, null, null, 17, null, null, null, 14, null, null, null, null, null, null, null],
+      // Bridge: luminous Lydian awe
+      [20, null, null, null, 23, null, null, 24, 23, null, null, null, 20, null, null, null],
+      [22, null, null, null, 24, null, null, 22, 19, null, null, null, 17, null, null, null],
+      [19, null, null, 21, 23, null, null, null, 21, null, null, 19, 18, null, null, null],
+      [19, null, null, null, 23, null, null, null, 24, null, null, 23, 19, null, null, null],
+      // Climax & starlight farewell
+      [24, null, null, null, 22, null, null, 20, 22, null, null, null, 24, null, null, null],
+      [23, null, null, null, 20, null, null, 19, 20, null, null, null, 23, null, null, null],
+      [19, null, null, null, 18, null, null, null, 16, null, null, null, 14, null, null, null],
+      [12, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+    ],
+    counterPhrases: [
+      [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+      [null, null, null, null, null, null, null, null, 12, null, null, null, null, null, null, null],
+      [null, null, null, null, null, null, null, null, 14, null, null, null, null, null, null, null],
+      [null, null, null, null, 11, null, null, null, 14, null, null, null, null, null, null, null],
+      [12, null, null, null, null, null, null, null, 15, null, null, null, null, null, null, null],
+      [11, null, null, null, null, null, null, null, 15, null, null, null, null, null, null, null],
+      [12, null, null, null, null, null, null, null, 17, null, null, null, null, null, null, null],
+      [14, null, null, null, null, null, null, null, 12, null, null, null, null, null, null, null],
+      [12, null, null, null, 16, null, null, null, 15, null, null, null, null, null, null, null],
+      [14, null, null, null, 17, null, null, null, 14, null, null, null, null, null, null, null],
+      [11, null, null, null, 14, null, null, null, 12, null, null, null, null, null, null, null],
+      [12, null, null, null, 15, null, null, null, 16, null, null, null, null, null, null, null],
+      [17, null, null, null, 15, null, null, null, 14, null, null, null, null, null, null, null],
+      [16, null, null, null, 12, null, null, null, 15, null, null, null, null, null, null, null],
+      [11, null, null, null, null, null, null, null, 14, null, null, null, null, null, null, null],
+      [12, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+    ],
+    padChords: [
+      [0, 7, 12, 15],  // Em
+      [-4, 3, 8, 12],  // Cmaj7
+      [-2, 5, 10, 14], // D6
+      [-5, 2, 7, 11],  // Bsus4
+      [0, 7, 12, 14],  // Em9
+      [3, 7, 11, 14],  // Gmaj7
+      [5, 8, 12, 17],  // Am9
+      [-2, 5, 10, 14], // D6
+      [-4, 3, 8, 12],  // Cmaj7
+      [-2, 5, 10, 14], // D
+      [-5, 0, 7, 11],  // Bm7
+      [0, 7, 12, 15],  // Em
+      [5, 8, 12, 17],  // Am9
+      [-4, 3, 8, 12],  // Cmaj7
+      [-5, 2, 7, 11],  // Bsus4
+      [0, 7, 12, 14],  // Em9 resolve
+    ],
+    kickSteps: [0, 8],
+    snareSteps: [12],
+    hatSteps: [4, 12],
+    kickBars: [4, 5, 6, 7, 12, 13],
+    snareBars: [5, 7, 12, 13],
+    hatBars: [4, 6, 12, 13],
+    swellBars: [4, 6, 8, 12, 13],
+    bassWave: 'sine',
+    arpWave: 'sine',
+    leadWave: 'triangle',
+    bassCutoff: 320,
+    echoMix: 0.48,
+  },
 };
 
 /** Zone 6 (La Centrale) plays the Magnetic Core's grid under its own name until it gets a theme of its own. */
@@ -613,7 +1117,24 @@ export function getBiomeMusicProfile(
   const p = BIOME_PROFILES[zone] ?? BIOME_PROFILES[0];
   return {
     ...p,
-    stepMs: baseStepMs,
+    stepMs: p.stepMsOverride ?? baseStepMs,
+  };
+}
+
+export function getSceneMusicProfile(
+  scene: MusicScene,
+  bossMode = false,
+  bossOverdrive = false
+): ComposedMusicProfile {
+  if (bossMode) return getBossMusicProfile(bossOverdrive);
+  if (typeof scene === 'string') {
+    return NAMED_MUSIC_PROFILES[scene] ?? NAMED_MUSIC_PROFILES.title;
+  }
+  const theme = ZONES[scene] ?? ZONES[0];
+  const prof = getBiomeMusicProfile(scene, false, false);
+  return {
+    ...prof,
+    midiRoot: theme.midiRoot,
   };
 }
 
@@ -623,9 +1144,14 @@ export class GravityAudioEngine {
   private musicBus: GainNode | null = null;
   private musicDryBus: GainNode | null = null;
   private musicFilter: BiquadFilterNode | null = null;
+  private musicBrightness: BiquadFilterNode | null = null;
+  private musicWarmth: WaveShaperNode | null = null;
   private musicEchoSend: GainNode | null = null;
+  private musicReverbSend: GainNode | null = null;
   private musicDelay: DelayNode | null = null;
+  private musicDuck: GainNode | null = null;
   private sfxBus: GainNode | null = null;
+  private sfxReverbSend: GainNode | null = null;
   private voiceBus: GainNode | null = null;
   private sfxComp: DynamicsCompressorNode | null = null;
   private sfxOut: GainNode | null = null;
@@ -642,10 +1168,12 @@ export class GravityAudioEngine {
   private timer: number | null = null;
   private step = 0;
   private zone: ZoneId = 4;
+  private musicScene: MusicScene = 'title';
   private bossMode = false;
   private bossOverdrive = false;
   private slowTimeActive = false;
   public muted = false;
+  public masterVolume: number = loadAudioSettings().masterVolume ?? 1.0;
   public musicVolume: number = loadAudioSettings().musicVolume;
   public sfxVolume: number = loadAudioSettings().sfxVolume;
   public voiceVolume: number = loadAudioSettings().voiceVolume;
@@ -663,6 +1191,25 @@ export class GravityAudioEngine {
   private musicIntensity = 1;
   private fileMusicActive = false;
   private world: WorldAmbience | null = null;
+  private sfxDedupMs = new Map<string, number>();
+  private playerCountHint = 1;
+
+  public setPlayerCountHint(count: number): void {
+    this.playerCountHint = Math.max(1, Math.min(4, Math.round(count)));
+  }
+
+  private mpGainTrim(): number {
+    return this.playerCountHint <= 1 ? 1 : Math.max(0.66, 1 - (this.playerCountHint - 1) * 0.11);
+  }
+
+  private canPlayDedup(key: string, minGapMs = 28): boolean {
+    if (this.playerCountHint <= 1) return true;
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const prev = this.sfxDedupMs.get(key) ?? -1e9;
+    if (now - prev < minGapMs) return false;
+    this.sfxDedupMs.set(key, now);
+    return true;
+  }
 
   private midiHz(m: number): number {
     return 440 * Math.pow(2, (m - 69) / 12);
@@ -688,10 +1235,10 @@ export class GravityAudioEngine {
       comp.release.value = 0.16;
 
       this.master = this.ctx.createGain();
-      this.master.gain.value = this.muted ? 0 : 0.78;
+      this.master.gain.value = this.muted ? 0 : 0.78 * this.masterVolume;
 
       this.musicBus = this.ctx.createGain();
-      this.musicBus.gain.value = 0.28 * this.musicVolume;
+      this.musicBus.gain.value = 0.25 * this.musicVolume;
 
       this.musicDryBus = this.ctx.createGain();
       this.musicDryBus.gain.value = 1;
@@ -701,23 +1248,53 @@ export class GravityAudioEngine {
       this.musicFilter.frequency.value = this.slowTimeActive ? 680 : 18000;
       this.musicFilter.Q.value = 0.85;
 
+      // Soft music sub-limiter keeps layered chords & melodies smooth and always mixed cleanly under SFX.
+      const musicLimiter = this.ctx.createDynamicsCompressor();
+      musicLimiter.threshold.value = -12;
+      musicLimiter.knee.value = 8;
+      musicLimiter.ratio.value = 4.5;
+      musicLimiter.attack.value = 0.006;
+      musicLimiter.release.value = 0.16;
+
+      // Analog tape warmth + subtle brightness ceiling + cavernous orbital hall reverb.
+      this.musicWarmth = this.ctx.createWaveShaper();
+      this.musicWarmth.curve = makeWarmthCurve(0.22);
+      this.musicWarmth.oversample = '2x';
+
+      this.musicBrightness = this.ctx.createBiquadFilter();
+      this.musicBrightness.type = 'lowpass';
+      this.musicBrightness.frequency.value = 9500;
+      this.musicBrightness.Q.value = 0.55;
+
+      this.musicDuck = this.ctx.createGain();
+      this.musicDuck.gain.value = 1;
+
+      const musicReverb = this.ctx.createConvolver();
+      musicReverb.buffer = createSpaceImpulse(this.ctx, 2.8, 2.7, 707, 0.24);
+      const musicReverbLPF = this.ctx.createBiquadFilter();
+      musicReverbLPF.type = 'lowpass';
+      musicReverbLPF.frequency.value = 3400;
+      this.musicReverbSend = this.ctx.createGain();
+      this.musicReverbSend.gain.value = 0.58;
+
       // Chamber feedback delay only for melodic voices (arp, lead, pads); bass and kick stay dry and punchy.
       const musicDelay = this.ctx.createDelay(0.8);
       musicDelay.delayTime.value = 0.39;
       this.musicDelay = musicDelay;
       const musicEchoLPF = this.ctx.createBiquadFilter();
       musicEchoLPF.type = 'lowpass';
-      musicEchoLPF.frequency.value = 1750;
+      musicEchoLPF.frequency.value = 1650;
       const musicEchoFb = this.ctx.createGain();
-      musicEchoFb.gain.value = 0.34;
+      musicEchoFb.gain.value = 0.32;
       const musicEchoOut = this.ctx.createGain();
-      musicEchoOut.gain.value = 0.32;
+      musicEchoOut.gain.value = 0.24;
 
       this.musicEchoSend = this.ctx.createGain();
       this.musicEchoSend.gain.value = 1;
 
       this.musicDryBus.connect(this.musicBus);
-      this.musicEchoSend.connect(this.musicBus);
+      this.musicEchoSend.connect(this.musicDuck);
+      this.musicDuck.connect(this.musicBus);
       this.musicEchoSend.connect(musicDelay);
       musicDelay.connect(musicEchoLPF);
       musicEchoLPF.connect(musicEchoFb);
@@ -725,8 +1302,16 @@ export class GravityAudioEngine {
       musicEchoLPF.connect(musicEchoOut);
       musicEchoOut.connect(this.musicBus);
 
-      this.musicBus.connect(this.musicFilter);
-      this.musicFilter.connect(comp);
+      this.musicEchoSend.connect(this.musicReverbSend);
+      this.musicReverbSend.connect(musicReverb);
+      musicReverb.connect(musicReverbLPF);
+      musicReverbLPF.connect(this.musicDuck);
+
+      this.musicBus.connect(this.musicWarmth);
+      this.musicWarmth.connect(this.musicBrightness);
+      this.musicBrightness.connect(this.musicFilter);
+      this.musicFilter.connect(musicLimiter);
+      musicLimiter.connect(comp);
 
       // Recorded tracks (music/music.json) bypass the sequencer buses but share the slow-time filter.
       this.fileBus = this.ctx.createGain();
@@ -752,16 +1337,23 @@ export class GravityAudioEngine {
       this.sfxLimiter.connect(this.master);
       this.applySfxBoost(true);
 
-      // Short spatial reflection on effects: gives shards and crystals depth without blurring hits.
+      // Tight metallic corridor reverb + short slap reflection on SFX for crisp real-world depth.
+      const sfxReverb = this.ctx.createConvolver();
+      sfxReverb.buffer = createSpaceImpulse(this.ctx, 0.9, 3.2, 1309, 0.34);
+      this.sfxReverbSend = this.ctx.createGain();
+      this.sfxReverbSend.gain.value = 0.18;
       const sfxDelay = this.ctx.createDelay(0.3);
       sfxDelay.delayTime.value = 0.125;
       const sfxEchoLPF = this.ctx.createBiquadFilter();
       sfxEchoLPF.type = 'lowpass';
-      sfxEchoLPF.frequency.value = 2800;
+      sfxEchoLPF.frequency.value = 2600;
       const sfxEchoGain = this.ctx.createGain();
-      sfxEchoGain.gain.value = 0.13;
+      sfxEchoGain.gain.value = 0.1;
 
       this.sfxBus.connect(this.sfxComp);
+      this.sfxBus.connect(this.sfxReverbSend);
+      this.sfxReverbSend.connect(sfxReverb);
+      sfxReverb.connect(this.sfxComp);
       // Dialogue voices have their own volume and go through the music glue compressor.
       this.voiceBus = this.ctx.createGain();
       this.voiceBus.gain.value = 0.62 * this.voiceVolume;
@@ -852,16 +1444,33 @@ export class GravityAudioEngine {
   }
 
   public setZone(zone: ZoneId): void {
-    if (this.zone === zone) return;
+    const zoneChanged = this.zone !== zone;
     this.zone = zone;
+    if (typeof this.musicScene === 'number' && zoneChanged) {
+      this.musicScene = zone;
+      if (this.ready && !this.bossMode) this.startSequencer();
+    }
+  }
+
+  public setMusicScene(scene: MusicScene): void {
+    if (this.musicScene === scene) return;
+    this.musicScene = scene;
     if (this.ready && !this.bossMode) this.startSequencer();
+  }
+
+  public setMasterVolume(v: number): void {
+    this.masterVolume = Math.max(0, Math.min(1, v));
+    this.persistVolumes();
+    if (this.master && this.ctx) {
+      this.master.gain.setTargetAtTime(this.muted ? 0 : 0.78 * this.masterVolume, this.ctx.currentTime, 0.03);
+    }
   }
 
   public setMusicVolume(v: number): void {
     this.musicVolume = Math.max(0, Math.min(1, v));
     this.persistVolumes();
     if (this.musicBus && this.ctx) {
-      this.musicBus.gain.setTargetAtTime(0.28 * this.musicVolume, this.ctx.currentTime, 0.03);
+      this.musicBus.gain.setTargetAtTime(0.25 * this.musicVolume, this.ctx.currentTime, 0.03);
     }
     if (this.fileBus && this.ctx) {
       this.fileBus.gain.setTargetAtTime(this.fileMusicGain(), this.ctx.currentTime, 0.03);
@@ -903,7 +1512,7 @@ export class GravityAudioEngine {
       this.setTeslaCurrent(false, true);
     }
     if (this.master && this.ctx) {
-      this.master.gain.setTargetAtTime(m ? 0 : 0.78, this.ctx.currentTime, 0.04);
+      this.master.gain.setTargetAtTime(m ? 0 : 0.78 * this.masterVolume, this.ctx.currentTime, 0.04);
     }
   }
 
@@ -967,13 +1576,23 @@ export class GravityAudioEngine {
   private startSequencer(): void {
     if (this.timer !== null) window.clearInterval(this.timer);
     this.step = 0;
-    const theme = ZONES[this.zone];
-    const prof = getBiomeMusicProfile(this.zone, this.bossMode, this.bossOverdrive);
-    const root = this.bossMode ? 40 : theme.midiRoot;
+    const prof = getSceneMusicProfile(this.musicScene, this.bossMode, this.bossOverdrive);
+    const timbre = getSceneTimbre(this.musicScene, this.bossMode);
+    const root = prof.midiRoot;
     const calm = Boolean(prof.ambientCalm && !this.bossMode);
 
-    if (this.musicDelay && this.ctx) {
-      this.musicDelay.delayTime.setTargetAtTime(calm ? (prof.stepMs * 2) / 1000 : 0.26, this.ctx.currentTime, 0.05);
+    if (this.ctx) {
+      const t = this.ctx.currentTime;
+      this.musicDelay?.delayTime.setTargetAtTime(
+        calm ? (prof.stepMs * 3) / 1000 : (prof.stepMs * 2) / 1000,
+        t,
+        0.08
+      );
+      this.musicReverbSend?.gain.setTargetAtTime(timbre.reverbSend, t, 0.25);
+      this.musicBrightness?.frequency.setTargetAtTime(timbre.brightnessHz, t, 0.25);
+      if (this.musicWarmth) {
+        this.musicWarmth.curve = makeWarmthCurve(timbre.warmth);
+      }
     }
 
     this.timer = window.setInterval(() => {
@@ -982,108 +1601,202 @@ export class GravityAudioEngine {
       }
       // A recorded track replaces the sequencer (the boss theme always stays synthesized).
       if (this.fileMusicActive && !this.bossMode) return;
-      const now = this.ctx.currentTime;
+
       const stepIdx = this.step % 16;
       const barIdx = Math.floor(this.step / 16) % prof.padChords.length;
+      const swingOffset = stepIdx % 2 === 1 ? (prof.stepMs / 1000) * timbre.swing : 0;
+      const now = this.ctx.currentTime + swingOffset;
       const barRootShift = prof.barBassRoots?.[barIdx] ?? 0;
       const dryDest = this.musicDryBus ?? this.musicBus!;
       const wetDest = this.musicEchoSend ?? this.musicBus!;
+      const intensity = this.bossMode ? 1 : 0.45 + 0.55 * this.musicIntensity;
+      // Subtle living breathing across the 8-bar phrase.
+      const phraseBreath = 0.88 + 0.12 * Math.sin((barIdx / prof.padChords.length) * Math.PI * 2);
 
       const bassBar = prof.bassPhrases?.[barIdx % prof.bassPhrases.length] ?? prof.bassOffsets;
       const arpBar = prof.arpPhrases?.[barIdx % prof.arpPhrases.length] ?? prof.arpOffsets;
       const leadBar = prof.leadPhrases?.[barIdx % prof.leadPhrases.length] ?? prof.leadOffsets;
+      const counterBar = prof.counterPhrases?.[barIdx % prof.counterPhrases.length] ?? null;
+      const isEpic = Boolean(prof.epic && !this.bossMode);
 
-      // 1. Warm bass (long slow swells when calm, tight pulse for the boss).
+      // 1. Magnetic sub bass (fundamental sine + warm harmonic body + subtle ducking on kick).
       const bassOff = bassBar[stepIdx];
       if (bassOff !== null && bassOff !== undefined) {
+        const hz = this.midiHz(root + barRootShift + bassOff);
+        const bassDur = calm ? 1.15 : isEpic ? 0.36 : 0.24;
         const bOsc = this.ctx.createOscillator();
+        const bSub = this.ctx.createOscillator();
         const bFlt = this.ctx.createBiquadFilter();
         const bG = this.ctx.createGain();
+        const bSubG = this.ctx.createGain();
         bOsc.type = prof.bassWave;
-        bOsc.frequency.setValueAtTime(this.midiHz(root + barRootShift + bassOff), now);
+        bSub.type = 'sine';
+        bOsc.frequency.setValueAtTime(hz, now);
+        bSub.frequency.setValueAtTime(hz * 0.5, now);
+        bSubG.gain.value = isEpic ? 0.42 : 0.35;
         bFlt.type = 'lowpass';
-        const bassDur = calm ? 0.92 : 0.18;
-        bFlt.frequency.setValueAtTime(prof.bassCutoff, now);
-        bFlt.frequency.exponentialRampToValueAtTime(Math.max(105, prof.bassCutoff * (calm ? 0.55 : 0.34)), now + bassDur);
-        bG.gain.setValueAtTime(0.001, now);
-        bG.gain.linearRampToValueAtTime(calm ? 0.16 : 0.22, now + (calm ? 0.055 : 0.012));
-        bG.gain.exponentialRampToValueAtTime(0.001, now + bassDur);
+        bFlt.Q.value = this.bossMode ? 2.8 : isEpic ? 1.35 : 1.1;
+        bFlt.frequency.setValueAtTime(prof.bassCutoff * (0.85 + 0.3 * intensity), now);
+        bFlt.frequency.exponentialRampToValueAtTime(Math.max(95, prof.bassCutoff * (calm ? 0.5 : 0.32)), now + bassDur);
+        bG.gain.setValueAtTime(0.0008, now);
+        bG.gain.linearRampToValueAtTime((calm ? 0.14 : isEpic ? 0.175 : 0.19) * phraseBreath, now + (calm ? 0.06 : 0.012));
+        bG.gain.exponentialRampToValueAtTime(0.0008, now + bassDur);
         bOsc.connect(bFlt);
+        bSub.connect(bSubG);
+        bSubG.connect(bFlt);
         bFlt.connect(bG);
         bG.connect(dryDest);
         bOsc.start(now);
+        bSub.start(now);
         bOsc.stop(now + bassDur + 0.04);
+        bSub.stop(now + bassDur + 0.04);
       }
 
-      // 2. Crystalline harp / bell (sparse echoing droplets when calm).
+      // 2. Signature arpeggio instrument (glass harmonica / clockwork pluck / steel kalimba / singing bowl).
       const arpOff = arpBar[stepIdx];
       if (arpOff !== null && arpOff !== undefined) {
-        const aOsc = this.ctx.createOscillator();
-        const aFlt = this.ctx.createBiquadFilter();
-        const aG = this.ctx.createGain();
-        aOsc.type = prof.arpWave;
-        aOsc.frequency.setValueAtTime(this.midiHz(root + arpOff), now);
-        aFlt.type = 'lowpass';
-        aFlt.frequency.value = calm ? 2200 : 3400;
-        const arpDur = calm ? 0.62 : 0.15;
-        aG.gain.setValueAtTime(0.001, now);
-        aG.gain.linearRampToValueAtTime(calm ? 0.052 : 0.068, now + (calm ? 0.028 : 0.01));
-        aG.gain.exponentialRampToValueAtTime(0.001, now + arpDur);
-        aOsc.connect(aFlt);
-        aFlt.connect(aG);
-        aG.connect(wetDest);
-        aOsc.start(now);
-        aOsc.stop(now + arpDur + 0.04);
+        const aPan = this.ctx.createStereoPanner();
+        // Flowing spatial pan arc instead of rigid alternating ping-pong.
+        aPan.pan.value = Math.sin(this.step * 0.72) * 0.4;
+        aPan.connect(wetDest);
+        const velJitter = 0.86 + ((this.step * 17) % 11) * 0.025;
+        playInstrumentNote(
+          this.ctx,
+          aPan,
+          this.noiseBuffer,
+          timbre.arpInstrument,
+          this.midiHz(root + arpOff),
+          calm ? 0.92 : isEpic ? 0.42 : 0.28,
+          (calm ? 0.056 : isEpic ? 0.05 : 0.068) * intensity * velJitter * phraseBreath,
+          now,
+          ((this.step % 3) - 1) * (timbre.ensembleDetune * 0.4),
+          0.75 + 0.35 * intensity
+        );
       }
 
-      // 3. Slow lyrical lead (8-bar breathing motif with a long warm sustain).
+      // 3. Signature lyrical lead instrument + occasional ethereal 5th/octave shimmer.
       const leadOff = leadBar[stepIdx];
       if (leadOff !== null && leadOff !== undefined) {
-        const lOsc = this.ctx.createOscillator();
-        const lFlt = this.ctx.createBiquadFilter();
-        const lG = this.ctx.createGain();
-        lOsc.type = prof.leadWave;
-        lOsc.frequency.setValueAtTime(this.midiHz(root + leadOff), now);
-        lFlt.type = 'lowpass';
-        lFlt.frequency.value = this.bossMode ? 2600 : 1450;
-        const leadDur = calm ? 1.12 : 0.34;
-        lG.gain.setValueAtTime(0.001, now);
-        lG.gain.linearRampToValueAtTime(this.bossMode ? 0.088 : 0.062, now + (calm ? 0.065 : 0.018));
-        lG.gain.exponentialRampToValueAtTime(0.001, now + leadDur);
-        lOsc.connect(lFlt);
-        lFlt.connect(lG);
-        lG.connect(wetDest);
-        lOsc.start(now);
-        lOsc.stop(now + leadDur + 0.05);
+        const lPan = this.ctx.createStereoPanner();
+        lPan.pan.value = -0.14;
+        lPan.connect(wetDest);
+        const leadDur = calm ? 1.55 : isEpic ? 1.05 : 0.48;
+        playInstrumentNote(
+          this.ctx,
+          lPan,
+          this.noiseBuffer,
+          timbre.leadInstrument,
+          this.midiHz(root + leadOff),
+          leadDur,
+          (this.bossMode ? 0.088 : isEpic ? 0.072 : 0.068) * phraseBreath,
+          now,
+          (Math.random() - 0.5) * timbre.ensembleDetune * 0.5,
+          0.85 + 0.25 * intensity
+        );
+
+        if (this.musicIntensity > 0.52 || isEpic || this.musicScene === 'ending' || this.musicScene === 'title' || this.musicScene === 'heart') {
+          const rawShimmerMidi = root + leadOff + (barIdx % 4 === 2 ? 7 : 12);
+          // Strictly keep shimmer in warm non-piercing register (<= E5 / MIDI 76).
+          const shimmerMidi = rawShimmerMidi > 76 ? rawShimmerMidi - 12 : rawShimmerMidi;
+          if (shimmerMidi >= root + 12 && shimmerMidi <= 76 && (!prof.swellBars || prof.swellBars.includes(barIdx))) {
+            const sPan = this.ctx.createStereoPanner();
+            sPan.pan.value = 0.24;
+            sPan.connect(wetDest);
+            playInstrumentNote(
+              this.ctx,
+              sPan,
+              null,
+              'glassHarmonica',
+              this.midiHz(shimmerMidi),
+              leadDur * 1.1,
+              (isEpic ? 0.016 : 0.014) * intensity,
+              now + 0.012,
+              timbre.ensembleDetune * 0.3,
+              0.7
+            );
+          }
+        }
       }
 
-      // 4. Drums.
-      if (prof.kickSteps.includes(stepIdx)) this.kick(now);
-      if (prof.snareSteps.includes(stepIdx)) this.snare(now);
-      if (prof.hatSteps.includes(stepIdx)) this.hat(now);
+      // 3b. Epic weaving counter-melody (warm orbital choir voice panned right for stereo grandeur).
+      if (counterBar && this.musicIntensity > 0.32) {
+        const counterOff = counterBar[stepIdx];
+        if (counterOff !== null && counterOff !== undefined) {
+          const cPan = this.ctx.createStereoPanner();
+          cPan.pan.value = 0.32;
+          cPan.connect(wetDest);
+          const buildLift = barIdx >= 10 && barIdx <= 13 ? 1.18 : 0.9;
+          playInstrumentNote(
+            this.ctx,
+            cPan,
+            null,
+            'orbitalChoir',
+            this.midiHz(root + counterOff),
+            1.65,
+            0.03 * intensity * buildLift * phraseBreath,
+            now + 0.018,
+            timbre.ensembleDetune * 0.42,
+            0.7
+          );
+        }
+      }
 
-      // 5. Pad chord on each bar's downbeat.
+      // 4. Biome-specific organic/industrial percussion with section-based bar entry/exit.
+      const kickAllowed = !prof.kickBars || prof.kickBars.includes(barIdx);
+      const snareAllowed = !prof.snareBars || prof.snareBars.includes(barIdx);
+      const hatAllowed = !prof.hatBars || prof.hatBars.includes(barIdx);
+      if (kickAllowed && prof.kickSteps.includes(stepIdx)) {
+        this.kick(now, timbre.percussion);
+        if (this.musicDuck && !calm) {
+          this.musicDuck.gain.cancelScheduledValues(now);
+          this.musicDuck.gain.setValueAtTime(isEpic ? 0.85 : 0.78, now);
+          this.musicDuck.gain.exponentialRampToValueAtTime(1.0, now + 0.24);
+        }
+      }
+      if (snareAllowed && prof.snareSteps.includes(stepIdx)) this.snare(now, timbre.percussion);
+      if (hatAllowed && prof.hatSteps.includes(stepIdx) && (this.bossMode || this.musicIntensity > 0.42)) {
+        this.hat(now, timbre.percussion);
+      }
+
+      // 5. Lush evolving stereo chord bed played through the scene's pad instrument.
       if (stepIdx === 0) {
         const chord = prof.padChords[barIdx];
-        const attack = calm ? 0.65 : 0.34;
-        const dur = calm ? 3.2 : 1.85;
-        for (const off of chord) {
-          const pOsc = this.ctx.createOscillator();
-          const pFlt = this.ctx.createBiquadFilter();
-          const pG = this.ctx.createGain();
-          pOsc.type = calm ? 'sine' : 'triangle';
-          pOsc.detune.value = (off % 2 === 0 ? 1 : -1) * (calm ? 4 : 5);
-          pOsc.frequency.setValueAtTime(this.midiHz(root + off), now);
-          pFlt.type = 'lowpass';
-          pFlt.frequency.value = calm ? 1250 : 2400;
-          pG.gain.setValueAtTime(0.001, now);
-          pG.gain.linearRampToValueAtTime(this.bossMode ? 0.028 : 0.036, now + attack);
-          pG.gain.exponentialRampToValueAtTime(0.001, now + dur);
-          pOsc.connect(pFlt);
-          pFlt.connect(pG);
-          pG.connect(wetDest);
-          pOsc.start(now);
-          pOsc.stop(now + dur + 0.08);
+        const dur = calm ? 3.9 : isEpic ? 3.15 : 2.1;
+        chord.forEach((off, idx) => {
+          const pPan = this.ctx!.createStereoPanner();
+          const spread = chord.length <= 1 ? 0 : (idx / (chord.length - 1)) * 2 - 1;
+          pPan.pan.value = spread * 0.5;
+          pPan.connect(wetDest);
+          playInstrumentNote(
+            this.ctx!,
+            pPan,
+            null,
+            timbre.padInstrument,
+            this.midiHz(root + off),
+            dur,
+            this.bossMode ? 0.024 : isEpic ? 0.029 : 0.032,
+            now + idx * (calm ? 0.032 : 0.018),
+            (idx % 2 === 0 ? 1 : -1) * timbre.ensembleDetune,
+            0.72
+          );
+        });
+
+        // 5b. Cinematic low brass octave swell on climax/section bars only (true dynamic arc).
+        const swellAllowed = prof.swellBars ? prof.swellBars.includes(barIdx) : barIdx % 2 === 0;
+        if (isEpic && swellAllowed) {
+          const swellRoot = root + barRootShift;
+          playInstrumentNote(
+            this.ctx!,
+            wetDest,
+            null,
+            'bowedBrass',
+            this.midiHz(swellRoot),
+            dur * 0.92,
+            0.032 * intensity * (barIdx === 12 || barIdx === 13 ? 1.18 : 0.9),
+            now,
+            -4,
+            0.5
+          );
         }
       }
 
@@ -1091,64 +1804,160 @@ export class GravityAudioEngine {
     }, prof.stepMs);
   }
 
-  private kick(now: number): void {
+  private kick(now: number, style: PercussionStyle = 'minimal'): void {
     const dest = this.musicDryBus ?? this.musicBus;
     if (!this.ctx || !dest) return;
     try {
       const osc = this.ctx.createOscillator();
       const g = this.ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(this.bossMode ? 118 : 78, now);
-      osc.frequency.exponentialRampToValueAtTime(this.bossMode ? 42 : 34, now + (this.bossMode ? 0.12 : 0.18));
-      g.gain.setValueAtTime(this.bossMode ? 0.25 : 0.09, now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + (this.bossMode ? 0.14 : 0.2));
+      const isHeavy = style === 'boss' || style === 'industrial';
+      const isTimpani = style === 'orchestral';
+      const isCyber = style === 'cyber';
+      osc.type = isHeavy || isCyber ? 'triangle' : 'sine';
+      const f0 =
+        style === 'boss' ? 128 :
+        style === 'industrial' ? 105 :
+        isCyber ? 118 :
+        isTimpani ? 96 :
+        style === 'clockwork' ? 92 : 68;
+      const f1 = style === 'boss' ? 36 : isTimpani ? 46 : isCyber ? 40 : 32;
+      const dur = style === 'sacred' || style === 'glacial' ? 0.42 : isTimpani ? 0.36 : isCyber ? 0.2 : isHeavy ? 0.17 : 0.24;
+      osc.frequency.setValueAtTime(f0, now);
+      osc.frequency.exponentialRampToValueAtTime(f1, now + dur * 0.85);
+      const peak =
+        style === 'boss' ? 0.26 :
+        style === 'industrial' ? 0.19 :
+        isCyber ? 0.2 :
+        isTimpani ? 0.165 : 0.095;
+      g.gain.setValueAtTime(peak, now);
+      g.gain.exponentialRampToValueAtTime(0.0008, now + dur);
       osc.connect(g);
       g.connect(dest);
       osc.start(now);
-      osc.stop(now + (this.bossMode ? 0.15 : 0.22));
+      osc.stop(now + dur + 0.02);
     } catch {
       // Ignore
     }
   }
 
-  private snare(now: number): void {
+  private snare(now: number, style: PercussionStyle = 'minimal'): void {
     const dest = this.musicDryBus ?? this.musicBus;
     if (!this.ctx || !dest || !this.noiseBuffer) return;
     try {
+      const isOrch = style === 'orchestral';
+      const isCyber = style === 'cyber';
       const src = this.ctx.createBufferSource();
       src.buffer = this.noiseBuffer;
       const flt = this.ctx.createBiquadFilter();
       flt.type = 'bandpass';
-      flt.frequency.value = 1850;
-      flt.Q.value = 1.1;
+      flt.frequency.value = style === 'boss' ? 1650 : isOrch ? 1350 : isCyber ? 2450 : 2100;
+      flt.Q.value = style === 'boss' ? 1.8 : isOrch ? 1.0 : 1.3;
       const g = this.ctx.createGain();
-      g.gain.setValueAtTime(this.bossMode ? 0.072 : 0.046, now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+      g.gain.setValueAtTime(style === 'boss' ? 0.08 : isCyber ? 0.062 : isOrch ? 0.045 : 0.048, now);
+      g.gain.exponentialRampToValueAtTime(0.0008, now + (isOrch ? 0.16 : 0.11));
       src.connect(flt);
       flt.connect(g);
       g.connect(dest);
-      src.start(now, Math.random() * 0.4, 0.095);
+      src.start(now, Math.random() * 0.4, isOrch ? 0.17 : 0.12);
+
+      // Metallic rim overtone (warm woodblock body on orchestral, tight clap snap on cyber)
+      const rim = this.ctx.createOscillator();
+      const rimG = this.ctx.createGain();
+      rim.type = 'triangle';
+      rim.frequency.setValueAtTime(style === 'boss' ? 420 : isOrch ? 260 : isCyber ? 520 : 340, now);
+      rim.frequency.exponentialRampToValueAtTime(isOrch ? 110 : 140, now + 0.065);
+      rimG.gain.setValueAtTime(style === 'boss' ? 0.075 : isCyber ? 0.048 : 0.04, now);
+      rimG.gain.exponentialRampToValueAtTime(0.0008, now + 0.07);
+      rim.connect(rimG);
+      rimG.connect(dest);
+      rim.start(now);
+      rim.stop(now + 0.08);
     } catch {
       // Ignore
     }
   }
 
-  private hat(now: number): void {
+  private hat(now: number, style: PercussionStyle = 'minimal'): void {
     const dest = this.musicDryBus ?? this.musicBus;
     if (!this.ctx || !dest || !this.noiseBuffer) return;
     try {
+      if (style === 'clockwork') {
+        // Wooden/brass escapement tick instead of generic hi-hat!
+        const tick = this.ctx.createOscillator();
+        const tg = this.ctx.createGain();
+        tick.type = 'triangle';
+        tick.frequency.setValueAtTime(2150 + (this.step % 2) * 380, now);
+        tick.frequency.exponentialRampToValueAtTime(980, now + 0.024);
+        tg.gain.setValueAtTime(0.022, now);
+        tg.gain.exponentialRampToValueAtTime(0.0008, now + 0.028);
+        tick.connect(tg);
+        tg.connect(dest);
+        tick.start(now);
+        tick.stop(now + 0.032);
+        return;
+      }
       const src = this.ctx.createBufferSource();
       src.buffer = this.noiseBuffer;
       const flt = this.ctx.createBiquadFilter();
-      flt.type = this.bossMode ? 'highpass' : 'bandpass';
-      flt.frequency.value = this.bossMode ? 6800 : 3200;
+      flt.type = style === 'boss' ? 'highpass' : 'bandpass';
+      flt.frequency.value = style === 'boss' ? 5600 : style === 'cyber' ? 2800 : style === 'orchestral' ? 3100 : style === 'glacial' ? 3600 : 2800;
+      flt.Q.value = style === 'glacial' ? 2.0 : 1.0;
       const g = this.ctx.createGain();
-      g.gain.setValueAtTime(this.bossMode ? 0.03 : 0.011, now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + (this.bossMode ? 0.026 : 0.055));
+      g.gain.setValueAtTime(style === 'boss' ? 0.022 : style === 'cyber' ? 0.009 : style === 'orchestral' ? 0.011 : 0.01, now);
+      g.gain.exponentialRampToValueAtTime(0.0008, now + (style === 'boss' ? 0.032 : style === 'orchestral' ? 0.095 : 0.065));
       src.connect(flt);
       flt.connect(g);
       g.connect(dest);
-      src.start(now, Math.random() * 0.5, this.bossMode ? 0.032 : 0.06);
+      src.start(now, Math.random() * 0.5, style === 'boss' ? 0.038 : style === 'orchestral' ? 0.1 : 0.075);
+    } catch {
+      // Ignore
+    }
+  }
+
+  /** Metallic/crystalline FM bell helper for original blocks, items, and enemies. */
+  private fmTone(
+    f0: number,
+    f1: number,
+    dur: number,
+    fmRatio: number,
+    fmDepth: number,
+    vol: number,
+    delay = 0,
+    pan = 0
+  ): void {
+    if (!this.ctx || !this.sfxBus || this.muted) return;
+    try {
+      const t = this.ctx.currentTime + delay;
+      const car = this.ctx.createOscillator();
+      const mod = this.ctx.createOscillator();
+      const modG = this.ctx.createGain();
+      const g = this.ctx.createGain();
+      car.type = 'sine';
+      mod.type = 'sine';
+      car.frequency.setValueAtTime(Math.max(24, f0), t);
+      if (f1 !== f0) car.frequency.exponentialRampToValueAtTime(Math.max(24, f1), t + dur);
+      mod.frequency.setValueAtTime(Math.max(24, f0 * fmRatio), t);
+      if (f1 !== f0) mod.frequency.exponentialRampToValueAtTime(Math.max(24, f1 * fmRatio), t + dur);
+      modG.gain.setValueAtTime(Math.max(1, f0 * fmDepth), t);
+      modG.gain.exponentialRampToValueAtTime(0.5, t + dur * 0.8);
+      g.gain.setValueAtTime(0.0006, t);
+      g.gain.linearRampToValueAtTime(vol, t + Math.min(0.005, dur * 0.2));
+      g.gain.exponentialRampToValueAtTime(0.0006, t + dur);
+      mod.connect(modG);
+      modG.connect(car.frequency);
+      car.connect(g);
+      if (Math.abs(pan) > 0.02) {
+        const p = this.ctx.createStereoPanner();
+        p.pan.value = Math.max(-1, Math.min(1, pan));
+        g.connect(p);
+        p.connect(this.sfxBus);
+      } else {
+        g.connect(this.sfxBus);
+      }
+      car.start(t);
+      mod.start(t);
+      car.stop(t + dur + 0.03);
+      mod.stop(t + dur + 0.03);
     } catch {
       // Ignore
     }
@@ -1206,140 +2015,178 @@ export class GravityAudioEngine {
   }
 
   public jump(): void {
-    this.play(SFX.jump);
+    if (!this.canPlayDedup('jump', 28)) return;
+    this.play(SFX.jump, { gain: this.mpGainTrim() });
   }
 
   public footstep(material: FootstepMaterial = 'metal'): void {
+    if (!this.canPlayDedup(`foot:${material}`, 34)) return;
     const { patch, pitch } = footstepPatch(material);
-    this.play(patch, { pitch, vary: 0.08 });
+    this.play(patch, { pitch, vary: 0.08, gain: this.mpGainTrim() });
   }
 
   public land(material: FootstepMaterial = 'metal'): void {
+    if (!this.canPlayDedup('land', 30)) return;
     const { patch, pitch } = landPatch(material);
-    this.play(patch, { pitch });
+    this.play(patch, { pitch, gain: this.mpGainTrim() });
   }
 
   public bounce(): void {
-    this.play(SFX.bounce, { vary: 0.02 });
+    if (!this.canPlayDedup('bounce', 26)) return;
+    this.play(SFX.bounce, { vary: 0.02, gain: this.mpGainTrim() });
   }
   public flip(up: boolean): void {
-    this.play(up ? SFX.flipUp : SFX.flipDown, { vary: 0.02 });
+    if (!this.canPlayDedup(`flip:${up ? 1 : 0}`, 28)) return;
+    this.play(up ? SFX.flipUp : SFX.flipDown, { vary: 0.02, gain: this.mpGainTrim() });
   }
   public dash(): void {
-    this.play(SFX.dash);
+    if (!this.canPlayDedup('dash', 28)) return;
+    this.play(SFX.dash, { gain: this.mpGainTrim() });
   }
   public freeze(): void {
     this.play(SFX.freeze, { vary: 0.01 });
   }
   /** `pan`: stereo position of the turret, −1 … 1. */
   public turretFire(pan = 0): void {
-    this.play(SFX.turretFire, { pan });
+    this.play(SFX.turretFire, { pan, gain: 1.15 });
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playWavefoldVoice(bus.ctx, bus.out, { f0: 980, f1: 145, folds: 2.6, drive: 2.1, dur: 0.14, vol: 0.11, pan, filterHz0: 4200, filterHz1: 580 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
-  public blinkerPing(): void { this.tone(980, 1420, 0.11, 'sine', 0.07); }
+  public blinkerPing(): void {
+    // Mischievous glitch-phantom double-chirp stutter (bitcrushed)
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playChatterBurst(bus.ctx, bus.out, { freqs: [1480, 740, 2180, 1080], stepSec: 0.036, durEach: 0.038, vol: 0.11, crushBits: 2.5, spreadPan: 0.35 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
+  }
   public blinkerWarp(): void {
-    this.tone(420, 1280, 0.16, 'triangle', 0.11);
-    this.tone(840, 320, 0.14, 'sine', 0.08, 0.04);
+    // Spacetime tear: Doppler scatter + bitcrushed glitch snap
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playDopplerSweep(bus.ctx, bus.out, { noise: this.noiseBuffer, f0: 420, f1: 4200, pan0: -0.6, pan1: 0.6, dur: 0.22, vol: 0.13, q: 2.8 });
+      playChatterBurst(bus.ctx, bus.out, { freqs: [620, 2400, 880, 3100, 420], stepSec: 0.032, durEach: 0.044, vol: 0.11, crushBits: 2.2 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
   public destroy(): void {
-    this.play(SFX.enemyDestroy, { vary: 0.03 });
+    this.play(SFX.enemyDestroy, { vary: 0.03, gain: 1.2 });
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playSubImpact(bus.ctx, bus.out, { noise: this.noiseBuffer, subF0: 165, subF1: 28, dur: 0.42, vol: 0.18, drive: 2.8, clickHz: 2800 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
+  }
+
+  private enemyBus(): { ctx: AudioContext; out: AudioNode } | null {
+    if (!this.ctx || !this.sfxBus || this.muted) return null;
+    return { ctx: this.ctx, out: this.sfxBus };
   }
   public powerUp(): void {
-    // Heroic 4-note Nintendo / Zelda "Item Get!" crystalline fanfare (D5 - F#5 - A5 - D6)
-    const notes = [587.33, 739.99, 880.0, 1174.66];
+    // Original D Lydian ascending steel-bell & glass harmonica bloom
+    const notes = [587.33, 739.99, 830.61, 1174.66];
     notes.forEach((f, i) => {
-      const delay = i * 0.075;
-      const dur = i === notes.length - 1 ? 0.36 : 0.13;
-      this.tone(f, f * 1.01, dur, 'triangle', 0.14, delay, false);
-      this.tone(f * 2, f * 2.01, dur * 0.9, 'sine', 0.08, delay + 0.01, false);
+      const delay = i * 0.082;
+      const dur = i === notes.length - 1 ? 0.62 : 0.24;
+      this.fmTone(f, f * 1.004, dur, 2.756, 0.34, 0.125, delay, (i - 1.5) * 0.2);
+      this.tone(f * 2, f * 2.005, dur * 0.85, 'sine', 0.045, delay + 0.014, false);
     });
   }
   public plateDock(): void {
-    // Crisp mechanical lock + Nintendo switch confirmation chime
-    this.tone(210, 95, 0.06, 'triangle', 0.12, 0, false);
-    this.tone(659.25, 659.25, 0.11, 'triangle', 0.13, 0.025, false);
-    this.tone(987.77, 1318.51, 0.18, 'sine', 0.12, 0.085, false);
+    // Forged steel mechanical latch + warm resonant steel tongue drum confirmation
+    this.tone(185, 78, 0.075, 'triangle', 0.13, 0, false);
+    this.noise(0.022, 0.07, 2900);
+    this.fmTone(587.33, 587.33, 0.22, 2.76, 0.28, 0.11, 0.024, -0.1);
+    this.fmTone(880, 880, 0.3, 2.0, 0.18, 0.095, 0.082, 0.12);
   }
   public keyPickup(): void {
-    // Zelda Small Key crystalline bell cascade (F#5 -> A5 -> D6 -> F#6)
-    this.tone(739.99, 739.99, 0.1, 'sine', 0.14, 0, false);
-    this.tone(880.0, 880.0, 0.11, 'triangle', 0.13, 0.055, false);
-    this.tone(1174.66, 1174.66, 0.14, 'sine', 0.13, 0.11, false);
-    this.tone(1479.98, 1488.0, 0.24, 'sine', 0.11, 0.165, false);
+    // Vintage brass tuning-fork cascade (D Lydian crystal chime)
+    this.fmTone(739.99, 739.99, 0.2, 2.756, 0.38, 0.11, 0, -0.22);
+    this.fmTone(830.61, 830.61, 0.22, 2.756, 0.32, 0.1, 0.055, 0.18);
+    this.fmTone(1174.66, 1174.66, 0.28, 3.0, 0.24, 0.11, 0.11, -0.08);
+    this.fmTone(1479.98, 1488.0, 0.44, 2.756, 0.18, 0.095, 0.165, 0.12);
   }
   public keyFly(): void {
-    // Shimmering key flight arc toward keyhole medallion
-    this.tone(880, 1480, 0.24, 'sine', 0.11, 0, false);
-    this.tone(1318.5, 2093.0, 0.22, 'triangle', 0.085, 0.05, false);
+    // Shimmering key flight arc with Doppler glass shimmer
+    this.fmTone(880, 1661.22, 0.26, 2.76, 0.26, 0.09, 0, 0.25);
+    this.tone(1318.5, 2217.46, 0.22, 'sine', 0.055, 0.045, false);
   }
   public keyLockTurn(): void {
-    // Brass key insertion click + mechanical double-tumbler twist inside the lock
-    this.noise(0.032, 0.095, 3400);
-    this.tone(1320, 960, 0.045, 'triangle', 0.13, 0.015, false);
-    this.tone(310, 135, 0.085, 'square', 0.11, 0.16, false);
-    this.tone(1568, 1975.5, 0.095, 'sine', 0.11, 0.175, false);
+    // Heavy vintage brass deadbolt double-clack + harmonic tumbler ring
+    this.noise(0.032, 0.1, 3400);
+    this.fmTone(1180, 860, 0.06, 2.756, 0.65, 0.11, 0.015);
+    this.tone(240, 110, 0.095, 'triangle', 0.13, 0.155, false);
+    this.fmTone(1479.98, 1975.53, 0.2, 2.756, 0.28, 0.09, 0.175);
   }
   public doorOpen(): void {
-    // Heavy pneumatic vault unlatch + metallic slide + crystalline unlock fanfare
-    this.tone(135, 46, 0.38, 'triangle', 0.17, 0, false);
-    this.tone(185, 340, 0.44, 'sine', 0.085, 0.06, false);
-    this.noise(0.52, 0.095, 760);
-    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
-      const d = 0.08 + i * 0.09;
-      this.tone(f, f * 1.005, i === 3 ? 0.38 : 0.14, 'sine', 0.11, d, false);
-      this.tone(f * 1.5, f * 1.508, i === 3 ? 0.3 : 0.11, 'triangle', 0.06, d + 0.015, false);
+    // Heavy hydraulic vault unlatch + sub-steel thud + resonant cathedral open-fifth bloom
+    this.tone(125, 38, 0.44, 'triangle', 0.18, 0, false);
+    this.tone(165, 330, 0.52, 'sine', 0.08, 0.06, false);
+    this.sweptNoise(0.58, 0.095, 420, 1280, 'bandpass', 1.4);
+    [293.66, 440.0, 587.33, 830.61].forEach((f, i) => {
+      const d = 0.08 + i * 0.085;
+      this.fmTone(f, f * 1.003, i === 3 ? 0.58 : 0.28, 2.756, 0.2, 0.085, d, (i - 1.5) * 0.22);
     });
   }
   public powerSwitch(isOn: boolean): void {
-    // Crisp tactile toggle switch lever snap + electrical relay engagement
-    this.noise(0.026, 0.13, isOn ? 2500 : 1650);
-    this.tone(isOn ? 260 : 440, isOn ? 560 : 185, 0.05, 'triangle', 0.16, 0, false);
-    this.tone(isOn ? 880 : 330, isOn ? 1174.66 : 220, 0.095, 'sine', 0.11, 0.026, false);
-    if (isOn) {
-      this.tone(1318.51, 1567.98, 0.075, 'sine', 0.065, 0.055, false);
-    }
+    // Crisp electromechanical lever snap + tuned relay coil ring
+    this.noise(0.028, 0.135, isOn ? 2750 : 1480);
+    this.fmTone(isOn ? 280 : 420, isOn ? 587.33 : 196, 0.075, 2.4, 0.48, 0.14, 0);
+    this.fmTone(isOn ? 880 : 293.66, isOn ? 1174.66 : 220, 0.16, 2.756, 0.22, 0.095, 0.028);
+    if (isOn) this.fmTone(1479.98, 1661.22, 0.16, 3.0, 0.18, 0.055, 0.06);
   }
   public gateOpen(opening = true): void {
     if (opening) {
-      this.tone(329.63, 659.25, 0.16, 'sine', 0.095, 0, false);
-      this.tone(659.25, 987.77, 0.2, 'triangle', 0.075, 0.05, false);
-      this.noise(0.11, 0.045, 1950);
+      this.fmTone(293.66, 587.33, 0.2, 2.756, 0.25, 0.088, 0, -0.18);
+      this.fmTone(587.33, 880, 0.26, 2.0, 0.18, 0.072, 0.055, 0.18);
+      this.sweptNoise(0.14, 0.048, 900, 2600, 'bandpass', 1.6);
     } else {
-      this.tone(440, 196, 0.14, 'triangle', 0.08, 0, false);
-      this.noise(0.08, 0.04, 980);
+      this.fmTone(440, 185, 0.18, 2.4, 0.35, 0.08, 0);
+      this.sweptNoise(0.11, 0.042, 1600, 520, 'bandpass', 1.5);
     }
   }
   public bridgeDeploy(): void {
-    [587.33, 880, 1174.66].forEach((f, i) =>
-      this.tone(f, f * 1.01, 0.16, 'sine', 0.075, i * 0.042, false)
+    [587.33, 830.61, 1174.66].forEach((f, i) =>
+      this.fmTone(f, f * 1.004, 0.24, 2.756, 0.22, 0.068, i * 0.046, (i - 1) * 0.25)
     );
   }
   public bulletBlock(): void {
-    // Crisp alloy/hover-plate shield ricochet ping
-    this.tone(940, 420, 0.075, 'triangle', 0.11);
-    this.tone(1760, 1120, 0.055, 'sine', 0.07, 0.01);
-    this.noise(0.032, 0.045, 2900);
+    // Forged alloy shield ricochet ping
+    this.fmTone(980, 410, 0.11, 2.756, 0.85, 0.1);
+    this.fmTone(1820, 1240, 0.08, 1.618, 0.5, 0.06, 0.012);
+    this.noise(0.032, 0.048, 3200);
   }
   public shard(mega = false, comboIdx = 0): void {
     if (mega) {
-      [783.99, 987.77, 1318.51, 1567.98].forEach((f, i) => {
-        this.tone(f, f * 1.01, i === 3 ? 0.32 : 0.14, 'sine', 0.13, i * 0.052, false);
-        this.tone(f * 2, f * 2.01, 0.14, 'triangle', 0.07, i * 0.052 + 0.01, false);
+      // Celestial D Lydian singing bowl bloom
+      [587.33, 880.0, 1174.66, 1661.22].forEach((f, i) => {
+        this.fmTone(f, f * 1.004, i === 3 ? 0.65 : 0.32, 2.756, 0.24, 0.11, i * 0.056, (i - 1.5) * 0.28);
       });
       return;
     }
-    const scale = [1174.66, 1318.51, 1479.98, 1760.0, 1975.53, 2349.32];
-    const base = scale[Math.max(0, Math.min(scale.length - 1, comboIdx))];
-    // Crisp Rupee-inspired double crystalline ping + soft shimmer echo
-    this.tone(base, base * 1.005, 0.1, 'sine', 0.125, 0, false);
-    this.tone(base * 1.5, base * 1.505, 0.16, 'triangle', 0.095, 0.042, false);
-    this.tone(base * 2, base * 2.01, 0.14, 'sine', 0.045, 0.075, false);
+    const base = shardNoteHz(comboIdx);
+    // Glass harmonica pearl in D Lydian (#4 sparkle) + harmonic tail
+    this.fmTone(base, base * 1.002, 0.22, 3.0, 0.2, 0.105, 0, -0.14);
+    this.fmTone(base * 1.5, base * 1.503, 0.28, 2.756, 0.16, 0.075, 0.044, 0.16);
+    this.tone(base * 2, base * 2.008, 0.22, 'sine', 0.032, 0.08, false);
   }
   public checkpoint(): void {
-    // Crisp Sheikah / Zelda crystalline sync chime
-    [587.33, 880, 1174.66, 1479.98].forEach((f, i) => {
-      this.tone(f, f * 1.008, i === 3 ? 0.32 : 0.16, 'sine', 0.12, i * 0.055, false);
-      this.tone(f * 1.5, f * 1.51, 0.14, 'triangle', 0.06, i * 0.055 + 0.01, false);
-    });
+    // Tibetan bronze singing bowl + subtle orbital telemetry handshake
+    this.fmTone(293.66, 293.66, 0.72, 2.71, 0.26, 0.095, 0, -0.15);
+    this.fmTone(587.33, 587.33, 0.58, 2.71, 0.2, 0.075, 0.055, 0.15);
+    this.fmTone(830.61, 830.61, 0.48, 3.0, 0.15, 0.055, 0.11, -0.08);
+    this.fmTone(1174.66, 1178.0, 0.62, 2.756, 0.14, 0.06, 0.16, 0.08);
   }
   public celesteDeath(): void {
     this.play(SFX.death, { vary: 0 });
@@ -1348,38 +2195,56 @@ export class GravityAudioEngine {
     this.play(SFX.reform, { vary: 0 });
   }
   public fastTravelWarp(): void {
-    // Breath of the Wild inspired Sheikah teleport harp cascade
-    [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) =>
-      this.tone(f, f * 1.03, 0.24, 'sine', 0.11, i * 0.048, false)
+    // Phase-shifted glass harmonica vortex cascade
+    [440, 587.33, 830.61, 1174.66, 1661.22].forEach((f, i) =>
+      this.fmTone(f, f * 1.04, 0.34, 2.756, 0.22, 0.088, i * 0.046, (i - 2) * 0.2)
     );
-    this.noise(0.22, 0.06, 2400);
+    this.sweptNoise(0.32, 0.065, 620, 3800, 'bandpass', 2.0);
   }
   public portalWarp(isCyan: boolean): void {
-    const base = isCyan ? 523.25 : 440;
-    this.tone(base, base * 2.0, 0.22, 'sine', 0.13, 0, false);
-    this.tone(base * 1.5, base * 0.75, 0.22, 'triangle', 0.1, 0.035, false);
-    this.tone(base * 2.5, base * 3.0, 0.18, 'sine', 0.06, 0.07, false);
-    this.noise(0.11, 0.07, isCyan ? 2600 : 1900);
+    const base = isCyan ? 523.25 : 415.3;
+    this.fmTone(base, isCyan ? base * 2.0 : base * 0.5, 0.26, 2.756, 0.38, 0.115, 0, isCyan ? -0.25 : 0.25);
+    this.fmTone(base * 1.5, isCyan ? base * 0.8 : base * 1.9, 0.26, 2.0, 0.25, 0.082, 0.036, isCyan ? 0.25 : -0.25);
+    this.tone(base * 2.5, base * (isCyan ? 3.1 : 1.6), 0.22, 'sine', 0.05, 0.072, false);
+    this.sweptNoise(0.18, 0.068, isCyan ? 900 : 2800, isCyan ? 3600 : 720, 'bandpass', 2.2);
   }
   public switchBlock(isOn: boolean): void {
+    // Tuned wooden-steel flip block resonance
     const f0 = isOn ? 587.33 : 659.25;
     const f1 = isOn ? 1174.66 : 392.0;
-    this.tone(f0, f1, 0.12, 'triangle', 0.14, 0, false);
-    this.tone(f1, f1 * 1.12, 0.16, 'sine', 0.1, 0.045, false);
+    this.fmTone(f0, f1, 0.14, 2.756, 0.35, 0.125, 0);
+    this.fmTone(f1, f1 * 1.08, 0.2, 2.0, 0.18, 0.082, 0.042);
   }
   public hurt(): void {
     this.play(SFX.hurt, { vary: 0.02 });
   }
   public victory(): void {
-    [523.25, 659.25, 739.99, 783.99, 1046.5].forEach((f, i) =>
-      this.tone(f, f * 1.01, 0.32, 'triangle', 0.14, i * 0.085, false)
+    [440, 587.33, 739.99, 830.61, 1174.66].forEach((f, i) =>
+      this.fmTone(f, f * 1.005, i === 4 ? 0.85 : 0.42, 2.756, 0.24, 0.115, i * 0.095, (i - 2) * 0.22)
     );
   }
-  public editorPlace(): void { this.tone(420, 560, 0.05, 'triangle', 0.08); }
-  public editorErase(): void { this.tone(280, 180, 0.05, 'sine', 0.07); }
+  public editorPlace(): void {
+    this.fmTone(460, 587.33, 0.065, 2.76, 0.28, 0.068, 0);
+  }
+  public editorErase(): void {
+    this.fmTone(290, 165, 0.065, 2.0, 0.2, 0.062, 0);
+  }
+  public uiHover(): void {
+    if (!this.canPlayDedup('uiHover', 220)) return;
+    this.fmTone(420, 480, 0.032, 3.0, 0.14, 0.011, 0);
+  }
+  public uiClick(primary = false): void {
+    if (!this.canPlayDedup('uiClick', 65)) return;
+    if (primary) {
+      this.fmTone(520, 780, 0.08, 2.756, 0.22, 0.045, 0);
+      this.fmTone(880, 1174.66, 0.09, 3.0, 0.16, 0.026, 0.018);
+    } else {
+      this.fmTone(440, 590, 0.052, 2.756, 0.18, 0.03, 0);
+    }
+  }
   public tubeRotate(): void {
-    this.tone(360, 540, 0.08, 'triangle', 0.12);
-    this.tone(720, 960, 0.09, 'sine', 0.09, 0.03);
+    this.fmTone(340, 520, 0.09, 2.4, 0.32, 0.105, 0);
+    this.fmTone(680, 960, 0.11, 2.756, 0.18, 0.072, 0.03);
   }
   public slowTime(): void {
     this.play(SFX.slowTime, { vary: 0 });
@@ -1388,236 +2253,558 @@ export class GravityAudioEngine {
     this.play(attract ? SFX.magnetAttract : SFX.magnetRepel, { gain: 0.7 });
   }
   public airJump(): void {
-    this.play(SFX.airJump, { vary: 0.02 });
+    if (!this.canPlayDedup('airJump', 28)) return;
+    this.play(SFX.airJump, { vary: 0.02, gain: this.mpGainTrim() });
+  }
+  public bubblePop(): void {
+    if (!this.canPlayDedup('bubblePop', 30)) return;
+    this.softTone(420, 980, 0.09, 'sine', 0.12 * this.mpGainTrim(), 0, 0.003);
+    this.softTone(980, 1480, 0.075, 'triangle', 0.08 * this.mpGainTrim(), 0.022, 0.002);
+    this.noise(0.035, 0.045 * this.mpGainTrim(), 3200);
   }
   public alarmPing(): void {
-    this.tone(1180, 1680, 0.12, 'sine', 0.1, 0, false);
+    // Paranoid Siren Warden: sharp ring-mod sonar telegraph
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playRingModVoice(bus.ctx, bus.out, { f0: 1174.66, modHz0: 260, dur: 0.34, vol: 0.13, fold: 2.0, filterHz: 3800 });
+      playChatterBurst(bus.ctx, bus.out, { freqs: [2200, 1760], stepSec: 0.045, durEach: 0.028, vol: 0.085, wave: 'square', crushBits: 3 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
   public alarmWave(): void {
-    this.tone(680, 260, 0.28, 'sawtooth', 0.11);
-    this.tone(1040, 520, 0.24, 'triangle', 0.09, 0.05);
+    // Massive megaphone brass klaxon shockwave
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playWavefoldVoice(bus.ctx, bus.out, { f0: 740, f1: 260, folds: 3.0, drive: 2.2, dur: 0.42, vol: 0.16, filterHz0: 3600, filterHz1: 720 });
+      playRingModVoice(bus.ctx, bus.out, { f0: 587.33, f1: 310, modHz0: 145, dur: 0.38, vol: 0.12, delay: 0.03 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
   public magnetPull(): void {
-    this.play(SFX.magnetAttract);
+    // Grumpy Sub-Reactor: sucking magnetic vortex
+    this.play(SFX.magnetAttract, { gain: 1.15 });
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playWavefoldVoice(bus.ctx, bus.out, { f0: 62, f1: 145, folds: 2.4, dur: 0.34, vol: 0.14, filterHz0: 680 });
+      playRingModVoice(bus.ctx, bus.out, { f0: 110, f1: 220, modHz0: 32, dur: 0.32, vol: 0.09, filterHz: 900 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
   public magnetRepulse(): void {
-    this.play(SFX.magnetRepel);
+    // Seismic electromagnetic shotgun blast
+    this.play(SFX.magnetRepel, { gain: 1.2 });
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playSubImpact(bus.ctx, bus.out, { noise: this.noiseBuffer, subF0: 210, subF1: 34, dur: 0.36, vol: 0.2, drive: 3.0 });
+      playWavefoldVoice(bus.ctx, bus.out, { f0: 420, f1: 88, folds: 2.8, dur: 0.28, vol: 0.12 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
   public mantaBreach(): void {
-    this.tone(240, 680, 0.2, 'triangle', 0.14);
-    this.noise(0.22, 0.14, 2200);
+    // Abyssal Whale-Glider: majestic Doppler formant song erupting through spray
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playFormantVoice(bus.ctx, bus.out, { f0: 196, f1: 520, vowel0: 'u', vowel1: 'a', dur: 0.42, vol: 0.18, attack: 0.06 });
+      playDopplerSweep(bus.ctx, bus.out, { noise: this.noiseBuffer, f0: 480, f1: 3200, pan0: -0.45, pan1: 0.45, dur: 0.38, vol: 0.15, q: 1.5 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
   public bossBeam(): void {
-    this.tone(150, 480, 0.42, 'sawtooth', 0.16, 0, false);
-    this.noise(0.35, 0.14, 1200);
+    // Orbital Sovereign Titan: roaring wavefolded iron plasma beam + sub surge
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playWavefoldVoice(bus.ctx, bus.out, { f0: 110, f1: 330, folds: 3.6, drive: 2.4, dur: 0.56, vol: 0.2, filterHz0: 4400 });
+      playRingModVoice(bus.ctx, bus.out, { f0: 145, f1: 420, modHz0: 68, modHz1: 180, dur: 0.54, vol: 0.16, fold: 2.2 });
+      playFormantVoice(bus.ctx, bus.out, { f0: 98, f1: 210, vowel0: 'growl', vowel1: 'a', dur: 0.5, vol: 0.17 });
+      playDopplerSweep(bus.ctx, bus.out, { noise: this.noiseBuffer, f0: 620, f1: 3400, pan0: -0.35, pan1: 0.35, dur: 0.5, vol: 0.14, q: 1.8 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
   public bossSlam(): void {
-    this.tone(190, 42, 0.34, 'square', 0.2, 0, false);
-    this.noise(0.28, 0.18, 620);
+    // Earth-shaking apocalyptic titan anvil slam
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playSubImpact(bus.ctx, bus.out, { noise: this.noiseBuffer, subF0: 195, subF1: 26, dur: 0.52, vol: 0.28, drive: 3.6, clickHz: 1800 });
+      playCombTwang(bus.ctx, bus.out, this.noiseBuffer, { hz: 98, dur: 0.62, vol: 0.16, feedback: 0.94, bright: 3.5 });
+      playWavefoldVoice(bus.ctx, bus.out, { f0: 180, f1: 46, folds: 3.0, dur: 0.34, vol: 0.16 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
   public bossHit(): void {
-    this.tone(420, 110, 0.24, 'square', 0.18);
-    this.tone(880, 1320, 0.18, 'triangle', 0.12, 0.04);
+    // Visceral titan armor crack + triumphant metallic stagger
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playSubImpact(bus.ctx, bus.out, { noise: this.noiseBuffer, subF0: 240, subF1: 48, dur: 0.34, vol: 0.22, drive: 3.0 });
+      playFormantVoice(bus.ctx, bus.out, { f0: 145, f1: 72, vowel0: 'a', vowel1: 'growl', dur: 0.36, vol: 0.18, crushBits: 3.5 });
+      playCombTwang(bus.ctx, bus.out, this.noiseBuffer, { hz: 880, dur: 0.38, vol: 0.12, feedback: 0.92, bright: 4.5 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
   public tubeGrab(): void {
-    this.tone(280, 560, 0.11, 'sine', 0.13);
-    this.tone(560, 740, 0.08, 'triangle', 0.09, 0.04);
+    this.fmTone(280, 560, 0.13, 2.0, 0.25, 0.115, 0);
+    this.fmTone(560, 740, 0.11, 2.756, 0.18, 0.08, 0.04);
   }
   public tubeSnap(): void {
-    this.tone(480, 240, 0.08, 'triangle', 0.14);
-    this.tone(660, 1020, 0.12, 'sine', 0.11, 0.03);
+    this.fmTone(480, 220, 0.095, 2.4, 0.35, 0.125, 0);
+    this.fmTone(660, 1046.5, 0.15, 2.756, 0.2, 0.095, 0.03);
   }
   public cutterArm(): void {
-    this.tone(360, 1180, 0.24, 'sawtooth', 0.1);
+    // Cold Samurai Executioner: forged steel draw "SHIIING!"
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playCombTwang(bus.ctx, bus.out, this.noiseBuffer, { hz: 1046.5, dur: 0.38, vol: 0.14, feedback: 0.95, bright: 6.0 });
+      playWavefoldVoice(bus.ctx, bus.out, { f0: 360, f1: 1380, folds: 2.2, dur: 0.26, vol: 0.09 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
   public cutterSlash(): void {
-    this.tone(920, 220, 0.22, 'sawtooth', 0.14);
-    this.noise(0.18, 0.14, 2400);
+    // Lethal guillotine wavefold cut + Doppler air tear
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playDopplerSweep(bus.ctx, bus.out, { noise: this.noiseBuffer, f0: 5200, f1: 980, pan0: -0.5, pan1: 0.5, dur: 0.22, vol: 0.17, q: 2.6, toneHz: 1480 });
+      playCombTwang(bus.ctx, bus.out, this.noiseBuffer, { hz: 740, dur: 0.34, vol: 0.15, feedback: 0.93, bright: 5.0 });
+      playSubImpact(bus.ctx, bus.out, { noise: null, subF0: 190, subF1: 42, dur: 0.2, vol: 0.15, drive: 2.6 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
   public lensAlign(): void {
-    this.tone(1120, 1640, 0.16, 'sine', 0.09);
-    this.tone(1640, 2080, 0.12, 'triangle', 0.07, 0.06);
+    // Celestial Prism Oracle: crystalline ring-mod focus lock
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playRingModVoice(bus.ctx, bus.out, { f0: 1174.66, f1: 1661.22, modHz0: 587.33, dur: 0.28, vol: 0.095, filterHz: 6200 });
+      playCombTwang(bus.ctx, bus.out, this.noiseBuffer, { hz: 1661.22, dur: 0.34, vol: 0.09, feedback: 0.94, delay: 0.05 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
   public lensFire(): void {
-    this.tone(1420, 480, 0.32, 'sawtooth', 0.13);
-    this.noise(0.24, 0.11, 3100);
+    // Focused solar-prism laser crack
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playWavefoldVoice(bus.ctx, bus.out, { f0: 1680, f1: 380, folds: 3.0, dur: 0.34, vol: 0.14, filterHz0: 5400, filterHz1: 900 });
+      playDopplerSweep(bus.ctx, bus.out, { noise: this.noiseBuffer, f0: 4800, f1: 1200, pan0: 0.3, pan1: -0.3, dur: 0.28, vol: 0.14, q: 2.4 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
   public coilTension(): void {
-    this.tone(240, 560, 0.26, 'triangle', 0.11);
+    // Manic Tesla Fiend: buzzing Jacob's-ladder charge scream
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playChatterBurst(bus.ctx, bus.out, { freqs: [220, 440, 310, 620, 480, 980], stepSec: 0.044, durEach: 0.052, vol: 0.11, wave: 'sawtooth', crushBits: 2.2 });
+      playWavefoldVoice(bus.ctx, bus.out, { f0: 185, f1: 660, folds: 3.4, dur: 0.3, vol: 0.11 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
   public coilStrike(): void {
-    this.tone(740, 180, 0.2, 'sawtooth', 0.15);
-    this.noise(0.16, 0.13, 1900);
+    // High-voltage thunderbolt smash!
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playSubImpact(bus.ctx, bus.out, { noise: this.noiseBuffer, subF0: 210, subF1: 34, dur: 0.34, vol: 0.21, drive: 3.4, clickHz: 4200 });
+      playChatterBurst(bus.ctx, bus.out, { freqs: [1980, 380, 2460, 290, 1480], stepSec: 0.028, durEach: 0.04, vol: 0.11, crushBits: 2.0 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
   public coilAnchor(): void {
-    this.tone(190, 62, 0.18, 'square', 0.16);
-    this.tone(540, 880, 0.12, 'sine', 0.09, 0.04);
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playSubImpact(bus.ctx, bus.out, { noise: this.noiseBuffer, subF0: 185, subF1: 42, dur: 0.26, vol: 0.19, drive: 2.6 });
+      playCombTwang(bus.ctx, bus.out, this.noiseBuffer, { hz: 540, dur: 0.28, vol: 0.12, feedback: 0.91 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
   public armoredParry(): void {
-    this.tone(860, 1320, 0.1, 'triangle', 0.13);
-    this.tone(420, 260, 0.12, 'square', 0.09, 0.02);
+    // Iron Knight anvil ricochet ring (warmed & bounded)
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playCombTwang(bus.ctx, bus.out, this.noiseBuffer, { hz: 784, dur: 0.36, vol: 0.15, feedback: 0.83, bright: 2.6, pan: -0.2 });
+      playRingModVoice(bus.ctx, bus.out, { f0: 587, f1: 880, modHz0: 220, dur: 0.22, vol: 0.11, fold: 1.4, filterHz: 1850, pan: 0.2 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
   public tetherScissor(): void {
-    this.tone(440, 960, 0.22, 'sawtooth', 0.09);
+    // Puppeteer Wire Spider: menacing metallic shears cocking
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playCombTwang(bus.ctx, bus.out, this.noiseBuffer, { hz: 523, dur: 0.24, vol: 0.12, feedback: 0.82, bright: 2.6 });
+      playRingModVoice(bus.ctx, bus.out, { f0: 440, f1: 740, modHz0: 165, dur: 0.24, vol: 0.09, fold: 1.4, filterHz: 1650 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
   public tetherSlice(): void {
-    this.tone(1120, 260, 0.24, 'sawtooth', 0.14);
-    this.noise(0.18, 0.13, 2600);
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playDopplerSweep(bus.ctx, bus.out, { noise: this.noiseBuffer, f0: 2400, f1: 720, pan0: -0.4, pan1: 0.4, dur: 0.2, vol: 0.14, q: 1.8, toneHz: 740 });
+      playCombTwang(bus.ctx, bus.out, this.noiseBuffer, { hz: 392, dur: 0.36, vol: 0.13, feedback: 0.82 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
   public tetherCut(): void {
-    this.tone(620, 1520, 0.16, 'triangle', 0.15);
-    this.tone(1520, 340, 0.14, 'sine', 0.12, 0.05);
-    this.noise(0.14, 0.11, 3200);
+    // Violent snapped steel suspension cable!
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playCombTwang(bus.ctx, bus.out, this.noiseBuffer, { hz: 220, dur: 0.56, vol: 0.16, feedback: 0.83, bright: 2.6 });
+      playWavefoldVoice(bus.ctx, bus.out, { f0: 780, f1: 210, folds: 1.6, dur: 0.24, vol: 0.12, filterHz0: 1650 });
+      playSubImpact(bus.ctx, bus.out, { noise: this.noiseBuffer, subF0: 180, subF1: 42, dur: 0.24, vol: 0.14 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
   public latticeRelayJump(): void {
-    this.tone(760, 1480, 0.12, 'sine', 0.09);
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playChatterBurst(bus.ctx, bus.out, { freqs: [659, 880, 1175], stepSec: 0.036, durEach: 0.06, vol: 0.1, crushBits: 5.5, spreadPan: 0.25 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
   public latticeShift(): void {
-    this.tone(320, 620, 0.18, 'triangle', 0.1);
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playRingModVoice(bus.ctx, bus.out, { f0: 330, f1: 659.25, modHz0: 165, dur: 0.22, vol: 0.1, filterHz: 1750 });
+      playCombTwang(bus.ctx, bus.out, this.noiseBuffer, { hz: 493.88, dur: 0.24, vol: 0.1, feedback: 0.82 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
   public latticeShatter(): void {
-    this.tone(880, 1760, 0.14, 'triangle', 0.14);
-    this.tone(420, 140, 0.22, 'square', 0.14, 0.03);
-    this.noise(0.16, 0.13, 2800);
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playChatterBurst(bus.ctx, bus.out, { freqs: [1175, 880, 1318, 659, 988], stepSec: 0.032, durEach: 0.09, vol: 0.11, crushBits: 5.5, spreadPan: 0.4 });
+      playSubImpact(bus.ctx, bus.out, { noise: this.noiseBuffer, subF0: 195, subF1: 42, dur: 0.3, vol: 0.16 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
   public horizonSlingshot(): void {
-    this.tone(320, 1280, 0.22, 'sine', 0.15);
-    this.tone(640, 1920, 0.18, 'triangle', 0.11, 0.04);
+    // Singularity Choir Titan: roaring gravity whip launch!
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playFormantVoice(bus.ctx, bus.out, { f0: 146.83, f1: 587.33, vowel0: 'o', vowel1: 'a', dur: 0.36, vol: 0.17 });
+      playDopplerSweep(bus.ctx, bus.out, { noise: this.noiseBuffer, f0: 320, f1: 2800, pan0: -0.5, pan1: 0.5, dur: 0.34, vol: 0.15, q: 2.0 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
   public horizonTide(): void {
-    this.tone(540, 220, 0.26, 'sawtooth', 0.12);
-    this.noise(0.2, 0.1, 1800);
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playFormantVoice(bus.ctx, bus.out, { f0: 220, f1: 73.42, vowel0: 'a', vowel1: 'u', dur: 0.46, vol: 0.18 });
+      playRingModVoice(bus.ctx, bus.out, { f0: 146.83, f1: 73.42, modHz0: 42, dur: 0.42, vol: 0.13, filterHz: 1100 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
   public horizonInvert(): void {
-    this.tone(220, 740, 0.28, 'sine', 0.11);
-    this.tone(740, 180, 0.22, 'triangle', 0.09, 0.08);
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playRingModVoice(bus.ctx, bus.out, { f0: 146.83, f1: 740, modHz0: 68, modHz1: 240, dur: 0.32, vol: 0.14, fold: 2.0 });
+      playFormantVoice(bus.ctx, bus.out, { f0: 370, f1: 98, vowel0: 'i', vowel1: 'u', dur: 0.28, vol: 0.14, delay: 0.08 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
   public horizonCrit(): void {
-    this.tone(920, 1840, 0.18, 'triangle', 0.15);
-    this.tone(280, 88, 0.26, 'square', 0.16, 0.03);
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playSubImpact(bus.ctx, bus.out, { noise: this.noiseBuffer, subF0: 240, subF1: 30, dur: 0.46, vol: 0.24, drive: 3.2 });
+      playFormantVoice(bus.ctx, bus.out, { f0: 440, f1: 880, vowel0: 'a', vowel1: 'o', dur: 0.38, vol: 0.16, delay: 0.02 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
-  // Unit V-18 Pendulum SFX
+  // Unit V-18 Pendulum SFX — colossal haunted cathedral clock & guillotine
   public pendulumZenith(): void {
-    this.tone(135, 580, 0.38, 'sawtooth', 0.075);
-    this.tone(270, 1180, 0.34, 'triangle', 0.06, 0.02);
-    this.noise(0.28, 0.05, 1600);
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playCombTwang(bus.ctx, bus.out, this.noiseBuffer, { hz: 293.66, dur: 0.44, vol: 0.12, feedback: 0.92 });
+      playDopplerSweep(bus.ctx, bus.out, { noise: this.noiseBuffer, f0: 780, f1: 2200, pan0: -0.3, pan1: 0.3, dur: 0.36, vol: 0.09, q: 2.0 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
   public pendulumWhip(): void {
-    this.tone(640, 125, 0.24, 'sawtooth', 0.14);
-    this.tone(1680, 520, 0.16, 'triangle', 0.08, 0.01);
-    this.noise(0.26, 0.18, 2200);
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playDopplerSweep(bus.ctx, bus.out, { noise: this.noiseBuffer, f0: 3400, f1: 620, pan0: -0.65, pan1: 0.65, dur: 0.3, vol: 0.22, q: 1.9, toneHz: 520 });
+      playWavefoldVoice(bus.ctx, bus.out, { f0: 480, f1: 96, folds: 2.5, dur: 0.24, vol: 0.14 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
   public pendulumNadir(): void {
-    this.tone(138, 28, 0.3, 'sine', 0.24);
-    this.tone(240, 48, 0.18, 'triangle', 0.12);
-    this.noise(0.18, 0.16, 820);
+    // Deep bronze cathedral gong at bottom of swing!
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playSubImpact(bus.ctx, bus.out, { noise: this.noiseBuffer, subF0: 145, subF1: 26, dur: 0.48, vol: 0.26, drive: 3.0 });
+      playCombTwang(bus.ctx, bus.out, this.noiseBuffer, { hz: 146.83, dur: 0.68, vol: 0.18, feedback: 0.95, bright: 3.0 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
   public pendulumClutch(): void {
-    this.tone(620, 240, 0.08, 'triangle', 0.11);
-    this.tone(1240, 880, 0.1, 'sine', 0.07, 0.02);
-    this.noise(0.32, 0.07, 2900);
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playCombTwang(bus.ctx, bus.out, this.noiseBuffer, { hz: 660, dur: 0.18, vol: 0.14, feedback: 0.82, bright: 2.6 });
+      playChatterBurst(bus.ctx, bus.out, { freqs: [920, 660, 480], stepSec: 0.04, durEach: 0.032, vol: 0.1, wave: 'triangle', crushBits: 5.5 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
   public pendulumPerturb(): void {
-    this.tone(380, 210, 0.14, 'sine', 0.11);
-    this.tone(760, 1140, 0.12, 'triangle', 0.07, 0.02);
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playCombTwang(bus.ctx, bus.out, this.noiseBuffer, { hz: 392, dur: 0.26, vol: 0.13, feedback: 0.82 });
+      playRingModVoice(bus.ctx, bus.out, { f0: 420, f1: 210, modHz0: 110, dur: 0.2, vol: 0.1, filterHz: 1450 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
   public pendulumCrit(): void {
-    this.tone(168, 28, 0.32, 'sine', 0.28);
-    this.tone(1780, 620, 0.2, 'triangle', 0.13);
-    this.tone(2580, 1220, 0.22, 'sine', 0.09, 0.016);
-    this.noise(0.2, 0.16, 3400);
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playSubImpact(bus.ctx, bus.out, { noise: this.noiseBuffer, subF0: 165, subF1: 24, dur: 0.46, vol: 0.22, drive: 2.0 });
+      playCombTwang(bus.ctx, bus.out, this.noiseBuffer, { hz: 880, dur: 0.42, vol: 0.14, feedback: 0.83, bright: 2.6 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
-  // Unit R-29 Glaive SFX
+  // Unit R-29 Glaive SFX — cocky acrobatic razor-blade assassin
   public glaiveThrow(heavy = false): void {
-    this.tone(heavy ? 640 : 840, 220, 0.18, 'triangle', 0.13);
-    this.tone(heavy ? 320 : 420, 180, 0.26, 'sine', 0.09, 0.04);
-    this.noise(heavy ? 0.32 : 0.24, 0.15, 1150);
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playDopplerSweep(bus.ctx, bus.out, { noise: this.noiseBuffer, f0: heavy ? 2200 : 1850, f1: 620, pan0: -0.55, pan1: 0.55, dur: heavy ? 0.34 : 0.24, vol: 0.17, q: 1.8, toneHz: heavy ? 420 : 580 });
+      playCombTwang(bus.ctx, bus.out, this.noiseBuffer, { hz: heavy ? 523.25 : 659.25, dur: 0.3, vol: 0.13, feedback: 0.82, bright: 2.5 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
   public glaiveApex(): void {
-    this.tone(1046.5, 1567.98, 0.15, 'sine', 0.11);
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playCombTwang(bus.ctx, bus.out, this.noiseBuffer, { hz: 784, dur: 0.26, vol: 0.12, feedback: 0.82, bright: 2.4 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
   public glaiveCatch(): void {
-    this.tone(460, 185, 0.09, 'triangle', 0.14);
-    this.tone(1320, 980, 0.08, 'sine', 0.08, 0.015);
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playCombTwang(bus.ctx, bus.out, this.noiseBuffer, { hz: 493.88, dur: 0.18, vol: 0.14, feedback: 0.82 });
+      playWavefoldVoice(bus.ctx, bus.out, { f0: 880, f1: 440, folds: 1.5, dur: 0.1, vol: 0.09, filterHz0: 1650 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
   public glaiveDeflect(): void {
-    this.tone(587.33, 880, 0.16, 'triangle', 0.13);
-    this.tone(880, 1318.5, 0.18, 'sine', 0.11, 0.014);
-    this.tone(1318.5, 1760, 0.2, 'triangle', 0.09, 0.028);
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      [493.88, 659.25, 880].forEach((hz, i) => {
+        playCombTwang(bus.ctx, bus.out, this.noiseBuffer, { hz, dur: 0.32, vol: 0.12, feedback: 0.83, delay: i * 0.018, pan: (i - 1) * 0.3 });
+      });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
   public glaiveDart(): void {
-    this.tone(1280, 280, 0.11, 'sawtooth', 0.085);
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playDopplerSweep(bus.ctx, bus.out, { noise: this.noiseBuffer, f0: 2400, f1: 720, pan0: -0.45, pan1: 0.45, dur: 0.14, vol: 0.14, q: 1.9, toneHz: 740 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
   public glaiveCrit(): void {
-    this.tone(124, 26, 0.36, 'sine', 0.3);
-    this.tone(659.25, 1318.5, 0.24, 'triangle', 0.12, 0.015);
-    this.tone(987.77, 1975.5, 0.28, 'sine', 0.09, 0.03);
-    this.noise(0.16, 0.18, 3000);
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playSubImpact(bus.ctx, bus.out, { noise: this.noiseBuffer, subF0: 145, subF1: 24, dur: 0.44, vol: 0.22, drive: 2.0 });
+      playCombTwang(bus.ctx, bus.out, this.noiseBuffer, { hz: 659.25, dur: 0.42, vol: 0.14, feedback: 0.83, bright: 2.5 });
+      playCombTwang(bus.ctx, bus.out, this.noiseBuffer, { hz: 880, dur: 0.36, vol: 0.12, feedback: 0.83, delay: 0.03 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
-  // Unit D-30 Dredge SFX
+  // Unit D-30 Dredge SFX — abyssal submarine leviathan sonar & crushing hull breach
   public dredgeSonar(): void {
-    this.tone(68, 165, 0.3, 'sawtooth', 0.11);
-    this.tone(520, 480, 0.22, 'sine', 0.09, 0.02);
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playCombTwang(bus.ctx, bus.out, this.noiseBuffer, { hz: 587.33, dur: 0.72, vol: 0.14, feedback: 0.83, bright: 1.9 });
+      playRingModVoice(bus.ctx, bus.out, { f0: 587.33, modHz0: 24, dur: 0.62, vol: 0.08, filterHz: 1450 });
+      playFormantVoice(bus.ctx, bus.out, { f0: 68, f1: 118, vowel0: 'u', vowel1: 'growl', dur: 0.38, vol: 0.15 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
   public dredgeBreach(heavy = false): void {
-    this.tone(heavy ? 125 : 95, 34, 0.26, 'sine', heavy ? 0.26 : 0.2);
-    this.noise(0.24, 0.18, 1400);
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playSubImpact(bus.ctx, bus.out, { noise: this.noiseBuffer, subF0: heavy ? 145 : 112, subF1: 28, dur: 0.42, vol: heavy ? 0.22 : 0.18, drive: 2.0 });
+      playDopplerSweep(bus.ctx, bus.out, { noise: this.noiseBuffer, f0: 420, f1: 1900, pan0: -0.4, pan1: 0.4, dur: 0.36, vol: 0.15, q: 1.4 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
   public dredgeDive(): void {
-    this.tone(220, 46, 0.2, 'triangle', 0.19);
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playFormantVoice(bus.ctx, bus.out, { f0: 195, f1: 42, vowel0: 'o', vowel1: 'u', dur: 0.34, vol: 0.16 });
+      playDopplerSweep(bus.ctx, bus.out, { noise: this.noiseBuffer, f0: 1200, f1: 220, pan0: 0.25, pan1: -0.25, dur: 0.28, vol: 0.12, q: 1.5 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
   public dredgeMineBlast(isCyan = false): void {
-    this.tone(isCyan ? 150 : 112, 28, 0.3, 'sine', 0.24);
-    if (isCyan) {
-      this.tone(659.25, 987.77, 0.18, 'triangle', 0.11, 0.015);
-      this.tone(987.77, 1318.5, 0.22, 'sine', 0.09, 0.03);
-    } else {
-      this.noise(0.18, 0.16, 950);
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playSubImpact(bus.ctx, bus.out, { noise: this.noiseBuffer, subF0: isCyan ? 155 : 120, subF1: 24, dur: 0.44, vol: 0.22, drive: 2.0 });
+      if (isCyan) {
+        playCombTwang(bus.ctx, bus.out, this.noiseBuffer, { hz: 523.25, dur: 0.34, vol: 0.13, feedback: 0.83, pan: -0.2 });
+        playCombTwang(bus.ctx, bus.out, this.noiseBuffer, { hz: 784, dur: 0.36, vol: 0.11, feedback: 0.83, delay: 0.03, pan: 0.2 });
+      } else {
+        playWavefoldVoice(bus.ctx, bus.out, { f0: 165, f1: 48, folds: 1.6, dur: 0.3, vol: 0.13, filterHz0: 1200 });
+      }
+    } catch {
+      // Ignore closed AudioContext.
     }
   }
   public dredgeCrit(): void {
-    this.tone(126, 24, 0.38, 'sine', 0.32);
-    this.tone(587.33, 1174.66, 0.24, 'triangle', 0.12, 0.015);
-    this.tone(880, 1760, 0.26, 'sine', 0.1, 0.03);
-    this.noise(0.16, 0.18, 2900);
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playSubImpact(bus.ctx, bus.out, { noise: this.noiseBuffer, subF0: 140, subF1: 22, dur: 0.48, vol: 0.22, drive: 2.0 });
+      playCombTwang(bus.ctx, bus.out, this.noiseBuffer, { hz: 493.88, dur: 0.38, vol: 0.14, feedback: 0.83, pan: -0.2 });
+      playCombTwang(bus.ctx, bus.out, this.noiseBuffer, { hz: 784, dur: 0.4, vol: 0.12, feedback: 0.83, delay: 0.03, pan: 0.2 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
-  // Unit R-08 The Shooter (Tri-Rail Artillery) SFX
+  // Unit R-08 The Shooter (Tri-Rail Heavy Artillery) — cold locking turbine & low punchy rails
   public shooterLock(): void {
-    this.tone(280, 920, 0.36, 'sine', 0.09);
-    this.tone(560, 1480, 0.32, 'triangle', 0.045, 0.02);
-    this.noise(0.06, 0.035, 3400);
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playRingModVoice(bus.ctx, bus.out, { f0: 260, f1: 620, modHz0: 95, modHz1: 185, dur: 0.38, vol: 0.12, fold: 1.4, filterHz: 1550 });
+      playChatterBurst(bus.ctx, bus.out, { freqs: [1046, 784, 1240], stepSec: 0.044, durEach: 0.032, vol: 0.1, crushBits: 5.5, delay: 0.24 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
   public shooterShot(railIdx: number): void {
-    const pitchMult = railIdx === 0 ? 1.14 : railIdx === 1 ? 1.0 : 0.88;
-    this.tone(165 * pitchMult, 36, 0.16, 'sine', 0.2);
-    this.tone(840 * pitchMult, 145 * pitchMult, 0.14, 'sawtooth', 0.11);
-    this.tone(1420 * pitchMult, 380 * pitchMult, 0.11, 'triangle', 0.07);
-    this.noise(0.11, 0.14, 2100 * pitchMult);
+    const pitchMult = railIdx === 0 ? 1.12 : railIdx === 1 ? 1.0 : 0.88;
+    const pan = railIdx === 0 ? -0.32 : railIdx === 2 ? 0.32 : 0;
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playSubImpact(bus.ctx, bus.out, { noise: this.noiseBuffer, subF0: 175 * pitchMult, subF1: 32, dur: 0.22, vol: 0.2, drive: 2.0, clickHz: 1600 * pitchMult, pan });
+      playWavefoldVoice(bus.ctx, bus.out, { f0: 520 * pitchMult, f1: 110 * pitchMult, folds: 1.6, drive: 1.4, dur: 0.18, vol: 0.13, filterHz0: 1850, filterHz1: 520, pan });
+      playCombTwang(bus.ctx, bus.out, this.noiseBuffer, { hz: 880 * pitchMult, dur: 0.12, vol: 0.08, feedback: 0.8, delay: 0.02, pan });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
   public shooterCool(): void {
-    this.noise(0.5, 0.065, 3100);
-    this.tone(420, 210, 0.28, 'sine', 0.04);
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playDopplerSweep(bus.ctx, bus.out, { noise: this.noiseBuffer, f0: 2400, f1: 680, pan0: -0.25, pan1: 0.25, dur: 0.56, vol: 0.12, q: 1.4 });
+      playRingModVoice(bus.ctx, bus.out, { f0: 360, f1: 165, modHz0: 95, modHz1: 38, dur: 0.38, vol: 0.08, filterHz: 1200 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
   public shooterHit(isCrit = false): void {
-    const m = isCrit ? 1.25 : 1.0;
-    this.tone(155, 36, 0.2, 'sine', 0.22 * m);
-    this.tone(1280, 480, 0.16, 'triangle', 0.12 * m);
-    this.tone(1960, 1180, 0.18, 'sine', 0.08 * m, 0.02);
-    this.noise(0.16, 0.16 * m, 2600);
+    const m = isCrit ? 1.15 : 1.0;
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playSubImpact(bus.ctx, bus.out, { noise: this.noiseBuffer, subF0: 160, subF1: 30, dur: 0.28, vol: 0.19 * m, drive: 2.0 });
+      playCombTwang(bus.ctx, bus.out, this.noiseBuffer, { hz: 740, dur: 0.28, vol: 0.12 * m, feedback: 0.82, bright: 2.5 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
   public hackConnect(): void {
-    this.play(SFX.hackConnect, { vary: 0, gain: 1.35 });
+    this.play(SFX.hackConnect, { vary: 0, gain: 1.25 });
   }
   public hackEject(): void {
-    this.play(SFX.hackEject, { vary: 0, gain: 1.3 });
+    this.play(SFX.hackEject, { vary: 0, gain: 1.2 });
   }
   public hackAction(): void {
-    this.tone(620, 1180, 0.11, 'triangle', 0.13);
-    this.noise(0.07, 0.08, 2500);
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playChatterBurst(bus.ctx, bus.out, { freqs: [520, 780, 1040], stepSec: 0.036, durEach: 0.048, vol: 0.1, crushBits: 5.5 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
   public hackAlert(): void {
-    this.tone(960, 640, 0.11, 'sawtooth', 0.13, 0, false);
-    this.tone(1140, 560, 0.13, 'sawtooth', 0.12, 0.12, false);
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playWavefoldVoice(bus.ctx, bus.out, { f0: 587.33, f1: 440, folds: 1.5, dur: 0.12, vol: 0.12, filterHz0: 1600 });
+      playWavefoldVoice(bus.ctx, bus.out, { f0: 659.25, f1: 392, folds: 1.5, dur: 0.14, vol: 0.12, delay: 0.12, filterHz0: 1600 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
 
   private softTone(
@@ -1698,71 +2885,71 @@ export class GravityAudioEngine {
     }
   }
 
-  /** A crumble bridge starts shaking under Nova's feet. */
+  /** A crumble bridge starts shaking under Nova's feet — hairline glass/stone stress fractures. */
   public crumbleShake(): void {
-    for (let i = 0; i < 5; i++) this.noiseAt(i * 0.07, 0.03, 0.07 - i * 0.006, 2600 + (i % 2) * 700);
-    this.softTone(185, 150, 0.32, 'sawtooth', 0.022, 0, 0.03);
+    for (let i = 0; i < 5; i++) this.noiseAt(i * 0.07, 0.032, 0.072 - i * 0.006, 2600 + (i % 2) * 760);
+    this.fmTone(185, 138, 0.34, 2.31, 0.42, 0.03, 0);
   }
 
   public crumbleFall(): void {
-    this.sweptNoise(0.36, 0.14, 700, 220, 'lowpass', 0.7);
-    this.noiseAt(0, 0.08, 0.08, 1800);
-    this.softTone(130, 45, 0.3, 'triangle', 0.11, 0, 0.004);
+    this.sweptNoise(0.38, 0.15, 760, 210, 'lowpass', 0.8);
+    this.noiseAt(0, 0.08, 0.085, 1850);
+    this.fmTone(142, 42, 0.32, 2.0, 0.38, 0.11, 0);
   }
 
   public crumbleReform(): void {
-    this.softTone(220, 440, 0.12, 'sine', 0.03, 0, 0.01);
+    this.fmTone(293.66, 587.33, 0.18, 2.756, 0.16, 0.045, 0);
   }
 
   public zeroGEnter(): void {
-    this.softTone(300, 620, 0.26, 'sine', 0.08, 0, 0.02);
-    this.softTone(450, 930, 0.22, 'triangle', 0.035, 0.03, 0.02);
-    this.sweptNoise(0.26, 0.045, 1800, 600, 'bandpass', 1.4);
+    this.fmTone(293.66, 587.33, 0.3, 2.0, 0.16, 0.078, 0, -0.15);
+    this.fmTone(440, 880, 0.28, 3.0, 0.14, 0.042, 0.035, 0.15);
+    this.sweptNoise(0.28, 0.048, 1900, 560, 'bandpass', 1.5);
   }
 
   public zeroGExit(): void {
-    this.softTone(560, 260, 0.2, 'sine', 0.075, 0, 0.006);
-    this.softTone(900, 480, 0.05, 'triangle', 0.045, 0.01, 0.002);
+    this.fmTone(587.33, 220, 0.22, 2.0, 0.22, 0.078, 0);
+    this.fmTone(880, 440, 0.08, 2.756, 0.26, 0.045, 0.015);
   }
 
-  /** Cryo is about to wear off; `urgent` for the last two ticks. */
+  /** Cryo is about to wear off; `urgent` for the last two ticks — ice crystal ticks. */
   public freezeWarnTick(urgent = false): void {
-    this.softTone(urgent ? 1760 : 1396.91, urgent ? 1174.66 : 987.77, 0.075, 'triangle', urgent ? 0.12 : 0.09, 0, 0.002);
-    this.softTone(2349.32, 1567.98, 0.065, 'sine', urgent ? 0.08 : 0.055, urgent ? 0.055 : 0.02, 0.002);
-    if (urgent) this.noise(0.045, 0.055, 4200);
+    this.fmTone(urgent ? 1760 : 1396.91, urgent ? 1174.66 : 987.77, 0.085, 2.756, 0.28, urgent ? 0.11 : 0.082, 0);
+    this.fmTone(2349.32, 1661.22, 0.07, 3.0, 0.2, urgent ? 0.07 : 0.048, urgent ? 0.055 : 0.02);
+    if (urgent) this.noise(0.045, 0.052, 4400);
   }
 
   public freezeEnd(): void {
-    this.tone(1318.51, 392, 0.22, 'triangle', 0.13, 0, false);
-    this.tone(880, 293.66, 0.24, 'sine', 0.1, 0.03, false);
-    this.noise(0.14, 0.08, 3400);
+    this.fmTone(1318.51, 392, 0.24, 2.756, 0.36, 0.115, 0);
+    this.fmTone(880, 293.66, 0.26, 2.0, 0.24, 0.09, 0.03);
+    this.noise(0.14, 0.078, 3600);
   }
 
-  /** Slow Time is about to wear off; `urgent` for the last two ticks. */
+  /** Slow Time is about to wear off; `urgent` for the last two ticks — escapement ticks. */
   public slowTimeWarnTick(urgent = false): void {
-    this.softTone(urgent ? 1174.66 : 880, urgent ? 783.99 : 659.25, 0.07, 'sine', urgent ? 0.12 : 0.09, 0, 0.002);
-    this.softTone(urgent ? 1567.98 : 1318.51, urgent ? 1046.5 : 880, 0.06, 'triangle', urgent ? 0.075 : 0.05, urgent ? 0.05 : 0.015, 0.002);
+    this.fmTone(urgent ? 1174.66 : 880, urgent ? 783.99 : 659.25, 0.075, 2.756, 0.26, urgent ? 0.11 : 0.082, 0);
+    this.fmTone(urgent ? 1661.22 : 1318.51, urgent ? 1046.5 : 880, 0.065, 3.0, 0.18, urgent ? 0.07 : 0.045, urgent ? 0.05 : 0.015);
   }
 
   public slowTimeEnd(): void {
     this.play(SFX.slowTimeEnd, { vary: 0 });
   }
 
-  /** Violet crystal: a gravity charge is borrowed. */
+  /** Violet crystal: a gravity charge is borrowed — inverted glass harmonic bloom. */
   public gravityCrystal(): void {
-    this.softTone(880, 440, 0.15, 'sine', 0.09, 0, 0.004);
-    this.softTone(330, 990, 0.24, 'triangle', 0.075, 0.08, 0.006);
-    this.softTone(110, 220, 0.32, 'sine', 0.08, 0.02, 0.01);
-    this.sweptNoise(0.3, 0.04, 400, 2400, 'bandpass', 1.6);
+    this.fmTone(880, 440, 0.18, 2.756, 0.24, 0.088, 0, -0.18);
+    this.fmTone(329.63, 1046.5, 0.26, 3.0, 0.18, 0.075, 0.075, 0.18);
+    this.softTone(110, 220, 0.32, 'sine', 0.082, 0.02, 0.01);
+    this.sweptNoise(0.32, 0.042, 420, 2600, 'bandpass', 1.6);
   }
 
-  /** Nova passes through a chapter airlock. */
+  /** Nova passes through a chapter airlock — resonant cathedral chord bloom. */
   public portalPass(): void {
     if (!this.ctx || this.muted) return;
-    this.sweptNoise(0.55, 0.11, 220, 2600, 'bandpass', 1.2);
-    this.softTone(110, 440, 0.5, 'sine', 0.09, 0, 0.04);
-    this.softTone(330, 990, 0.42, 'triangle', 0.035, 0.08, 0.05);
-    this.softTone(660, 1320, 0.3, 'sine', 0.025, 0.22, 0.03);
+    this.sweptNoise(0.58, 0.11, 240, 2900, 'bandpass', 1.2);
+    this.fmTone(146.83, 587.33, 0.52, 2.0, 0.22, 0.09, 0, -0.22);
+    this.fmTone(440, 1174.66, 0.44, 2.756, 0.18, 0.045, 0.08, 0.22);
+    this.fmTone(880, 1661.22, 0.36, 3.0, 0.16, 0.032, 0.2, 0);
   }
 
   /**
@@ -1912,39 +3099,41 @@ export class GravityAudioEngine {
   }
 
   public crystalRefill(): void {
-    this.softTone(660, 1320, 0.14, 'triangle', 0.11, 0, 0.004);
-    this.softTone(990, 1760, 0.18, 'sine', 0.09, 0.035, 0.004);
+    this.fmTone(659.25, 1318.5, 0.16, 2.756, 0.28, 0.1, 0, -0.14);
+    this.fmTone(987.77, 1661.22, 0.2, 3.0, 0.2, 0.085, 0.035, 0.14);
   }
 
   public dreamPhase(exit = false): void {
     if (exit) {
-      this.softTone(320, 960, 0.18, 'sine', 0.12, 0, 0.005);
-      this.softTone(640, 1420, 0.16, 'triangle', 0.08, 0.03, 0.004);
+      this.fmTone(329.63, 987.77, 0.2, 2.756, 0.24, 0.11, 0, -0.16);
+      this.fmTone(659.25, 1479.98, 0.18, 3.0, 0.18, 0.078, 0.03, 0.16);
     } else {
-      this.softTone(520, 210, 0.16, 'sine', 0.1, 0, 0.006);
-      this.noise(0.11, 0.05, 1600);
+      this.fmTone(523.25, 220, 0.18, 2.0, 0.22, 0.098, 0);
+      this.sweptNoise(0.14, 0.052, 2400, 900, 'bandpass', 1.6);
     }
   }
 
   public wallJump(): void {
-    this.play(SFX.wallJump);
+    if (!this.canPlayDedup('wallJump', 28)) return;
+    this.play(SFX.wallJump, { gain: this.mpGainTrim() });
   }
 
   public wavedash(): void {
-    this.softTone(290, 880, 0.16, 'sawtooth', 0.09, 0, 0.004);
-    this.softTone(580, 1340, 0.18, 'triangle', 0.09, 0.025, 0.004);
+    this.fmTone(293.66, 880, 0.18, 2.0, 0.42, 0.105, 0);
+    this.fmTone(587.33, 1396.91, 0.18, 2.756, 0.25, 0.085, 0.025);
+    this.sweptNoise(0.14, 0.065, 900, 3200, 'bandpass', 1.6);
   }
 
   public pogoClang(): void {
-    this.softTone(940, 1680, 0.08, 'triangle', 0.12, 0, 0.002);
-    this.softTone(470, 820, 0.11, 'sine', 0.09, 0.015, 0.002);
-    this.noise(0.04, 0.06, 3600);
+    this.fmTone(940, 1680, 0.1, 2.756, 0.72, 0.11, 0);
+    this.fmTone(470, 820, 0.12, 1.618, 0.35, 0.082, 0.015);
+    this.noise(0.04, 0.055, 3600);
   }
 
   public slamImpact(): void {
-    this.softTone(165, 42, 0.24, 'sawtooth', 0.18, 0, 0.004);
-    this.softTone(310, 75, 0.18, 'triangle', 0.12, 0.01, 0.003);
-    this.noise(0.16, 0.12, 720);
+    this.tone(165, 38, 0.26, 'sine', 0.21, 0, false);
+    this.fmTone(290, 72, 0.2, 2.756, 0.68, 0.12, 0.008);
+    this.noise(0.17, 0.13, 680);
   }
 
   public zipLaunch(): void {
@@ -1956,73 +3145,79 @@ export class GravityAudioEngine {
   }
 
   public turboBumper(): void {
-    this.softTone(360, 1280, 0.17, 'triangle', 0.13, 0, 0.003);
-    this.softTone(720, 1920, 0.16, 'sine', 0.09, 0.02, 0.003);
+    this.fmTone(360, 1318.5, 0.18, 2.756, 0.42, 0.12, 0);
+    this.fmTone(720, 1975.5, 0.18, 3.0, 0.24, 0.085, 0.02);
   }
 
   /**
-   * Beat blocks swapping: a clear two-layer tick (higher for set 1) over a short low knock.
-   * `near` 0…1 is how close the nearest beat block is (audio/windFalloff.ts): silent when far.
+   * Beat blocks swapping: tuned hollow steel tongue drum / woodblock (open fourth alternation)
+   * over a short resonant relay knock. Silent when far (`near` 0…1).
    */
   public beatTick(isA: boolean, near = 1): void {
     const k = Math.max(0, Math.min(1, near));
     if (k < 0.02) return;
-    const f = isA ? 540 : 410;
-    this.softTone(f, f * 0.94, 0.07, 'triangle', 0.11 * k, 0, 0.002);
-    this.softTone(f * 2, f * 1.9, 0.04, 'sine', 0.05 * k, 0, 0.001);
-    this.softTone(f * 0.5, f * 0.42, 0.09, 'sine', 0.08 * k, 0, 0.003);
+    const f = isA ? 587.33 : 440;
+    this.fmTone(f, f * 0.96, 0.11, 2.756, 0.26, 0.1 * k, 0);
+    this.softTone(f * 0.5, f * 0.44, 0.1, 'sine', 0.082 * k, 0, 0.002);
   }
 
   public glassShatter(): void {
-    this.softTone(1380, 720, 0.11, 'triangle', 0.085, 0, 0.002);
-    this.noise(0.09, 0.075, 4600);
+    // Sparkling multi-shard orbital glass cascade
+    [2217.46, 2793.83, 1864.66, 3322.44].forEach((hz, i) => {
+      this.fmTone(hz, hz * 0.72, 0.16, 2.756, 0.42, 0.052, i * 0.018, (i - 1.5) * 0.3);
+    });
+    this.noise(0.11, 0.072, 4900);
   }
 
-  /** Joining a wire: a rising zap, then the current's voice holds until teslaExit. */
+  /** Joining a wire: a singing Tesla arc sweep, then the current's voice holds until teslaExit. */
   public teslaEnter(): void {
     this.setTeslaCurrent(true);
-    this.softTone(320, 1480, 0.14, 'triangle', 0.1, 0, 0.003);
-    this.softTone(640, 2100, 0.12, 'triangle', 0.09, 0.02, 0.002);
-    this.noise(0.08, 0.07, 4200);
+    this.fmTone(293.66, 1479.98, 0.16, 2.756, 0.4, 0.095, 0);
+    this.fmTone(587.33, 2217.46, 0.14, 3.0, 0.25, 0.075, 0.022);
+    this.sweptNoise(0.1, 0.068, 1800, 5200, 'bandpass', 2.4);
   }
 
   public teslaExit(): void {
     this.setTeslaCurrent(false);
-    this.softTone(920, 1860, 0.16, 'triangle', 0.12, 0, 0.003);
-    this.softTone(460, 1180, 0.18, 'sine', 0.095, 0.025, 0.003);
-    this.noise(0.11, 0.075, 3400);
+    this.fmTone(880, 1760, 0.18, 2.756, 0.32, 0.105, 0);
+    this.fmTone(440, 1174.66, 0.22, 2.0, 0.2, 0.085, 0.025);
+    this.noise(0.11, 0.07, 3400);
   }
 
   public cryoPistonExtend(): void {
-    this.softTone(180, 620, 0.15, 'triangle', 0.11, 0, 0.004);
-    this.softTone(1240, 1980, 0.12, 'sine', 0.075, 0.02, 0.003);
-    this.noise(0.09, 0.06, 3800);
+    // Pressurized CO2 frost hiss + heavy bolted steel snap + crystal ping
+    this.tone(175, 620, 0.16, 'triangle', 0.115, 0, false);
+    this.fmTone(1479.98, 2217.46, 0.18, 2.756, 0.22, 0.065, 0.025);
+    this.sweptNoise(0.14, 0.068, 2200, 5600, 'bandpass', 1.8);
   }
 
   public laserGrindTick(): void {
-    this.softTone(1460, 1780, 0.04, 'sine', 0.042, 0, 0.002);
-    this.noise(0.032, 0.03, 5200);
+    this.fmTone(1480, 1820, 0.048, 2.756, 0.38, 0.038, 0);
+    this.noise(0.032, 0.028, 5200);
   }
 
   public kineticRecord(): void {
-    this.softTone(380, 760, 0.11, 'sine', 0.1, 0, 0.003);
-    this.softTone(570, 1140, 0.13, 'triangle', 0.085, 0.03, 0.003);
+    // Antique cassette / tape-lock double chime
+    this.fmTone(392, 783.99, 0.12, 2.0, 0.22, 0.09, 0);
+    this.fmTone(587.33, 1174.66, 0.15, 2.756, 0.18, 0.072, 0.032);
   }
 
   public kineticReplay(): void {
-    this.softTone(440, 1320, 0.17, 'sawtooth', 0.105, 0, 0.003);
-    this.softTone(880, 1760, 0.18, 'triangle', 0.1, 0.02, 0.003);
+    this.fmTone(440, 1318.5, 0.18, 2.756, 0.42, 0.095, 0);
+    this.fmTone(880, 1760, 0.2, 2.0, 0.24, 0.085, 0.022);
   }
 
   public chronoAnchorPlace(): void {
-    this.softTone(520, 390, 0.16, 'sine', 0.11, 0, 0.005);
-    this.softTone(780, 585, 0.18, 'triangle', 0.08, 0.03, 0.005);
+    // Deep pocket-watch escapement chime settling in space
+    this.fmTone(523.25, 392, 0.22, 2.756, 0.26, 0.098, 0);
+    this.fmTone(783.99, 587.33, 0.26, 3.0, 0.18, 0.072, 0.032);
   }
 
   public chronoAnchorSnap(): void {
-    this.softTone(260, 1240, 0.18, 'sine', 0.13, 0, 0.003);
-    this.softTone(1240, 620, 0.16, 'triangle', 0.1, 0.04, 0.003);
-    this.noise(0.09, 0.06, 2800);
+    // Time-rubber elastic rewind + crystalline anchor ring
+    this.fmTone(240, 1280, 0.2, 2.756, 0.35, 0.115, 0);
+    this.fmTone(1280, 587.33, 0.22, 2.0, 0.22, 0.088, 0.038);
+    this.sweptNoise(0.11, 0.062, 3600, 1100, 'bandpass', 2.2);
   }
 
   public setVoiceVolume(v: number): void {
@@ -2048,30 +3243,54 @@ export class GravityAudioEngine {
   }
 
   public droneShot(pan = 0): void {
-    this.play(SFX.droneShot, { pan });
+    this.play(SFX.droneShot, { pan, gain: 1.15 });
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playChatterBurst(bus.ctx, bus.out, { freqs: [1480, 920], stepSec: 0.032, durEach: 0.042, vol: 0.085, pan, crushBits: 3.5 });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
 
   public jumperLeap(pan = 0): void {
-    this.play(SFX.jumperLeap, { pan });
+    this.play(SFX.jumperLeap, { pan, gain: 1.18 });
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playCombTwang(bus.ctx, bus.out, this.noiseBuffer, { hz: 196, dur: 0.3, vol: 0.13, feedback: 0.91, pan });
+      playFormantVoice(bus.ctx, bus.out, { f0: 240, f1: 580, vowel0: 'a', vowel1: 'i', dur: 0.16, vol: 0.11, pan });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
 
   public enemyClank(pan = 0): void {
-    this.play(SFX.enemyClank, { pan });
+    this.play(SFX.enemyClank, { pan, gain: 1.2 });
+    const bus = this.enemyBus();
+    if (!bus) return;
+    try {
+      playCombTwang(bus.ctx, bus.out, this.noiseBuffer, { hz: 1120, dur: 0.28, vol: 0.13, feedback: 0.94, bright: 5.0, pan });
+    } catch {
+      // Ignore closed AudioContext.
+    }
   }
 
-  /** Airlock doors closing behind the player (chapter change). */
+  /** Airlock doors closing behind the player (chapter change) — vaulted steel latch & sub seal. */
   public sasClose(): void {
-    this.noise(0.28, 0.07, 620);
-    this.tone(220, 70, 0.3, 'triangle', 0.15, 0, false);
-    this.tone(62, 44, 0.42, 'sine', 0.2, 0.24, false);
-    this.noise(0.09, 0.12, 1400);
+    this.sweptNoise(0.32, 0.08, 1200, 340, 'bandpass', 1.4);
+    this.fmTone(220, 68, 0.34, 2.31, 0.55, 0.14, 0);
+    this.tone(62, 42, 0.44, 'sine', 0.21, 0.24, false);
+    this.fmTone(440, 220, 0.12, 2.756, 0.4, 0.08, 0.24);
   }
 
-  /** Airlock doors opening on the new chapter. */
+  /** Airlock doors opening on the new chapter — pressure hiss & D-Lydian brass chord. */
   public sasOpen(): void {
-    this.noise(0.45, 0.06, 2600);
-    this.tone(90, 180, 0.4, 'triangle', 0.1, 0, false);
-    [392, 587.33, 783.99].forEach((f, i) => this.tone(f, f * 1.004, 0.32, 'sine', 0.07, 0.12 + i * 0.08, false));
+    this.sweptNoise(0.48, 0.068, 3600, 1200, 'bandpass', 1.5);
+    this.fmTone(92, 185, 0.42, 2.0, 0.28, 0.1, 0);
+    [293.66, 440, 659.25, 830.61].forEach((f, i) =>
+      this.fmTone(f, f * 1.003, 0.38, 2.756, 0.14, 0.062, 0.12 + i * 0.075, (i - 1.5) * 0.22)
+    );
   }
 
   /** The "█" glyph in a dialogue: a burst of static. */
@@ -2206,8 +3425,12 @@ export class GravityAudioEngine {
     this.setWindAmbience(0, false);
   }
 
-  /** Chooses the recorded-music cue (see musicCues.ts); null falls back to the sequencer. */
+  /** Chooses the music cue (see musicCues.ts); also updates the synthesized scene theme cleanly. */
   public setMusicCue(cue: string | null): void {
+    const targetScene = sceneFromMusicCue(cue, this.zone);
+    if (targetScene !== this.musicScene) {
+      this.setMusicScene(targetScene);
+    }
     if (cue === this.wantedCue) return;
     this.wantedCue = cue;
     if (this.ready && this.ctx) void this.applyMusicCue();
@@ -2359,7 +3582,12 @@ export class GravityAudioEngine {
   }
 
   private persistVolumes(): void {
-    saveAudioSettings({ musicVolume: this.musicVolume, sfxVolume: this.sfxVolume, voiceVolume: this.voiceVolume });
+    saveAudioSettings({
+      masterVolume: this.masterVolume,
+      musicVolume: this.musicVolume,
+      sfxVolume: this.sfxVolume,
+      voiceVolume: this.voiceVolume,
+    });
   }
 }
 

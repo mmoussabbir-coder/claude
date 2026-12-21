@@ -6,7 +6,7 @@ import type { GameSimulation, EnemyEntity } from '../../simulation';
 import { clamp } from '../helpers';
 
 export function updateHorizon(this: GameSimulation, e: EnemyEntity, dt: number, isAlerted: boolean): boolean {
-  const p = this.player;
+  const p = this.nearestLivingPlayer(e.x, e.y);
   // UNIT Z-22 · HORIZON (Challenging Apex Zero-G Anomaly — 3 HP · Precision Rotating Gate + Tide Lockout + Repositioning!)
   const worldW = this.level.cols * TILE_SIZE;
   const worldH = this.level.rows * TILE_SIZE;
@@ -108,7 +108,7 @@ export function updateHorizon(this: GameSimulation, e: EnemyEntity, dt: number, 
       continue;
     }
     if (p.dashTimer <= 0 && p.slingshotTimer <= 0 && Math.hypot(p.x - b.x, p.y - b.y) < 17 && this.hasLineOfSight(b.x, b.y, p.x, p.y)) {
-      this.damagePlayer(false);
+      this.damagePlayer(false, p);
       e.horizonBlades.splice(bi, 1);
     }
   }
@@ -215,7 +215,7 @@ export function updateHorizon(this: GameSimulation, e: EnemyEntity, dt: number, 
       this.spawnParticles(e.x, e.y, 16, '#e040fb', 220, 0.35, 3.4, 40);
       this.showToast('BLINDÉ — Dash through the Cyan Slingshot Gate Arc to launch FRONDE!');
     } else if (p.slingshotTimer <= 0 && this.hasLineOfSight(e.x, e.y, p.x, p.y)) {
-      this.damagePlayer(false);
+      this.damagePlayer(false, p);
     }
   }
   return true;
