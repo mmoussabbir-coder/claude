@@ -6,6 +6,7 @@ import {
   Eraser,
   FileJson,
   Globe,
+  Plus,
   Grid3X3,
   Layers,
   Maximize2,
@@ -603,7 +604,22 @@ export const EditorQuickHub: React.FC<EditorQuickHubProps> = ({
                       <Globe className="w-4 h-4 text-[#8affc8] shrink-0" />
                       <div className="min-w-0">
                         <div className="text-xs font-display font-bold truncate">Campagne officielle</div>
-                        <div className="text-[10px] text-[#7f94c4]">7 chapitres · 89 salles</div>
+                        <div className="text-[10px] text-[#7f94c4]">Le monde du jeu</div>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onOpenWorld({ kind: 'new' });
+                        onClose();
+                      }}
+                      className="p-2.5 rounded-xl border text-left cursor-pointer flex items-center gap-2.5 bg-[#2a210d] border-[#ffd166]/70 text-[#ffe6a3] hover:border-[#ffd166]"
+                    >
+                      <Plus className="w-4 h-4 text-[#ffd166] shrink-0" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-display font-bold truncate">Créer un nouveau monde</div>
+                        <div className="text-[10px] text-[#c9b37a]">Une salle vide pour commencer</div>
                       </div>
                     </button>
 
@@ -618,7 +634,7 @@ export const EditorQuickHub: React.FC<EditorQuickHubProps> = ({
                         className="p-2.5 rounded-xl border text-left bg-[#090e21] border-[#232f5e] text-[#c9d8f8] hover:border-[#57d2ff] cursor-pointer"
                       >
                         <div className="text-xs font-display font-bold truncate text-white">{d.name}</div>
-                        <div className="text-[10px] text-[#7f94c4]">{d.rooms} salle{d.rooms > 1 ? 's' : ''} · Brouillon</div>
+                        <div className="text-[10px] text-[#7f94c4]">{d.rooms} salle{d.rooms > 1 ? 's' : ''} · Mon monde</div>
                       </button>
                     ))}
 

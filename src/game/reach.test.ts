@@ -78,6 +78,7 @@ function pistonIce(reach: number | null, ceilingRow?: number): number {
   // Nova stands two tiles from the piston, well inside her freeze circle.
   lvl.entities.push({ id: 'sp', kind: 'spawn', col: 8, row: 16 });
   const sim = new GameSimulation(lvl);
+  sim.freezeAround(sim.player);
   for (let i = 0; i < 40; i++) {
     sim.player.freezeTimer = 2;
     sim.step(1 / 60, idle);

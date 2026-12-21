@@ -12,7 +12,7 @@ import { setLang } from './i18n';
 import { speakerAnchor, worldToScreen } from './cutsceneAnchors';
 import { roomSpawnPoint, withEntranceSpawn } from './chapterStats';
 import { applyRoomEdits, discardRoomEdit, editedRoomIds, storeRoomEdits } from './roomEdits';
-import { DRAFT_TEMPLATES, draftFromTemplate } from './studioWorlds';
+import { DRAFT_TEMPLATES, createBlankWorld, draftFromTemplate, nextBlankWorldName } from './studioWorlds';
 import { viewScaleFor } from './viewScale';
 import { isWordless, scrambleTail } from '../components/cutscene/DialogueParts';
 
@@ -427,6 +427,24 @@ test('Studio worlds: a draft from a template is its own world, never the game', 
   assert.ok(a.rooms.length > 0);
   assert.equal(draftFromTemplate('nope' as never), null);
   assert.equal(DRAFT_TEMPLATES.length, 6);
+});
+
+test('Studio worlds: a new world is a playable empty room of its own, with a name not yet taken', () => {
+  const w = createBlankWorld('Nouveau monde', 3000);
+  assert.ok(w.id.startsWith('draft_'));
+  assert.equal(w.isBuiltIn, false);
+  assert.equal(w.rooms.length, 1);
+  assert.equal(w.startRoomId, w.rooms[0].level.id);
+  assert.equal(w.rooms[0].level.entities.filter((e) => e.kind === 'spawn').length, 1);
+  assert.equal(w.rooms[0].level.entities.filter((e) => e.kind === 'exit').length, 1);
+  assert.deepEqual(validateWorld(w).filter((i) => i.severity === 'error'), [], 'nothing wrong for the studio to flag');
+  const parsed = parseWorldJson(serializeWorldJson(w));
+  assert.ok(parsed.ok, 'it survives saving');
+  const sim = new GameSimulation(compileWorldToContinuousPlayfield(w).level);
+  assert.equal(sim.outcome, 'none');
+  assert.equal(nextBlankWorldName([]), 'Nouveau monde');
+  assert.equal(nextBlankWorldName(['Nouveau monde']), 'Nouveau monde 2');
+  assert.equal(nextBlankWorldName(['Nouveau monde', 'Nouveau monde 2']), 'Nouveau monde 3');
 });
 
 test('Camera: the play view shows 16 rows of tiles (one room), never zooms in, and bubbles follow the zoom-out', () => {

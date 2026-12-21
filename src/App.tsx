@@ -94,7 +94,7 @@ import {
 } from './game/worldSchema';
 import { createProtocolWorld, loadCampaignWorld, PROTOCOL_WORLD_ID, protocolRoomLabel, relabelProtocolWorld } from './game/worlds/protocolWorld';
 import { discardRoomEdit, editedRoomIds, storeRoomEdits } from './game/roomEdits';
-import { draftFromTemplate, summarizeDraft, type StudioWorldChoice } from './game/studioWorlds';
+import { createBlankWorld, draftFromTemplate, nextBlankWorldName, summarizeDraft, type StudioWorldChoice } from './game/studioWorlds';
 import { useLang } from './game/i18n';
 import { isDevMode } from './game/devMode';
 import { getViewScale, setViewScale, viewScaleFor } from './game/viewScale';
@@ -1777,7 +1777,12 @@ export default function App() {
     let next: WorldData | null = null;
     if (choice.kind === 'game') next = loadCampaignWorld();
     else if (choice.kind === 'draft') next = loadWorlds().find((x) => x.id === choice.id) ?? null;
-    else {
+    else if (choice.kind === 'new') {
+      const blank = createBlankWorld(nextBlankWorldName(loadWorlds().map((x) => x.name)));
+      const list = saveWorld(blank);
+      setSavedWorlds(list);
+      next = list.find((x) => x.id === blank.id) ?? blank;
+    } else {
       const draft = draftFromTemplate(choice.template);
       if (draft) {
         const list = saveWorld(draft);

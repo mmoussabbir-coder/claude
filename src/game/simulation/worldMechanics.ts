@@ -615,37 +615,28 @@ function frozenCellKey(c: number, r: number): number {
 }
 
 /**
- * Cryo Freeze [E] reaches a circle of FREEZE_RADIUS around the player who cast it, and the circle moves with
- * her. A point is cold while it is inside such a circle. Returns the seconds of cold left there (the longest
- * of the circles covering it), or 0 when nothing freezes it. Used for enemies and other moving things.
+ * Cryo Freeze [E] freezes once, when it is cast: what lies within FREEZE_RADIUS of the player at that moment.
+ * Walking afterwards freezes nothing more. Returns the seconds of cold left at a point inside a cast circle
+ * (the longest of them), or 0. Used for enemies and other moving things.
  */
 export function freezeLeftAt(this: GameSimulation, x: number, y: number): number {
   let left = 0;
   for (const pl of this.players) {
     if (pl.bubbleRespawn || pl.freezeTimer <= left) continue;
-    const dx = x - pl.x;
-    const dy = y - pl.y;
+    const dx = x - pl.freezeX;
+    const dy = y - pl.freezeY;
     if (dx * dx + dy * dy <= FREEZE_RADIUS * FREEZE_RADIUS) left = pl.freezeTimer;
   }
   return left;
 }
 
-/**
- * Tiles: a tile freezes as soon as the circle reaches its centre, and stays frozen until that player's freeze
- * ends, even once she has moved on. Returns the seconds of ice left on it, or 0.
- */
+/** Tiles frozen by a cast stay frozen until that player's freeze ends. Returns the seconds of ice left, or 0. */
 export function cellFreezeLeft(this: GameSimulation, c: number, r: number): number {
   let left = 0;
   const key = frozenCellKey(c, r);
   for (const pl of this.players) {
     if (pl.bubbleRespawn || pl.freezeTimer <= left) continue;
-    if (pl.frozenCells.has(key)) {
-      left = pl.freezeTimer;
-      continue;
-    }
-    const dx = (c + 0.5) * TILE_SIZE - pl.x;
-    const dy = (r + 0.5) * TILE_SIZE - pl.y;
-    if (dx * dx + dy * dy <= FREEZE_RADIUS * FREEZE_RADIUS) left = pl.freezeTimer;
+    if (pl.frozenCells.has(key)) left = pl.freezeTimer;
   }
   return left;
 }
@@ -654,9 +645,11 @@ export function isCellFrozen(this: GameSimulation, c: number, r: number): boolea
   return this.cellFreezeLeft(c, r) > 0;
 }
 
-/** Adds the tiles now inside this player's freeze circle to the ones she has frozen (cleared when it ends). */
-export function spreadFreeze(this: GameSimulation, pl: PlayerState): void {
-  if (pl.freezeTimer <= 0 || pl.bubbleRespawn) return;
+/** The cast: freezes every tile whose centre lies within FREEZE_RADIUS of the player, right now and only now. */
+export function freezeAround(this: GameSimulation, pl: PlayerState): void {
+  pl.freezeX = pl.x;
+  pl.freezeY = pl.y;
+  pl.frozenCells.clear();
   const reach = Math.ceil(FREEZE_RADIUS / TILE_SIZE);
   const pc = Math.floor(pl.x / TILE_SIZE);
   const pr = Math.floor(pl.y / TILE_SIZE);
@@ -670,9 +663,9 @@ export function spreadFreeze(this: GameSimulation, pl: PlayerState): void {
   }
 }
 
-/** The freeze is over: its ice breaks up, around her and on the water it had frozen. */
+/** The freeze is over: its ice breaks up on the water it had frozen. */
 export function shatterFreezeField(this: GameSimulation, pl: PlayerState): void {
-  this.addShockwave(pl.x, pl.y, FREEZE_RADIUS, '#7ff0ff', 440);
+  this.addShockwave(pl.x, pl.y, 170, '#7ff0ff', 440);
   let n = 0;
   for (const key of pl.frozenCells) {
     const c = (key % 65536) - 1024;

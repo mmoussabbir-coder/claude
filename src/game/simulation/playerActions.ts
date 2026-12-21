@@ -169,8 +169,7 @@ export function triggerFreeze(this: GameSimulation, playerIndex?: number): void 
   if (this.outcome !== 'none' || this.player.bubbleRespawn || !this.level.abilities.freeze) return;
   if (this.player.freezeCd > 0) return;
   this.player.freezeTimer = FREEZE_DURATION;
-  this.player.frozenCells.clear();
-  this.spreadFreeze(this.player);
+  this.freezeAround(this.player);
   this.player.freezeCd = 7.5;
   this.waterFreezeWave = 1.0;
   this.audio?.freeze();
@@ -235,7 +234,7 @@ export function triggerFreeze(this: GameSimulation, playerIndex?: number): void 
       }
     }
   }
-  this.showToast(tacticalMsg ?? 'Gel actif — tout ce qui est près de toi gèle pendant 6 s');
+  this.showToast(tacticalMsg ?? 'Gel ! Tout ce qui était près de toi est gelé pendant 6 s');
 }
 
 export function triggerSlowTime(this: GameSimulation, playerIndex?: number): void {

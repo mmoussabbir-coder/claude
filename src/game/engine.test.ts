@@ -254,7 +254,7 @@ test('simulation survives idle start, flips gravity, dashes, freezes water, and 
   assert.equal(cryoSim.anyFreezeActive(), true);
 });
 
-test('Cryo Freeze freezes what its circle reaches around the player, and that ice lasts until the freeze ends', () => {
+test('Cryo Freeze freezes, at the press, what lies around the player, and that ice lasts until the freeze ends', () => {
   const lvl = createEmptyLevel('Freeze Radius', 4, 40, 12);
   lvl.abilities.freeze = true;
   for (let c = 1; c < 39; c++) lvl.tiles[10][c] = TileType.WATER;
@@ -271,12 +271,12 @@ test('Cryo Freeze freezes what its circle reaches around the player, and that ic
   assert.ok(sim.isFrozenAt(p.x + FREEZE_RADIUS - 1, p.y), 'an enemy just inside the circle is frozen');
   assert.ok(!sim.isFrozenAt(p.x + FREEZE_RADIUS + 1, p.y), 'one just outside is not');
 
-  // The circle goes with her: the water she reaches freezes, and the ice behind her holds.
+  // Only the press freezes: walking on afterwards freezes nothing more, and the ice behind her holds.
   p.x = 29.5 * TILE_SIZE;
-  sim.spreadFreeze(p);
-  assert.equal(sim.isTileSolid(30, 10), true, 'water she walks up to freezes');
+  sim.step(1 / 60, idleInput);
+  assert.equal(sim.isTileSolid(30, 10), false, 'water she walks up to after the press stays liquid');
   assert.equal(sim.isTileSolid(6, 10), true, 'ice she left behind stays until the end');
-  assert.equal(sim.isTileSolid(18, 10), false, 'water she jumped over without the circle reaching it stays liquid');
+  assert.ok(!sim.isFrozenAt(p.x, p.y - 200), 'the cold stays where she pressed E, it does not follow her');
 
   // When the time runs out, all of it thaws.
   p.freezeTimer = 0;
@@ -6091,6 +6091,7 @@ test('All 7 new platforming tiles (DREAM, WIND, BEAT_A/B, BUMPER, GLASS, ELECTRO
   sim.player.x = 12.5 * TILE_SIZE;
   sim.player.y = 10.5 * TILE_SIZE;
   sim.player.freezeTimer = 2.0;
+  sim.freezeAround(sim.player);
   sim.player.vy = 0;
   for (let i = 0; i < 15; i++) sim.step(1 / 60, idleInput);
   assert.ok(sim.player.vy > 150, `Frozen WIND turbine must stop airflow so Nova falls normally (vy=${sim.player.vy.toFixed(1)})`);
@@ -6125,6 +6126,7 @@ test('All 7 new platforming tiles (DREAM, WIND, BEAT_A/B, BUMPER, GLASS, ELECTRO
   sim.player.x = 26.5 * TILE_SIZE;
   sim.player.y = 11 * TILE_SIZE - sim.player.h * 0.5;
   sim.player.freezeTimer = 2.0;
+  sim.freezeAround(sim.player);
   sim.player.vx = 0;
   sim.player.vy = 0;
   sim.player.grounded = true;
@@ -6767,9 +6769,9 @@ test('Chapter V (Zéro Absolu): live physics verify C02 Cryo Piston catapult, C0
   sim5.player.hp = 5;
   sim5.player.invuln = 0;
   sim5.player.freezeCd = 0;
-  sim5.triggerFreeze();
   sim5.player.x = 6.5 * TILE_SIZE;
   sim5.player.y = 12.5 * TILE_SIZE;
+  sim5.triggerFreeze(); // pressed next to the rail
   sim5.player.vx = 200;
   sim5.player.vy = 0;
   for (let i = 0; i < 8; i++) sim5.step(1 / 60, { ...idleInput, right: true });

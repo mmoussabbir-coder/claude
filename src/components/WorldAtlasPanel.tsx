@@ -182,7 +182,7 @@ const WorldPicker: React.FC<{
             isGameWorld ? 'bg-[#8affc8] text-[#07131e]' : 'bg-[#ffd166] text-[#1f1605]'
           }`}
         >
-          {isGameWorld ? 'LE JEU' : 'BROUILLON'}
+          {isGameWorld ? 'LE JEU' : 'MON MONDE'}
         </span>
         {isGameWorld && <span className="text-xs font-display font-bold text-white whitespace-nowrap">Gravity Protocol</span>}
         {onOpenWorld && <ChevronDown className={`w-3.5 h-3.5 text-[#c9d8f8] transition-transform ${open ? 'rotate-180' : ''}`} />}
@@ -190,7 +190,7 @@ const WorldPicker: React.FC<{
       {!isGameWorld && (
         <input
           type="text"
-          aria-label="Nom du brouillon"
+          aria-label="Nom du monde"
           value={world.name}
           maxLength={44}
           onChange={(e) => onRename(e.target.value)}
@@ -211,14 +211,21 @@ const WorldPicker: React.FC<{
             </span>
           </button>
 
-          <div className={sectionTitle}>Mes brouillons ({drafts.length})</div>
+          <div className={sectionTitle}>Mes mondes ({drafts.length})</div>
+          <button type="button" role="menuitem" onClick={() => choose({ kind: 'new' })} className={item}>
+            <Plus className="w-3.5 h-3.5 mt-0.5 text-[#ffd166] shrink-0" />
+            <span className="min-w-0">
+              <span className="block text-xs font-display font-bold text-[#ffe6a3]">Créer un nouveau monde</span>
+              <span className="block text-[10px] text-[#7f90bd]">Une salle vide pour commencer</span>
+            </span>
+          </button>
           {drafts.length === 0 ? (
-            <p className="px-2 pb-1 text-[10.5px] text-[#7f90bd]">Aucun brouillon. Crée-en un depuis un modèle ci-dessous.</p>
+            <p className="px-2 pb-1 text-[10.5px] text-[#7f90bd]">Aucun monde à toi pour l’instant.</p>
           ) : (
             drafts.map((d) => (
               <div key={d.id} className={`flex items-center gap-1 rounded-md ${!isGameWorld && d.id === world.id ? 'bg-[#2a210d]' : ''}`}>
                 <button type="button" role="menuitem" onClick={() => choose({ kind: 'draft', id: d.id })} className={`${item} flex-1 min-w-0`}>
-                  <span className="mt-0.5 px-1.5 py-0.5 rounded bg-[#ffd166] text-[#1f1605] text-[9px] font-mono-tabular font-bold">BR.</span>
+                  <span className="mt-0.5 px-1.5 py-0.5 rounded bg-[#ffd166] text-[#1f1605] text-[9px] font-mono-tabular font-bold">MOI</span>
                   <span className="min-w-0">
                     <span className="block text-xs font-semibold text-white truncate">{d.name}</span>
                     <span className="block text-[10px] font-mono-tabular text-[#7f90bd]">
@@ -230,9 +237,9 @@ const WorldPicker: React.FC<{
                 {onDeleteDraft && (
                   <button
                     type="button"
-                    title="Supprimer ce brouillon"
+                    title="Supprimer ce monde"
                     onClick={() => {
-                      if (window.confirm(`Supprimer le brouillon « ${d.name} » ? Il sera effacé définitivement (le jeu n’est pas touché).`)) onDeleteDraft(d.id);
+                      if (window.confirm(`Supprimer le monde « ${d.name} » ? Il sera effacé définitivement (le jeu n’est pas touché).`)) onDeleteDraft(d.id);
                     }}
                     className="p-1.5 mr-1 rounded text-[#ff8ab0] hover:bg-[#2a1222] cursor-pointer"
                   >
@@ -243,7 +250,7 @@ const WorldPicker: React.FC<{
             ))
           )}
 
-          <div className={sectionTitle}>Nouveau brouillon depuis un modèle</div>
+          <div className={sectionTitle}>Nouveau monde depuis un modèle</div>
           {DRAFT_TEMPLATES.map((tpl) => (
             <button key={tpl.id} type="button" role="menuitem" onClick={() => choose({ kind: 'template', template: tpl.id })} className={item}>
               <Plus className="w-3.5 h-3.5 mt-0.5 text-[#ffd166] shrink-0" />
@@ -254,7 +261,7 @@ const WorldPicker: React.FC<{
             </button>
           ))}
           <p className="px-2 pt-2 pb-1 text-[10px] text-[#7f90bd] border-t border-[#222c56] mt-1.5">
-            Un brouillon est une copie à part : il ne change jamais le jeu.
+            Tes mondes sont à part : ils ne changent jamais le jeu.
           </p>
         </div>
       )}
@@ -1171,6 +1178,20 @@ export const WorldAtlasPanel: React.FC<WorldAtlasPanelProps> = ({
               <Plus className="w-3.5 h-3.5" />
               Zone
             </button>
+            {onOpenWorld && (
+              <button
+                type="button"
+                onClick={() => {
+                  onOpenWorld({ kind: 'new' });
+                  flash('Nouveau monde créé — il est dans « Mes mondes »');
+                }}
+                title="Créer un nouveau monde à toi, avec une salle vide (le jeu n’est pas touché)"
+                className="inline-flex items-center gap-1 h-7 px-2 rounded bg-[#2a210d] border border-[#ffd166]/70 text-[11px] font-display font-semibold text-[#ffe6a3] hover:border-[#ffd166] hover:text-white cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Monde
+              </button>
+            )}
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">

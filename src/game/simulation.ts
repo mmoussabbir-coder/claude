@@ -362,8 +362,11 @@ export interface PlayerState {
   flipCd: number;
   freezeCd: number;
   freezeTimer: number;
-  /** Tiles this player's freeze circle has touched; they stay frozen until her freeze ends (keys: frozenCellKey). */
+  /** Tiles frozen by this player's last cast; they stay frozen until her freeze ends (keys: frozenCellKey). */
   frozenCells: Set<number>;
+  /** Where she stood when she cast it: centre of the circle that was frozen. */
+  freezeX: number;
+  freezeY: number;
   slowCd: number;
   slowTimer: number;
   airJumpsLeft: number;
@@ -1985,7 +1988,6 @@ export class GameSimulation {
     // Warning ticks in the last 1.5 s of Cryo and Slow Time, then an "end" cue and flash.
     const prevFreeze = p.freezeTimer;
     p.freezeTimer = Math.max(0, p.freezeTimer - dt);
-    this.spreadFreeze(p);
     if (prevFreeze > 0 && p.freezeTimer > 0) {
       for (const mark of WARN_TICK_MARKS) {
         if (prevFreeze > mark && p.freezeTimer <= mark) {
@@ -2024,8 +2026,8 @@ export class GameSimulation {
       const fa = Math.random() * Math.PI * 2;
       const fr = Math.sqrt(Math.random()) * FREEZE_RADIUS;
       this.spawnParticles(
-        p.x + Math.cos(fa) * fr,
-        p.y + Math.sin(fa) * fr,
+        p.freezeX + Math.cos(fa) * fr,
+        p.freezeY + Math.sin(fa) * fr,
         1,
         '#7ff0ff',
         40,

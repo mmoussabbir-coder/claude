@@ -379,7 +379,7 @@ test('stepMulti simulates 8 simultaneous players cleanly and evaluateAllGamepads
 });
 
 
-test('each player freezes only the water around themself, and that ice holds until their freeze ends', () => {
+test('each player freezes, at their press, only the water around themself, and that ice holds until their freeze ends', () => {
   const lvl = makeTestArena(44, 14);
   lvl.abilities.freeze = true;
   for (let c = 1; c < 43; c++) lvl.tiles[12][c] = TileType.SOLID;
@@ -400,13 +400,12 @@ test('each player freezes only the water around themself, and that ice holds unt
   assert.equal(sim.isTileSolid(16, 11), true, 'water under P2 freezes');
   assert.equal(sim.isTileSolid(10, 11), false, 'water next to P1, out of P2 reach, stays liquid');
 
-  // P2 walks on: the ice she made stays, and the water she reaches freezes.
+  // P2 walks on: the ice she made stays, and the water she walks up to does not freeze.
   p2.x = 22.5 * TILE_SIZE;
   sim.stepMulti(1 / 60, [IDLE, IDLE]);
   assert.equal(p2.bubbleRespawn, null);
   assert.equal(sim.isTileSolid(13, 11), true, 'ice left behind holds');
-  assert.equal(sim.isTileSolid(26, 11), true, 'water she walked up to freezes');
-  assert.equal(sim.isTileSolid(30, 11), false, 'water beyond her reach stays liquid');
+  assert.equal(sim.isTileSolid(24, 11), false, 'water reached after the press stays liquid');
 
   p2.freezeTimer = 0.01;
   sim.stepMulti(1 / 60, [IDLE, IDLE]);

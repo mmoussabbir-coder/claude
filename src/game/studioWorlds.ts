@@ -12,12 +12,15 @@ import {
   createChapterTwoWorld,
   createGrandWorld,
   createStarterWorld,
+  createWorldRoomLevel,
 } from './worldSchema';
 
 export type StudioWorldChoice =
   | { kind: 'game' }
   | { kind: 'draft'; id: string }
-  | { kind: 'template'; template: DraftTemplateId };
+  | { kind: 'template'; template: DraftTemplateId }
+  /** A brand-new world of your own, with a single empty room to start from. */
+  | { kind: 'new' };
 
 export interface DraftSummary {
   id: string;
@@ -55,4 +58,31 @@ export function draftFromTemplate(id: DraftTemplateId, now = Date.now()): WorldD
 
 export function summarizeDraft(world: WorldData): DraftSummary {
   return { id: world.id, name: world.name, rooms: world.rooms.length, updatedAt: world.updatedAt };
+}
+
+/** A new world of your own: one empty room (floor, start point), nothing else. Kept in the library like a draft. */
+export function createBlankWorld(name: string, now = Date.now()): WorldData {
+  const id = `draft_${now.toString(36)}`;
+  const room = createWorldRoomLevel(`${id}_r1`, 'Salle 1', 0, 40, 16);
+  // An exit at the far end, so the world can be finished (and the studio has nothing to warn about).
+  room.entities.push({ id: `${id}_exit`, kind: 'exit', col: room.cols - 3, row: room.rows - 3 });
+  return {
+    id,
+    name,
+    startRoomId: room.id,
+    startAbilities: { gravityFlip: true, dash: true, freeze: false, slowTime: false, magnet: false, doubleJump: false, hacking: false },
+    rooms: [{ level: room, worldCol: 0, worldRow: 0 }],
+    cutscenes: [],
+    isBuiltIn: false,
+    updatedAt: now,
+  };
+}
+
+/** "Nouveau monde", then "Nouveau monde 2", 3… so two new worlds never share a name. */
+export function nextBlankWorldName(existingNames: string[]): string {
+  const taken = new Set(existingNames);
+  if (!taken.has('Nouveau monde')) return 'Nouveau monde';
+  let n = 2;
+  while (taken.has(`Nouveau monde ${n}`)) n++;
+  return `Nouveau monde ${n}`;
 }

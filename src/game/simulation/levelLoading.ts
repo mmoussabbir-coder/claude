@@ -46,6 +46,8 @@ export function createInitialPlayer(this: GameSimulation, playerIndex = 0, color
     freezeCd: 0,
     freezeTimer: 0,
     frozenCells: new Set<number>(),
+    freezeX: 0,
+    freezeY: 0,
     slowCd: 0,
     slowTimer: 0,
     airJumpsLeft: this.level.abilities.doubleJump ? 1 : 0,

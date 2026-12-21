@@ -848,7 +848,6 @@ export function runStepMulti(
       p.freezeCd = Math.max(0, p.freezeCd - dt);
       const prevFreeze = p.freezeTimer;
       p.freezeTimer = Math.max(0, p.freezeTimer - dt);
-      this.spreadFreeze(p);
       if (prevFreeze > 0 && p.freezeTimer > 0) {
         for (const mark of WARN_TICK_MARKS) {
           if (prevFreeze > mark && p.freezeTimer <= mark) {
