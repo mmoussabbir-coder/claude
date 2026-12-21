@@ -48,14 +48,15 @@ export function startDreamHum(ctx: AudioContext, out: AudioNode, noise: AudioBuf
   band.connect(pulse);
   pulse.connect(master);
 
-  // The chord: root, a slightly detuned root, the fifth; and a quiet high octave for sparkle.
-  const voices: Array<[number, OscillatorType, number, number]> = [
-    [196, 'triangle', 0.5, -7],
-    [196, 'triangle', 0.4, 8],
-    [293.66, 'triangle', 0.34, 0],
-    [784, 'sine', 0.12, 4],
+  // Lush Lydian harmonic choir with gentle stereo spread gliding up an octave.
+  const voices: Array<[number, OscillatorType, number, number, number]> = [
+    [196, 'triangle', 0.44, -9, -0.45],
+    [196, 'triangle', 0.42, 9, 0.45],
+    [293.66, 'sine', 0.34, -4, -0.22],
+    [369.99, 'sine', 0.16, 6, 0.32], // Lydian #4 celestial sparkle!
+    [784, 'sine', 0.13, 5, 0.0],
   ];
-  for (const [hz, type, vol, cents] of voices) {
+  for (const [hz, type, vol, cents, panVal] of voices) {
     const o = ctx.createOscillator();
     o.type = type;
     o.detune.value = cents;
@@ -63,8 +64,11 @@ export function startDreamHum(ctx: AudioContext, out: AudioNode, noise: AudioBuf
     o.frequency.exponentialRampToValueAtTime(hz * 2, t + RAMP);
     const g = ctx.createGain();
     g.gain.value = vol;
+    const panner = ctx.createStereoPanner();
+    panner.pan.value = panVal;
     o.connect(g);
-    g.connect(band);
+    g.connect(panner);
+    panner.connect(band);
     sources.push(o);
   }
 

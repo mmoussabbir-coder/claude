@@ -8,6 +8,7 @@ import { getCellPortMask, isElectricTube, PORT_D, PORT_L, PORT_R, PORT_U } from 
 import type { GravityRenderer } from '../renderer';
 import { clamp } from './helpers';
 import { artA, drawNovaAEmissive } from './artA';
+import { drawWorldAmbientLightning, getLightningPalette } from './atmosphere';
 
 export function pushLight(this: GravityRenderer, x: number, y: number, radius: number, color: string, intensity: number): void {
   if (this.lightCount >= this.lightPool.length) return;
@@ -53,6 +54,13 @@ export function renderPass4Lightmap(this: GravityRenderer,
     const sp = this.getLightSprite(lt.color);
     lctx.globalAlpha = Math.min(1, lt.intensity);
     lctx.drawImage(sp, (sx - r) * scale, (sy - r) * scale, r * 2 * scale, r * 2 * scale);
+  }
+
+  // Subtle ambient wash when distant storm lightning strikes
+  if (this.stormFlashAlpha > 0.02) {
+    lctx.globalAlpha = Math.min(0.45, this.stormFlashAlpha * 0.42);
+    lctx.fillStyle = '#c8e4ff';
+    lctx.fillRect(0, 0, bw, bh);
   }
 
   ctx.save();
@@ -101,9 +109,9 @@ export function renderPass5Bloom(this: GravityRenderer,
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   ctx.imageSmoothingEnabled = true;
-  ctx.globalAlpha = 0.42;
+  ctx.globalAlpha = 0.54;
   ctx.drawImage(this.bloomEighth, 0, 0, viewW, viewH);
-  ctx.globalAlpha = 0.24;
+  ctx.globalAlpha = 0.34;
   ctx.drawImage(this.bloomQuarter, 0, 0, viewW, viewH);
   ctx.restore();
 }
@@ -118,51 +126,87 @@ export function renderPass6Foreground(this: GravityRenderer,
   timeSec: number,
   enabled: boolean,
   lowHpRatio: number,
-  slowRatio = 0
+  slowRatio = 0,
+  gravDir = 1,
+  inZeroG = false
 ): void {
   if (!enabled) return;
 
-  // 1. Zone-specific overlay (spaceStrobe / lampFlicker / crystal shimmer)
-  const cycle = (timeSec * 0.18) % 1;
-  const pulse = Math.pow(Math.max(0, Math.sin(timeSec * 1.15)), 4);
-  if (theme.overlayStyle === 'spaceStrobe' || theme.overlayStyle === 'neonFanSign') {
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < 2; i++) {
-      const p = (cycle + i * 0.5) % 1;
-      const bx = -280 + p * (viewW + 680);
-      const alpha = (0.04 + pulse * 0.04) * Math.sin(p * Math.PI);
-      if (alpha <= 0.004) continue;
-      const grad = ctx.createLinearGradient(bx, 0, bx + 220, viewH);
-      grad.addColorStop(0, theme.accent);
-      grad.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.globalAlpha = alpha;
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.moveTo(bx, 0);
-      ctx.lineTo(bx + 120, 0);
-      ctx.lineTo(bx + 360, viewH);
-      ctx.lineTo(bx + 185, viewH);
-      ctx.closePath();
-      ctx.fill();
-    }
-    ctx.restore();
-  }
+  const pal = getLightningPalette(theme.id);
+  const compCol = pal.sky;
 
-  // 3. Foreground floating data/dust
+  // 2. Subtle atmospheric lower mist gradient separating depth planes
   ctx.save();
-  for (const d of this.fgParticles) {
-    const px = (((d.x + timeSec * d.vx - camX * 1.24) % (viewW + 100)) + (viewW + 100)) % (viewW + 100) - 50;
-    const py = (((d.y + timeSec * d.vy - camY * 1.08) % (viewH + 100)) + (viewH + 100)) % (viewH + 100) - 50;
-    ctx.globalAlpha = d.alpha;
-    ctx.fillStyle = theme.accent;
-    if (theme.particleStyle === 'data') {
-      ctx.font = `800 ${d.size}px monospace`;
-      ctx.fillText(d.glyph, px, py);
-    } else {
+  const mistH = viewH * 0.22;
+  const mg = ctx.createLinearGradient(0, viewH, 0, viewH - mistH);
+  mg.addColorStop(0, `${theme.accent}18`);
+  mg.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = mg;
+  ctx.fillRect(0, viewH - mistH, viewW, mistH);
+  ctx.restore();
+
+  // 3. Foreground floating luminous motes / ash / snow / data / goldMotes / spores / rain
+  const dirScale = inZeroG ? 0.22 : gravDir;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  if (theme.particleStyle === 'rain') {
+    ctx.lineCap = 'round';
+    for (const d of this.fgParticles) {
+      const rx = (((d.x + timeSec * -190 - camX * 1.24) % (viewW + 140)) + (viewW + 140)) % (viewW + 140) - 70;
+      const ry = (((d.y + timeSec * (640 + d.size * 22) * dirScale - camY * 1.08) % (viewH + 140)) + (viewH + 140)) % (viewH + 140) - 70;
+      const len = 28 + d.size * 2.1;
+      ctx.globalAlpha = d.alpha * 1.1;
+      ctx.strokeStyle = d.phase > 3.6 ? compCol : theme.accent;
+      ctx.lineWidth = 1.65;
       ctx.beginPath();
-      ctx.arc(px, py, 2.1, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.moveTo(rx, ry);
+      ctx.lineTo(rx - len * 0.26, ry + len * dirScale);
+      ctx.stroke();
+    }
+  } else {
+    for (const d of this.fgParticles) {
+      const sway =
+        theme.particleStyle === 'spores'
+          ? Math.sin(timeSec * 1.4 + d.phase) * 20
+          : inZeroG
+          ? Math.sin(timeSec * 1.6 + d.phase) * 14
+          : Math.sin(timeSec * 1.1 + d.phase) * 5;
+      const vyMult = theme.particleStyle === 'goldMotes' ? 0.45 : theme.particleStyle === 'spores' ? 0.62 : 1;
+      const px = (((d.x + sway + timeSec * d.vx - camX * 1.24) % (viewW + 100)) + (viewW + 100)) % (viewW + 100) - 50;
+      const py = (((d.y + timeSec * d.vy * vyMult * dirScale - camY * 1.08) % (viewH + 100)) + (viewH + 100)) % (viewH + 100) - 50;
+      const twinkle = 0.55 + 0.45 * Math.sin(timeSec * 3.1 + d.phase * 2.4);
+      const col = d.phase > 4.0 ? compCol : theme.accent;
+      if (theme.particleStyle === 'data') {
+        ctx.globalAlpha = d.alpha * twinkle * 1.15;
+        ctx.fillStyle = col;
+        ctx.font = `800 ${d.size}px monospace`;
+        ctx.fillText(d.glyph, px, py);
+      } else if (theme.particleStyle === 'spores') {
+        const r = 3.0 + Math.sin(timeSec * 2.4 + d.phase) * 0.9;
+        ctx.globalAlpha = d.alpha * twinkle * 0.42;
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(px, py, r * 2.6, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = d.alpha * twinkle * 1.25;
+        ctx.fillStyle = '#e6fffb';
+        ctx.beginPath();
+        ctx.arc(px, py, r * 0.72, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        const r = theme.particleStyle === 'snow' ? 2.6 : theme.particleStyle === 'goldMotes' ? 2.3 : 2.1;
+        ctx.globalAlpha = d.alpha * twinkle * 0.45;
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.arc(px, py, r * 3.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = d.alpha * twinkle * 1.3;
+        ctx.fillStyle = theme.particleStyle === 'goldMotes' ? '#fff8dc' : '#ffffff';
+        ctx.beginPath();
+        ctx.arc(px, py, r * 0.85, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
   }
   ctx.restore();
@@ -229,9 +273,27 @@ export function collectSimLights(this: GravityRenderer,
   viewH: number
 ): void {
   this.lightCount = 0;
-  const p = sim.player;
-  // Balanced torso-centered fill light so the player's helmet & face stay crisp without glare
-  this.pushLight(p.x, p.y, 220, p.freezeTimer > 0 ? '#7ff0ff' : theme.accent, 0.56);
+  const isMp = sim.players.length > 1;
+  for (const pl of sim.players) {
+    // Layered fill light: wide atmospheric halo + crisp inner helmet/torso read
+    const pCol = pl.freezeTimer > 0 ? '#7ff0ff' : isMp ? pl.colorHex : theme.accent;
+    this.pushLight(pl.x, pl.y, pl.bubbleRespawn ? 155 : 255, pCol, pl.bubbleRespawn ? 0.34 : 0.36);
+    if (!pl.bubbleRespawn) {
+      this.pushLight(pl.x, pl.y - 4 * pl.gravDir, 128, isMp ? pl.colorHex : '#d8f6ff', 0.42);
+    }
+    if (pl.teslaSurf) {
+      this.pushLight(pl.x, pl.y, 195, isMp ? pl.colorHex : '#38f9d7', 0.82);
+    }
+    if (pl.tubeGhost && pl.tubeGhost.valid) {
+      this.pushLight(
+        (pl.tubeGhost.col + 0.5) * TILE_SIZE,
+        (pl.tubeGhost.row + 0.5) * TILE_SIZE,
+        145,
+        pl.tubeGhost.wouldEnergize ? '#38f9d7' : '#57d2ff',
+        0.55
+      );
+    }
+  }
 
   const { cols, rows } = sim.level;
   const minC = Math.max(0, Math.floor(camX / TILE_SIZE) - 2);
@@ -243,11 +305,67 @@ export function collectSimLights(this: GravityRenderer,
   const vy0 = camY - 340;
   const vy1 = camY + viewH + 340;
 
-  // Ceiling ambient lamps spaced evenly across visible camera window
-  const lampStartC = Math.max(3, Math.floor(minC / 8) * 8 + 3);
-  const lampRowY = sim.continuousRegions.length > 0 ? Math.max(1.8, minR + 1.8) * TILE_SIZE : 1.8 * TILE_SIZE;
-  for (let c = lampStartC; c <= Math.min(cols - 3, maxC); c += 8) {
-    this.pushLight(c * TILE_SIZE, lampRowY, 330, '#b5d4ff', 0.58);
+  const t = sim.worldTime;
+  const pal = getLightningPalette(theme.id);
+  const stormLift = this.stormFlashAlpha * 0.25;
+
+  // Varied organic skylight & neon/sconce pools with genuine deep shadow pockets between them
+  const keyLampColor =
+    theme.id === 0 ? '#a8d8ff' :
+    theme.id === 1 ? '#c4b5fd' :
+    theme.id === 2 ? '#bae6fd' :
+    theme.id === 3 ? '#fdba74' :
+    theme.id === 4 ? '#99f6e4' :
+    theme.id === 5 ? '#fbbf24' :
+    theme.id === 6 ? '#ffe28a' :
+    theme.id === 7 ? '#2ef2d6' :
+    theme.id === 8 ? '#38f9ff' :
+    '#f2e8ff';
+  const secLampColor =
+    theme.id === 0 ? '#ffd4a3' :
+    theme.id === 1 ? '#67e8f9' :
+    theme.id === 2 ? '#818cf8' :
+    theme.id === 3 ? '#fb7185' :
+    theme.id === 4 ? '#fcd34d' :
+    theme.id === 5 ? '#f43f5e' :
+    theme.id === 6 ? '#f97316' :
+    theme.id === 7 ? '#ff4fa3' :
+    theme.id === 8 ? '#ff3b9a' :
+    '#99f6e4';
+
+  const lampStride = theme.id >= 6 ? 8 : 9;
+  const shadowCutoff = theme.id >= 6 ? 0.34 : 0.26;
+  const lampStartC = Math.max(2, Math.floor(minC / lampStride) * lampStride + 3);
+  const baseLampRow = sim.continuousRegions.length > 0 ? Math.max(1.5, minR + 1.5) : 1.5;
+  for (let c = lampStartC; c <= Math.min(cols - 2, maxC); c += lampStride) {
+    const hVal = Math.sin(c * 127.1 + theme.id * 31.7) * 43758.5453;
+    const hFrac = hVal - Math.floor(hVal);
+    // Deliberately leave real dark shadowed pockets between pools so spaces never look flat
+    if (hFrac < shadowCutoff) continue;
+    const isSecondary = hFrac > 0.66;
+    const jitterX = (hFrac - 0.5) * 1.4;
+    const jitterY = isSecondary ? 4.0 + (hFrac - 0.66) * 7.5 : 0.4 + hFrac * 1.8;
+    const rowY = (baseLampRow + jitterY) * TILE_SIZE;
+    const flicker = isSecondary
+      ? 0.8 + 0.14 * Math.sin(t * 6.4 + c * 3.1) + 0.06 * Math.sin(t * 19.0 + c)
+      : 0.88 + 0.12 * Math.sin(t * 1.6 + c * 1.7);
+    const rad = isSecondary ? 235 + hFrac * 85 : 315 + hFrac * 130;
+    const power = theme.id >= 6 ? (isSecondary ? 0.78 : 0.88) : isSecondary ? 0.62 : 0.72;
+    this.pushLight(
+      (c + jitterX) * TILE_SIZE,
+      rowY,
+      rad,
+      isSecondary ? secLampColor : keyLampColor,
+      power * flicker + stormLift
+    );
+  }
+
+  // Dramatic soft lighting pulse right under Nova's feet so her aura bounces onto floors & walls
+  for (const pl of sim.players) {
+    if (pl.bubbleRespawn) continue;
+    const auraCol = pl.freezeTimer > 0 ? '#7ff0ff' : pl.dashTimer > 0 ? '#38f9d7' : pl.gravDir === -1 ? '#c08bff' : pal.outer;
+    const pulse = 0.92 + 0.08 * Math.sin(t * 4.2 + pl.playerIndex);
+    this.pushLight(pl.x, pl.y + pl.gravDir * 14, pl.dashTimer > 0 ? 290 : 220, auraCol, (pl.dashTimer > 0 ? 0.82 : 0.56) * pulse);
   }
 
   // Viewport-culled powered wiring & terrain lights
@@ -255,52 +373,54 @@ export function collectSimLights(this: GravityRenderer,
     for (let c = minC; c <= maxC; c++) {
       const idx = r * cols + c;
       if (sim.powered[idx] && ((c + r) % 2 === 0 || sim.wires[r][c] === WireType.SOURCE || sim.wires[r][c] === WireType.CAPACITOR)) {
-        this.pushLight((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, 165, theme.accent, 0.42);
+        const wPulse = 0.84 + 0.16 * Math.sin(t * 4.5 + c * 0.9 + r * 0.7);
+        this.pushLight((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, 190, theme.accent, 0.56 * wPulse);
       }
-      const t = sim.tiles[r][c];
-      if (t === TileType.PLASMA && c % 3 === 0) {
-        this.pushLight((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, 185, theme.danger, 0.62);
-      } else if (t === TileType.LASER_GATE && sim.laserActive && r % 2 === 0) {
-        this.pushLight((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, 180, theme.danger, 0.65);
-      } else if (t === TileType.BOUNCE) {
+      const tile = sim.tiles[r][c];
+      if (tile === TileType.PLASMA && c % 2 === 0) {
+        const pFlick = 0.8 + 0.2 * Math.sin(t * 6.8 + c * 1.9);
+        this.pushLight((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, 225, theme.danger, 0.84 * pFlick);
+      } else if (tile === TileType.LASER_GATE && sim.laserActive && r % 2 === 0) {
+        this.pushLight((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, 210, theme.danger, 0.82);
+      } else if (tile === TileType.BOUNCE) {
         const boosted = (sim.bounceAnimMap.get(idx) ?? 0) > 0;
-        this.pushLight((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, boosted ? 175 : 135, '#00d4ff', boosted ? 0.72 : 0.52);
-      } else if (t === TileType.PORTAL_A || t === TileType.PORTAL_B) {
-        const pCol = PORTAL_CHANNELS[readPortal(t, sim.rotations[r]?.[c]).channel].primary;
+        this.pushLight((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, boosted ? 210 : 165, '#00d4ff', boosted ? 0.9 : 0.68);
+      } else if (tile === TileType.PORTAL_A || tile === TileType.PORTAL_B) {
+        const pCol = PORTAL_CHANNELS[readPortal(tile, sim.rotations[r]?.[c]).channel].primary;
         const flash = (sim.portalFlashMap.get(idx) ?? 0) > 0;
-        this.pushLight((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, flash ? 210 : 165, pCol, flash ? 0.78 : 0.62);
-      } else if (t === TileType.SWITCH_TRIG) {
-        this.pushLight((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, 155, sim.switchBlockOn ? '#38f9d7' : '#e040fb', 0.62);
-      } else if (t === TileType.SWITCH_A && sim.switchBlockOn) {
-        this.pushLight((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, 105, '#38f9d7', 0.34);
-      } else if (t === TileType.SWITCH_B && !sim.switchBlockOn) {
-        this.pushLight((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, 105, '#e040fb', 0.34);
-      } else if (t === TileType.CRACK) {
-        this.pushLight((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, 95, '#ff8a5c', 0.28);
-      } else if (t === TileType.DREAM) {
-        this.pushLight((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, 130, '#2dd4bf', 0.3);
-      } else if (t === TileType.BEAT_A && sim.beatPhaseOn) {
-        this.pushLight((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, 110, '#38f9d7', 0.36);
-      } else if (t === TileType.BEAT_B && !sim.beatPhaseOn) {
-        this.pushLight((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, 110, '#ffb703', 0.36);
-      } else if (t === TileType.BUMPER) {
-        this.pushLight((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, 145, '#ffb703', 0.5);
-      } else if (t === TileType.ELECTRO_WALL && (c + r) % 2 === 0) {
-        this.pushLight((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, 115, '#ff3e7f', 0.34);
-      } else if (t === TileType.TESLA_NODE) {
-        this.pushLight((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, 145, '#38f9d7', 0.55);
-      } else if (t === TileType.CRYO_PISTON) {
-        this.pushLight((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, 130, '#7dd3fc', sim.isWaterFrozen() ? 0.62 : 0.34);
-      } else if (t === TileType.KINETIC_MEM) {
-        this.pushLight((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, 135, sim.kineticWave ? '#38f9d7' : '#fbbf24', sim.kineticWave ? 0.58 : 0.36);
+        const pBreath = 0.88 + 0.12 * Math.sin(t * 4.8 + idx);
+        this.pushLight((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, flash ? 250 : 200, pCol, (flash ? 0.95 : 0.78) * pBreath);
+      } else if (tile === TileType.SWITCH_TRIG) {
+        this.pushLight((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, 190, sim.switchBlockOn ? '#38f9d7' : '#e040fb', 0.78);
+      } else if (tile === TileType.SWITCH_A && sim.switchBlockOn) {
+        this.pushLight((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, 125, '#38f9d7', 0.44);
+      } else if (tile === TileType.SWITCH_B && !sim.switchBlockOn) {
+        this.pushLight((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, 125, '#e040fb', 0.44);
+      } else if (tile === TileType.CRACK) {
+        this.pushLight((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, 115, '#ff8a5c', 0.36);
+      } else if (tile === TileType.DREAM) {
+        this.pushLight((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, 155, '#2dd4bf', 0.42);
+      } else if (tile === TileType.BEAT_A && sim.beatPhaseOn) {
+        this.pushLight((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, 130, '#38f9d7', 0.46);
+      } else if (tile === TileType.BEAT_B && !sim.beatPhaseOn) {
+        this.pushLight((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, 130, '#ffb703', 0.46);
+      } else if (tile === TileType.BUMPER) {
+        this.pushLight((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, 175, '#ffb703', 0.66);
+      } else if (tile === TileType.ELECTRO_WALL && (c + r) % 2 === 0) {
+        const eFlick = 0.7 + 0.3 * Math.sin(t * 14 + idx * 1.7);
+        this.pushLight((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, 150, '#ff3e7f', 0.56 * eFlick);
+      } else if (tile === TileType.TESLA_NODE) {
+        const tFlick = 0.76 + 0.24 * Math.sin(t * 12 + idx * 2.1);
+        this.pushLight((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, 220, '#38f9d7', 0.85 * tFlick);
+      } else if (tile === TileType.CRYO_PISTON) {
+        this.pushLight((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, 155, '#7dd3fc', sim.isWaterFrozen() ? 0.78 : 0.44);
+      } else if (tile === TileType.KINETIC_MEM) {
+        this.pushLight((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, 160, sim.kineticWave ? '#38f9d7' : '#fbbf24', sim.kineticWave ? 0.74 : 0.46);
       }
     }
   }
   if (sim.chronoAnchor) {
     this.pushLight(sim.chronoAnchor.x, sim.chronoAnchor.y, 165, '#c084fc', 0.65);
-  }
-  if (sim.teslaSurf) {
-    this.pushLight(sim.player.x, sim.player.y, 195, '#38f9d7', 0.82);
   }
   for (const dc of sim.dashCrystals) {
     if (!dc.active || dc.x < vx0 || dc.x > vx1 || dc.y < vy0 || dc.y > vy1) continue;
@@ -386,15 +506,7 @@ export function collectSimLights(this: GravityRenderer,
     this.pushLight(e.x, e.y, 145, col, 0.54);
   }
 
-  if (sim.player.tubeGhost && sim.player.tubeGhost.valid) {
-    this.pushLight(
-      (sim.player.tubeGhost.col + 0.5) * TILE_SIZE,
-      (sim.player.tubeGhost.row + 0.5) * TILE_SIZE,
-      145,
-      sim.player.tubeGhost.wouldEnergize ? '#38f9d7' : '#57d2ff',
-      0.55
-    );
-  }
+
 
   for (const col of sim.collectibles) {
     if (!col.collected) {
@@ -465,42 +577,45 @@ export function drawSimEmissive(this: GravityRenderer,
   camY: number,
   viewH: number
 ): void {
-  const p = sim.player;
-  const pAccent = p.freezeTimer > 0 ? '#7ff0ff' : theme.accent;
+  const isMp = sim.players.length > 1;
+  for (const p of sim.players) {
+    if (p.bubbleRespawn) continue;
+    const pAccent = p.freezeTimer > 0 ? '#7ff0ff' : isMp ? p.colorHex : theme.accent;
 
-  // Player emissives: ONLY antenna tip + thruster flame + tiny chest core (NEVER over the face/visor!)
-  if (sim.teslaSurf) {
-    // On a wire she is the current: no body, so no antenna or core glow (see teslaForm.ts).
-  } else if (artA.enabled) {
-    drawNovaAEmissive(c, sim);
-  } else if (p.antenna.length === 4) {
-    const tip = p.antenna[3];
-    c.fillStyle = pAccent;
-    c.beginPath();
-    c.arc(tip.x, tip.y, 3.6, 0, Math.PI * 2);
-    c.fill();
-  }
-  c.fillStyle = pAccent;
-  if (!artA.enabled && !sim.teslaSurf) {
-    c.beginPath();
-    c.arc(p.x + p.facing * 1, p.y + 2 * p.visualFlip, 2.8, 0, Math.PI * 2);
-    c.fill();
-  }
-  if (p.thrusterOn && !sim.teslaSurf) {
-    c.beginPath();
-    c.arc(p.x - p.facing * 11, p.y + 12 * p.visualFlip, 6.5, 0, Math.PI * 2);
-    c.fill();
-  }
-  if (p.slingshotTrail.length >= 2) {
-    c.strokeStyle = '#38f9d7';
-    c.lineWidth = 7;
-    c.lineCap = 'round';
-    c.beginPath();
-    c.moveTo(p.slingshotTrail[0].x, p.slingshotTrail[0].y);
-    for (let i = 1; i < p.slingshotTrail.length; i++) {
-      c.lineTo(p.slingshotTrail[i].x, p.slingshotTrail[i].y);
+    // Player emissives: ONLY antenna tip + thruster flame + tiny chest core (NEVER over the face/visor!)
+    if (p.teslaSurf) {
+      // On a wire she is the current: no body, so no antenna or core glow (see teslaForm.ts).
+    } else if (artA.enabled) {
+      drawNovaAEmissive(c, sim, p);
+    } else if (p.antenna.length === 4) {
+      const tip = p.antenna[3];
+      c.fillStyle = pAccent;
+      c.beginPath();
+      c.arc(tip.x, tip.y, 3.6, 0, Math.PI * 2);
+      c.fill();
     }
-    c.stroke();
+    c.fillStyle = pAccent;
+    if (!artA.enabled && !p.teslaSurf) {
+      c.beginPath();
+      c.arc(p.x + p.facing * 1, p.y + 2 * p.visualFlip, 2.8, 0, Math.PI * 2);
+      c.fill();
+    }
+    if (p.thrusterOn && !p.teslaSurf) {
+      c.beginPath();
+      c.arc(p.x - p.facing * 11, p.y + 12 * p.visualFlip, 6.5, 0, Math.PI * 2);
+      c.fill();
+    }
+    if (p.slingshotTrail.length >= 2) {
+      c.strokeStyle = isMp ? p.colorHex : '#38f9d7';
+      c.lineWidth = 7;
+      c.lineCap = 'round';
+      c.beginPath();
+      c.moveTo(p.slingshotTrail[0].x, p.slingshotTrail[0].y);
+      for (let i = 1; i < p.slingshotTrail.length; i++) {
+        c.lineTo(p.slingshotTrail[i].x, p.slingshotTrail[i].y);
+      }
+      c.stroke();
+    }
   }
 
   const { cols, rows } = sim.level;
@@ -586,9 +701,33 @@ export function drawSimEmissive(this: GravityRenderer,
         c.lineTo(col * TILE_SIZE + 22, r * TILE_SIZE + 32);
         c.lineTo(col * TILE_SIZE + 46, r * TILE_SIZE + 36);
         c.stroke();
+      } else if (t === TileType.TESLA_NODE) {
+        c.strokeStyle = '#38f9d7';
+        c.lineWidth = 5;
+        c.beginPath();
+        c.arc((col + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, 20, 0, Math.PI * 2);
+        c.stroke();
+      } else if (t === TileType.ELECTRO_WALL) {
+        c.strokeStyle = '#ff3e7f';
+        c.lineWidth = 3.2;
+        c.strokeRect(col * TILE_SIZE + 4, r * TILE_SIZE + 4, TILE_SIZE - 8, TILE_SIZE - 8);
+      } else if (t === TileType.BOUNCE) {
+        c.fillStyle = '#00d4ff';
+        c.beginPath();
+        c.arc((col + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, 14, 0, Math.PI * 2);
+        c.fill();
+      } else if (t === TileType.BUMPER) {
+        c.strokeStyle = '#ffb703';
+        c.lineWidth = 4;
+        c.beginPath();
+        c.arc((col + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, 18, 0, Math.PI * 2);
+        c.stroke();
       }
     }
   }
+
+  // Ambient live lightning bloom (Tesla arcs, energized sources, electro-walls, plasma vents)
+  drawWorldAmbientLightning(c, sim, theme, camX, camY, viewW, viewH, true);
 
   // Enemy emissives: viewport-culled 1-to-1 selective bloom parity
   for (const e of sim.enemies) {
@@ -616,15 +755,17 @@ export function drawSimEmissive(this: GravityRenderer,
     c.restore();
   }
 
-  if (sim.player.tubeGhost && sim.player.tubeGhost.valid) {
-    c.strokeStyle = sim.player.tubeGhost.wouldEnergize ? '#38f9d7' : '#57d2ff';
-    c.lineWidth = 3;
-    c.strokeRect(
-      sim.player.tubeGhost.col * TILE_SIZE + 4,
-      sim.player.tubeGhost.row * TILE_SIZE + 4,
-      TILE_SIZE - 8,
-      TILE_SIZE - 8
-    );
+  for (const pl of sim.players) {
+    if (pl.tubeGhost && pl.tubeGhost.valid) {
+      c.strokeStyle = pl.tubeGhost.wouldEnergize ? '#38f9d7' : '#57d2ff';
+      c.lineWidth = 3;
+      c.strokeRect(
+        pl.tubeGhost.col * TILE_SIZE + 4,
+        pl.tubeGhost.row * TILE_SIZE + 4,
+        TILE_SIZE - 8,
+        TILE_SIZE - 8
+      );
+    }
   }
 
   for (const pr of sim.projectiles) {
@@ -652,14 +793,15 @@ export function drawSimEmissive(this: GravityRenderer,
     }
   }
 
-  if (sim.hackedEnemyId !== null) {
-    const controlled = sim.enemies.find((en) => en.id === sim.hackedEnemyId && en.alive);
+  for (const pl of sim.players) {
+    if (pl.hackedEnemyId === null) continue;
+    const controlled = sim.enemies.find((en) => en.id === pl.hackedEnemyId && en.alive);
     if (controlled) {
-      c.strokeStyle = sim.hackBodyDanger ? '#ff3e7f' : '#38f9d7';
+      c.strokeStyle = pl.hackBodyDanger ? '#ff3e7f' : sim.players.length > 1 ? (pl.colorHex || '#38f9d7') : '#38f9d7';
       c.lineWidth = 4;
-      if (sim.hackLinkVisualTimer > 0.02 || sim.hackBodyDanger) {
+      if (pl.hackLinkVisualTimer > 0.02 || pl.hackBodyDanger) {
         c.beginPath();
-        c.moveTo(sim.player.x, sim.player.y - 6);
+        c.moveTo(pl.x, pl.y - 6);
         c.lineTo(controlled.x, controlled.y);
         c.stroke();
       }
@@ -688,19 +830,35 @@ export function drawSimEmissive(this: GravityRenderer,
     c.fill();
   }
 
+  for (const dc of sim.dashCrystals) {
+    if (!dc.active || dc.x < vx0 || dc.x > vx1 || dc.y < vy0 || dc.y > vy1) continue;
+    c.fillStyle = '#38f9d7';
+    c.beginPath();
+    c.arc(dc.x, dc.y, 11, 0, Math.PI * 2);
+    c.fill();
+  }
+
+  for (const cp of sim.checkpoints) {
+    if (!cp.active || cp.x < vx0 || cp.x > vx1 || cp.y < vy0 || cp.y > vy1) continue;
+    c.fillStyle = theme.accent;
+    c.beginPath();
+    c.arc(cp.x, cp.y - 46, 13, 0, Math.PI * 2);
+    c.fill();
+  }
+
   for (const ap of sim.abilityPickups) {
     if (ap.collected) continue;
     if (ap.x < vx0 || ap.x > vx1 || ap.y < vy0 || ap.y > vy1) continue;
     c.fillStyle = ABILITY_LABELS[ap.abilityKey].color;
     c.beginPath();
-    c.arc(ap.x, ap.y, 14, 0, Math.PI * 2);
+    c.arc(ap.x, ap.y, 16, 0, Math.PI * 2);
     c.fill();
   }
 
   if (sim.hasExit) {
     c.fillStyle = theme.accent;
     c.beginPath();
-    c.arc(sim.exitPoint.x, sim.exitPoint.y - 52, 24, 0, Math.PI * 2);
+    c.arc(sim.exitPoint.x, sim.exitPoint.y - 52, 28, 0, Math.PI * 2);
     c.fill();
   }
 }

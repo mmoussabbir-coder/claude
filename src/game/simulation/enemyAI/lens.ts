@@ -5,7 +5,7 @@ import { TILE_SIZE } from '../../types';
 import type { GameSimulation, EnemyEntity } from '../../simulation';
 
 export function updateLens(this: GameSimulation, e: EnemyEntity, dt: number, isAlerted: boolean): boolean {
-  const p = this.player;
+  const p = this.nearestLivingPlayer(e.x, e.y);
   // Unit L-14: Refracting Prism — Idle Orbit -> Align (0.40s track + 0.28s HARD LOCK!) -> Fire (Fast 480px 0.72 rad/s sweep) -> Overheat
   const dx = p.x - e.x;
   const dy = p.y - e.y;
@@ -114,7 +114,7 @@ export function updateLens(this: GameSimulation, e: EnemyEntity, dt: number, isA
     if (p.dashTimer <= 0 && p.invuln <= 0) {
       for (const seg of e.beamSegments) {
         if (this.distPointToSegment(p.x, p.y, seg.x1, seg.y1, seg.x2, seg.y2) < 16) {
-          this.damagePlayer(false);
+          this.damagePlayer(false, p);
           break;
         }
       }

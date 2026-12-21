@@ -261,6 +261,70 @@ export function renderEditor(this: GravityRenderer,
     ctx.restore();
   }
 
+  // Live Multiplayer (2–8 players) Spawn Footprint Preview Overlay
+  if (overlay.showMpPreview) {
+    const mpColors = ['#ff4d5a', '#ff9429', '#ffe033', '#2ee56e', '#22e6f0', '#4f8cff', '#b366ff', '#ff66c4'];
+    const p1 = level.entities.find((e) => e.kind === 'spawn');
+    const customPads = new Map<number, { col: number; row: number }>();
+    for (const e of level.entities) {
+      if (e.kind === 'spawn_slot') {
+        const slot = Math.max(2, Math.min(8, Math.round(Number(e.playerSlot) || 2)));
+        customPads.set(slot, { col: e.col, row: e.row });
+      }
+    }
+    if (p1) {
+      const baseX = (p1.col + 0.5) * TILE_SIZE;
+      const baseY = (p1.row + 1) * TILE_SIZE - 24;
+      const solidAt = (x: number, y: number) => {
+        const row = Math.floor(y / TILE_SIZE);
+        const lCol = Math.floor((x - 10) / TILE_SIZE);
+        const rCol = Math.floor((x + 10) / TILE_SIZE);
+        const lt = level.tiles[row]?.[lCol];
+        const rt = level.tiles[row]?.[rCol];
+        return lt === TileType.SOLID || lt === TileType.CRACK || rt === TileType.SOLID || rt === TileType.CRACK;
+      };
+      ctx.save();
+      const total = 8;
+      for (let pi = 0; pi < total; pi++) {
+        const slot = pi + 1;
+        const pad = customPads.get(slot);
+        const step = Math.min(18, 72 / (total - 1));
+        const stagger = (pi - (total - 1) * 0.5) * step;
+        const px = pad ? (pad.col + 0.5) * TILE_SIZE : baseX + stagger;
+        const py = pad ? (pad.row + 1) * TILE_SIZE - 24 : baseY;
+        const blocked = solidAt(px, py);
+        const color = blocked ? '#ff4b6e' : mpColors[pi] ?? '#57d2ff';
+        const bob = Math.sin(timeSec * 3 + pi * 0.9) * 2.5;
+        if (pad) {
+          ctx.strokeStyle = `${color}55`;
+          ctx.lineWidth = 1.4 / zoom;
+          ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          ctx.moveTo(baseX, baseY);
+          ctx.lineTo(px, py);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        ctx.fillStyle = `${color}38`;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2 / zoom;
+        ctx.beginPath();
+        ctx.arc(px, py + bob, 11, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#070b1a';
+        ctx.beginPath();
+        ctx.roundRect(px - 10, py + bob - 26, 20, 13, 3);
+        ctx.fill();
+        ctx.fillStyle = color;
+        ctx.font = '700 9px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(`P${slot}`, px, py + bob - 16);
+      }
+      ctx.restore();
+    }
+  }
+
   // Active Selected / Inspected Cell highlight in Editor
   if (overlay.selectedCell && overlay.selectedCell.col >= 0 && overlay.selectedCell.row >= 0) {
     const sx = overlay.selectedCell.col * TILE_SIZE;
@@ -365,6 +429,30 @@ export function renderEditor(this: GravityRenderer,
           ctx.fillText(`${deg}°`, hx + 5, hy + 11.5);
         }
       }
+    }
+
+    // Crisp pulsing gamepad reticle so the active tile is unmistakable from across the room
+    if (overlay.padCursorActive) {
+      const pulse = 0.5 + 0.5 * Math.sin(timeSec * 6.5);
+      const pad = (3 + pulse * 3) / zoom;
+      const corner = Math.max(10, 14 / Math.max(0.6, zoom));
+      ctx.save();
+      ctx.strokeStyle = isBorder ? '#ff6b98' : '#38f9d7';
+      ctx.globalAlpha = 0.72 + pulse * 0.28;
+      ctx.lineWidth = 3 / zoom;
+      ctx.shadowColor = isBorder ? '#ff3e7f' : '#38f9d7';
+      ctx.shadowBlur = 10;
+      const x0 = hx - pad;
+      const y0 = hy - pad;
+      const x1 = hx + TILE_SIZE + pad;
+      const y1 = hy + TILE_SIZE + pad;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0 + corner); ctx.lineTo(x0, y0); ctx.lineTo(x0 + corner, y0);
+      ctx.moveTo(x1 - corner, y0); ctx.lineTo(x1, y0); ctx.lineTo(x1, y0 + corner);
+      ctx.moveTo(x1, y1 - corner); ctx.lineTo(x1, y1); ctx.lineTo(x1 - corner, y1);
+      ctx.moveTo(x0 + corner, y1); ctx.lineTo(x0, y1); ctx.lineTo(x0, y1 - corner);
+      ctx.stroke();
+      ctx.restore();
     }
   }
 

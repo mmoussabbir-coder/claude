@@ -5,7 +5,7 @@ import { TILE_SIZE, TileType } from '../../types';
 import type { GameSimulation, EnemyEntity } from '../../simulation';
 
 export function updateShield(this: GameSimulation, e: EnemyEntity, dt: number, isAlerted: boolean): boolean {
-  const p = this.player;
+  const p = this.nearestLivingPlayer(e.x, e.y);
   // Unit SH-05: Heavy Obsidian Monolith — pursues detected player steadily, damages AND shoves on impact!
   const tgtX = isAlerted ? e.alertTargetX : p.x;
   const tgtY = isAlerted ? e.alertTargetY : p.y;

@@ -6,7 +6,7 @@ import type { GameSimulation, Shockwave, EnemyEntity } from '../../simulation';
 import { clamp } from '../helpers';
 
 export function updateBoss(this: GameSimulation, e: EnemyEntity, dt: number, _isAlerted: boolean): boolean {
-  const p = this.player;
+  const p = this.nearestLivingPlayer(e.x, e.y);
   // BOSS FINAL: SENTINEL PRIME (Unit Ω-01 · 6 HP · Phase 2 Overdrive at ≤ 3 HP)
   // 3 Attacks: Aimed 820px Sovereign Laser (Bounce in P2) · Twin Pylon Cross-Fire Barrage · Shockwave Slam
   // Multi-attack combos (2 in P1, 3 in P2) before earned Overheat window + Crit Repositioning!
@@ -141,7 +141,7 @@ export function updateBoss(this: GameSimulation, e: EnemyEntity, dt: number, _is
       if (proj > 24 && proj < maxReach) {
         const perp = Math.abs(relX * -by + relY * bx);
         if (perp < 22) {
-          this.damagePlayer(false);
+          this.damagePlayer(false, p);
         }
       }
     }

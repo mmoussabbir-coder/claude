@@ -13,6 +13,7 @@ import {
 import { clamp } from './renderer/helpers';
 import { AudioFrameCollector } from './audio/audioFrame';
 import type { AudioFrame } from './audio/worldAmbience';
+import type { RenderableOnlinePeer } from './onlineClient';
 import { A, applyArtALights, artA, drawArtABackdrop, drawArtAChunks, drawArtAForeground } from './renderer/artA';
 import { attachMethods, type MethodsOf } from './mixin';
 import * as backdropMethods from './renderer/backdrop';
@@ -46,6 +47,7 @@ export interface EditorRenderOverlay {
   showGrid: boolean;
   showWiring: boolean;
   showLighting: boolean;
+  showMpPreview?: boolean;
   hoverCol: number;
   hoverRow: number;
   selectedItem: PaletteItem | null;
@@ -59,6 +61,8 @@ export interface EditorRenderOverlay {
   edgeNeighbors?: EdgeNeighborRoom[];
   /** World portals of the room: "col,row" → the room they lead to ('' = nowhere). */
   portalTargets?: Map<string, string>;
+  /** True when the tile cursor is actively driven by a gamepad (draws crisp pulsing reticle). */
+  padCursorActive?: boolean;
 }
 
 export interface AmbientParticle {
@@ -160,10 +164,23 @@ export class GravityRenderer {
   prevEditorSnapMeta = '';
 
   /** Darkening laid over the backdrop in precision worlds so the playfield reads first. */
-  backdropRecess = 0.38;
+  backdropRecess = 0.14;
   /** Set while the world pass runs with lighting on: Nova is then drawn after the lightmap. */
   deferPlayer = false;
+  /** Interpolated remote online multiplayer peers drawn seamlessly inside the playfield. */
+  remotePeers: RenderableOnlinePeer[] = [];
+
+  setRemotePeers(peers: RenderableOnlinePeer[]): void {
+    this.remotePeers = peers;
+  }
   hidePlayer = false;
+  /** Current distant storm lightning flash intensity (0..1) for lightmap ambient pulse. */
+  stormFlashAlpha = 0;
+
+  /** Renderer-only visual state for subtle gravity-flip refraction rings (zero sim mutation). */
+  prevGravDirByPlayer = new Map<number, number>();
+  prevGravWorldTime = -1;
+  gravFlipRings: Array<{ x: number; y: number; t0: number; dir: number; color: string }> = [];
 
   constructor() {
     this.tileCacheCtx = this.tileCache.getContext('2d')!;
@@ -195,7 +212,7 @@ export class GravityRenderer {
     flags: RenderPipelineFlags
   ): void {
     const theme = ZONES[sim.level.zone];
-    const shakeAmp = sim.trauma * sim.trauma * 10;
+    const shakeAmp = flags.screenShake === false ? 0 : sim.trauma * sim.trauma * 10;
     const sx = shakeAmp > 0.1 ? (Math.random() - 0.5) * 2 * shakeAmp : 0;
     const sy = shakeAmp > 0.1 ? (Math.random() - 0.5) * 2 * shakeAmp : 0;
     const rawCamX = Math.round(sim.camera.x + sx);
@@ -212,11 +229,37 @@ export class GravityRenderer {
     const worldW = sim.level.cols * TILE_SIZE;
     const worldH = sim.level.rows * TILE_SIZE;
 
+    const livingAmbient = sim.livingPlayers();
+    const domGravDir = livingAmbient.length > 0 ? livingAmbient[0].gravDir : sim.player.gravDir;
+    const anyZeroG = livingAmbient.some((pl) => pl.inZeroG);
+
+    // Track purely visual gravity-flip transitions per player without mutating sim
+    if (sim.worldTime < this.prevGravWorldTime - 0.05) {
+      this.prevGravDirByPlayer.clear();
+      this.gravFlipRings.length = 0;
+    }
+    this.prevGravWorldTime = sim.worldTime;
+    const isMpView = sim.players.length > 1;
+    for (const pl of sim.players) {
+      const prevDir = this.prevGravDirByPlayer.get(pl.playerIndex);
+      if (prevDir !== undefined && prevDir !== pl.gravDir && !pl.bubbleRespawn && !sim.celesteRespawn) {
+        this.gravFlipRings.push({
+          x: pl.x,
+          y: pl.y,
+          t0: sim.worldTime,
+          dir: pl.gravDir,
+          color: isMpView ? pl.colorHex : theme.accent,
+        });
+        if (this.gravFlipRings.length > 16) this.gravFlipRings.shift();
+      }
+      this.prevGravDirByPlayer.set(pl.playerIndex, pl.gravDir);
+    }
+
     // Pass 1: Continuous World-Space Parallax + Fog + Background Ambient Particles
     if (artA.enabled) {
       drawArtABackdrop(this, ctx, sim, camX, camY, bgCamX, bgCamY, viewW, viewH, sim.worldTime);
     } else {
-      this.renderPass1Backdrop(ctx, bgCamX, bgCamY, viewW, viewH, theme, sim.worldTime, flags.parallax);
+      this.renderPass1Backdrop(ctx, bgCamX, bgCamY, viewW, viewH, theme, sim.worldTime, flags.parallax, domGravDir, anyZeroG);
     }
 
     // Smooth zone-theme color transition across biome boundaries
@@ -331,6 +374,40 @@ export class GravityRenderer {
       ctx.restore();
     }
 
+    // Subtle gravity-flip refraction ellipses around players
+    if (this.gravFlipRings.length > 0) {
+      ctx.save();
+      if (z !== 1) ctx.scale(z, z);
+      ctx.translate(-camX, -camY);
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = this.gravFlipRings.length - 1; i >= 0; i--) {
+        const ring = this.gravFlipRings[i];
+        const age = sim.worldTime - ring.t0;
+        if (age < 0 || age >= 0.36) {
+          this.gravFlipRings.splice(i, 1);
+          continue;
+        }
+        const k = age / 0.36;
+        const ease = 1 - (1 - k) * (1 - k);
+        const rx = 14 + ease * 36;
+        const ry = 7 + ease * 15;
+        ctx.globalAlpha = (1 - k) * 0.72;
+        ctx.strokeStyle = ring.color;
+        ctx.lineWidth = 2.2 * (1 - k * 0.6);
+        ctx.beginPath();
+        ctx.ellipse(ring.x, ring.y, rx, ry, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.globalAlpha = (1 - k) * 0.52;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.ellipse(ring.x, ring.y + ring.dir * ease * 10, rx * 0.66, ry * 0.66, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     // Pass 5: Selective Emissive Bloom (viewport-culled!)
     if (flags.emissive) {
       ctx.save();
@@ -342,16 +419,19 @@ export class GravityRenderer {
     }
 
     // Pass 6: Foreground FX, Zone Overlay, Vignette, Low-HP & Chrono Pulse
-    const lowHpRatio = sim.player.hp <= 2 ? (3 - sim.player.hp) / 2 : 0;
-    const slowRatio = sim.player.slowTimer > 0 ? Math.min(1, sim.player.slowTimer / 0.8) : 0;
+    const living = sim.livingPlayers();
+    const minHp = living.length > 0 ? Math.min(...living.map((pl) => pl.hp)) : sim.player.hp;
+    const lowHpRatio = minHp <= 2 ? (3 - minHp) / 2 : 0;
+    const maxSlow = sim.players.reduce((acc, pl) => Math.max(acc, pl.slowTimer), 0);
+    const slowRatio = maxSlow > 0 ? Math.min(1, maxSlow / 0.8) : 0;
     if (artA.enabled) {
       drawArtAForeground(this, ctx, bgCamX, bgCamY, viewW, viewH, sim.worldTime, lowHpRatio);
     } else {
-      this.renderPass6Foreground(ctx, bgCamX, bgCamY, viewW, viewH, theme, sim.worldTime, flags.foreground, lowHpRatio, slowRatio);
+      this.renderPass6Foreground(ctx, bgCamX, bgCamY, viewW, viewH, theme, sim.worldTime, flags.foreground, lowHpRatio, slowRatio, domGravDir, anyZeroG);
     }
 
     // Pass 6b: Screen-space Neural Hack Link Framing & Off-Screen Body Alert Arrow
-    if (sim.hackedEnemyId !== null && sim.outcome === 'none') {
+    if (sim.players.some((pl) => pl.hackedEnemyId !== null) && sim.outcome === 'none') {
       this.drawNeuralHackScreenHUD(ctx, sim, camX, camY, effViewW, effViewH);
     }
 

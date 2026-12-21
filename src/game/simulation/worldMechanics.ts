@@ -2,8 +2,8 @@
 // Methods of GameSimulation, attached to its prototype in ../simulation.ts.
 
 import { Rotation, TILE_SIZE, TileType, WireType, ZONES } from '../types';
-import { computeWiringPower, getCellPortMask, PORT_D, PORT_L, PORT_R, PORT_U } from '../wiring';
-import type { GameSimulation, InputState } from '../simulation';
+import { canPortConnect, computeWiringPower, getCellPortMask, isElectricTube, PORT_D, PORT_L, PORT_R, PORT_U } from '../wiring';
+import type { CryoPistonState, GameSimulation, InputState, PlayerState } from '../simulation';
 import { clamp } from './helpers';
 import { conveyorSpeed } from '../conveyors';
 import { buildPortalNetwork, collectPortals, isPortalTile, PORTAL_CHANNELS, readPortal, type PortalNetwork, type PortalNode } from '../portals';
@@ -78,7 +78,7 @@ export function toggleSwitchesNearby(this: GameSimulation, x: number, y: number,
 
 export function recomputeWiring(this: GameSimulation): number[] {
   const aliveParasites = this.enemies
-    .filter((e) => e.kind === 'parasite' && e.alive && e.id !== this.hackedEnemyId && e.hackStunTimer <= 0)
+    .filter((e) => e.kind === 'parasite' && e.alive && !this.players.some((pl) => pl.hackedEnemyId === e.id) && e.hackStunTimer <= 0)
     .map((e) => ({ col: Math.floor(e.x / TILE_SIZE), row: Math.floor(e.y / TILE_SIZE) }));
 
   const activePlates = this.plates
@@ -249,13 +249,14 @@ export function dashBreakAt(this: GameSimulation, c: number, r: number): void {
 export function setSwitchStateQuiet(this: GameSimulation, on: boolean): void {
   if (this.switchBlockOn === on) return;
   this.switchBlockOn = on;
-  const p = this.player;
-  const hw = p.w * 0.5 - 2;
-  const hh = p.h * 0.5 - 2;
   const activeType = on ? TileType.SWITCH_A : TileType.SWITCH_B;
-  for (let r = Math.max(0, Math.floor((p.y - hh) / TILE_SIZE)); r <= Math.min(this.level.rows - 1, Math.floor((p.y + hh) / TILE_SIZE)); r++) {
-    for (let c = Math.max(0, Math.floor((p.x - hw) / TILE_SIZE)); c <= Math.min(this.level.cols - 1, Math.floor((p.x + hw) / TILE_SIZE)); c++) {
-      if (this.tiles[r][c] === activeType) this.switchGhostSet.add(r * this.level.cols + c);
+  for (const p of this.players) {
+    const hw = p.w * 0.5 - 2;
+    const hh = p.h * 0.5 - 2;
+    for (let r = Math.max(0, Math.floor((p.y - hh) / TILE_SIZE)); r <= Math.min(this.level.rows - 1, Math.floor((p.y + hh) / TILE_SIZE)); r++) {
+      for (let c = Math.max(0, Math.floor((p.x - hw) / TILE_SIZE)); c <= Math.min(this.level.cols - 1, Math.floor((p.x + hw) / TILE_SIZE)); c++) {
+        if (this.tiles[r][c] === activeType) this.switchGhostSet.add(r * this.level.cols + c);
+      }
     }
   }
 }
@@ -293,19 +294,20 @@ export function triggerSwitchBlocks(this: GameSimulation, hitCol: number, hitRow
     }
   }
 
-  // Anti-crush safety: any newly-solid Switch Block overlapping the player stays ghosted until player steps out
-  const p = this.player;
-  const hw = p.w * 0.5 - 2;
-  const hh = p.h * 0.5 - 2;
-  const c0 = Math.max(0, Math.floor((p.x - hw) / TILE_SIZE));
-  const c1 = Math.min(this.level.cols - 1, Math.floor((p.x + hw) / TILE_SIZE));
-  const r0 = Math.max(0, Math.floor((p.y - hh) / TILE_SIZE));
-  const r1 = Math.min(this.level.rows - 1, Math.floor((p.y + hh) / TILE_SIZE));
+  // Anti-crush safety: any newly-solid Switch Block overlapping any living player stays ghosted until exited
   const activeType = this.switchBlockOn ? TileType.SWITCH_A : TileType.SWITCH_B;
-  for (let r = r0; r <= r1; r++) {
-    for (let c = c0; c <= c1; c++) {
-      if (this.tiles[r][c] === activeType) {
-        this.switchGhostSet.add(r * this.level.cols + c);
+  for (const p of this.players) {
+    const hw = p.w * 0.5 - 2;
+    const hh = p.h * 0.5 - 2;
+    const c0 = Math.max(0, Math.floor((p.x - hw) / TILE_SIZE));
+    const c1 = Math.min(this.level.cols - 1, Math.floor((p.x + hw) / TILE_SIZE));
+    const r0 = Math.max(0, Math.floor((p.y - hh) / TILE_SIZE));
+    const r1 = Math.min(this.level.rows - 1, Math.floor((p.y + hh) / TILE_SIZE));
+    for (let r = r0; r <= r1; r++) {
+      for (let c = c0; c <= c1; c++) {
+        if (this.tiles[r][c] === activeType) {
+          this.switchGhostSet.add(r * this.level.cols + c);
+        }
       }
     }
   }
@@ -411,8 +413,9 @@ export function tryPortalTeleport(this: GameSimulation,
   const destCy = (dest.row + 0.5) * TILE_SIZE;
   // Nova comes out BESIDE the exit portal (the free cell it faces; for a floor portal, the side she
   // was heading to), never on it: standing still after a warp must not warp her back.
+  const pl = isPlayer ? (ent as PlayerState) : null;
   const heading =
-    Math.abs(ent.vx) > 20 ? Math.sign(ent.vx) : isPlayer ? (this.player.facing >= 0 ? 1 : -1) : 1;
+    Math.abs(ent.vx) > 20 ? Math.sign(ent.vx) : pl ? (pl.facing >= 0 ? 1 : -1) : 1;
   const tries: Array<[number, number]> =
     dstRot === 0
       ? [[heading, 0], [-heading, 0], [0, -1]]
@@ -446,16 +449,16 @@ export function tryPortalTeleport(this: GameSimulation,
     const launchSpd = Math.max(spd, dstRot === 0 ? 460 : 340);
     ent.vx = nx * launchSpd;
     ent.vy = ny * launchSpd;
-    if (isPlayer && Math.abs(nx) > 0.5) {
-      this.player.facing = nx > 0 ? 1 : -1;
-      this.player.bounceLockTimer = Math.max(this.player.bounceLockTimer, 0.22);
-    } else if (isPlayer && ny < -0.5) {
-      this.player.bounceLockTimer = Math.max(this.player.bounceLockTimer, 0.26);
+    if (pl && Math.abs(nx) > 0.5) {
+      pl.facing = nx > 0 ? 1 : -1;
+      pl.bounceLockTimer = Math.max(pl.bounceLockTimer, 0.22);
+    } else if (pl && ny < -0.5) {
+      pl.bounceLockTimer = Math.max(pl.bounceLockTimer, 0.26);
     }
   }
-  if (isPlayer && this.player.dashTimer > 0 && srcRot !== dstRot) {
-    this.player.dashDirX = nx;
-    this.player.dashDirY = ny;
+  if (pl && pl.dashTimer > 0 && srcRot !== dstRot) {
+    pl.dashDirX = nx;
+    pl.dashDirY = ny;
   }
 
   ent.x = tx;
@@ -465,11 +468,11 @@ export function tryPortalTeleport(this: GameSimulation,
   if (beside) portalLatched.delete(ent);
   else portalLatched.add(ent);
   if (ent.grounded !== undefined) ent.grounded = false;
-  if (isPlayer) {
-    this.player.prevX = tx;
-    this.player.prevY = ty;
-    this.player.airJumpsLeft = this.level.abilities.doubleJump ? 1 : 0;
-    this.applySquash(0.76, 1.28);
+  if (pl) {
+    pl.prevX = tx;
+    pl.prevY = ty;
+    pl.airJumpsLeft = this.level.abilities.doubleJump ? 1 : 0;
+    this.applySquash(0.76, 1.28, pl);
   }
 
   const srcIdx = r * this.level.cols + c;
@@ -557,7 +560,7 @@ export function unlockKeyDoorColumn(this: GameSimulation, hitCol: number, hitRow
 /** Beat block cells of each loaded room, rebuilt when the tiles change. */
 const beatCellCache = new WeakMap<GameSimulation, { rev: number; cells: Array<[number, number]> }>();
 
-/** Distance (tiles) from Nova to the nearest beat block, Infinity when there is none. */
+/** Distance (tiles) from nearest living Nova to the nearest beat block, Infinity when there is none. */
 export function nearestBeatBlockTiles(sim: GameSimulation): number {
   let cache = beatCellCache.get(sim);
   if (!cache || cache.rev !== sim.tilesRevision) {
@@ -570,38 +573,50 @@ export function nearestBeatBlockTiles(sim: GameSimulation): number {
     cache = { rev: sim.tilesRevision, cells };
     beatCellCache.set(sim, cache);
   }
-  const pc = sim.player.x / TILE_SIZE;
-  const pr = sim.player.y / TILE_SIZE;
   let nearest = Infinity;
-  for (const [c, r] of cache.cells) nearest = Math.min(nearest, Math.hypot(c + 0.5 - pc, r + 0.5 - pr));
+  for (const pl of sim.livingPlayers()) {
+    const pc = pl.x / TILE_SIZE;
+    const pr = pl.y / TILE_SIZE;
+    for (const [c, r] of cache.cells) nearest = Math.min(nearest, Math.hypot(c + 0.5 - pc, r + 0.5 - pr));
+  }
   return nearest;
 }
 
 export function isWaterFrozen(this: GameSimulation): boolean {
-  return this.player.freezeTimer > 0;
+  return this.players.some((pl) => !pl.bubbleRespawn && pl.freezeTimer > 0);
 }
 
 export function updateNewPlatformingBlocks(this: GameSimulation, dt: number, worldDt: number, playerDt: number, input: InputState): void {
-  const p = this.player;
+  const pistonSteps = this.updateSharedPlatformingBlocks(dt, worldDt);
+  const inWind = this.updatePlayerPlatformingBlocks(dt, playerDt, input, pistonSteps);
+  this.updateWindSound(inWind, dt);
+}
 
+export function updateSharedPlatformingBlocks(
+  this: GameSimulation,
+  dt: number,
+  worldDt: number
+): Array<{ cp: CryoPistonState; dx: number; dy: number; prevCells: number; activeCells: number; frozen: boolean }> {
   // 1. Beat Blocks (auto-alternating rhythmic 1-2 blocks, dilated by Slow Time via worldDt!)
   if (this.hasBeatBlocks && this.outcome === 'none') {
     this.beatTimer += worldDt;
     if (this.beatTimer >= this.beatPeriod) {
       this.beatTimer -= this.beatPeriod;
       this.beatPhaseOn = !this.beatPhaseOn;
-      // Anti-crush safety for newly-solidified Beat Blocks overlapping Nova
-      const hw = p.w * 0.5 - 2;
-      const hh = p.h * 0.5 - 2;
-      const c0 = clamp(Math.floor((p.x - hw) / TILE_SIZE), 0, this.level.cols - 1);
-      const c1 = clamp(Math.floor((p.x + hw) / TILE_SIZE), 0, this.level.cols - 1);
-      const r0 = clamp(Math.floor((p.y - hh) / TILE_SIZE), 0, this.level.rows - 1);
-      const r1 = clamp(Math.floor((p.y + hh) / TILE_SIZE), 0, this.level.rows - 1);
+      // Anti-crush safety for newly-solidified Beat Blocks overlapping any living Nova
       const activeBeat = this.beatPhaseOn ? TileType.BEAT_A : TileType.BEAT_B;
-      for (let r = r0; r <= r1; r++) {
-        for (let c = c0; c <= c1; c++) {
-          if (this.tiles[r][c] === activeBeat) {
-            this.beatGhostSet.add(r * this.level.cols + c);
+      for (const pl of this.players) {
+        const hw = pl.w * 0.5 - 2;
+        const hh = pl.h * 0.5 - 2;
+        const c0 = clamp(Math.floor((pl.x - hw) / TILE_SIZE), 0, this.level.cols - 1);
+        const c1 = clamp(Math.floor((pl.x + hw) / TILE_SIZE), 0, this.level.cols - 1);
+        const r0 = clamp(Math.floor((pl.y - hh) / TILE_SIZE), 0, this.level.rows - 1);
+        const r1 = clamp(Math.floor((pl.y + hh) / TILE_SIZE), 0, this.level.rows - 1);
+        for (let r = r0; r <= r1; r++) {
+          for (let c = c0; c <= c1; c++) {
+            if (this.tiles[r][c] === activeBeat) {
+              this.beatGhostSet.add(r * this.level.cols + c);
+            }
           }
         }
       }
@@ -624,11 +639,13 @@ export function updateNewPlatformingBlocks(this: GameSimulation, dt: number, wor
       }
     } else if (gb.state === 'shattered') {
       gb.timer -= worldDt;
-      // Never reform around Nova: wait until she is out of the cell.
-      const p = this.player;
-      const inside =
-        Math.abs(p.x - (gb.col + 0.5) * TILE_SIZE) < TILE_SIZE * 0.5 + p.w * 0.5 &&
-        Math.abs(p.y - (gb.row + 0.5) * TILE_SIZE) < TILE_SIZE * 0.5 + p.h * 0.5;
+      // Never reform around any living player: wait until all are clear of the cell.
+      const inside = this.players.some(
+        (pl) =>
+          !pl.bubbleRespawn &&
+          Math.abs(pl.x - (gb.col + 0.5) * TILE_SIZE) < TILE_SIZE * 0.5 + pl.w * 0.5 &&
+          Math.abs(pl.y - (gb.row + 0.5) * TILE_SIZE) < TILE_SIZE * 0.5 + pl.h * 0.5
+      );
       if (gb.timer <= 0 && !inside) {
         gb.state = 'solid';
         gb.timer = 0;
@@ -639,7 +656,7 @@ export function updateNewPlatformingBlocks(this: GameSimulation, dt: number, wor
     }
   }
 
-  // 3. Dash Crystals (mid-air instant Dash & Double Jump refill)
+  // 3a. Dash Crystal cooldown respawn ticks
   for (const dc of this.dashCrystals) {
     if (!dc.active) {
       dc.respawnTimer -= worldDt;
@@ -648,28 +665,6 @@ export function updateNewPlatformingBlocks(this: GameSimulation, dt: number, wor
         dc.respawnTimer = 0;
         this.spawnParticles(dc.x, dc.y, 10, '#34d399', 110, 0.32, 2.6, 0, 'spark');
       }
-    } else if (dc.kind === 'gravity') {
-      // Violet crystal: one gravity charge. Ignored while a charge is held or just after a flip.
-      if (this.outcome === 'none' && p.gravCharge < 1 && p.gravPickupLock <= 0 && Math.hypot(p.x - dc.x, p.y - dc.y) < 36) {
-        dc.active = false;
-        dc.respawnTimer = 2.4;
-        p.gravCharge = 1;
-        this.hitstop = Math.max(this.hitstop, 0.032);
-        this.audio?.gravityCrystal();
-        this.addShockwave(dc.x, dc.y, 74, '#c084fc', 420);
-        this.spawnParticles(dc.x, dc.y, 18, '#c084fc', 220, 0.38, 3.4, 40, 'shard');
-        this.pushFx('crystal', dc.x, dc.y, 0, '#c084fc');
-      }
-    } else if (this.outcome === 'none' && Math.hypot(p.x - dc.x, p.y - dc.y) < 36) {
-      dc.active = false;
-      dc.respawnTimer = 2.4;
-      this.refillDash(true);
-      p.airJumpsLeft = this.level.abilities.doubleJump ? 1 : 0;
-      this.hitstop = Math.max(this.hitstop, 0.032);
-      this.audio?.crystalRefill();
-      this.addShockwave(dc.x, dc.y, 74, '#34d399', 420);
-      this.spawnParticles(dc.x, dc.y, 18, '#34d399', 220, 0.38, 3.4, 40, 'shard');
-      this.pushFx('crystal', dc.x, dc.y, 0, '#34d399');
     }
   }
 
@@ -699,179 +694,13 @@ export function updateNewPlatformingBlocks(this: GameSimulation, dt: number, wor
     zt.y = zt.startY + (zt.endY - zt.startY) * zt.progress;
   }
 
-  // 5. Grapple Anchor Nodes (auto-snap with Magnet Attract [X] or triggerInteract [C])
+  // 5a. Grapple Anchor Node flash decay
   for (const gn of this.grappleNodes) {
     if (gn.activeFlash > 0) gn.activeFlash = Math.max(0, gn.activeFlash - dt);
   }
-  if (
-    this.grappleNodes.length > 0 &&
-    !this.grappleActive &&
-    this.outcome === 'none' &&
-    this.hackedEnemyId === null &&
-    input.magnetAttract
-  ) {
-    this.tryGrappleSnap();
-  }
 
-  // 6. Dream Blocks (phase through while dashing -> exit boost + Dash & Double Jump reset!)
-  // Nova is "in" a dream block as soon as her body overlaps one (not only her centre): a dash that
-  // reaches the edge carries her in instead of stopping half inside and being pushed back out.
-  const pCol = clamp(Math.floor(p.x / TILE_SIZE), 0, this.level.cols - 1);
-  const pRow = clamp(Math.floor(p.y / TILE_SIZE), 0, this.level.rows - 1);
-  let nowInDream = false;
-  {
-    const hw = p.w * 0.5 - 3;
-    const hh = p.h * 0.5 - 3;
-    const c0 = clamp(Math.floor((p.x - hw) / TILE_SIZE), 0, this.level.cols - 1);
-    const c1 = clamp(Math.floor((p.x + hw) / TILE_SIZE), 0, this.level.cols - 1);
-    const r0 = clamp(Math.floor((p.y - hh) / TILE_SIZE), 0, this.level.rows - 1);
-    const r1 = clamp(Math.floor((p.y + hh) / TILE_SIZE), 0, this.level.rows - 1);
-    for (let r = r0; r <= r1 && !nowInDream; r++) {
-      for (let c = c0; c <= c1; c++) {
-        if (this.tiles[r]?.[c] === TileType.DREAM) {
-          nowInDream = true;
-          break;
-        }
-      }
-    }
-  }
-  // Inside a dream block Nova flies straight; running into something solid in there breaks her.
-  // She stays "in" the block while she breaks apart: were the block solid for her again, the rest of
-  // this step would push her out (up into a ceiling, say), and the respawn, seeing her moved, would
-  // be called off, leaving her standing on the block. The respawn takes her out of it.
-  let dreamDeath = false;
-  if (
-    p.inDreamBlock &&
-    nowInDream &&
-    this.outcome === 'none' &&
-    !this.celesteRespawn &&
-    ((Math.abs(p.dashDirX) > 0.2 && Math.abs(p.vx) < 1) || (Math.abs(p.dashDirY) > 0.2 && Math.abs(p.vy) < 1))
-  ) {
-    p.dashTimer = 0;
-    this.damagePlayer(true);
-    dreamDeath = true;
-  }
-  if (dreamDeath) {
-    // Nothing more: no exit boost, no dash refill.
-  } else if (nowInDream && (p.dashTimer > 0 || p.inDreamBlock)) {
-    if (!p.inDreamBlock) {
-      p.inDreamBlock = true;
-      this.audio?.dreamPhase(false);
-      this.audio?.setDreamHum(true);
-      this.addShockwave(p.x, p.y, 64, '#5eead4', 360);
-    }
-    p.dashTimer = Math.max(p.dashTimer, 0.08);
-    if (Math.random() < 0.7) {
-      this.spawnParticles(p.x, p.y, 1, Math.random() < 0.3 ? '#f0abfc' : '#a5f3fc', 90, 0.3, 2.8, 0, 'spark');
-    }
-  } else if (p.inDreamBlock && !nowInDream) {
-    p.inDreamBlock = false;
-    p.dashTimer = 0;
-    this.refillDash(true);
-    p.airJumpsLeft = this.level.abilities.doubleJump ? 1 : 0;
-    p.vx = p.dashDirX * 540;
-    p.vy = p.dashDirY * 540 - (Math.abs(p.dashDirY) < 0.2 ? 190 * p.gravDir : 0);
-    p.airMomentumTimer = 0.52;
-    p.bounceLockTimer = 0.2;
-    this.audio?.setDreamHum(false);
-    this.audio?.dreamPhase(true);
-    this.addShockwave(p.x, p.y, 82, '#5eead4', 440);
-    this.spawnParticles(p.x, p.y, 16, '#a5f3fc', 220, 0.36, 3.4, 0, 'spark');
-  }
-
-  // 7. Wind Turbines (4-way directional airflow over the turbine's reach, 4 blocks unless set in the studio — Cryo Freeze [E] stops blades!)
-  let inWindStream = false;
-  if (!this.isWaterFrozen() && this.outcome === 'none' && p.dashTimer <= 0 && !p.slamming && !this.grappleActive) {
-    const windDirs: ReadonlyArray<[number, number, number]> = [
-      [0, -1, 0], // rot 0: UP
-      [1, 0, 1],  // rot 1: RIGHT
-      [0, 1, 2],  // rot 2: DOWN
-      [-1, 0, 3], // rot 3: LEFT
-    ];
-    let windApplied = false;
-    for (const [dx, dy, rotMatch] of windDirs) {
-      for (let step = 0; step <= WIND_REACH.max; step++) {
-        const sc = pCol - dx * step;
-        const sr = pRow - dy * step;
-        if (sc < 0 || sc >= this.level.cols || sr < 0 || sr >= this.level.rows) break;
-        const st = this.tiles[sr][sc];
-        // A turbine pushes the blocks of its reach (its own cell is step 0); a farther one may still.
-        if (
-          st === TileType.WIND &&
-          ((this.rotations[sr]?.[sc] ?? 0) & 3) === rotMatch &&
-          step <= tileReach(TileType.WIND, this.rotations[sr]?.[sc])
-        ) {
-          if (dx === 0 && dy === -1) {
-            p.vy = clamp(p.vy - 2150 * playerDt, -460, 420);
-            p.grounded = false;
-          } else if (dx === 0 && dy === 1) {
-            p.vy = clamp(p.vy + 1250 * playerDt, -540, 760);
-          } else {
-            p.vx = clamp(p.vx + dx * 1450 * playerDt, -540, 540);
-            // The speed the wind gives her stays once she leaves the stream: for the whole flight in the
-            // air, then easing back to a run on the ground (windCarry, see the movement code).
-            p.airMomentumTimer = Math.max(p.airMomentumTimer, p.grounded ? 0.18 : WIND_AIR_CARRY_TIME);
-            p.windCarry = true;
-          }
-          if (Math.random() < 0.35) {
-            this.spawnParticles(p.x - dx * 16, p.y - dy * 16, 1, '#bae6fd', 120, 0.25, 2.2, 0, 'spark');
-          }
-          windApplied = true;
-          inWindStream = true;
-          break;
-        }
-        if (step > 0 && this.isTileSolid(sc, sr, false)) break;
-      }
-      if (windApplied) break;
-    }
-  }
-  this.updateWindSound(inWindStream, dt);
-
-  // 8. Turbo Bumpers (4-diagonal supersonic boost ↗ ↘ ↙ ↖ + instant Dash & Double Jump reset!)
-  if (this.outcome === 'none' && p.bumperCd <= 0) {
-    const cMin = clamp(pCol - 1, 0, this.level.cols - 1);
-    const cMax = clamp(pCol + 1, 0, this.level.cols - 1);
-    const rMin = clamp(pRow - 1, 0, this.level.rows - 1);
-    const rMax = clamp(pRow + 1, 0, this.level.rows - 1);
-    for (let r = rMin; r <= rMax; r++) {
-      for (let c = cMin; c <= cMax; c++) {
-        if (this.tiles[r][c] !== TileType.BUMPER) continue;
-        const bx = (c + 0.5) * TILE_SIZE;
-        const by = (r + 0.5) * TILE_SIZE;
-        if (Math.hypot(p.x - bx, p.y - by) < 38) {
-          const rot = (this.rotations[r]?.[c] ?? 0) & 3;
-          const diag: ReadonlyArray<[number, number]> = [
-            [0.7071, -0.7071], // 0: Up-Right ↗
-            [0.7071, 0.7071],  // 1: Down-Right ↘
-            [-0.7071, 0.7071], // 2: Down-Left ↙
-            [-0.7071, -0.7071], // 3: Up-Left ↖
-          ];
-          const [nx, ny] = diag[rot];
-          p.vx = nx * 860;
-          p.vy = ny * 860;
-          p.facing = nx >= 0 ? 1 : -1;
-          p.grounded = false;
-          p.dashTimer = 0;
-          p.slamming = false;
-          this.refillDash(true);
-          p.bumperCd = 0.26;
-          p.bounceLockTimer = 0.34;
-          p.airMomentumTimer = 0.52;
-          p.airJumpsLeft = this.level.abilities.doubleJump ? 1 : 0;
-          this.bumperAnimMap.set(r * this.level.cols + c, 0.38);
-          this.hitstop = Math.max(this.hitstop, 0.032);
-          this.applySquash(1.32, 0.74);
-          this.audio?.turboBumper();
-          this.addShockwave(bx, by, 86, '#facc15', 460);
-          this.spawnParticles(bx, by, 18, '#facc15', 240, 0.36, 3.6, 40, 'spark');
-          break;
-        }
-      }
-      if (p.bumperCd > 0) break;
-    }
-  }
-
-  // 9. Cryo-Dilating Pistons (reach set in the studio, 3 by default) (TileType.CRYO_PISTON — expand up to 3 solid crystal-ice tiles when Cryo Freeze [E] is active!)
+  // 9a. Cryo-Dilating Pistons expansion & solid map update
+  const pistonSteps: Array<{ cp: CryoPistonState; dx: number; dy: number; prevCells: number; activeCells: number; frozen: boolean }> = [];
   if (this.cryoPistons.length > 0) {
     this.cryoPistonSolidSet.clear();
     const frozen = this.isWaterFrozen();
@@ -920,52 +749,269 @@ export function updateNewPlatformingBlocks(this: GameSimulation, dt: number, wor
         const nr = cp.row + dy * s;
         this.cryoPistonSolidSet.add(nr * this.level.cols + nc);
       }
-
-      // Catapult Nova if piston rapidly expands underneath or into her!
-      if (frozen && activeCells > prevCells && this.outcome === 'none' && !this.teslaSurf) {
-        const hw = p.w * 0.5;
-        const hh = p.h * 0.5;
-        let hitShaft = false;
-        for (let s = 1; s <= activeCells; s++) {
-          const rx0 = (cp.col + dx * s) * TILE_SIZE - 4;
-          const ry0 = (cp.row + dy * s) * TILE_SIZE - 4;
-          if (p.x + hw > rx0 && p.x - hw < rx0 + TILE_SIZE + 8 && p.y + hh > ry0 && p.y - hh < ry0 + TILE_SIZE + 8) {
-            hitShaft = true;
-            break;
-          }
-        }
-        if (hitShaft) {
-          const tipCol = cp.col + dx * activeCells;
-          const tipRow = cp.row + dy * activeCells;
-          if (dy === -1) {
-            p.y = tipRow * TILE_SIZE - hh - 2;
-            p.vy = -780 * p.gravDir;
-            p.grounded = false;
-            p.bounceLockTimer = 0.36;
-            p.airJumpsLeft = this.level.abilities.doubleJump ? 1 : 0;
-          } else if (dx !== 0) {
-            p.x = dx > 0 ? (tipCol + 1) * TILE_SIZE + hw + 2 : tipCol * TILE_SIZE - hw - 2;
-            p.vx = dx * 680;
-            p.vy = -300 * p.gravDir;
-            p.facing = dx > 0 ? 1 : -1;
-            p.grounded = false;
-            p.airMomentumTimer = 0.58;
-            p.bounceLockTimer = 0.32;
-            p.airJumpsLeft = this.level.abilities.doubleJump ? 1 : 0;
-          } else {
-            p.y = (tipRow + 1) * TILE_SIZE + hh + 2;
-            p.vy = 540 * p.gravDir;
-            p.grounded = false;
-          }
-          this.applySquash(dx !== 0 ? 1.3 : 0.74, dx !== 0 ? 0.76 : 1.32);
-          this.addShockwave((tipCol + 0.5) * TILE_SIZE, (tipRow + 0.5) * TILE_SIZE, 92, '#7dd3fc', 440);
-          this.spawnParticles(p.x, p.y, 18, '#bae6fd', 220, 0.4, 3.6, 80, 'shard');
-        }
+      if (frozen && activeCells > prevCells) {
+        pistonSteps.push({ cp, dx, dy, prevCells, activeCells, frozen });
       }
     }
   }
 
-  // 10. Conducteur Tesla (TileType.TESLA_NODE — Dash into node or adjacent wire to surf connected circuits!)
+  // 11a. Shared worldDt decay for Kinetic Memory across all players
+  for (const pl of this.players) {
+    if (pl.kineticWave) {
+      pl.kineticWave.cooldown = Math.max(0, pl.kineticWave.cooldown - dt);
+      if (!this.isWaterFrozen()) {
+        pl.kineticWave.timer -= worldDt;
+      }
+      if (pl.kineticWave.timer <= 0) {
+        pl.kineticWave = null;
+      }
+    }
+  }
+
+  return pistonSteps;
+}
+
+export function updatePlayerPlatformingBlocks(
+  this: GameSimulation,
+  dt: number,
+  playerDt: number,
+  input: InputState,
+  pistonSteps: Array<{ cp: CryoPistonState; dx: number; dy: number; prevCells: number; activeCells: number; frozen: boolean }>
+): boolean {
+  const p = this.player;
+
+  // 3b. Dash Crystals pickup
+  for (const dc of this.dashCrystals) {
+    if (!dc.active) continue;
+    if (dc.kind === 'gravity') {
+      if (this.outcome === 'none' && p.gravCharge < 1 && p.gravPickupLock <= 0 && Math.hypot(p.x - dc.x, p.y - dc.y) < 36) {
+        dc.active = false;
+        dc.respawnTimer = 2.4;
+        p.gravCharge = 1;
+        this.hitstop = Math.max(this.hitstop, 0.032);
+        this.audio?.gravityCrystal();
+        this.addShockwave(dc.x, dc.y, 74, '#c084fc', 420);
+        this.spawnParticles(dc.x, dc.y, 18, '#c084fc', 220, 0.38, 3.4, 40, 'shard');
+        this.pushFx('crystal', dc.x, dc.y, 0, '#c084fc');
+      }
+    } else if (this.outcome === 'none' && Math.hypot(p.x - dc.x, p.y - dc.y) < 36) {
+      dc.active = false;
+      dc.respawnTimer = 2.4;
+      this.refillDash(true);
+      p.airJumpsLeft = this.level.abilities.doubleJump ? 1 : 0;
+      this.hitstop = Math.max(this.hitstop, 0.032);
+      this.audio?.crystalRefill();
+      this.addShockwave(dc.x, dc.y, 74, '#34d399', 420);
+      this.spawnParticles(dc.x, dc.y, 18, '#34d399', 220, 0.38, 3.4, 40, 'shard');
+      this.pushFx('crystal', dc.x, dc.y, 0, '#34d399');
+    }
+  }
+
+  // 5b. Grapple Anchor Nodes (auto-snap with Magnet Attract [X] or triggerInteract [C])
+  if (
+    this.grappleNodes.length > 0 &&
+    !this.grappleActive &&
+    this.outcome === 'none' &&
+    this.hackedEnemyId === null &&
+    input.magnetAttract
+  ) {
+    this.tryGrappleSnap();
+  }
+
+  // 6. Dream Blocks (phase through while dashing -> exit boost + Dash & Double Jump reset!)
+  const pCol = clamp(Math.floor(p.x / TILE_SIZE), 0, this.level.cols - 1);
+  const pRow = clamp(Math.floor(p.y / TILE_SIZE), 0, this.level.rows - 1);
+  let nowInDream = false;
+  {
+    const hw = p.w * 0.5 - 3;
+    const hh = p.h * 0.5 - 3;
+    const c0 = clamp(Math.floor((p.x - hw) / TILE_SIZE), 0, this.level.cols - 1);
+    const c1 = clamp(Math.floor((p.x + hw) / TILE_SIZE), 0, this.level.cols - 1);
+    const r0 = clamp(Math.floor((p.y - hh) / TILE_SIZE), 0, this.level.rows - 1);
+    const r1 = clamp(Math.floor((p.y + hh) / TILE_SIZE), 0, this.level.rows - 1);
+    for (let r = r0; r <= r1 && !nowInDream; r++) {
+      for (let c = c0; c <= c1; c++) {
+        if (this.tiles[r]?.[c] === TileType.DREAM) {
+          nowInDream = true;
+          break;
+        }
+      }
+    }
+  }
+  let dreamDeath = false;
+  if (
+    p.inDreamBlock &&
+    nowInDream &&
+    this.outcome === 'none' &&
+    !this.celesteRespawn &&
+    ((Math.abs(p.dashDirX) > 0.2 && Math.abs(p.vx) < 1) || (Math.abs(p.dashDirY) > 0.2 && Math.abs(p.vy) < 1))
+  ) {
+    p.dashTimer = 0;
+    this.damagePlayer(true);
+    dreamDeath = true;
+  }
+  if (dreamDeath) {
+    // Nothing more: no exit boost, no dash refill.
+  } else if (nowInDream && (p.dashTimer > 0 || p.inDreamBlock)) {
+    if (!p.inDreamBlock) {
+      p.inDreamBlock = true;
+      this.audio?.dreamPhase(false);
+      this.audio?.setDreamHum(true);
+      this.addShockwave(p.x, p.y, 64, '#5eead4', 360);
+    }
+    p.dashTimer = Math.max(p.dashTimer, 0.08);
+    if (Math.random() < 0.7) {
+      this.spawnParticles(p.x, p.y, 1, Math.random() < 0.3 ? '#f0abfc' : '#a5f3fc', 90, 0.3, 2.8, 0, 'spark');
+    }
+  } else if (p.inDreamBlock && !nowInDream) {
+    p.inDreamBlock = false;
+    p.dashTimer = 0;
+    this.refillDash(true);
+    p.airJumpsLeft = this.level.abilities.doubleJump ? 1 : 0;
+    p.vx = p.dashDirX * 540;
+    p.vy = p.dashDirY * 540 - (Math.abs(p.dashDirY) < 0.2 ? 190 * p.gravDir : 0);
+    p.airMomentumTimer = 0.52;
+    p.bounceLockTimer = 0.2;
+    this.audio?.setDreamHum(this.players.some((pl) => !pl.bubbleRespawn && pl.inDreamBlock));
+    this.audio?.dreamPhase(true);
+    this.addShockwave(p.x, p.y, 82, '#5eead4', 440);
+    this.spawnParticles(p.x, p.y, 16, '#a5f3fc', 220, 0.36, 3.4, 0, 'spark');
+  }
+
+  // 7. Wind Turbines (4-way directional airflow over the turbine's reach, 4 blocks unless set in the studio — Cryo Freeze [E] stops blades!)
+  let inWindStream = false;
+  if (!this.isWaterFrozen() && this.outcome === 'none' && p.dashTimer <= 0 && !p.slamming && !this.grappleActive) {
+    const windDirs: ReadonlyArray<[number, number, number]> = [
+      [0, -1, 0], // rot 0: UP
+      [1, 0, 1],  // rot 1: RIGHT
+      [0, 1, 2],  // rot 2: DOWN
+      [-1, 0, 3], // rot 3: LEFT
+    ];
+    let windApplied = false;
+    for (const [dx, dy, rotMatch] of windDirs) {
+      for (let step = 0; step <= WIND_REACH.max; step++) {
+        const sc = pCol - dx * step;
+        const sr = pRow - dy * step;
+        if (sc < 0 || sc >= this.level.cols || sr < 0 || sr >= this.level.rows) break;
+        const st = this.tiles[sr][sc];
+        if (
+          st === TileType.WIND &&
+          ((this.rotations[sr]?.[sc] ?? 0) & 3) === rotMatch &&
+          step <= tileReach(TileType.WIND, this.rotations[sr]?.[sc])
+        ) {
+          if (dx === 0 && dy === -1) {
+            p.vy = clamp(p.vy - 2150 * playerDt, -460, 420);
+            p.grounded = false;
+          } else if (dx === 0 && dy === 1) {
+            p.vy = clamp(p.vy + 1250 * playerDt, -540, 760);
+          } else {
+            p.vx = clamp(p.vx + dx * 1450 * playerDt, -540, 540);
+            p.airMomentumTimer = Math.max(p.airMomentumTimer, p.grounded ? 0.18 : WIND_AIR_CARRY_TIME);
+            p.windCarry = true;
+          }
+          if (Math.random() < 0.35) {
+            this.spawnParticles(p.x - dx * 16, p.y - dy * 16, 1, '#bae6fd', 120, 0.25, 2.2, 0, 'spark');
+          }
+          windApplied = true;
+          inWindStream = true;
+          break;
+        }
+        if (step > 0 && this.isTileSolid(sc, sr, false)) break;
+      }
+      if (windApplied) break;
+    }
+  }
+
+  // 8. Turbo Bumpers
+  if (this.outcome === 'none' && p.bumperCd <= 0) {
+    const cMin = clamp(pCol - 1, 0, this.level.cols - 1);
+    const cMax = clamp(pCol + 1, 0, this.level.cols - 1);
+    const rMin = clamp(pRow - 1, 0, this.level.rows - 1);
+    const rMax = clamp(pRow + 1, 0, this.level.rows - 1);
+    for (let r = rMin; r <= rMax; r++) {
+      for (let c = cMin; c <= cMax; c++) {
+        if (this.tiles[r][c] !== TileType.BUMPER) continue;
+        const bx = (c + 0.5) * TILE_SIZE;
+        const by = (r + 0.5) * TILE_SIZE;
+        if (Math.hypot(p.x - bx, p.y - by) < 38) {
+          const rot = (this.rotations[r]?.[c] ?? 0) & 3;
+          const diag: ReadonlyArray<[number, number]> = [
+            [0.7071, -0.7071],
+            [0.7071, 0.7071],
+            [-0.7071, 0.7071],
+            [-0.7071, -0.7071],
+          ];
+          const [nx, ny] = diag[rot];
+          p.vx = nx * 860;
+          p.vy = ny * 860;
+          p.facing = nx >= 0 ? 1 : -1;
+          p.grounded = false;
+          p.dashTimer = 0;
+          p.slamming = false;
+          this.refillDash(true);
+          p.bumperCd = 0.26;
+          p.bounceLockTimer = 0.34;
+          p.airMomentumTimer = 0.52;
+          p.airJumpsLeft = this.level.abilities.doubleJump ? 1 : 0;
+          this.bumperAnimMap.set(r * this.level.cols + c, 0.38);
+          this.hitstop = Math.max(this.hitstop, 0.032);
+          this.applySquash(1.32, 0.74);
+          this.audio?.turboBumper();
+          this.addShockwave(bx, by, 86, '#facc15', 460);
+          this.spawnParticles(bx, by, 18, '#facc15', 240, 0.36, 3.6, 40, 'spark');
+          break;
+        }
+      }
+      if (p.bumperCd > 0) break;
+    }
+  }
+
+  // 9b. Cryo Piston Catapult check against this player
+  for (const st of pistonSteps) {
+    const { cp, dx, dy, activeCells, frozen } = st;
+    if (frozen && this.outcome === 'none' && !this.teslaSurf) {
+      const hw = p.w * 0.5;
+      const hh = p.h * 0.5;
+      let hitShaft = false;
+      for (let s = 1; s <= activeCells; s++) {
+        const rx0 = (cp.col + dx * s) * TILE_SIZE - 4;
+        const ry0 = (cp.row + dy * s) * TILE_SIZE - 4;
+        if (p.x + hw > rx0 && p.x - hw < rx0 + TILE_SIZE + 8 && p.y + hh > ry0 && p.y - hh < ry0 + TILE_SIZE + 8) {
+          hitShaft = true;
+          break;
+        }
+      }
+      if (hitShaft) {
+        const tipCol = cp.col + dx * activeCells;
+        const tipRow = cp.row + dy * activeCells;
+        if (dy === -1) {
+          p.y = tipRow * TILE_SIZE - hh - 2;
+          p.vy = -780 * p.gravDir;
+          p.grounded = false;
+          p.bounceLockTimer = 0.36;
+          p.airJumpsLeft = this.level.abilities.doubleJump ? 1 : 0;
+        } else if (dx !== 0) {
+          p.x = dx > 0 ? (tipCol + 1) * TILE_SIZE + hw + 2 : tipCol * TILE_SIZE - hw - 2;
+          p.vx = dx * 680;
+          p.vy = -300 * p.gravDir;
+          p.facing = dx > 0 ? 1 : -1;
+          p.grounded = false;
+          p.airMomentumTimer = 0.58;
+          p.bounceLockTimer = 0.32;
+          p.airJumpsLeft = this.level.abilities.doubleJump ? 1 : 0;
+        } else {
+          p.y = (tipRow + 1) * TILE_SIZE + hh + 2;
+          p.vy = 540 * p.gravDir;
+          p.grounded = false;
+        }
+        this.applySquash(dx !== 0 ? 1.3 : 0.74, dx !== 0 ? 0.76 : 1.32);
+        this.addShockwave((tipCol + 0.5) * TILE_SIZE, (tipRow + 0.5) * TILE_SIZE, 92, '#7dd3fc', 440);
+        this.spawnParticles(p.x, p.y, 18, '#bae6fd', 220, 0.4, 3.6, 80, 'shard');
+      }
+    }
+  }
+
+  // 10. Conducteur Tesla
   if (
     this.outcome === 'none' &&
     !this.teslaSurf &&
@@ -975,7 +1021,6 @@ export function updateNewPlatformingBlocks(this: GameSimulation, dt: number, wor
   ) {
     let startCol = -1;
     let startRow = -1;
-    // Direct check on player cell or immediate nearby TESLA_NODE
     if (this.tiles[pRow]?.[pCol] === TileType.TESLA_NODE) {
       startCol = pCol;
       startRow = pRow;
@@ -997,13 +1042,18 @@ export function updateNewPlatformingBlocks(this: GameSimulation, dt: number, wor
           }
         }
       }
-      // Also allow dashing into a wire cell directly adjacent to a TESLA_NODE
       if (startCol < 0 && this.wires[pRow]?.[pCol] !== WireType.NONE) {
-        const adjTesla =
-          this.tiles[pRow]?.[pCol + 1] === TileType.TESLA_NODE ||
-          this.tiles[pRow]?.[pCol - 1] === TileType.TESLA_NODE ||
-          this.tiles[pRow + 1]?.[pCol] === TileType.TESLA_NODE ||
-          this.tiles[pRow - 1]?.[pCol] === TileType.TESLA_NODE;
+        const adjDirs: ReadonlyArray<[number, number]> = [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ];
+        const adjTesla = adjDirs.some(([dx, dy]) => {
+          const nc = pCol + dx;
+          const nr = pRow + dy;
+          return this.tiles[nr]?.[nc] === TileType.TESLA_NODE && this.canTeslaStep(pCol, pRow, nc, nr);
+        });
         if (adjTesla) {
           startCol = pCol;
           startRow = pRow;
@@ -1012,7 +1062,6 @@ export function updateNewPlatformingBlocks(this: GameSimulation, dt: number, wor
     }
 
     if (startCol >= 0) {
-      // Pick best conductive neighbor aligned with Nova's dash direction
       const dirs: ReadonlyArray<[number, number]> = [
         [1, 0],
         [-1, 0],
@@ -1023,7 +1072,7 @@ export function updateNewPlatformingBlocks(this: GameSimulation, dt: number, wor
       for (const [dx, dy] of dirs) {
         const nc = startCol + dx;
         const nr = startRow + dy;
-        if (!this.isTeslaConductive(nc, nr)) continue;
+        if (!this.canTeslaStep(startCol, startRow, nc, nr)) continue;
         const score = dx * p.dashDirX + dy * p.dashDirY;
         if (!bestNext || score > bestNext.score) {
           bestNext = { col: nc, row: nr, score };
@@ -1063,20 +1112,11 @@ export function updateNewPlatformingBlocks(this: GameSimulation, dt: number, wor
     }
   }
 
-  // The current's voice follows the wire ride every frame, so a win, a death or a reload mid-ride
-  // never leaves it buzzing (teslaEnter/teslaExit start and stop it at the right moment).
-  if (this.outcome !== 'none' || !this.teslaSurf) this.audio?.setTeslaCurrent(false);
-
-  // 11. Bloc Mémoire Cinétique (TileType.KINETIC_MEM — Pass 1 records velocity vector; Pass 2 / downstream block replays it!)
-  if (this.kineticWave) {
-    this.kineticWave.cooldown = Math.max(0, this.kineticWave.cooldown - dt);
-    if (!this.isWaterFrozen()) {
-      this.kineticWave.timer -= worldDt;
-    }
-    if (this.kineticWave.timer <= 0) {
-      this.kineticWave = null;
-    }
+  if (this.outcome !== 'none' || !this.players.some((pl) => !pl.bubbleRespawn && pl.teslaSurf)) {
+    this.audio?.setTeslaCurrent(false);
   }
+
+  // 11b. Bloc Mémoire Cinétique
   if (this.outcome === 'none' && !this.teslaSurf && this.hackedEnemyId === null) {
     let kCol = -1;
     let kRow = -1;
@@ -1150,11 +1190,50 @@ export function updateNewPlatformingBlocks(this: GameSimulation, dt: number, wor
       }
     }
   }
+  return inWindStream;
 }
 
 export function isTeslaConductive(this: GameSimulation, c: number, r: number): boolean {
   if (c < 0 || c >= this.level.cols || r < 0 || r >= this.level.rows) return false;
   return this.tiles[r][c] === TileType.TESLA_NODE || this.wires[r][c] !== WireType.NONE;
+}
+
+export function canTeslaStep(this: GameSimulation, c1: number, r1: number, c2: number, r2: number): boolean {
+  if (!this.isTeslaConductive(c1, r1) || !this.isTeslaConductive(c2, r2)) return false;
+  return canPortConnect(this.tiles, this.wires, this.rotations, c1, r1, c2, r2);
+}
+
+export function getTeslaExitDir(
+  this: GameSimulation,
+  col: number,
+  row: number,
+  dirX: number,
+  dirY: number
+): { dx: number; dy: number } {
+  const w = this.wires[row]?.[col] ?? WireType.NONE;
+  if (isElectricTube(w)) {
+    const mask = getCellPortMask(this.tiles, this.wires, this.rotations, col, row);
+    const inBit = dirX === 1 ? PORT_L : dirX === -1 ? PORT_R : dirY === 1 ? PORT_U : PORT_D;
+    const outMask = mask & ~inBit;
+    const dirs: ReadonlyArray<readonly [number, number, number]> = [
+      [1, 0, PORT_R],
+      [-1, 0, PORT_L],
+      [0, -1, PORT_U],
+      [0, 1, PORT_D],
+    ];
+    let match: { dx: number; dy: number } | null = null;
+    for (const [dx, dy, bit] of dirs) {
+      if ((outMask & bit) !== 0) {
+        if (match) {
+          match = null;
+          break;
+        }
+        match = { dx, dy };
+      }
+    }
+    if (match) return match;
+  }
+  return { dx: dirX, dy: dirY };
 }
 
 export function pickNextTeslaCell(this: GameSimulation, 
@@ -1167,11 +1246,11 @@ export function pickNextTeslaCell(this: GameSimulation,
   ix: number,
   iy: number
 ): { col: number; row: number } | null {
-  // 1. Prefer straight ahead if conductive
+  // 1. Prefer straight ahead if conductive & port-connected
   const sc = c + dirX;
   const sr = r + dirY;
-  const straightOk = (sc !== prevC || sr !== prevR) && this.isTeslaConductive(sc, sr);
-  // 2. Check perpendicular branches (if player steers into a T-junction, honor their input!)
+  const straightOk = (sc !== prevC || sr !== prevR) && this.canTeslaStep(c, r, sc, sr);
+  // 2. Check perpendicular branches (if player steers into a T-junction, honor their input if port is open!)
   const dirs: ReadonlyArray<[number, number]> = [
     [1, 0],
     [-1, 0],
@@ -1183,18 +1262,18 @@ export function pickNextTeslaCell(this: GameSimulation,
       if ((dx === ix && ix !== 0) || (dy === iy && iy !== 0)) {
         const nc = c + dx;
         const nr = r + dy;
-        if ((nc !== prevC || nr !== prevR) && this.isTeslaConductive(nc, nr)) {
+        if ((nc !== prevC || nr !== prevR) && this.canTeslaStep(c, r, nc, nr)) {
           return { col: nc, row: nr };
         }
       }
     }
   }
   if (straightOk) return { col: sc, row: sr };
-  // 3. Otherwise take any available 90° turn
+  // 3. Otherwise take any available port-connected 90° turn
   for (const [dx, dy] of dirs) {
     const nc = c + dx;
     const nr = r + dy;
-    if ((nc !== prevC || nr !== prevR) && this.isTeslaConductive(nc, nr)) {
+    if ((nc !== prevC || nr !== prevR) && this.canTeslaStep(c, r, nc, nr)) {
       return { col: nc, row: nr };
     }
   }
@@ -1240,9 +1319,11 @@ export function updateWindSound(this: GameSimulation, inStream: boolean, dt: num
   }
   let nearest = Infinity;
   if (!this.isWaterFrozen() && this.outcome === 'none') {
-    const pc = this.player.x / TILE_SIZE;
-    const pr = this.player.y / TILE_SIZE;
-    for (const [c, r] of this.windTileCache.cells) nearest = Math.min(nearest, Math.hypot(c + 0.5 - pc, r + 0.5 - pr));
+    for (const pl of this.livingPlayers()) {
+      const pc = pl.x / TILE_SIZE;
+      const pr = pl.y / TILE_SIZE;
+      for (const [c, r] of this.windTileCache.cells) nearest = Math.min(nearest, Math.hypot(c + 0.5 - pc, r + 0.5 - pr));
+    }
   }
   const near = windNearness(nearest);
   this.audio.setWindAmbience(near, inStream);

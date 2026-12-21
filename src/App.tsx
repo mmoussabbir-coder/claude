@@ -9,34 +9,47 @@ import { audioEngine } from './game/audio';
 import { musicCueFor } from './game/audio/musicCues';
 import {
   KeyboardLayout,
+  assignPlayerInputDevice,
   loadKeyboardLayout,
   mergeControlInputs,
+  pollAllBrowserGamepads,
   pollBrowserGamepad,
   resolveKeyboardAction,
+  resolveSplitKeyboardAction,
   rumbleForHaptics,
   saveKeyboardLayout,
+  swapPlayerInputDevices,
   type GamepadScheme,
+  type InputDeviceChoice,
   type PadFamily,
+  type SoloInputMode,
 } from './game/controls';
 import { PadMenuNavigator } from './game/padMenu';
+import { installGlobalButtonEffects } from './game/uiEffects';
 import { CAMPAIGN_LEVELS, cloneLevel, createEmptyLevel } from './game/levelSchema';
 import { GravityRenderer } from './game/renderer';
 import { GameSimulation, InputState } from './game/simulation';
 import {
-  clearMetroidvaniaSave,
+  createSaveSlot,
   deleteCustomLevel,
+  deleteSaveSlot,
+  getActiveSaveSlot,
   getActiveWorldForPlay,
   LevelRecord,
+  listSaveSlots,
   loadBestScores,
   loadCustomLevels,
   loadMetroidvaniaSave,
   loadWorlds,
   recordLevelClear,
+  renameSaveSlot,
   saveCustomLevel,
   saveMetroidvaniaSave,
   saveWorld,
+  selectSaveSlot,
   deleteWorld,
 } from './game/storage';
+import { SaveSlotsModal } from './components/SaveSlotsModal';
 import {
   AppMode,
   CutsceneSequence,
@@ -44,9 +57,30 @@ import {
   HudSnapshot,
   LevelData,
   MetroidvaniaSaveState,
+  MultiplayerMode,
+  PlayerSlotConfig,
   RenderPipelineFlags,
   WorldData,
 } from './game/types';
+import {
+  MP_COLOR_PALETTE,
+  MultiplayerJoinModal,
+  type MultiplayerLaunchConfig,
+} from './components/MultiplayerJoinModal';
+import { RaceSummaryModal } from './components/RaceSummaryModal';
+import { OnlineLobbyModal } from './components/OnlineLobbyModal';
+import { ShareLevelModal } from './components/ShareLevelModal';
+import { onlineClient } from './game/onlineClient';
+import type { OnlineRoomSnapshot } from './game/onlineProtocol';
+import { recordChapterRaceWin } from './game/raceRecords';
+import {
+  GhostRecorder,
+  interpolateGhostPose,
+  loadGhostRuns,
+  nearestGhostTimeDiff,
+  saveBestGhostRun,
+  type ChapterGhostRun,
+} from './game/ghosts';
 import {
   cloneAbilities,
   cloneWorld,
@@ -80,6 +114,28 @@ import {
   summarizeChapters,
 } from './game/chapterStats';
 import { ChapterClearedPill, ChapterSelect } from './components/ChapterScreens';
+import { EndingCreditsModal } from './components/EndingCreditsModal';
+import { OptionsModal } from './components/OptionsModal';
+import { FirstLaunchModal } from './components/FirstLaunchModal';
+import {
+  AchievementDef,
+  AchievementId,
+  DisplaySettings,
+  loadDisplaySettings,
+  onAchievementUnlocked,
+  saveDisplaySettings,
+  subscribeWindowBlur,
+  unlockAchievement,
+} from './game/platform';
+import {
+  DEFAULT_USER_SETTINGS,
+  isAssistActive,
+  isOnboarded,
+  loadUserSettings,
+  markOnboarded,
+  saveUserSettings,
+  UserSettings,
+} from './game/settings';
 
 const oppositeEdge = (edge: EdgeDirection): EdgeDirection => {
   if (edge === 'left') return 'right';
@@ -162,6 +218,34 @@ export default function App() {
   const [activeCutscene, setActiveCutscene] = useState<CutsceneSequence | null>(null);
   const [chapterClear, setChapterClear] = useState<ChapterClearInfo | null>(null);
   const [chapterSelectOpen, setChapterSelectOpen] = useState(false);
+  const [campaignEndingOpen, setCampaignEndingOpen] = useState(false);
+  const [mpLobbyOpen, setMpLobbyOpen] = useState(false);
+  const [onlineLobbyOpen, setOnlineLobbyOpen] = useState(false);
+  const [shareModalOpen, setShareModalOpen] = useState(false);
+  const [saveSlotsMode, setSaveSlotsMode] = useState<'list' | 'create' | null>(null);
+  const [saveSlotsVersion, setSaveSlotsVersion] = useState(0);
+  const [onlineRoom, setOnlineRoom] = useState<OnlineRoomSnapshot | null>(onlineClient.room);
+  const [onlineSelfId, setOnlineSelfId] = useState<string | null>(onlineClient.selfId);
+  const [mpConfig, setMpConfig] = useState<MultiplayerLaunchConfig>(() => ({
+    mode: 'coop',
+    slots: [
+      { index: 0, colorHex: MP_COLOR_PALETTE[0].hex, inputKind: 'kbd_p1' },
+      { index: 1, colorHex: MP_COLOR_PALETTE[1].hex, inputKind: 'kbd_p2' },
+    ],
+    solidPlayers: false,
+    chainedPlayers: false,
+    chapterIndex: 1,
+  }));
+  const [soloInputMode, setSoloInputMode] = useState<SoloInputMode>({ kind: 'auto' });
+  const [connectedPadIndices, setConnectedPadIndices] = useState<number[]>([]);
+  const [liveMpSlots, setLiveMpSlots] = useState<PlayerSlotConfig[]>([]);
+  const [raceSummary, setRaceSummary] = useState<{
+    chapterIndex: number;
+    elapsedTime: number;
+    players: HudSnapshot['playersHud'];
+    bestTime: number | null;
+    newBest: boolean;
+  } | null>(null);
   const [editorWorldMode, setEditorWorldMode] = useState(false);
   const [editorInitialTab, setEditorInitialTab] = useState<'room' | 'atlas'>('room');
   // Bumped to open another world in the studio (the editor starts over on it).
@@ -174,22 +258,34 @@ export default function App() {
   const [isPlaytest, setIsPlaytest] = useState(false);
   const [sectorModalOpen, setSectorModalOpen] = useState(false);
   const [muted, setMuted] = useState(false);
+  const [masterVolume, setMasterVolume] = useState(() => audioEngine.masterVolume);
   const [musicVolume, setMusicVolume] = useState(() => audioEngine.musicVolume);
   const [sfxVolume, setSfxVolume] = useState(() => audioEngine.sfxVolume);
+  const [voiceVolume, setVoiceVolume] = useState(() => audioEngine.voiceVolume);
+  const [userSettings, setUserSettings] = useState<UserSettings>(() => loadUserSettings());
+  const [displaySettings, setDisplaySettings] = useState<DisplaySettings>(() => loadDisplaySettings());
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [firstLaunchOpen, setFirstLaunchOpen] = useState<boolean>(() => {
+    if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('autostart') === '1') {
+      return false;
+    }
+    return !devMode && !isOnboarded() && !loadMetroidvaniaSave(PROTOCOL_WORLD_ID);
+  });
   const [keyboardLayout, setKeyboardLayout] = useState<KeyboardLayout>(() => loadKeyboardLayout());
   const [gamepadName, setGamepadName] = useState<string | null>(null);
   // The controller in use: set when the player last touched it (not merely plugged in), cleared on a
   // key press. The HUD shows its buttons instead of the keyboard's while set.
   const [padInfo, setPadInfo] = useState<{ family: PadFamily; scheme: GamepadScheme } | null>(null);
 
-  const [pipeline, setPipeline] = useState<RenderPipelineFlags>({
+  const [pipeline, setPipeline] = useState<RenderPipelineFlags>(() => ({
     parallax: true,
     autoTile: true,
     lightmap: true,
     emissive: true,
     foreground: true,
     grayscale: false,
-  });
+    screenShake: loadUserSettings().screenShake,
+  }));
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const minimapCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -225,12 +321,37 @@ export default function App() {
     });
   }, [lang]);
   const worldMapOpenRef = useRef(worldMapOpen);
+  const optionsOpenRef = useRef(optionsOpen);
+  const chapterSelectOpenRef = useRef(chapterSelectOpen);
+  const mpLobbyOpenRef = useRef(mpLobbyOpen);
+  const onlineLobbyOpenRef = useRef(onlineLobbyOpen);
+  const shareModalOpenRef = useRef(shareModalOpen);
+  const saveSlotsOpenRef = useRef(saveSlotsMode !== null);
+  const onlineRoomRef = useRef<OnlineRoomSnapshot | null>(onlineRoom);
+  const onlineSelfIdRef = useRef<string | null>(onlineSelfId);
+  const lastSentDeathsRef = useRef(0);
+  const lastSentOutcomeRef = useRef<'none' | 'victory' | 'defeat'>('none');
+  const lastSentRoomRef = useRef<string>('');
+  const mpConfigRef = useRef(mpConfig);
+  const soloInputModeRef = useRef<SoloInputMode>(soloInputMode);
+  const connectedPadIndicesRef = useRef<number[]>([]);
+  const lastMpTestRef = useRef<{ mode: 'coop' | 'race'; count?: number; slots?: PlayerSlotConfig[]; solidPlayers: boolean; chainedPlayers?: boolean } | null>(null);
+  const raceSummaryOpenRef = useRef(Boolean(raceSummary));
+  const firstLaunchOpenRef = useRef(firstLaunchOpen);
+  const sectorModalOpenRef = useRef(sectorModalOpen);
+  const userSettingsRef = useRef(userSettings);
   const keyboardLayoutRef = useRef(keyboardLayout);
   const gamepadNameRef = useRef<string | null>(gamepadName);
   const padButtonsRef = useRef<boolean[]>([]);
+  const multiPadButtonsRef = useRef<Record<number, boolean[]>>({});
   const padInfoRef = useRef(padInfo);
   const padMenuRef = useRef<PadMenuNavigator | null>(null);
   const inputRef = useRef<InputState>({ ...IDLE_INPUT });
+  const splitInputsRef = useRef<[InputState, InputState]>([{ ...IDLE_INPUT }, { ...IDLE_INPUT }]);
+  const ghostRecorderRef = useRef<GhostRecorder | null>(null);
+  const ghostRunsRef = useRef<Record<number, ChapterGhostRun>>(loadGhostRuns());
+  const ghostChapterIdxRef = useRef<number | null>(null);
+  const ghostChapterStartRef = useRef<number>(0);
   const recordedOutcomeRef = useRef<string | null>(null);
 
   useEffect(() => { playKindRef.current = playKind; }, [playKind]);
@@ -238,6 +359,28 @@ export default function App() {
   useEffect(() => { worldSaveRef.current = worldSave; }, [worldSave]);
   useEffect(() => { activeCutsceneRef.current = activeCutscene; }, [activeCutscene]);
   useEffect(() => { worldMapOpenRef.current = worldMapOpen; }, [worldMapOpen]);
+  useEffect(() => { optionsOpenRef.current = optionsOpen; }, [optionsOpen]);
+  useEffect(() => { chapterSelectOpenRef.current = chapterSelectOpen; }, [chapterSelectOpen]);
+  useEffect(() => { mpLobbyOpenRef.current = mpLobbyOpen; }, [mpLobbyOpen]);
+  useEffect(() => { onlineLobbyOpenRef.current = onlineLobbyOpen; }, [onlineLobbyOpen]);
+  useEffect(() => { shareModalOpenRef.current = shareModalOpen; }, [shareModalOpen]);
+  useEffect(() => { saveSlotsOpenRef.current = saveSlotsMode !== null; }, [saveSlotsMode]);
+  useEffect(() => { onlineRoomRef.current = onlineRoom; }, [onlineRoom]);
+  useEffect(() => { onlineSelfIdRef.current = onlineSelfId; }, [onlineSelfId]);
+  useEffect(() => { mpConfigRef.current = mpConfig; }, [mpConfig]);
+  useEffect(() => { soloInputModeRef.current = soloInputMode; }, [soloInputMode]);
+  useEffect(() => { raceSummaryOpenRef.current = Boolean(raceSummary); }, [raceSummary]);
+  useEffect(() => { firstLaunchOpenRef.current = firstLaunchOpen; }, [firstLaunchOpen]);
+  useEffect(() => { sectorModalOpenRef.current = sectorModalOpen; }, [sectorModalOpen]);
+  useEffect(() => {
+    userSettingsRef.current = userSettings;
+    if (simRef.current) {
+      simRef.current.assist.infiniteDash = userSettings.assist.enabled && userSettings.assist.infiniteDash;
+      simRef.current.assist.infiniteFlip = userSettings.assist.enabled && userSettings.assist.infiniteFlip;
+      simRef.current.assist.invincible = userSettings.assist.enabled && userSettings.assist.invincible;
+    }
+    setPipeline((p) => (p.screenShake === userSettings.screenShake ? p : { ...p, screenShake: userSettings.screenShake }));
+  }, [userSettings]);
   useEffect(() => { keyboardLayoutRef.current = keyboardLayout; }, [keyboardLayout]);
   useEffect(() => { gamepadNameRef.current = gamepadName; }, [gamepadName]);
 
@@ -246,18 +389,39 @@ export default function App() {
     return tmp.getHudSnapshot();
   });
   const [toast, setToast] = useState<string | null>(null);
+  const [unlockedAchievement, setUnlockedAchievement] = useState<AchievementDef | null>(null);
+
+  useEffect(() => {
+    let hideTimer = 0;
+    const unsub = onAchievementUnlocked((def) => {
+      setUnlockedAchievement(def);
+      if (hideTimer) window.clearTimeout(hideTimer);
+      hideTimer = window.setTimeout(() => setUnlockedAchievement(null), 4200);
+    });
+    return () => {
+      unsub();
+      if (hideTimer) window.clearTimeout(hideTimer);
+    };
+  }, []);
+
+  useEffect(() => installGlobalButtonEffects(), []);
+
+  const campaignEndingOpenRef = useRef(campaignEndingOpen);
+  useEffect(() => { campaignEndingOpenRef.current = campaignEndingOpen; }, [campaignEndingOpen]);
 
   // Keep body data-state mirrored to state machine + reset music mode cleanly on Title / GameOver
   useEffect(() => {
     modeRef.current = mode;
     document.body.dataset.state = mode;
-    audioEngine.setMusicPaused(mode === 'paused' || mode === 'editor' || mode === 'gameover');
+    audioEngine.setMusicPaused(mode === 'paused' || mode === 'editor' || (mode === 'gameover' && !campaignEndingOpenRef.current));
     if (mode !== 'playing') audioEngine.silenceWorld();
     if (mode === 'paused') {
       flushCampaignSave();
     } else if (mode === 'title') {
+      setCampaignEndingOpen(false);
       audioEngine.setGameplayState(false, false, false);
-      audioEngine.setZone(0);
+      audioEngine.setMusicScene('title');
+      audioEngine.setMusicCue('menu');
     } else if (mode === 'gameover') {
       audioEngine.setGameplayState(false, false, false);
     }
@@ -327,8 +491,11 @@ export default function App() {
 
     let lastStaticKey = '';
 
-    const hudKeyOf = (s: HudSnapshot) =>
-      `${s.hp}|${s.maxHp}|${s.score}|${s.shardsCollected}/${s.shardsTotal}|${s.keys}|${s.dashReady ? 1 : s.dashCooldown.toFixed(1)}|${s.inZeroG ? 1 : 0}|${s.gravDir}|${s.freezeActive > 0 ? s.freezeActive.toFixed(1) : s.freezeReady ? 'R' : s.freezeCooldown.toFixed(1)}|${s.slowActive > 0 ? s.slowActive.toFixed(1) : s.slowReady ? 'R' : s.slowCooldown.toFixed(1)}|${s.magnetMode}|${s.airJumpReady ? 1 : 0}|${s.carryingTube ?? 0}|${s.hackingActive ? `H:${s.hackingUnitName}:${s.hackingBattery.toFixed(1)}:${s.hackingBodyInDanger ? 1 : 0}` : s.hackingReady ? 'HR' : s.hackingCooldown.toFixed(1)}|${s.boss ? `${s.boss.hp}/${s.boss.overdrive ? 1 : 0}/${s.boss.vulnerable ? 1 : 0}` : 'none'}|${s.levelName}|${s.outcome}`;
+    const hudKeyOf = (s: HudSnapshot) => {
+      const speedrunOn = userSettingsRef.current.speedrunTimer !== 'off';
+      const timeKey = Math.floor(s.elapsedTime * (speedrunOn ? 10 : 1));
+      return `${s.hp}|${s.maxHp}|${s.score}|${s.deaths}|${timeKey}|${s.shardsCollected}/${s.shardsTotal}|${s.keys}|${s.dashReady ? 1 : s.dashCooldown.toFixed(1)}|${s.inZeroG ? 1 : 0}|${s.gravDir}|${s.freezeActive > 0 ? s.freezeActive.toFixed(1) : s.freezeReady ? 'R' : s.freezeCooldown.toFixed(1)}|${s.slowActive > 0 ? s.slowActive.toFixed(1) : s.slowReady ? 'R' : s.slowCooldown.toFixed(1)}|${s.magnetMode}|${s.airJumpReady ? 1 : 0}|${s.carryingTube ?? 0}|${s.hackingActive ? `H:${s.hackingUnitName}:${s.hackingBattery.toFixed(1)}:${s.hackingBodyInDanger ? 1 : 0}` : s.hackingReady ? 'HR' : s.hackingCooldown.toFixed(1)}|${s.boss ? `${s.boss.hp}/${s.boss.overdrive ? 1 : 0}/${s.boss.vulnerable ? 1 : 0}` : 'none'}|${s.levelName}|${s.outcome}|${s.playerCount}|${s.mpMode}|${s.raceRoomNumber}|${s.ghostTimeDiff !== null ? s.ghostTimeDiff.toFixed(1) : ''}|${s.playersHud.map((pl) => `${pl.hp}/${pl.maxHp}:${pl.gravCharge}:${pl.dashReady ? 1 : 0}:${pl.inBubble ? 1 : 0}:${pl.isHacked ? 1 : 0}:${pl.raceRoomWins}:${pl.deaths ?? 0}`).join(',')}`;
+    };
 
     const scheduleNext = (delayMs: number) => {
       if (disposed) return;
@@ -344,7 +511,7 @@ export default function App() {
 
     const frame = (now: number) => {
       if (disposed) return;
-      const rawDt = (now - lastNow) / 1000;
+      const rawDt = Number.isFinite(now) ? Math.max(0, Math.min(0.1, (now - lastNow) / 1000)) : 0;
       lastNow = now;
       const curMode = modeRef.current;
       const sim = simRef.current!;
@@ -355,10 +522,34 @@ export default function App() {
         return;
       }
 
-      // Poll W3C Gamepad API smoothly (supports Xbox / PlayStation / Switch / 8BitDo controllers).
-      // The campaign (precision rules) has its own layout: A jump, X dash, B gravity.
-      const scheme: GamepadScheme = sim.level.precision ? 'precision' : 'classic';
-      const pad = pollBrowserGamepad(padButtonsRef.current, scheme);
+      // Poll W3C Gamepad API smoothly (supports 1..4 Xbox / PlayStation / Switch / 8BitDo controllers).
+      const us = userSettingsRef.current;
+      const scheme: GamepadScheme =
+        us.gamepadScheme === 'precision'
+          ? 'precision'
+          : us.gamepadScheme === 'classic'
+          ? 'classic'
+          : sim.level.precision
+          ? 'precision'
+          : 'classic';
+      const multiPads = pollAllBrowserGamepads(multiPadButtonsRef.current, scheme, us.padOverrides);
+      const nextPadMap: Record<number, boolean[]> = {};
+      const padIdxList: number[] = [];
+      for (const mp of multiPads) {
+        nextPadMap[mp.padIndex] = mp.nextButtons;
+        padIdxList.push(mp.padIndex);
+      }
+      multiPadButtonsRef.current = nextPadMap;
+      const prevPadList = connectedPadIndicesRef.current;
+      if (
+        padIdxList.length !== prevPadList.length ||
+        padIdxList.some((v, idx) => v !== prevPadList[idx])
+      ) {
+        connectedPadIndicesRef.current = padIdxList;
+        setConnectedPadIndices(padIdxList);
+      }
+
+      const pad = pollBrowserGamepad(padButtonsRef.current, scheme, us.padOverrides);
       padButtonsRef.current = pad.nextButtons;
       if (pad.connectedName !== gamepadNameRef.current) {
         gamepadNameRef.current = pad.connectedName;
@@ -373,7 +564,7 @@ export default function App() {
         setPadInfo(padInfoRef.current);
       }
 
-      // Menus (title, pause, end screens): the D-pad / stick moves a highlight, A presses, B goes back.
+      // Menus (title, pause, options, chapter select, multiplayer lobby, first launch, map, end screens): full gamepad navigation.
       const padMenu = (padMenuRef.current ??= new PadMenuNavigator());
       const menuInput = {
         up: pad.held.up,
@@ -383,17 +574,32 @@ export default function App() {
         confirm: pad.edges.confirm,
         back: pad.edges.back,
       };
+      const hasSubModal =
+        optionsOpenRef.current ||
+        chapterSelectOpenRef.current ||
+        mpLobbyOpenRef.current ||
+        onlineLobbyOpenRef.current ||
+        shareModalOpenRef.current ||
+        raceSummaryOpenRef.current ||
+        firstLaunchOpenRef.current ||
+        sectorModalOpenRef.current ||
+        saveSlotsOpenRef.current ||
+        worldMapOpenRef.current;
+
       if (curMode === 'paused') {
-        if (pad.edges.pause || (pad.edges.back && !document.querySelector('[role="dialog"] [role="dialog"]'))) {
+        if (optionsOpenRef.current) {
+          if (pad.connectedName) padMenu.update(menuInput, now);
+        } else if (pad.edges.pause || pad.edges.back) {
           padMenu.reset();
           setMode('playing');
           scheduleNext(0);
           return;
+        } else if (pad.connectedName) {
+          padMenu.update({ ...menuInput, back: false }, now);
         }
-        padMenu.update({ ...menuInput, back: false }, now);
       } else if (curMode === 'title') {
         if (pad.edges.confirm || pad.edges.pause) audioEngine.init();
-        if (pad.edges.pause) {
+        if (pad.edges.pause && !hasSubModal) {
           const btn = document.querySelector<HTMLButtonElement>('[data-start="true"]');
           if (btn) btn.click();
         } else if (pad.connectedName) {
@@ -401,13 +607,15 @@ export default function App() {
         }
       } else if (curMode === 'gameover') {
         if (pad.connectedName) padMenu.update(menuInput, now);
+      } else if (worldMapOpenRef.current) {
+        if (pad.connectedName) padMenu.update(menuInput, now);
       } else {
         padMenu.reset();
       }
 
       if (curMode === 'paused' || curMode === 'gameover') {
         const pf = pipelineRef.current;
-        const staticKey = `${curMode}|${viewW}x${viewH}|${pf.parallax}|${pf.autoTile}|${pf.lightmap}|${pf.emissive}|${pf.foreground}|${pf.grayscale}`;
+        const staticKey = `${curMode}|${viewW}x${viewH}|${pf.parallax}|${pf.autoTile}|${pf.lightmap}|${pf.emissive}|${pf.foreground}|${pf.grayscale}|${pf.screenShake !== false}`;
         if (staticKey !== lastStaticKey) {
           lastStaticKey = staticKey;
           rendererRef.current!.renderSimulation(ctx, sim, viewW, viewH, pf);
@@ -432,60 +640,148 @@ export default function App() {
           if (pad.edges.map || pad.edges.pause || pad.edges.back) {
             setWorldMapOpen(false);
           }
-        } else {
-          if (pad.edges.map && (playKindRef.current === 'world' || playKindRef.current === 'world_playtest')) {
+        } else if (sim.players.length > 1) {
+          const anyPause = pad.edges.pause || multiPads.some((mp) => mp.edges.pause);
+          const anyMap = pad.edges.map || multiPads.some((mp) => mp.edges.map);
+          if (anyMap && sim.mpMode !== 'race' && (playKindRef.current === 'world' || playKindRef.current === 'world_playtest')) {
             setWorldMapOpen(true);
-          } else if (pad.edges.pause) {
+          } else if (anyPause) {
+            setLiveMpSlots(sim.playerSlots.map((s) => ({ ...s })));
             setMode('paused');
           } else {
-            const merged = mergeControlInputs(inputRef.current, pad.held);
-            if (pad.edges.jump) {
+            const merged0 = mergeControlInputs(inputRef.current, pad.held);
+            const inputs: InputState[] = [];
+            const slots = sim.playerSlots;
+            for (let si = 0; si < sim.players.length; si++) {
+              const slot = slots[si];
+              if (!slot) {
+                inputs.push(si === 0 ? merged0 : IDLE_INPUT);
+                continue;
+              }
+              if (slot.inputKind === 'kbd_p1') {
+                inputs.push(splitInputsRef.current[0]);
+              } else if (slot.inputKind === 'kbd_p2') {
+                inputs.push(splitInputsRef.current[1]);
+              } else if (slot.inputKind === 'pad') {
+                const mp = multiPads.find((m) => m.padIndex === slot.padIndex);
+                const inp = mp ? mp.held : IDLE_INPUT;
+                inputs.push(inp);
+                if (mp) {
+                  if (mp.edges.jump) { audioEngine.init(); sim.triggerJump(inp, si); }
+                  if (mp.edges.flip) { audioEngine.init(); sim.triggerFlip(si); }
+                  if (mp.edges.dash) { audioEngine.init(); sim.triggerDash(inp, si); }
+                  if (mp.edges.hack) { audioEngine.init(); sim.triggerHack(inp, si); }
+                  if (mp.edges.interact) { audioEngine.init(); sim.triggerInteract(si); }
+                  if (mp.edges.tube) { audioEngine.init(); sim.triggerGrabOrPlaceTube(); }
+                  if (mp.edges.freeze) { audioEngine.init(); sim.triggerFreeze(si); }
+                  if (mp.edges.slowTime) { audioEngine.init(); sim.triggerSlowTime(si); }
+                  if (mp.edges.chronoSnap) { audioEngine.init(); sim.triggerChronoSnap(si); }
+                  if (mp.edges.respawn) { audioEngine.init(); sim.smartRespawn(); }
+                }
+              } else {
+                inputs.push(merged0);
+              }
+            }
+            const speedScale = us.assist.enabled ? us.assist.gameSpeedPct / 100 : 1;
+            sim.stepMulti(rawDt * speedScale, inputs, false);
+          }
+        } else {
+          const soloMode = soloInputModeRef.current;
+          const activeSoloPad =
+            soloMode.kind === 'pad'
+              ? multiPads.find((m) => m.padIndex === soloMode.padIndex) ?? null
+              : soloMode.kind === 'auto'
+                ? pad
+                : null;
+          if (pad.edges.map && (playKindRef.current === 'world' || playKindRef.current === 'world_playtest')) {
+            setWorldMapOpen(true);
+          } else if (pad.edges.pause || activeSoloPad?.edges.pause) {
+            setLiveMpSlots([]);
+            setMode('paused');
+          } else {
+            const kbdPart = soloMode.kind === 'pad' ? IDLE_INPUT : inputRef.current;
+            const padPart = activeSoloPad ? activeSoloPad.held : IDLE_INPUT;
+            const merged = mergeControlInputs(kbdPart, padPart);
+            if (activeSoloPad?.edges.jump) {
               audioEngine.init();
               sim.triggerJump(merged);
             }
-            if (pad.edges.flip) {
+            if (activeSoloPad?.edges.flip) {
               audioEngine.init();
               sim.triggerFlip();
             }
-            if (pad.edges.dash) {
+            if (activeSoloPad?.edges.dash) {
               audioEngine.init();
               sim.triggerDash(merged);
             }
-            if (pad.edges.hack) {
+            if (activeSoloPad?.edges.hack) {
               audioEngine.init();
               sim.triggerHack(merged);
             }
-            if (pad.edges.interact) {
+            if (activeSoloPad?.edges.interact) {
               audioEngine.init();
               sim.triggerInteract();
             }
-            if (pad.edges.tube) {
+            if (activeSoloPad?.edges.tube) {
               audioEngine.init();
               sim.triggerGrabOrPlaceTube();
             }
-            if (pad.edges.freeze) {
+            if (activeSoloPad?.edges.freeze) {
               audioEngine.init();
               sim.triggerFreeze();
             }
-            if (pad.edges.slowTime) {
+            if (activeSoloPad?.edges.slowTime) {
               audioEngine.init();
               sim.triggerSlowTime();
             }
-            if (pad.edges.chronoSnap) {
+            if (activeSoloPad?.edges.chronoSnap) {
               audioEngine.init();
               sim.triggerChronoSnap();
             }
-            if (pad.edges.respawn) {
+            if (activeSoloPad?.edges.respawn) {
               audioEngine.init();
               sim.smartRespawn();
             }
-            sim.step(rawDt, merged, false);
+            const speedScale = us.assist.enabled ? us.assist.gameSpeedPct / 100 : 1;
+            sim.step(rawDt * speedScale, merged, false);
+
+            // Solo chapter ghost recording & best-run playback
+            if (playKindRef.current === 'world' && sim.outcome === 'none' && sim.currentRegionId) {
+              const curCh = chapterOfRoom(chaptersOf(activeWorldRef.current), sim.currentRegionId);
+              if (curCh) {
+                if (ghostChapterIdxRef.current !== curCh.index) {
+                  ghostChapterIdxRef.current = curCh.index;
+                  ghostChapterStartRef.current = sim.elapsedTime;
+                  ghostRecorderRef.current = new GhostRecorder(curCh.index);
+                }
+                const chTime = Math.max(0, sim.elapsedTime - ghostChapterStartRef.current);
+                ghostRecorderRef.current?.record(
+                  chTime,
+                  sim.player.x,
+                  sim.player.y,
+                  sim.player.facing,
+                  sim.player.gravDir,
+                  sim.player.dashTimer > 0
+                );
+                if (us.showGhost) {
+                  const best = ghostRunsRef.current[curCh.index];
+                  sim.ghostPose = interpolateGhostPose(best, chTime);
+                  sim.ghostTimeDiff = nearestGhostTimeDiff(best, chTime, sim.player.x, sim.player.y);
+                } else {
+                  sim.ghostPose = null;
+                  sim.ghostTimeDiff = null;
+                }
+              }
+            } else {
+              sim.ghostPose = null;
+              sim.ghostTimeDiff = null;
+            }
           }
         }
 
         // Rumble: the game queues cues (dash, landing, bounce, death…); play them while on the controller.
         if (sim.haptics.length > 0) {
-          if (padInfoRef.current && pad.connectedName) rumbleForHaptics(sim.haptics);
+          if (us.vibration && padInfoRef.current && pad.connectedName) rumbleForHaptics(sim.haptics);
           sim.haptics.length = 0;
         }
 
@@ -550,8 +846,41 @@ export default function App() {
             const chapters = chaptersOf(curWorld);
             const fromCh = chapterOfRoom(chapters, prevRoomId);
             const toCh = chapterOfRoom(chapters, newRoomId);
-            if (fromCh && toCh && toCh.index === fromCh.index + 1 && curPlayKind === 'world' && fromCh.zone !== toCh.zone) {
+            if (sim.mpMode === 'race' && toCh && toCh.index > mpConfigRef.current.chapterIndex) {
+              const winIdx = sim.raceLastWinner ?? 0;
+              if (sim.players[winIdx]) {
+                sim.players[winIdx].raceFinishTime = sim.elapsedTime;
+              }
+              sim.outcome = 'victory';
+            }
+            if (
+              sim.players.length <= 1 &&
+              fromCh &&
+              toCh &&
+              toCh.index === fromCh.index + 1 &&
+              ghostRecorderRef.current &&
+              ghostChapterIdxRef.current === fromCh.index
+            ) {
+              const elapsedGhost = Math.max(0, sim.elapsedTime - ghostChapterStartRef.current);
+              if (saveBestGhostRun(fromCh.index, elapsedGhost, ghostRecorderRef.current.samples)) {
+                ghostRunsRef.current = loadGhostRuns();
+              }
+              ghostChapterIdxRef.current = toCh.index;
+              ghostChapterStartRef.current = sim.elapsedTime;
+              ghostRecorderRef.current = new GhostRecorder(toCh.index);
+            }
+            if (fromCh && toCh && toCh.index === fromCh.index + 1 && curPlayKind === 'world' && sim.mpMode !== 'race' && fromCh.zone !== toCh.zone) {
               setChapterClear(buildChapterClear(curWorld, fromCh, nextSave, sim.elapsedTime, sim.deaths, sim.exportContinuousWorldDeltas(nextSave.roomDeltas)));
+              const achMap: Record<number, AchievementId> = {
+                1: 'ACH_CH1_CLEAR',
+                2: 'ACH_CH2_CLEAR',
+                3: 'ACH_CH3_CLEAR',
+                4: 'ACH_CH4_CLEAR',
+                5: 'ACH_CH5_CLEAR',
+                6: 'ACH_CH6_CLEAR',
+              };
+              const chAch = achMap[fromCh.index];
+              if (chAch) unlockAchievement(chAch);
             }
             if (toCh && nextSave.chapterRun?.index !== toCh.index) {
               nextSave.chapterRun = { index: toCh.index, startTime: sim.elapsedTime, startDeaths: sim.deaths };
@@ -671,29 +1000,127 @@ export default function App() {
           lastHudKey = hudKeyOf(snap);
           setHud(snap);
           if (sim.outcome === 'victory') {
-            // Reaching an exit inside a timed chapter run closes and records that run.
-            const runSave = worldSaveRef.current;
-            if (playKindRef.current === 'world' && runSave) {
-              const ch = chapterOfRoom(chaptersOf(activeWorldRef.current), sim.currentRegionId ?? runSave.currentRoomId);
-              if (ch && runSave.chapterRun?.index === ch.index) {
-                recordChapterClear(ch.index, sim.elapsedTime - runSave.chapterRun.startTime, sim.deaths - runSave.chapterRun.startDeaths);
-                const st = accumulateRoomStats(runSave, sim.elapsedTime, sim.deaths, ch.roomIds[ch.roomIds.length - 1]);
-                worldSaveRef.current = { ...runSave, ...st, chapterRun: undefined };
-                saveMetroidvaniaSave(worldSaveRef.current);
+            if (sim.mpMode === 'race') {
+              const sorted = [...snap.playersHud].sort((a, b) => {
+                const aFin = a.raceFinishTime ?? Infinity;
+                const bFin = b.raceFinishTime ?? Infinity;
+                if (aFin !== bFin) return aFin - bFin;
+                if (b.raceRoomWins !== a.raceRoomWins) return b.raceRoomWins - a.raceRoomWins;
+                return (a.deaths ?? 0) - (b.deaths ?? 0);
+              });
+              const winSlot = sorted[0]?.index ?? 0;
+              const raceChIdx = mpConfigRef.current.chapterIndex;
+              const rec = recordChapterRaceWin(raceChIdx, snap.elapsedTime, winSlot);
+              setRaceSummary({
+                chapterIndex: raceChIdx,
+                elapsedTime: snap.elapsedTime,
+                players: snap.playersHud,
+                bestTime: rec.records[raceChIdx]?.bestTime ?? snap.elapsedTime,
+                newBest: rec.newBest,
+              });
+              raceSummaryOpenRef.current = true;
+            } else {
+              // Reaching an exit inside a timed chapter run closes and records that run.
+              const runSave = worldSaveRef.current;
+              let isCampaignEnding = false;
+              if (playKindRef.current === 'world' && runSave) {
+                const allCh = chaptersOf(activeWorldRef.current);
+                const curRegId = sim.currentRegionId ?? runSave.currentRoomId;
+                const ch = chapterOfRoom(allCh, curRegId);
+                if (ch) {
+                  if (sim.players.length <= 1 && ghostRecorderRef.current && ghostChapterIdxRef.current === ch.index) {
+                    const chGhostTime = Math.max(0, sim.elapsedTime - ghostChapterStartRef.current);
+                    if (saveBestGhostRun(ch.index, chGhostTime, ghostRecorderRef.current.samples)) {
+                      ghostRunsRef.current = loadGhostRuns();
+                    }
+                  }
+                  const elapsedCh = runSave.chapterRun?.index === ch.index ? sim.elapsedTime - runSave.chapterRun.startTime : (runSave.roomStats ? Object.values(runSave.roomStats).reduce((a, s) => a + s.time, 0) : sim.elapsedTime);
+                  const deathsCh = runSave.chapterRun?.index === ch.index ? sim.deaths - runSave.chapterRun.startDeaths : 0;
+                  recordChapterClear(ch.index, elapsedCh, deathsCh);
+                  const st = accumulateRoomStats(runSave, sim.elapsedTime, sim.deaths, ch.roomIds[ch.roomIds.length - 1]);
+                  const nextEndSave = {
+                    ...runSave,
+                    ...st,
+                    elapsedTime: sim.elapsedTime,
+                    deaths: sim.deaths,
+                    roomDeltas: sim.exportContinuousWorldDeltas(runSave.roomDeltas),
+                    chapterRun: undefined,
+                    updatedAt: Date.now(),
+                  };
+                  worldSaveRef.current = nextEndSave;
+                  setWorldSave(nextEndSave);
+                  saveMetroidvaniaSave(nextEndSave);
+                  if (activeWorldRef.current.id === PROTOCOL_WORLD_ID && ch.index === allCh.length) {
+                    isCampaignEnding = true;
+                    unlockAchievement('ACH_CH6_CLEAR');
+                    unlockAchievement('ACH_FINALE_CLEAR');
+                  }
+                }
+              }
+              setBestScores(
+                recordLevelClear(
+                  sim.level.id,
+                  snap.score,
+                  snap.elapsedTime,
+                  snap.shardsCollected,
+                  snap.shardsTotal
+                )
+              );
+              if (isCampaignEnding) {
+                setCampaignEndingOpen(true);
+                campaignEndingOpenRef.current = true;
+                audioEngine.setMusicScene('ending');
+                audioEngine.setMusicCue(musicCueFor('ending', sim.level.zone, sim.currentRegionId));
               }
             }
-            setBestScores(
-              recordLevelClear(
-                sim.level.id,
-                snap.score,
-                snap.elapsedTime,
-                snap.shardsCollected,
-                snap.shardsTotal
-              )
-            );
           }
           setMode('gameover');
         }
+      }
+
+      const curOnline = onlineRoomRef.current;
+      if (curMode === 'playing' && curOnline && curOnline.status === 'playing') {
+        const localRoomId = sim.currentRegionId || sim.level.id;
+        const pl = sim.player;
+        onlineClient.sendLocalState({
+          x: pl.x,
+          y: pl.y,
+          vx: pl.vx,
+          vy: pl.vy,
+          facing: pl.facing,
+          gravDir: pl.gravDir,
+          visualFlip: pl.visualFlip,
+          tiltAngle: pl.tiltAngle,
+          sx: pl.sx,
+          sy: pl.sy,
+          state: pl.state,
+          runCycle: pl.runCycle,
+          dashActive: pl.dashTimer > 0,
+          inBubble: pl.bubbleRespawn !== null,
+          hp: pl.hp,
+          maxHp: pl.maxHp,
+          gravCharge: pl.gravCharge,
+          roomId: localRoomId,
+          raceRoomWins: pl.raceRoomWins,
+          deaths: sim.deaths,
+        });
+        if (sim.deaths > lastSentDeathsRef.current) {
+          lastSentDeathsRef.current = sim.deaths;
+          onlineClient.sendGameEvent({ kind: 'death', roomId: localRoomId });
+        }
+        if (lastSentRoomRef.current && localRoomId && localRoomId !== lastSentRoomRef.current && curOnline.mode === 'race') {
+          onlineClient.sendGameEvent({ kind: 'room_win', roomId: lastSentRoomRef.current, elapsedTime: sim.elapsedTime });
+        }
+        lastSentRoomRef.current = localRoomId;
+        if (sim.outcome === 'victory' && lastSentOutcomeRef.current !== 'victory') {
+          lastSentOutcomeRef.current = 'victory';
+          onlineClient.sendGameEvent({ kind: 'exit', roomId: localRoomId, elapsedTime: sim.elapsedTime });
+        } else if (sim.outcome === 'none') {
+          lastSentOutcomeRef.current = 'none';
+        }
+        rendererRef.current!.setRemotePeers(onlineClient.getInterpolatedPeers(localRoomId));
+      } else {
+        rendererRef.current!.setRemotePeers([]);
       }
 
       rendererRef.current!.renderSimulation(ctx, sim, viewW, viewH, pipelineRef.current);
@@ -747,6 +1174,8 @@ export default function App() {
         if (key !== lastHudKey) {
           lastHudKey = key;
           setHud(snap);
+          if (snap.gravDir === -1) unlockAchievement('ACH_FIRST_FLIP');
+          if (snap.shardsCollected > 0) unlockAchievement('ACH_FIRST_SHARD');
           audioEngine.setGameplayState(
             snap.slowActive > 0,
             Boolean(snap.boss),
@@ -779,8 +1208,18 @@ export default function App() {
     recordedOutcomeRef.current = null;
     setActiveCutscene(null);
     setWorldMapOpen(false);
+    setRaceSummary(null);
+    audioEngine.setPlayerCountHint(1);
+    ghostRecorderRef.current = null;
+    ghostChapterIdxRef.current = null;
     if (simRef.current) {
-      simRef.current.loadLevel(lvl, true);
+      simRef.current.ghostPose = null;
+      simRef.current.ghostTimeDiff = null;
+      simRef.current.loadLevel(lvl, true, {});
+      const a = userSettingsRef.current.assist;
+      simRef.current.assist.infiniteDash = a.enabled && a.infiniteDash;
+      simRef.current.assist.infiniteFlip = a.enabled && a.infiniteFlip;
+      simRef.current.assist.invincible = a.enabled && a.invincible;
       setHud(simRef.current.getHudSnapshot());
       setToast(null);
     }
@@ -788,11 +1227,18 @@ export default function App() {
   }, []);
 
   const launchWorldSession = useCallback(
-    (world: WorldData, saveState: MetroidvaniaSaveState, kind: 'world' | 'world_playtest') => {
+    (
+      world: WorldData,
+      saveState: MetroidvaniaSaveState,
+      kind: 'world' | 'world_playtest',
+      multiplayerOpt?: { mode: MultiplayerMode; slots: PlayerSlotConfig[]; solidPlayers: boolean; chainedPlayers?: boolean }
+    ) => {
       audioEngine.init();
       const room = world.rooms.find((r) => r.level.id === saveState.currentRoomId) ?? world.rooms[0];
       if (!room) return;
       setChapterClear(null);
+      setCampaignEndingOpen(false);
+      setRaceSummary(null);
       setActiveWorld(cloneWorld(world));
       setWorldSave(saveState);
       worldSaveRef.current = saveState;
@@ -805,7 +1251,20 @@ export default function App() {
       setActiveLevel(cloneLevel(room.level));
       activeLevelRef.current = room.level;
       rendererRef.current?.invalidateWorldCaches();
+      const playerCount = multiplayerOpt && multiplayerOpt.slots.length >= 2 ? multiplayerOpt.slots.length : 1;
+      audioEngine.setPlayerCountHint(playerCount);
+      if (playerCount <= 1 && kind === 'world') {
+        const ch = chapterOfRoom(chaptersOf(world), room.level.id);
+        ghostChapterIdxRef.current = ch ? ch.index : null;
+        ghostChapterStartRef.current = saveState.elapsedTime;
+        ghostRecorderRef.current = ch ? new GhostRecorder(ch.index) : null;
+      } else {
+        ghostChapterIdxRef.current = null;
+        ghostRecorderRef.current = null;
+      }
       if (simRef.current) {
+        simRef.current.ghostPose = null;
+        simRef.current.ghostTimeDiff = null;
         const compiled = compileWorldToContinuousPlayfield(
           world,
           saveState,
@@ -825,6 +1284,7 @@ export default function App() {
           unlockedAbilities: saveState.unlockedAbilities,
           playedCutscenes: saveState.playedCutscenes,
           activatedCheckpoints: saveState.activatedCheckpoints,
+          multiplayer: multiplayerOpt,
           carryOver: {
             hp: saveState.hp,
             maxHp: saveState.maxHp,
@@ -835,11 +1295,37 @@ export default function App() {
           },
         });
         setHud(simRef.current.getHudSnapshot());
+        const a = userSettingsRef.current.assist;
+        simRef.current.assist.infiniteDash = a.enabled && a.infiniteDash;
+        simRef.current.assist.infiniteFlip = a.enabled && a.infiniteFlip;
+        simRef.current.assist.invincible = a.enabled && a.invincible;
         setToast(null);
       }
       setMode('playing');
     },
     []
+  );
+
+  const launchMultiplayerSession = useCallback(
+    (cfg: MultiplayerLaunchConfig) => {
+      setMpConfig(cfg);
+      mpConfigRef.current = cfg;
+      setMpLobbyOpen(false);
+      const ch = chaptersOf(activeWorld).find((c) => c.index === cfg.chapterIndex) ?? chaptersOf(activeWorld)[0];
+      const startId = ch?.firstRoomId ?? activeWorld.startRoomId;
+      const freshSave = makeFreshWorldSave(activeWorld, startId);
+      // Race mode skips already-triggered story cutscenes in the chapter so players run uninterrupted
+      if (cfg.mode === 'race') {
+        freshSave.playedCutscenes = activeWorld.cutscenes.map((c) => c.id);
+      }
+      launchWorldSession(activeWorld, freshSave, 'world', {
+        mode: cfg.mode,
+        slots: cfg.slots,
+        solidPlayers: cfg.solidPlayers,
+        chainedPlayers: Boolean(cfg.chainedPlayers),
+      });
+    },
+    [activeWorld, launchWorldSession]
   );
 
   const handleSelectChapter = useCallback((chapter: 'world' | 'ch1' | 'ch2' | 'ch3' | 'ch4' | 'ch5') => {
@@ -866,17 +1352,44 @@ export default function App() {
 
   const handleStartOrContinueWorld = useCallback(() => {
     const existing = loadMetroidvaniaSave(activeWorld.id);
-    const saveToUse = existing ?? makeFreshWorldSave(activeWorld);
-    if (!existing) saveMetroidvaniaSave(saveToUse);
-    launchWorldSession(activeWorld, saveToUse, 'world');
-  }, [activeWorld, launchWorldSession]);
+    if (!existing) {
+      const fresh = makeFreshWorldSave(activeWorld);
+      createSaveSlot(activeWorld.id, lang === 'fr' ? 'Partie 1' : 'Run 1', fresh);
+      setSaveSlotsVersion((v) => v + 1);
+      launchWorldSession(activeWorld, fresh, 'world');
+      return;
+    }
+    launchWorldSession(activeWorld, existing, 'world');
+  }, [activeWorld, lang, launchWorldSession]);
 
   const handleStartNewWorld = useCallback(() => {
-    clearMetroidvaniaSave(activeWorld.id);
-    const fresh = makeFreshWorldSave(activeWorld);
-    saveMetroidvaniaSave(fresh);
-    launchWorldSession(activeWorld, fresh, 'world');
-  }, [activeWorld, launchWorldSession]);
+    setSaveSlotsMode('create');
+  }, []);
+
+  const handleCreateNamedSave = useCallback(
+    (name: string) => {
+      const fresh = makeFreshWorldSave(activeWorld);
+      const created = createSaveSlot(activeWorld.id, name, fresh);
+      setSaveSlotsVersion((v) => v + 1);
+      setSaveSlotsMode(null);
+      const toLaunch = created?.save ?? fresh;
+      setWorldSave(toLaunch);
+      launchWorldSession(activeWorld, toLaunch, 'world');
+    },
+    [activeWorld, launchWorldSession]
+  );
+
+  const handleLoadNamedSave = useCallback(
+    (slotId: string) => {
+      const slot = selectSaveSlot(activeWorld.id, slotId);
+      if (!slot) return;
+      setSaveSlotsVersion((v) => v + 1);
+      setSaveSlotsMode(null);
+      setWorldSave(slot.save);
+      launchWorldSession(activeWorld, slot.save, 'world');
+    },
+    [activeWorld, launchWorldSession]
+  );
 
   /** Replays a chapter already reached: progress and shards are kept, a new timed run starts. */
   const handlePickChapter = useCallback(
@@ -984,16 +1497,8 @@ export default function App() {
   // Unified keyboard listener & focus-loss input hygiene
   useEffect(() => {
     const clearHeld = () => {
-      inputRef.current = {
-        left: false,
-        right: false,
-        up: false,
-        down: false,
-        jumpHeld: false,
-        dashHeld: false,
-        magnetAttract: false,
-        magnetRepel: false,
-      };
+      inputRef.current = { ...IDLE_INPUT };
+      splitInputsRef.current = [{ ...IDLE_INPUT }, { ...IDLE_INPUT }];
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
@@ -1006,18 +1511,31 @@ export default function App() {
         padMenuRef.current?.reset();
       }
 
-      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) {
+      const targetTag = (e.target as HTMLElement | null)?.tagName;
+      const isTextInput = targetTag === 'INPUT' || targetTag === 'TEXTAREA' || targetTag === 'SELECT';
+
+      if (!isTextInput && ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) {
         e.preventDefault();
       }
 
-      if (curMode === 'title' && !sectorModalOpen) {
-        if (e.code === 'Enter' || e.code === 'Space') {
+      if (curMode === 'title') {
+        const modalOpen =
+          sectorModalOpenRef.current ||
+          optionsOpenRef.current ||
+          chapterSelectOpenRef.current ||
+          mpLobbyOpenRef.current ||
+          onlineLobbyOpenRef.current ||
+          shareModalOpenRef.current ||
+          saveSlotsOpenRef.current ||
+          firstLaunchOpenRef.current;
+        if (!modalOpen && !isTextInput && (e.code === 'Enter' || e.code === 'Space')) {
           handleStartOrContinueWorld();
         }
         return;
       }
 
       if (curMode === 'paused') {
+        if (optionsOpenRef.current) return;
         if (!e.repeat && (e.code === 'Escape' || e.code === 'KeyP')) {
           setMode('playing');
         }
@@ -1027,7 +1545,7 @@ export default function App() {
       if (curMode !== 'playing') return;
       if (activeCutsceneRef.current) return;
 
-      if (!e.repeat && e.code === 'Tab' && (playKindRef.current === 'world' || playKindRef.current === 'world_playtest')) {
+      if (!e.repeat && e.code === 'Tab' && simRef.current?.mpMode !== 'race' && (playKindRef.current === 'world' || playKindRef.current === 'world_playtest')) {
         clearHeld();
         setWorldMapOpen((v) => !v);
         return;
@@ -1041,8 +1559,47 @@ export default function App() {
       const sim = simRef.current;
       if (!sim) return;
 
-      const action = resolveKeyboardAction(e.code, e.key, keyboardLayoutRef.current);
+      // Split keyboard for local multiplayer (2-8 players)
+      if (sim.players.length > 1) {
+        const sp = resolveSplitKeyboardAction(e.code, e.key, keyboardLayoutRef.current);
+        if (!sp) return;
+        const targetKind = sp.playerIndex === 0 ? 'kbd_p1' : 'kbd_p2';
+        const slotIdx = sim.playerSlots.findIndex((s) => s.inputKind === targetKind);
+        if (!e.repeat && sp.action === 'pause') {
+          clearHeld();
+          setLiveMpSlots(sim.playerSlots.map((s) => ({ ...s })));
+          setMode('paused');
+          return;
+        }
+        if (slotIdx < 0) return;
+        const kbdState = splitInputsRef.current[sp.playerIndex];
+        if (sp.action === 'left') kbdState.left = true;
+        else if (sp.action === 'right') kbdState.right = true;
+        else if (sp.action === 'up') kbdState.up = true;
+        else if (sp.action === 'down') kbdState.down = true;
+        else if (sp.action === 'jump') kbdState.jumpHeld = true;
+        else if (sp.action === 'dash') kbdState.dashHeld = true;
+
+        if (!e.repeat && slotIdx < sim.players.length) {
+          if (sp.action === 'jump') sim.triggerJump(kbdState, slotIdx);
+          else if (sp.action === 'flip') sim.triggerFlip(slotIdx);
+          else if (sp.action === 'dash') sim.triggerDash(kbdState, slotIdx);
+          else if (sp.action === 'freeze') sim.triggerFreeze(slotIdx);
+          else if (sp.action === 'slowTime') sim.triggerSlowTime(slotIdx);
+          else if (sp.action === 'interact') sim.triggerInteract(slotIdx);
+          else if (sp.action === 'hack') sim.triggerHack(kbdState, slotIdx);
+          else if (sp.action === 'respawn') sim.smartRespawn();
+        }
+        return;
+      }
+
+      const action = resolveKeyboardAction(e.code, e.key, keyboardLayoutRef.current, userSettingsRef.current.keyOverrides);
       if (!action) return;
+
+      // When solo player locks input strictly to a gamepad, ignore gameplay keys (keep pause/mute)
+      if (soloInputModeRef.current.kind === 'pad' && action !== 'pause' && action !== 'mute') {
+        return;
+      }
 
       if (action === 'left') inputRef.current.left = true;
       else if (action === 'right') inputRef.current.right = true;
@@ -1088,7 +1645,19 @@ export default function App() {
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
-      const action = resolveKeyboardAction(e.code, e.key, keyboardLayoutRef.current);
+      if ((simRef.current?.players.length ?? 1) > 1) {
+        const sp = resolveSplitKeyboardAction(e.code, e.key, keyboardLayoutRef.current);
+        if (sp) {
+          const kbdState = splitInputsRef.current[sp.playerIndex];
+          if (sp.action === 'left') kbdState.left = false;
+          else if (sp.action === 'right') kbdState.right = false;
+          else if (sp.action === 'up') kbdState.up = false;
+          else if (sp.action === 'down') kbdState.down = false;
+          else if (sp.action === 'jump') kbdState.jumpHeld = false;
+          else if (sp.action === 'dash') kbdState.dashHeld = false;
+        }
+      }
+      const action = resolveKeyboardAction(e.code, e.key, keyboardLayoutRef.current, userSettingsRef.current.keyOverrides);
       if (action === 'left') inputRef.current.left = false;
       else if (action === 'right') inputRef.current.right = false;
       else if (action === 'up') inputRef.current.up = false;
@@ -1107,25 +1676,35 @@ export default function App() {
       }
     };
 
-    const onVisibility = () => {
-      if (document.hidden) clearHeld();
+    const onFocusLost = () => {
+      clearHeld();
+      if (modeRef.current === 'playing' && !activeCutsceneRef.current && loadDisplaySettings().pauseOnBlur) {
+        flushCampaignSave();
+        setMode('paused');
+      }
     };
 
+    const onVisibility = () => {
+      if (document.hidden) onFocusLost();
+    };
+
+    const unsubPlatformBlur = subscribeWindowBlur(onFocusLost);
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('gamepadconnected', onGamepadChange);
     window.addEventListener('gamepaddisconnected', onGamepadChange);
-    window.addEventListener('blur', clearHeld);
+    window.addEventListener('blur', onFocusLost);
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
+      unsubPlatformBlur();
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('gamepadconnected', onGamepadChange);
       window.removeEventListener('gamepaddisconnected', onGamepadChange);
-      window.removeEventListener('blur', clearHeld);
+      window.removeEventListener('blur', onFocusLost);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [sectorModalOpen, startPlay, handleStartOrContinueWorld]);
+  }, [sectorModalOpen, startPlay, handleStartOrContinueWorld, flushCampaignSave]);
 
   const handleSelectPlayLevel = (lvl: LevelData, customDescent = false) => {
     setPlayKind('standalone');
@@ -1172,6 +1751,7 @@ export default function App() {
     }
     const nextList = saveWorld(w);
     setSavedWorlds(nextList);
+    unlockAchievement('ACH_WORLD_ARCHITECT');
     const saved = nextList.find((x) => x.name === w.name && x.rooms.length === w.rooms.length) ?? nextList[0] ?? w;
     setActiveWorld(cloneWorld(saved));
     return saved;
@@ -1231,6 +1811,7 @@ export default function App() {
     setPlayKind('standalone');
     setWorldMapOpen(false);
     setActiveCutscene(null);
+    rendererRef.current?.setRemotePeers([]);
     // As in the demo: the studio's last world in dev mode, otherwise the campaign.
     const latestWorld = devMode ? getActiveWorldForPlay(loadWorlds()) : loadCampaignWorld();
     setActiveWorld(latestWorld);
@@ -1245,18 +1826,186 @@ export default function App() {
     loadIntoSimulation(titleLvl, 'title');
   }, [devMode, flushCampaignSave, loadIntoSimulation]);
 
+  // Subscribe to real-time online multiplayer room events
+  useEffect(() => {
+    let toastTimer = 0;
+    const showTransientToast = (msg: string) => {
+      setToast(msg);
+      if (toastTimer) window.clearTimeout(toastTimer);
+      toastTimer = window.setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 2800);
+    };
+
+    const unsub = onlineClient.subscribe((ev) => {
+      if (ev.type === 'room') {
+        setOnlineRoom(ev.room);
+        setOnlineSelfId(ev.selfId);
+        return;
+      }
+      if (ev.type === 'started') {
+        setOnlineLobbyOpen(false);
+        setMpLobbyOpen(false);
+        setShareModalOpen(false);
+        lastSentDeathsRef.current = 0;
+        lastSentOutcomeRef.current = 'none';
+        lastSentRoomRef.current = '';
+        const myInfo = ev.room.players.find((p) => p.id === onlineClient.selfId);
+        const myColor = myInfo?.colorHex;
+
+        if (ev.room.customLevel) {
+          setPlayKind('standalone');
+          setActivePlaylist([ev.room.customLevel]);
+          setPlaylistIndex(0);
+          loadIntoSimulation(ev.room.customLevel, 'playing');
+          if (simRef.current) {
+            if (myColor) simRef.current.player.colorHex = myColor;
+            const slotNum = (myInfo?.slotIndex ?? 0) + 1;
+            const pad = simRef.current.mpSpawnPoints[slotNum];
+            if (pad) {
+              simRef.current.player.x = pad.x;
+              simRef.current.player.y = pad.y;
+              simRef.current.player.prevX = pad.x;
+              simRef.current.player.prevY = pad.y;
+              simRef.current.snapCamera();
+            }
+          }
+        } else {
+          const curWorld = activeWorldRef.current;
+          const chapters = chaptersOf(curWorld);
+          const ch = chapters.find((c) => c.index === ev.room.chapterIndex) ?? chapters[0];
+          const startId = ch?.firstRoomId ?? curWorld.startRoomId;
+          const freshSave = makeFreshWorldSave(curWorld, startId);
+          if (ev.room.mode === 'race') {
+            freshSave.playedCutscenes = curWorld.cutscenes.map((c) => c.id);
+          }
+          launchWorldSession(curWorld, freshSave, 'world');
+          if (simRef.current && myColor) simRef.current.player.colorHex = myColor;
+        }
+        return;
+      }
+      if (ev.type === 'returned') {
+        handleReturnTitle();
+        setOnlineLobbyOpen(true);
+        return;
+      }
+      if (ev.type === 'peer_event') {
+        const peer = onlineRoomRef.current?.players.find((p) => p.id === ev.peerId);
+        const peerName = peer?.name ?? 'Pilote';
+        if (ev.kind === 'emote' && ev.emote) {
+          showTransientToast(`${peerName} : ${ev.emote}`);
+        } else if (ev.kind === 'exit') {
+          const t = typeof ev.elapsedTime === 'number' ? ` (${ev.elapsedTime.toFixed(1)}s)` : '';
+          showTransientToast(lang === 'fr' ? `${peerName} a terminé le niveau${t} !` : `${peerName} finished the level${t}!`);
+        } else if (ev.kind === 'room_win') {
+          showTransientToast(lang === 'fr' ? `${peerName} a remporté la salle !` : `${peerName} won the room!`);
+        }
+      }
+    });
+
+    return () => {
+      unsub();
+      if (toastTimer) window.clearTimeout(toastTimer);
+    };
+  }, [handleReturnTitle, lang, launchWorldSession, loadIntoSimulation]);
+
+  const buildMpTestSlots = (count: number): PlayerSlotConfig[] => {
+    const clampedCount = Math.max(2, Math.min(8, Math.round(count)));
+    return Array.from({ length: clampedCount }, (_, idx) => ({
+      index: idx,
+      colorHex: MP_COLOR_PALETTE[idx % MP_COLOR_PALETTE.length].hex,
+      inputKind: idx === 0 ? 'kbd_p1' : idx === 1 ? 'kbd_p2' : 'pad',
+      ...(idx >= 2 ? { padIndex: idx - 2 } : {}),
+    }));
+  };
+
+  const resetSplitInputs = () => {
+    splitInputsRef.current = [
+      { left: false, right: false, up: false, down: false, jumpHeld: false, dashHeld: false },
+      { left: false, right: false, up: false, down: false, jumpHeld: false, dashHeld: false },
+    ];
+  };
+
   const handlePlayWorldFromRoom = useCallback(
-    (w: WorldData, roomId: string) => {
+    (
+      w: WorldData,
+      roomId: string,
+      mpTest?: { mode: 'coop' | 'race'; count?: number; slots?: PlayerSlotConfig[]; solidPlayers: boolean; chainedPlayers?: boolean }
+    ) => {
       const cloned = cloneWorld(w);
       setActiveWorld(cloned);
       const room = cloned.rooms.find((r) => r.level.id === roomId) ?? cloned.rooms[0];
       if (room) setEditorLevel(cloneLevel(room.level));
       setEditorWorldMode(true);
       setEditorInitialTab('room');
+      resetSplitInputs();
       const testSave = makeFreshWorldSave(cloned, roomId);
-      launchWorldSession(cloned, testSave, 'world_playtest');
+      const slots =
+        mpTest?.slots && mpTest.slots.length >= 2
+          ? mpTest.slots.map((s, idx) => ({ ...s, index: idx }))
+          : mpTest?.count && mpTest.count >= 2
+            ? buildMpTestSlots(mpTest.count)
+            : null;
+      if (mpTest && slots) {
+        const nextMp: MultiplayerLaunchConfig = {
+          mode: mpTest.mode,
+          slots,
+          solidPlayers: mpTest.solidPlayers,
+          chainedPlayers: Boolean(mpTest.chainedPlayers),
+          chapterIndex: 1,
+        };
+        lastMpTestRef.current = {
+          mode: mpTest.mode,
+          slots,
+          solidPlayers: mpTest.solidPlayers,
+          chainedPlayers: Boolean(mpTest.chainedPlayers),
+        };
+        setMpConfig(nextMp);
+        mpConfigRef.current = nextMp;
+        if (mpTest.mode === 'race') {
+          testSave.playedCutscenes = cloned.cutscenes.map((c) => c.id);
+        }
+        launchWorldSession(cloned, testSave, 'world_playtest', {
+          mode: mpTest.mode,
+          slots,
+          solidPlayers: mpTest.solidPlayers,
+          chainedPlayers: Boolean(mpTest.chainedPlayers),
+        });
+      } else {
+        lastMpTestRef.current = null;
+        launchWorldSession(cloned, testSave, 'world_playtest');
+      }
     },
     [launchWorldSession]
+  );
+
+  const handlePlaySharedWorld = useCallback(
+    (w: WorldData) => {
+      const cloned = cloneWorld(w);
+      setActiveWorld(cloned);
+      setEditorWorldMode(true);
+      lastMpTestRef.current = null;
+      resetSplitInputs();
+      const freshSave = makeFreshWorldSave(cloned, cloned.startRoomId);
+      launchWorldSession(cloned, freshSave, 'world');
+    },
+    [launchWorldSession]
+  );
+
+  const handleImportWorldToEditor = useCallback(
+    (w: WorldData) => {
+      const cloned = cloneWorld(w);
+      cloned.id = `draft_${Date.now().toString(36)}`;
+      cloned.isBuiltIn = false;
+      cloned.updatedAt = Date.now();
+      const saved = handleSaveWorldData(cloned);
+      setActiveWorld(cloneWorld(saved));
+      const startRoom = saved.rooms.find((r) => r.level.id === saved.startRoomId) ?? saved.rooms[0];
+      if (startRoom) setEditorLevel(cloneLevel(startRoom.level));
+      setEditorWorldMode(true);
+      setEditorInitialTab('atlas');
+      setEditorKey((k) => k + 1);
+      setMode('editor');
+    },
+    [handleSaveWorldData]
   );
 
   const handleSaveCustomLevel = useCallback((lvl: LevelData): LevelData => {
@@ -1271,12 +2020,69 @@ export default function App() {
   };
 
   const handlePlayTestFromEditor = useCallback(
-    (lvl: LevelData) => {
+    (
+      lvl: LevelData,
+      mpTest?: { mode: 'coop' | 'race'; count?: number; slots?: PlayerSlotConfig[]; solidPlayers: boolean; chainedPlayers?: boolean }
+    ) => {
       audioEngine.init();
       setEditorLevel(cloneLevel(lvl));
       setPlayKind('standalone');
       setIsPlaytest(true);
-      loadIntoSimulation(withEntranceSpawn(lvl), 'playing');
+      recordedOutcomeRef.current = null;
+      setRaceSummary(null);
+      setActiveCutscene(null);
+      setWorldMapOpen(false);
+      resetSplitInputs();
+      rendererRef.current?.invalidateWorldCaches();
+      const prepared = withEntranceSpawn(lvl);
+      const slots =
+        mpTest?.slots && mpTest.slots.length >= 2
+          ? mpTest.slots.map((s, idx) => ({ ...s, index: idx }))
+          : mpTest?.count && mpTest.count >= 2
+            ? buildMpTestSlots(mpTest.count)
+            : null;
+      if (mpTest && slots) {
+        const nextMp: MultiplayerLaunchConfig = {
+          mode: mpTest.mode,
+          slots,
+          solidPlayers: mpTest.solidPlayers,
+          chainedPlayers: Boolean(mpTest.chainedPlayers),
+          chapterIndex: 1,
+        };
+        lastMpTestRef.current = {
+          mode: mpTest.mode,
+          slots,
+          solidPlayers: mpTest.solidPlayers,
+          chainedPlayers: Boolean(mpTest.chainedPlayers),
+        };
+        setMpConfig(nextMp);
+        mpConfigRef.current = nextMp;
+        audioEngine.setPlayerCountHint(slots.length);
+        setActiveLevel(prepared);
+        activeLevelRef.current = prepared;
+        setMode('playing');
+        if (simRef.current) {
+          simRef.current.ghostPose = null;
+          simRef.current.ghostTimeDiff = null;
+          simRef.current.loadLevel(prepared, true, {
+            multiplayer: {
+              mode: mpTest.mode,
+              slots,
+              solidPlayers: mpTest.solidPlayers,
+              chainedPlayers: Boolean(mpTest.chainedPlayers),
+            },
+          });
+          const a = userSettingsRef.current.assist;
+          simRef.current.assist.infiniteDash = a.enabled && a.infiniteDash;
+          simRef.current.assist.infiniteFlip = a.enabled && a.infiniteFlip;
+          simRef.current.assist.invincible = a.enabled && a.invincible;
+          setHud(simRef.current.getHudSnapshot());
+        }
+        setToast(null);
+      } else {
+        lastMpTestRef.current = null;
+        loadIntoSimulation(prepared, 'playing');
+      }
     },
     [loadIntoSimulation]
   );
@@ -1284,10 +2090,12 @@ export default function App() {
   const handleReturnEditor = () => {
     setWorldMapOpen(false);
     setActiveCutscene(null);
+    setEditorInitialTab('room');
     if (playKind === 'world' || playKind === 'world_playtest') {
+      setEditorWorldMode(true);
       const curId = simRef.current?.currentRegionId;
-      const curRoom = activeWorld.rooms.find((r) => r.level.id === curId);
-      if (curRoom) setEditorLevel(cloneLevel(curRoom.level));
+      const curRoom = activeWorld.rooms.find((r) => r.level.id === curId) ?? activeWorld.rooms[0];
+      setEditorLevel(cloneLevel(curRoom ? curRoom.level : activeLevelRef.current));
     }
     setMode('editor');
   };
@@ -1342,7 +2150,25 @@ export default function App() {
         currentRoomId: worldSave.saveRoomId,
         hp: worldSave.maxHp,
       };
-      launchWorldSession(activeWorld, respawnSave, playKind);
+      const mpTest = lastMpTestRef.current;
+      const slots =
+        mpTest?.slots && mpTest.slots.length >= 2
+          ? mpTest.slots
+          : mpTest?.count && mpTest.count >= 2
+            ? buildMpTestSlots(mpTest.count)
+            : null;
+      if (mpTest && slots) {
+        launchWorldSession(activeWorld, respawnSave, playKind, {
+          mode: mpTest.mode,
+          slots,
+          solidPlayers: mpTest.solidPlayers,
+          chainedPlayers: Boolean(mpTest.chainedPlayers),
+        });
+      } else {
+        launchWorldSession(activeWorld, respawnSave, playKind);
+      }
+    } else if (isPlaytest && lastMpTestRef.current && ((lastMpTestRef.current.slots?.length ?? 0) >= 2 || (lastMpTestRef.current.count ?? 0) >= 2)) {
+      handlePlayTestFromEditor(activeLevel, lastMpTestRef.current);
     } else {
       loadIntoSimulation(activeLevel, 'playing');
     }
@@ -1356,6 +2182,12 @@ export default function App() {
     });
   };
 
+  const handleChangeMasterVolume = (v: number) => {
+    audioEngine.init();
+    audioEngine.setMasterVolume(v);
+    setMasterVolume(audioEngine.masterVolume);
+  };
+
   const handleChangeMusicVolume = (v: number) => {
     audioEngine.init();
     audioEngine.setMusicVolume(v);
@@ -1367,6 +2199,34 @@ export default function App() {
     audioEngine.setSfxVolume(v);
     setSfxVolume(audioEngine.sfxVolume);
   };
+
+  const handleChangeVoiceVolume = (v: number) => {
+    audioEngine.init();
+    audioEngine.setVoiceVolume(v);
+    setVoiceVolume(audioEngine.voiceVolume);
+  };
+
+  const handleUpdateUserSettings = useCallback((patch: Partial<UserSettings>) => {
+    setUserSettings((prev) => saveUserSettings({ ...prev, ...patch }));
+  }, []);
+
+  const handleUpdateDisplaySettings = useCallback((patch: Partial<DisplaySettings>) => {
+    setDisplaySettings((prev) => {
+      const next = { ...prev, ...patch };
+      void saveDisplaySettings(next);
+      return next;
+    });
+  }, []);
+
+  const handleResetControls = useCallback(() => {
+    setUserSettings((prev) =>
+      saveUserSettings({
+        ...prev,
+        keyOverrides: { ...DEFAULT_USER_SETTINGS.keyOverrides },
+        padOverrides: { ...DEFAULT_USER_SETTINGS.padOverrides },
+      })
+    );
+  }, []);
 
   const handleToggleMute = () => {
     audioEngine.init();
@@ -1434,7 +2294,10 @@ export default function App() {
 
       {/* TITLE SCREEN OVERLAY */}
       {mode === 'title' && (() => {
-        const persistedSave = loadMetroidvaniaSave(activeWorld.id);
+        void saveSlotsVersion;
+        const allSlots = listSaveSlots(activeWorld.id);
+        const activeSlot = getActiveSaveSlot(activeWorld.id);
+        const persistedSave = activeSlot?.save ?? null;
         const savedRoom = persistedSave
           ? activeWorld.rooms.find((r) => r.level.id === persistedSave.currentRoomId)
           : null;
@@ -1444,6 +2307,8 @@ export default function App() {
             activeWorldName={activeWorld.name}
             activeWorldId={activeWorld.id}
             hasWorldSave={Boolean(persistedSave)}
+            activeSaveName={activeSlot?.name ?? null}
+            saveCount={allSlots.length}
             customCount={customLevels.length}
             keyboardLayout={keyboardLayout}
             gamepadName={gamepadName}
@@ -1454,10 +2319,95 @@ export default function App() {
             onNewWorld={handleStartNewWorld}
             onOpenWorldStudio={handleOpenWorldStudio}
             onOpenSectors={() => setSectorModalOpen(true)}
-            onOpenChapters={!devMode && persistedSave ? () => setChapterSelectOpen(true) : undefined}
+            onOpenOptions={() => setOptionsOpen(true)}
+            onOpenCouchPlay={() => setMpLobbyOpen(true)}
+            onOpenOnlinePlay={() => setOnlineLobbyOpen(true)}
+            onOpenShareCodes={() => setShareModalOpen(true)}
+            onOpenChapters={() => setChapterSelectOpen(true)}
+            onOpenSaveSlots={() => setSaveSlotsMode('list')}
           />
         );
       })()}
+
+      {mode === 'title' && saveSlotsMode && (() => {
+        void saveSlotsVersion;
+        const slots = listSaveSlots(activeWorld.id);
+        const activeSlot = getActiveSaveSlot(activeWorld.id);
+        return (
+          <SaveSlotsModal
+            world={activeWorld}
+            slots={slots}
+            activeSlotId={activeSlot?.id ?? null}
+            initialMode={saveSlotsMode}
+            onLoadSlot={handleLoadNamedSave}
+            onCreateSlot={handleCreateNamedSave}
+            onRenameSlot={(slotId, nextName) => {
+              renameSaveSlot(activeWorld.id, slotId, nextName);
+              setSaveSlotsVersion((v) => v + 1);
+            }}
+            onDeleteSlot={(slotId) => {
+              deleteSaveSlot(activeWorld.id, slotId);
+              const nextActive = getActiveSaveSlot(activeWorld.id);
+              setWorldSave(nextActive?.save ?? null);
+              setSaveSlotsVersion((v) => v + 1);
+            }}
+            onClose={() => setSaveSlotsMode(null)}
+          />
+        );
+      })()}
+
+      {mode === 'title' && mpLobbyOpen && (
+        <MultiplayerJoinModal
+          chapters={chaptersOf(activeWorld)}
+          initialConfig={mpConfig}
+          keyboardLayout={keyboardLayout}
+          onStart={launchMultiplayerSession}
+          onClose={() => setMpLobbyOpen(false)}
+        />
+      )}
+
+      {mode === 'title' && onlineLobbyOpen && (
+        <OnlineLobbyModal
+          chapters={chaptersOf(activeWorld)}
+          onClose={() => setOnlineLobbyOpen(false)}
+        />
+      )}
+
+      {mode === 'title' && shareModalOpen && (
+        <ShareLevelModal
+          initialTab="load"
+          onPlayLevel={(lvl) => {
+            setShareModalOpen(false);
+            handleSelectPlayLevel(lvl, true);
+          }}
+          onPlayWorld={(world) => {
+            setShareModalOpen(false);
+            handlePlaySharedWorld(world);
+          }}
+          onImportWorldToEditor={(world) => {
+            setShareModalOpen(false);
+            handleImportWorldToEditor(world);
+          }}
+          onClose={() => setShareModalOpen(false)}
+        />
+      )}
+
+      {mode === 'title' && firstLaunchOpen && (
+        <FirstLaunchModal
+          keyboardLayout={keyboardLayout}
+          gamepadName={gamepadName}
+          onChangeKeyboardLayout={handleToggleKeyboardLayout}
+          onStartPlay={() => {
+            markOnboarded(true);
+            setFirstLaunchOpen(false);
+            handleStartOrContinueWorld();
+          }}
+          onOpenTitle={() => {
+            markOnboarded(true);
+            setFirstLaunchOpen(false);
+          }}
+        />
+      )}
 
       {mode === 'title' && chapterSelectOpen && (() => {
         const save = loadMetroidvaniaSave(activeWorld.id);
@@ -1466,6 +2416,7 @@ export default function App() {
           <ChapterSelect
             chapters={summarizeChapters(activeWorld, save, loadChapterRecords())}
             currentIndex={current?.index ?? null}
+            runTotals={save ? { deaths: save.deaths ?? 0, time: save.elapsedTime ?? 0 } : null}
             onPick={handlePickChapter}
             onClose={() => setChapterSelectOpen(false)}
             onExport={save?.roomStats ? handleExportChapterStats : undefined}
@@ -1476,58 +2427,197 @@ export default function App() {
       {mode === 'playing' && chapterClear && <ChapterClearedPill info={chapterClear} onDone={() => setChapterClear(null)} />}
 
       {/* GAMEPLAY HUD + PAUSE / VICTORY / DEFEAT MODALS */}
-      {(mode === 'playing' || mode === 'paused' || mode === 'gameover') && (
-        <GameHUD
-          mode={mode}
-          hud={hud}
-          toast={toast}
-          muted={muted}
-          isPlaytest={isPlaytest}
-          hasNextLevel={playKind === 'standalone' && playlistIndex + 1 < activePlaylist.length}
+      {((mode === 'playing' || mode === 'paused') || (mode === 'gameover' && !campaignEndingOpen && !raceSummary)) && (() => {
+        const curRegionId = simRef.current?.currentRegionId ?? worldSave?.currentRoomId ?? null;
+        const curChapter = curRegionId ? chapterOfRoom(chaptersOf(activeWorld), curRegionId) : null;
+        const chRun = worldSave?.chapterRun;
+        const chapterTime =
+          curChapter && chRun?.index === curChapter.index
+            ? Math.max(0, hud.elapsedTime - chRun.startTime)
+            : hud.elapsedTime;
+        return (
+          <GameHUD
+            mode={mode}
+            hud={hud}
+            toast={toast}
+            muted={muted}
+            isPlaytest={isPlaytest}
+            hasNextLevel={playKind === 'standalone' && playlistIndex + 1 < activePlaylist.length}
+            pipeline={pipeline}
+            cutsceneActive={Boolean(activeCutscene)}
+            keyboardLayout={keyboardLayout}
+            gamepadName={gamepadName}
+            padInfo={padInfo}
+            onChangeKeyboardLayout={handleToggleKeyboardLayout}
+            soloInputMode={soloInputMode}
+            onChangeSoloInputMode={(next) => {
+              inputRef.current = { ...IDLE_INPUT };
+              splitInputsRef.current = [{ ...IDLE_INPUT }, { ...IDLE_INPUT }];
+              soloInputModeRef.current = next;
+              setSoloInputMode(next);
+            }}
+            connectedPadIndices={connectedPadIndices}
+            mpSlots={
+              simRef.current && simRef.current.players.length > 1
+                ? liveMpSlots.length > 1
+                  ? liveMpSlots
+                  : simRef.current.playerSlots
+                : []
+            }
+            onAssignPlayerDevice={(slotIdx, target: InputDeviceChoice) => {
+              const sim = simRef.current;
+              if (!sim || sim.playerSlots.length <= 1) return;
+              const nextSlots = assignPlayerInputDevice(sim.playerSlots, slotIdx, target);
+              sim.playerSlots = nextSlots;
+              splitInputsRef.current = [{ ...IDLE_INPUT }, { ...IDLE_INPUT }];
+              inputRef.current = { ...IDLE_INPUT };
+              setLiveMpSlots(nextSlots);
+              const nextCfg = { ...mpConfigRef.current, slots: nextSlots };
+              mpConfigRef.current = nextCfg;
+              setMpConfig(nextCfg);
+            }}
+            onSwapPlayerDevices={(idxA, idxB) => {
+              const sim = simRef.current;
+              if (!sim || sim.playerSlots.length <= 1) return;
+              const nextSlots = swapPlayerInputDevices(sim.playerSlots, idxA, idxB);
+              sim.playerSlots = nextSlots;
+              splitInputsRef.current = [{ ...IDLE_INPUT }, { ...IDLE_INPUT }];
+              inputRef.current = { ...IDLE_INPUT };
+              setLiveMpSlots(nextSlots);
+              const nextCfg = { ...mpConfigRef.current, slots: nextSlots };
+              mpConfigRef.current = nextCfg;
+              setMpConfig(nextCfg);
+            }}
+            musicVolume={musicVolume}
+            sfxVolume={sfxVolume}
+            onChangeMusicVolume={handleChangeMusicVolume}
+            onChangeSfxVolume={handleChangeSfxVolume}
+            onTestSfx={() => {
+              audioEngine.init();
+              audioEngine.shard(true);
+            }}
+            worldMapContext={
+              (playKind === 'world' || playKind === 'world_playtest') && worldSave
+                ? { world: activeWorld, save: worldSave, minimapCanvasRef, onOpenMap: () => setWorldMapOpen(true) }
+                : null
+            }
+            showMinimap={userSettings.minimap}
+            assistActive={isAssistActive(userSettings.assist)}
+            speedrunTimer={{
+              mode: userSettings.speedrunTimer,
+              chapterTime,
+              chapterIndex: curChapter?.index ?? null,
+            }}
+            onToggleMute={handleToggleMute}
+            onRestart={handleRestart}
+            onPause={() => {
+              flushCampaignSave();
+              setLiveMpSlots(simRef.current ? simRef.current.playerSlots.map((s) => ({ ...s })) : []);
+              setMode('paused');
+            }}
+            onResume={() => setMode('playing')}
+            onOpenOptions={() => setOptionsOpen(true)}
+            onReturnTitle={handleReturnTitle}
+            onReturnEditor={handleReturnEditor}
+            onEditSector={() => {
+              flushCampaignSave();
+              if (playKind === 'world' || playKind === 'world_playtest') {
+                const curId = simRef.current?.currentRegionId;
+                const curRoom = activeWorld.rooms.find((r) => r.level.id === curId) ?? activeWorld.rooms[0];
+                setEditorWorldMode(true);
+                setEditorInitialTab('room');
+                setEditorLevel(cloneLevel(curRoom ? curRoom.level : activeLevelRef.current));
+                setMode('editor');
+              } else {
+                const latest = simRef.current?.level ?? activeLevelRef.current;
+                handleOpenEditorWith(latest);
+              }
+            }}
+            onNextLevel={handleNextLevel}
+            onTogglePipeline={handleTogglePipeline}
+          />
+        );
+      })()}
+
+      {mode === 'gameover' && raceSummary && (
+        <RaceSummaryModal
+          chapterIndex={raceSummary.chapterIndex}
+          elapsedTime={raceSummary.elapsedTime}
+          players={raceSummary.players}
+          bestTime={raceSummary.bestTime}
+          newBest={raceSummary.newBest}
+          onRematch={() => launchMultiplayerSession(mpConfig)}
+          onChangePlayers={() => {
+            setRaceSummary(null);
+            setMode('title');
+            setMpLobbyOpen(true);
+          }}
+          onReturnTitle={() => {
+            setRaceSummary(null);
+            handleReturnTitle();
+          }}
+        />
+      )}
+
+      {mode === 'gameover' && campaignEndingOpen && (() => {
+        const save = worldSave ?? loadMetroidvaniaSave(activeWorld.id);
+        const chapterList = summarizeChapters(activeWorld, save, loadChapterRecords());
+        const totalShards = chapterList.reduce((acc, c) => acc + c.shards, 0);
+        const totalShardsMax = shardTotal(activeWorld, null);
+        const finalIndex = chapterList.length;
+        return (
+          <EndingCreditsModal
+            totalTime={save?.elapsedTime ?? hud.elapsedTime}
+            totalDeaths={save?.deaths ?? hud.deaths}
+            totalShards={totalShards}
+            totalShardsMax={totalShardsMax}
+            assistUsed={isAssistActive(userSettings.assist)}
+            chapters={chapterList}
+            onReplayFinale={() => {
+              setCampaignEndingOpen(false);
+              handlePickChapter(finalIndex);
+            }}
+            onOpenChapters={() => {
+              setCampaignEndingOpen(false);
+              setMode('title');
+              setChapterSelectOpen(true);
+            }}
+            onReturnTitle={() => {
+              setCampaignEndingOpen(false);
+              setMode('title');
+            }}
+          />
+        );
+      })()}
+
+      {optionsOpen && (
+        <OptionsModal
+          settings={userSettings}
+          displaySettings={displaySettings}
           pipeline={pipeline}
-          cutsceneActive={Boolean(activeCutscene)}
           keyboardLayout={keyboardLayout}
           gamepadName={gamepadName}
-          padInfo={padInfo}
-          onChangeKeyboardLayout={handleToggleKeyboardLayout}
+          padFamily={padInfo?.family ?? 'xbox'}
+          masterVolume={masterVolume}
           musicVolume={musicVolume}
           sfxVolume={sfxVolume}
+          voiceVolume={voiceVolume}
+          muted={muted}
+          onUpdateSettings={handleUpdateUserSettings}
+          onUpdateDisplay={handleUpdateDisplaySettings}
+          onTogglePipeline={handleTogglePipeline}
+          onChangeKeyboardLayout={handleToggleKeyboardLayout}
+          onChangeMasterVolume={handleChangeMasterVolume}
           onChangeMusicVolume={handleChangeMusicVolume}
           onChangeSfxVolume={handleChangeSfxVolume}
+          onChangeVoiceVolume={handleChangeVoiceVolume}
+          onToggleMute={handleToggleMute}
           onTestSfx={() => {
             audioEngine.init();
             audioEngine.shard(true);
           }}
-          worldMapContext={
-            (playKind === 'world' || playKind === 'world_playtest') && worldSave
-              ? { world: activeWorld, save: worldSave, minimapCanvasRef, onOpenMap: () => setWorldMapOpen(true) }
-              : null
-          }
-          onToggleMute={handleToggleMute}
-          onRestart={handleRestart}
-          onPause={() => {
-            flushCampaignSave();
-            setMode('paused');
-          }}
-          onResume={() => setMode('playing')}
-          onReturnTitle={handleReturnTitle}
-          onReturnEditor={handleReturnEditor}
-          onEditSector={() => {
-            flushCampaignSave();
-            if (playKind === 'world' || playKind === 'world_playtest') {
-              const curId = simRef.current?.currentRegionId;
-              const curRoom = activeWorld.rooms.find((r) => r.level.id === curId) ?? activeWorld.rooms[0];
-              setEditorWorldMode(true);
-              setEditorInitialTab('room');
-              setEditorLevel(cloneLevel(curRoom ? curRoom.level : activeLevelRef.current));
-              setMode('editor');
-            } else {
-              const latest = simRef.current?.level ?? activeLevelRef.current;
-              handleOpenEditorWith(latest);
-            }
-          }}
-          onNextLevel={handleNextLevel}
-          onTogglePipeline={handleTogglePipeline}
+          onResetControls={handleResetControls}
+          onClose={() => setOptionsOpen(false)}
         />
       )}
 
@@ -1575,6 +2665,10 @@ export default function App() {
           onSaveWorld={handleSaveWorldData}
           onUpdateWorkingWorld={(w) => setActiveWorld(w)}
           onPlayWorldFromRoom={handlePlayWorldFromRoom}
+          onPlaySharedWorld={handlePlaySharedWorld}
+          onImportSharedWorld={handleImportWorldToEditor}
+          keyboardLayout={keyboardLayout}
+          initialMpConfig={mpConfig}
           campaignMode={editorWorldMode && activeWorld.id === PROTOCOL_WORLD_ID}
           onRestoreRoom={(roomId) => {
             discardRoomEdit(PROTOCOL_WORLD_ID, roomId);
@@ -1604,6 +2698,75 @@ export default function App() {
           }}
           onDeleteCustomLevel={handleDeleteCustomLevel}
         />
+      )}
+      {mode === 'playing' && onlineRoom?.status === 'playing' && (
+        <div
+          data-testid="online-room-chip"
+          className="fixed bottom-4 left-4 z-40 flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#091128]/90 border border-[#57d2ff]/60 shadow-[0_8px_24px_rgba(2,5,16,0.75)] backdrop-blur-sm pointer-events-auto"
+        >
+          <span className="text-[11px] font-mono-tabular font-bold tracking-widest text-[#57d2ff]">
+            {onlineRoom.code}
+          </span>
+          <span className="text-[10px] font-mono-tabular text-[#c2d2f4]">
+            {onlineRoom.players.filter((p) => p.connected).length}/8
+          </span>
+          <div className="flex items-center gap-1 pl-1 border-l border-[#25305c]">
+            {(['👋', '⚡', '🎉'] as const).map((emote) => (
+              <button
+                key={emote}
+                type="button"
+                onClick={() => onlineClient.sendGameEvent({ kind: 'emote', emote })}
+                aria-label={`Emote ${emote}`}
+                className="w-6 h-6 rounded hover:bg-[#1a2752] text-xs leading-none flex items-center justify-center cursor-pointer"
+              >
+                {emote}
+              </button>
+            ))}
+          </div>
+          {onlineRoom.players.find((p) => p.id === onlineSelfId)?.isHost ? (
+            <button
+              type="button"
+              onClick={() => onlineClient.returnToLobby()}
+              className="ml-1 px-2 py-0.5 rounded bg-[#141e40] border border-[#3e4c8a] text-[10px] font-mono-tabular text-[#8affc8] hover:border-[#8affc8] cursor-pointer"
+            >
+              {lang === 'fr' ? 'Salon' : 'Lobby'}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                onlineClient.leaveRoom();
+                handleReturnTitle();
+              }}
+              className="ml-1 px-2 py-0.5 rounded bg-[#231426] border border-[#5c2b44] text-[10px] font-mono-tabular text-[#f472b6] hover:border-[#ff4b6e] cursor-pointer"
+            >
+              {lang === 'fr' ? 'Quitter' : 'Leave'}
+            </button>
+          )}
+        </div>
+      )}
+      {unlockedAchievement && (
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="achievement-toast"
+          className="fixed bottom-5 right-5 z-[60] flex items-center gap-3 px-4 py-3 rounded-xl bg-[#091128]/95 border border-[#8affc8]/75 shadow-[0_12px_36px_rgba(2,5,16,0.9)] pointer-events-none animate-gp-toast-in"
+        >
+          <span className="w-8 h-8 rounded-lg bg-[#8affc8]/15 border border-[#8affc8]/60 flex items-center justify-center text-[#8affc8] font-display font-bold text-sm">
+            ★
+          </span>
+          <div className="text-left">
+            <div className="text-[10px] font-mono-tabular uppercase tracking-[0.2em] text-[#8affc8]">
+              {lang === 'fr' ? 'Succès débloqué' : 'Achievement Unlocked'}
+            </div>
+            <div className="text-sm font-display font-bold text-white">
+              {unlockedAchievement.title[lang]}
+            </div>
+            <div className="text-[11px] text-[#9eb1dc]">
+              {unlockedAchievement.description[lang]}
+            </div>
+          </div>
+        </div>
       )}
     </main>
   );

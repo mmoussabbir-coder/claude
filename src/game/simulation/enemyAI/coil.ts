@@ -5,7 +5,7 @@ import { TILE_SIZE } from '../../types';
 import type { GameSimulation, EnemyEntity } from '../../simulation';
 
 export function updateCoil(this: GameSimulation, e: EnemyEntity, dt: number, isAlerted: boolean): boolean {
-  const p = this.player;
+  const p = this.nearestLivingPlayer(e.x, e.y);
   // Unit W-15: Serpentine Harpoon — 2x Detection (700px) · 0.40s Track + 0.36s HARD LOCK · 1160px/s Wall-Only Strike!
   const dx = p.x - e.x;
   const dy = p.y - e.y;
@@ -143,7 +143,7 @@ export function updateCoil(this: GameSimulation, e: EnemyEntity, dt: number, isA
 
     if (struckPlayerNonDash) {
       // Coil caught the player! Deal damage and glide back to active cleanly
-      this.damagePlayer(false);
+      this.damagePlayer(false, p);
       p.vx += Math.cos(e.strikeAngle) * 320;
       p.vy = -210 * p.gravDir;
       e.state = 'active';

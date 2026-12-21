@@ -1,8 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Volume2, VolumeX, RotateCcw, Pause, ArrowLeft, Play, Wrench, SkipForward, Keyboard, Gamepad2 } from 'lucide-react';
+import { Volume2, VolumeX, RotateCcw, Pause, ArrowLeft, ArrowLeftRight, Play, Wrench, SkipForward, Keyboard, Gamepad2, SlidersHorizontal, Timer, Skull } from 'lucide-react';
 import { WorldMinimap } from './WorldMapModal';
-import { KeyboardLayout, padKeyCap, type GamepadScheme, type PadFamily } from '../game/controls';
-import { AppMode, HudSnapshot, MetroidvaniaSaveState, RenderPipelineFlags, WireType, WorldData } from '../game/types';
+import {
+  KeyboardLayout,
+  deviceKey,
+  listInputDeviceChoices,
+  padKeyCap,
+  type GamepadScheme,
+  type InputDeviceChoice,
+  type PadFamily,
+  type SoloInputMode,
+} from '../game/controls';
+import { AppMode, HudSnapshot, MetroidvaniaSaveState, PlayerSlotConfig, RenderPipelineFlags, WireType, WorldData } from '../game/types';
+import type { SpeedrunTimerMode } from '../game/settings';
 import { t, useLang } from '../game/i18n';
 import { abilityLabel } from '../game/abilityLabels';
 
@@ -14,6 +24,18 @@ function formatPlayTime(seconds: number): string {
   const s = total % 60;
   const mm = h > 0 ? String(m).padStart(2, '0') : String(m);
   return `${h > 0 ? `${h}:` : ''}${mm}:${String(s).padStart(2, '0')}`;
+}
+
+function formatSpeedrunTime(seconds: number): string {
+  const safe = Math.max(0, seconds);
+  const totalTenths = Math.floor(safe * 10);
+  const tenths = totalTenths % 10;
+  const totalSecs = Math.floor(totalTenths / 10);
+  const h = Math.floor(totalSecs / 3600);
+  const m = Math.floor((totalSecs % 3600) / 60);
+  const s = totalSecs % 60;
+  const mm = h > 0 ? String(m).padStart(2, '0') : String(m);
+  return `${h > 0 ? `${h}:` : ''}${mm}:${String(s).padStart(2, '0')}.${tenths}`;
 }
 
 interface GameHUDProps {
@@ -50,6 +72,20 @@ interface GameHUDProps {
   onEditSector: () => void;
   onNextLevel: () => void;
   onTogglePipeline: (key: keyof RenderPipelineFlags) => void;
+  onOpenOptions?: () => void;
+  showMinimap?: boolean;
+  assistActive?: boolean;
+  speedrunTimer?: {
+    mode: SpeedrunTimerMode;
+    chapterTime: number;
+    chapterIndex: number | null;
+  };
+  soloInputMode?: SoloInputMode;
+  onChangeSoloInputMode?: (next: SoloInputMode) => void;
+  connectedPadIndices?: number[];
+  mpSlots?: PlayerSlotConfig[];
+  onAssignPlayerDevice?: (slotIdx: number, target: InputDeviceChoice) => void;
+  onSwapPlayerDevices?: (idxA: number, idxB: number) => void;
 }
 
 /** Code-authored inline SVG vitality socket with full & hollow states */
@@ -163,7 +199,18 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onEditSector,
   onNextLevel,
   onTogglePipeline,
+  onOpenOptions,
+  showMinimap = true,
+  assistActive = false,
+  speedrunTimer,
+  soloInputMode = { kind: 'auto' },
+  onChangeSoloInputMode,
+  connectedPadIndices = [],
+  mpSlots = [],
+  onAssignPlayerDevice,
+  onSwapPlayerDevices,
 }) => {
+  const lang = useLang();
   const isVictory = mode === 'gameover' && hud.outcome === 'victory';
   const isDefeat = mode === 'gameover' && hud.outcome === 'defeat';
 
@@ -174,6 +221,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   const [keyPop, setKeyPop] = useState(false);
   const [healedIdx, setHealedIdx] = useState<number | null>(null);
   const [bossTrailHp, setBossTrailHp] = useState<number>(hud.boss?.hp ?? 0);
+  const [pauseTab, setPauseTab] = useState<'controls' | 'display'>('controls');
 
   const prevScoreRef = useRef(hud.score);
   const prevShardsRef = useRef(hud.shardsCollected);
@@ -273,196 +321,405 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       {/* TOP-LEFT PERIMETER CLUSTER: Vitality, Score, Shards & Abilities */}
       {!cutsceneActive && (
       <div className="fixed top-4 left-4 flex flex-col items-start gap-2 pointer-events-none">
-        <div className="flex items-center gap-5 px-4 py-2.5 rounded-lg bg-[#0b1024]/92 border border-[#3a4780] shadow-[0_8px_24px_rgba(3,5,14,0.72)]">
-          {hud.precision ? (
-            <>
-              {/* Precision worlds: no hull and no score, only deaths and time */}
-              <div className="flex flex-col" aria-label={t('hud.deathsAria', { n: hud.deaths })}>
-                <span className="text-[10px] font-mono-tabular uppercase tracking-widest text-[#8d9ec9]">{t('hud.deaths')}</span>
-                <span className="inline-block text-xl font-bold font-mono-tabular text-white leading-none hud-text-stroke">{hud.deaths}</span>
-              </div>
+        {hud.playerCount === 1 ? (
+          <>
+            <div className="flex items-center gap-5 px-4 py-2.5 rounded-lg bg-[#0b1024]/92 border border-[#3a4780] shadow-[0_8px_24px_rgba(3,5,14,0.72)]">
+              {hud.precision ? (
+                <>
+                  {/* Precision worlds: no hull and no score, only deaths and time */}
+                  <div className="flex flex-col" aria-label={t('hud.deathsAria', { n: hud.deaths })}>
+                    <span className="text-[10px] font-mono-tabular uppercase tracking-widest text-[#8d9ec9]">{t('hud.deaths')}</span>
+                    <span className="inline-block text-xl font-bold font-mono-tabular text-white leading-none hud-text-stroke">{hud.deaths}</span>
+                  </div>
+                  <div className="w-px h-8 bg-[#2a3463]" />
+                  <div className="flex flex-col" aria-label={t('hud.timeAria')}>
+                    <span className="text-[10px] font-mono-tabular uppercase tracking-widest text-[#8d9ec9]">{t('hud.time')}</span>
+                    <span className="inline-block text-xl font-bold font-mono-tabular text-white leading-none hud-text-stroke">{formatPlayTime(hud.elapsedTime)}</span>
+                  </div>
+                </>
+              ) : (
+                <>
+                  {/* Vitality sockets */}
+                  <div className="flex flex-col gap-0.5" aria-label={t('hud.hullAria', { hp: hud.hp, max: hud.maxHp })}>
+                    <span className="text-[10px] font-mono-tabular uppercase tracking-widest text-[#8d9ec9]">{t('hud.hull')}</span>
+                    <div className="flex items-center gap-1">
+                      {Array.from({ length: hud.maxHp }).map((_, i) => (
+                        <VitalitySocket
+                          key={i}
+                          filled={i < hud.hp}
+                          dangerPulse={hud.hp === 1 && i === 0}
+                          healPop={healedIdx === i}
+                        />
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="w-px h-8 bg-[#2a3463]" />
+
+                  {/* Score hero numeral */}
+                  <div className="flex flex-col">
+                    <span className="text-[10px] font-mono-tabular uppercase tracking-widest text-[#8d9ec9]">{t('hud.score')}</span>
+                    <span
+                      className={`inline-block text-xl font-bold font-mono-tabular text-white leading-none hud-text-stroke ${
+                        scorePop ? 'animate-gp-pop-bump text-[#8affc8]' : ''
+                      }`}
+                    >
+                      {String(displayScore).padStart(6, '0')}
+                    </span>
+                  </div>
+                </>
+              )}
+
               <div className="w-px h-8 bg-[#2a3463]" />
-              <div className="flex flex-col" aria-label={t('hud.timeAria')}>
-                <span className="text-[10px] font-mono-tabular uppercase tracking-widest text-[#8d9ec9]">{t('hud.time')}</span>
-                <span className="inline-block text-xl font-bold font-mono-tabular text-white leading-none hud-text-stroke">{formatPlayTime(hud.elapsedTime)}</span>
-              </div>
-            </>
-          ) : (
-            <>
-              {/* Vitality sockets */}
-              <div className="flex flex-col gap-0.5" aria-label={t('hud.hullAria', { hp: hud.hp, max: hud.maxHp })}>
-                <span className="text-[10px] font-mono-tabular uppercase tracking-widest text-[#8d9ec9]">{t('hud.hull')}</span>
-                <div className="flex items-center gap-1">
-                  {Array.from({ length: hud.maxHp }).map((_, i) => (
-                    <VitalitySocket
-                      key={i}
-                      filled={i < hud.hp}
-                      dangerPulse={hud.hp === 1 && i === 0}
-                      healPop={healedIdx === i}
-                    />
-                  ))}
+
+              {/* Shards & Keys */}
+              <div className="flex items-center gap-4">
+                <div className="flex flex-col">
+                  <span className="text-[10px] font-mono-tabular uppercase tracking-widest text-[#8d9ec9]">{t('hud.shards')}</span>
+                  <span
+                    className={`inline-block text-base font-bold font-mono-tabular text-[#8affc8] leading-none ${
+                      shardPop ? 'animate-gp-pop-bump' : ''
+                    }`}
+                  >
+                    {hud.shardsCollected}/{hud.shardsTotal}
+                  </span>
                 </div>
+                {hud.keys > 0 && (
+                  <div className="flex flex-col">
+                    <span className="text-[10px] font-mono-tabular uppercase tracking-widest text-[#ffd166]">{t('hud.keys')}</span>
+                    <span
+                      className={`inline-block text-base font-bold font-mono-tabular text-[#ffd166] leading-none ${
+                        keyPop ? 'animate-gp-pop-bump' : ''
+                      }`}
+                    >
+                      {hud.keys}
+                    </span>
+                  </div>
+                )}
               </div>
+            </div>
 
-              <div className="w-px h-8 bg-[#2a3463]" />
-
-              {/* Score hero numeral */}
-              <div className="flex flex-col">
-                <span className="text-[10px] font-mono-tabular uppercase tracking-widest text-[#8d9ec9]">{t('hud.score')}</span>
+            {/* Active powers: one chip per ability, filled from the bottom by its charge */}
+            <div className="flex items-center gap-2.5 pl-1" role="group" aria-label={t('hud.powersAria')}>
+              <AbilityChip
+                label={hud.inZeroG ? t('hud.zeroG') : t('hud.gravity', { dir: hud.gravDir === 1 ? t('hud.gravityDown') : t('hud.gravityUp') })}
+                keyCap={padInfo ? padKeyCap(padInfo.family, padInfo.scheme, 'flip') : 'F'}
+                ready={hud.abilities.gravityFlip || hud.inZeroG}
+                active={hud.inZeroG || hud.gravDir === -1}
+                ratio={1}
+                accent={hud.inZeroG ? '#8affc8' : '#57d2ff'}
+                icon={
+                  <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
+                    {hud.inZeroG ? (
+                      <>
+                        <circle cx="10" cy="10" r="3.2" fill="currentColor" />
+                        <circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="3 2" />
+                      </>
+                    ) : hud.gravDir === 1 ? (
+                      <path d="M10 3v12m0 0l-4-4m4 4l4-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                    ) : (
+                      <path d="M10 17V5m0 0l-4 4m4-4l4 4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                    )}
+                  </svg>
+                }
+              />
+              {hud.abilities.dash && (
+                <AbilityChip
+                  label={t('hud.dash', { state: hud.dashReady ? t('common.ready') : `${hud.dashCooldown.toFixed(1)}s` })}
+                  keyCap={padInfo ? padKeyCap(padInfo.family, padInfo.scheme, 'dash') : 'SH'}
+                  ready={hud.dashReady}
+                  ratio={dashRatio}
+                  accent="#38f9d7"
+                  icon={
+                    <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
+                      <path d="M3 10h10m0 0l-3.5-3.5M13 10l-3.5 3.5M16 6v8" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  }
+                />
+              )}
+              {hud.abilities.freeze && (
+                <AbilityChip
+                  label={`Cryo [E] ${hud.freezeActive > 0 ? `${hud.freezeActive.toFixed(1)}s` : hud.freezeReady ? t('common.ready') : `${hud.freezeCooldown.toFixed(1)}s`}`}
+                  keyCap={padInfo ? padKeyCap(padInfo.family, padInfo.scheme, 'freeze') : 'E'}
+                  ready={hud.freezeReady}
+                  active={hud.freezeActive > 0}
+                  ratio={freezeRatio}
+                  accent="#8deaff"
+                  icon={
+                    <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
+                      <path d="M10 2v16M3 6l14 8M17 6L3 14" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+                    </svg>
+                  }
+                />
+              )}
+              {hud.abilities.slowTime && (
+                <AbilityChip
+                  label={`Slow [${slowKey}] ${hud.slowActive > 0 ? `${hud.slowActive.toFixed(1)}s` : hud.slowReady ? t('common.ready') : `${hud.slowCooldown.toFixed(1)}s`}`}
+                  keyCap={padInfo ? padKeyCap(padInfo.family, padInfo.scheme, 'slowTime') : slowKey}
+                  ready={hud.slowReady}
+                  active={hud.slowActive > 0}
+                  ratio={slowRatio}
+                  accent="#d8b4fe"
+                  icon={
+                    <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
+                      <path d="M5 3h10M5 17h10M6 3c0 4 4 5 4 7s-4 3-4 7M14 3c0 4-4 5-4 7s4 3 4 7" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                    </svg>
+                  }
+                />
+              )}
+              {hud.abilities.magnet && (
+                <AbilityChip
+                  label={`Magnet [X/V] ${hud.magnetMode === 'attract' ? '+' : hud.magnetMode === 'repel' ? '−' : t('common.ready')}`}
+                  keyCap="X"
+                  ready
+                  active={hud.magnetMode !== 'off'}
+                  ratio={1}
+                  accent={hud.magnetMode === 'repel' ? '#f472b6' : '#8deaff'}
+                  icon={
+                    <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
+                      <path d="M5 5v5a5 5 0 0 0 10 0V5M4 5h3M13 5h3" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                    </svg>
+                  }
+                />
+              )}
+              {hud.abilities.doubleJump && (
+                <AbilityChip
+                  label={`2x ${hud.airJumpReady ? t('common.ready') : '—'}`}
+                  keyCap="2x"
+                  ready={hud.airJumpReady}
+                  ratio={hud.airJumpReady ? 1 : 0.15}
+                  accent="#a8f5d6"
+                  icon={
+                    <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
+                      <path d="M5 14l5-5 5 5M5 9l5-5 5 5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  }
+                />
+              )}
+              {hud.abilities.hacking && (
+                <AbilityChip
+                  label={`${t('hud.hack.link')} [H] ${hud.hackingActive ? `${hud.hackingBattery.toFixed(1)}s` : hud.hackingCooldown > 0 ? `${hud.hackingCooldown.toFixed(1)}s` : t('common.ready')}`}
+                  keyCap={padInfo ? padKeyCap(padInfo.family, padInfo.scheme, 'hack') : 'H'}
+                  ready={hud.hackingCooldown <= 0}
+                  active={hud.hackingActive || hud.hackingReady}
+                  ratio={hackBarRatio}
+                  accent="#38f9d7"
+                  icon={
+                    <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
+                      <path d="M2.5 10s3-5 7.5-5 7.5 5 7.5 5-3 5-7.5 5-7.5-5-7.5-5z" fill="none" stroke="currentColor" strokeWidth="1.6" />
+                      <circle cx="10" cy="10" r="2.2" fill="currentColor" />
+                    </svg>
+                  }
+                />
+              )}
+            </div>
+          </>
+        ) : (
+          <>
+            {/* Balanced Multiplayer Top Bar: shared room metrics only (never P1-biased) */}
+            <div
+              className="flex flex-wrap items-center gap-3.5 px-3.5 py-2 rounded-lg bg-[#0b1024]/92 border border-[#3a4780] shadow-[0_8px_24px_rgba(3,5,14,0.72)]"
+              data-testid="mp-shared-bar"
+            >
+              {hud.mpMode === 'race' && (
+                <span className="px-2 py-0.5 rounded bg-[#2a1a42] border border-[#facc15]/80 text-[10px] font-mono-tabular font-bold uppercase tracking-wider text-[#facc15]">
+                  {t('mp.hudRoom', { n: hud.raceRoomNumber })}
+                </span>
+              )}
+              {hud.precision ? (
+                <div className="flex items-center gap-1.5" aria-label={t('hud.deathsAria', { n: hud.deaths })}>
+                  <Skull className="w-3.5 h-3.5 text-[#ff8db5]/90" aria-hidden="true" />
+                  <span className="text-[10px] font-mono-tabular uppercase tracking-wider text-[#8d9ec9]">{t('hud.deaths')}</span>
+                  <span className="text-sm font-bold font-mono-tabular text-white leading-none">{hud.deaths}</span>
+                </div>
+              ) : (
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[10px] font-mono-tabular uppercase tracking-wider text-[#8d9ec9]">{t('hud.score')}</span>
+                  <span
+                    className={`text-sm font-bold font-mono-tabular text-white leading-none ${
+                      scorePop ? 'animate-gp-pop-bump text-[#8affc8]' : ''
+                    }`}
+                  >
+                    {String(displayScore).padStart(6, '0')}
+                  </span>
+                </div>
+              )}
+              <div className="w-px h-4 bg-[#2a3463]" />
+              <div className="flex items-center gap-1.5">
+                <span className="text-[10px] font-mono-tabular uppercase tracking-wider text-[#8d9ec9]">{t('hud.shards')}</span>
                 <span
-                  className={`inline-block text-xl font-bold font-mono-tabular text-white leading-none hud-text-stroke ${
-                    scorePop ? 'animate-gp-pop-bump text-[#8affc8]' : ''
+                  className={`text-sm font-bold font-mono-tabular text-[#8affc8] leading-none ${
+                    shardPop ? 'animate-gp-pop-bump' : ''
                   }`}
                 >
-                  {String(displayScore).padStart(6, '0')}
+                  {hud.shardsCollected}/{hud.shardsTotal}
                 </span>
               </div>
-            </>
-          )}
+              {hud.keys > 0 && (
+                <>
+                  <div className="w-px h-4 bg-[#2a3463]" />
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[10px] font-mono-tabular uppercase tracking-wider text-[#ffd166]">{t('hud.keys')}</span>
+                    <span className={`text-sm font-bold font-mono-tabular text-[#ffd166] leading-none ${keyPop ? 'animate-gp-pop-bump' : ''}`}>
+                      {hud.keys}
+                    </span>
+                  </div>
+                </>
+              )}
+              <div className="w-px h-4 bg-[#2a3463]" />
+              <div className="flex items-center gap-1.5" aria-label={t('hud.timeAria')}>
+                <Timer className="w-3.5 h-3.5 text-[#8ab4e8]" aria-hidden="true" />
+                <span className="text-sm font-bold font-mono-tabular text-white leading-none">{formatPlayTime(hud.elapsedTime)}</span>
+              </div>
+            </div>
 
-          <div className="w-px h-8 bg-[#2a3463]" />
+            {/* Equal-weight P1..P8 Player Cards Grid: identical size and info for every player */}
+            <div
+              data-testid="mp-hud-strip"
+              className={`grid gap-1.5 max-w-[calc(100vw-240px)] ${
+                hud.playerCount === 2
+                  ? 'grid-cols-2'
+                  : hud.playerCount === 3 || hud.playerCount === 5 || hud.playerCount === 6
+                    ? 'grid-cols-3'
+                    : 'grid-cols-4'
+              }`}
+            >
+              {hud.playersHud.map((pl) => {
+                const lowHp = !hud.precision && pl.hp <= 1 && !pl.inBubble;
+                const safeMaxHp = Math.max(1, pl.maxHp || 1);
+                return (
+                  <div
+                    key={pl.index}
+                    data-testid={`mp-player-card-${pl.index}`}
+                    className={`relative overflow-hidden flex flex-col gap-1 px-2.5 py-1.5 rounded-md bg-[#0b1024]/92 border min-w-[124px] shadow-[0_4px_14px_rgba(3,5,14,0.62)] ${
+                      lowHp ? 'animate-pulse' : ''
+                    }`}
+                    style={{ borderColor: lowHp ? '#ff3e7f' : `${pl.colorHex}cc` }}
+                  >
+                    <div
+                      className="absolute inset-x-0 top-0 h-[2px]"
+                      style={{ backgroundColor: pl.colorHex }}
+                      aria-hidden="true"
+                    />
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className="px-1.5 py-[1px] rounded text-[10px] font-mono-tabular font-bold leading-tight text-[#07131e]"
+                          style={{ backgroundColor: pl.colorHex }}
+                        >
+                          P{pl.index + 1}
+                        </span>
+                        {pl.inBubble ? (
+                          <span className="text-[9px] font-mono-tabular font-bold uppercase text-[#a5f3fc]">
+                            {t('mp.hudBubble')}
+                          </span>
+                        ) : pl.isHacked ? (
+                          <span className="text-[9px] font-mono-tabular font-bold uppercase text-[#38f9d7]">
+                            HACK
+                          </span>
+                        ) : hud.mpMode === 'race' ? (
+                          <span className="text-[9px] font-mono-tabular font-bold text-[#facc15]">
+                            {t('mp.hudWins', { n: pl.raceRoomWins })}
+                          </span>
+                        ) : null}
+                      </div>
+                      <span
+                        className="inline-flex items-center gap-0.5 text-[10px] font-mono-tabular font-bold text-[#9fb2de]"
+                        data-testid={`mp-player-deaths-${pl.index}`}
+                        aria-label={`P${pl.index + 1} ${t('hud.deathsAria', { n: pl.deaths ?? 0 })}`}
+                        title={t('hud.deathsAria', { n: pl.deaths ?? 0 })}
+                      >
+                        <Skull className="w-2.5 h-2.5 text-[#ff8db5]/85" aria-hidden="true" />
+                        {pl.deaths ?? 0}
+                      </span>
+                    </div>
 
-          {/* Shards & Keys */}
-          <div className="flex items-center gap-4">
-            <div className="flex flex-col">
-              <span className="text-[10px] font-mono-tabular uppercase tracking-widest text-[#8d9ec9]">{t('hud.shards')}</span>
+                    {/* Equal vitality / charge bar + dash readiness */}
+                    <div className="flex items-center gap-2">
+                      {hud.precision ? (
+                        <span className="text-[10px] font-mono-tabular font-bold text-[#c7d6f7] flex-1">
+                          {hud.abilities.gravityFlip ? `G${pl.gravCharge}` : '—'}
+                        </span>
+                      ) : (
+                        <div
+                          className="flex-1 flex items-center gap-[2px]"
+                          aria-label={`P${pl.index + 1} ${t('hud.hullAria', { hp: pl.hp, max: pl.maxHp })}`}
+                        >
+                          {Array.from({ length: safeMaxHp }).map((_, seg) => (
+                            <span
+                              key={seg}
+                              className="h-2 flex-1 rounded-[2px] transition-colors"
+                              style={{
+                                backgroundColor:
+                                  seg < pl.hp
+                                    ? lowHp
+                                      ? '#ff3e7f'
+                                      : pl.colorHex
+                                    : 'rgba(148, 163, 184, 0.2)',
+                              }}
+                            />
+                          ))}
+                        </div>
+                      )}
+                      {hud.abilities.dash && (
+                        <span
+                          className={`w-2.5 h-2.5 rounded-full border shrink-0 transition-opacity ${
+                            pl.dashReady ? 'opacity-100' : 'opacity-25'
+                          }`}
+                          style={{
+                            backgroundColor: pl.dashReady ? '#38f9d7' : 'transparent',
+                            borderColor: '#38f9d7',
+                          }}
+                          title="Dash"
+                        />
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        )}
+
+        {(assistActive ||
+          (speedrunTimer && speedrunTimer.mode !== 'off') ||
+          (hud.playerCount === 1 && hud.ghostTimeDiff !== null)) && (
+          <div className="flex flex-wrap items-center gap-2 pl-1">
+            {assistActive && (
+              <span className="px-2 py-0.5 rounded bg-[#2d2108]/95 border border-[#ffd166]/80 text-[10px] font-mono-tabular font-bold tracking-widest uppercase text-[#ffd166]">
+                {t('hud.assist')}
+              </span>
+            )}
+            {speedrunTimer && speedrunTimer.mode !== 'off' && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-[#090f24]/92 border border-[#57d2ff]/60 text-xs font-mono-tabular font-bold text-[#e6f6ff]">
+                <Timer className="w-3 h-3 text-[#57d2ff]" />
+                <span className="text-[10px] text-[#8ab4e8] uppercase">
+                  {speedrunTimer.mode === 'chapter' && speedrunTimer.chapterIndex
+                    ? t('hud.speedrunChap', { n: speedrunTimer.chapterIndex })
+                    : t('hud.speedrunFull')}
+                </span>
+                <span>
+                  {formatSpeedrunTime(
+                    speedrunTimer.mode === 'chapter' ? speedrunTimer.chapterTime : hud.elapsedTime
+                  )}
+                </span>
+              </span>
+            )}
+            {hud.playerCount === 1 && hud.ghostTimeDiff !== null && (
               <span
-                className={`inline-block text-base font-bold font-mono-tabular text-[#8affc8] leading-none ${
-                  shardPop ? 'animate-gp-pop-bump' : ''
+                className={`px-2 py-0.5 rounded bg-[#090f24]/92 border text-[11px] font-mono-tabular font-bold ${
+                  hud.ghostTimeDiff <= 0
+                    ? 'border-[#8affc8]/70 text-[#8affc8]'
+                    : 'border-[#ff8a5c]/70 text-[#ff8a5c]'
                 }`}
               >
-                {hud.shardsCollected}/{hud.shardsTotal}
+                {t(hud.ghostTimeDiff <= 0 ? 'ghost.ahead' : 'ghost.behind', {
+                  sec: Math.abs(hud.ghostTimeDiff).toFixed(1),
+                })}
               </span>
-            </div>
-            {hud.keys > 0 && (
-              <div className="flex flex-col">
-                <span className="text-[10px] font-mono-tabular uppercase tracking-widest text-[#ffd166]">{t('hud.keys')}</span>
-                <span
-                  className={`inline-block text-base font-bold font-mono-tabular text-[#ffd166] leading-none ${
-                    keyPop ? 'animate-gp-pop-bump' : ''
-                  }`}
-                >
-                  {hud.keys}
-                </span>
-              </div>
             )}
           </div>
-        </div>
-
-        {/* Active powers: one chip per ability, filled from the bottom by its charge */}
-        <div className="flex items-center gap-2.5 pl-1" role="group" aria-label={t('hud.powersAria')}>
-          <AbilityChip
-            label={hud.inZeroG ? t('hud.zeroG') : t('hud.gravity', { dir: hud.gravDir === 1 ? t('hud.gravityDown') : t('hud.gravityUp') })}
-            keyCap={padInfo ? padKeyCap(padInfo.family, padInfo.scheme, 'flip') : 'F'}
-            ready={hud.abilities.gravityFlip || hud.inZeroG}
-            active={hud.inZeroG || hud.gravDir === -1}
-            ratio={1}
-            accent={hud.inZeroG ? '#8affc8' : '#57d2ff'}
-            icon={
-              <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
-                {hud.inZeroG ? (
-                  <>
-                    <circle cx="10" cy="10" r="3.2" fill="currentColor" />
-                    <circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="3 2" />
-                  </>
-                ) : hud.gravDir === 1 ? (
-                  <path d="M10 3v12m0 0l-4-4m4 4l4-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                ) : (
-                  <path d="M10 17V5m0 0l-4 4m4-4l4 4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                )}
-              </svg>
-            }
-          />
-          {hud.abilities.dash && (
-            <AbilityChip
-              label={t('hud.dash', { state: hud.dashReady ? t('common.ready') : `${hud.dashCooldown.toFixed(1)}s` })}
-              keyCap={padInfo ? padKeyCap(padInfo.family, padInfo.scheme, 'dash') : 'SH'}
-              ready={hud.dashReady}
-              ratio={dashRatio}
-              accent="#38f9d7"
-              icon={
-                <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
-                  <path d="M3 10h10m0 0l-3.5-3.5M13 10l-3.5 3.5M16 6v8" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              }
-            />
-          )}
-          {hud.abilities.freeze && (
-            <AbilityChip
-              label={`Cryo [E] ${hud.freezeActive > 0 ? `${hud.freezeActive.toFixed(1)}s` : hud.freezeReady ? t('common.ready') : `${hud.freezeCooldown.toFixed(1)}s`}`}
-              keyCap={padInfo ? padKeyCap(padInfo.family, padInfo.scheme, 'freeze') : 'E'}
-              ready={hud.freezeReady}
-              active={hud.freezeActive > 0}
-              ratio={freezeRatio}
-              accent="#8deaff"
-              icon={
-                <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
-                  <path d="M10 2v16M3 6l14 8M17 6L3 14" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-                </svg>
-              }
-            />
-          )}
-          {hud.abilities.slowTime && (
-            <AbilityChip
-              label={`Slow [${slowKey}] ${hud.slowActive > 0 ? `${hud.slowActive.toFixed(1)}s` : hud.slowReady ? t('common.ready') : `${hud.slowCooldown.toFixed(1)}s`}`}
-              keyCap={padInfo ? padKeyCap(padInfo.family, padInfo.scheme, 'slowTime') : slowKey}
-              ready={hud.slowReady}
-              active={hud.slowActive > 0}
-              ratio={slowRatio}
-              accent="#d8b4fe"
-              icon={
-                <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
-                  <path d="M5 3h10M5 17h10M6 3c0 4 4 5 4 7s-4 3-4 7M14 3c0 4-4 5-4 7s4 3 4 7" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-                </svg>
-              }
-            />
-          )}
-          {hud.abilities.magnet && (
-            <AbilityChip
-              label={`Magnet [X/V] ${hud.magnetMode === 'attract' ? '+' : hud.magnetMode === 'repel' ? '−' : t('common.ready')}`}
-              keyCap="X"
-              ready
-              active={hud.magnetMode !== 'off'}
-              ratio={1}
-              accent={hud.magnetMode === 'repel' ? '#f472b6' : '#8deaff'}
-              icon={
-                <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
-                  <path d="M5 5v5a5 5 0 0 0 10 0V5M4 5h3M13 5h3" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-                </svg>
-              }
-            />
-          )}
-          {hud.abilities.doubleJump && (
-            <AbilityChip
-              label={`2x ${hud.airJumpReady ? t('common.ready') : '—'}`}
-              keyCap="2x"
-              ready={hud.airJumpReady}
-              ratio={hud.airJumpReady ? 1 : 0.15}
-              accent="#a8f5d6"
-              icon={
-                <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
-                  <path d="M5 14l5-5 5 5M5 9l5-5 5 5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              }
-            />
-          )}
-          {hud.abilities.hacking && (
-            <AbilityChip
-              label={`${t('hud.hack.link')} [H] ${hud.hackingActive ? `${hud.hackingBattery.toFixed(1)}s` : hud.hackingCooldown > 0 ? `${hud.hackingCooldown.toFixed(1)}s` : t('common.ready')}`}
-              keyCap={padInfo ? padKeyCap(padInfo.family, padInfo.scheme, 'hack') : 'H'}
-              ready={hud.hackingCooldown <= 0}
-              active={hud.hackingActive || hud.hackingReady}
-              ratio={hackBarRatio}
-              accent="#38f9d7"
-              icon={
-                <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
-                  <path d="M2.5 10s3-5 7.5-5 7.5 5 7.5 5-3 5-7.5 5-7.5-5-7.5-5z" fill="none" stroke="currentColor" strokeWidth="1.6" />
-                  <circle cx="10" cy="10" r="2.2" fill="currentColor" />
-                </svg>
-              }
-            />
-          )}
-        </div>
+        )}
       </div>
       )}
       {/* TOP-RIGHT COMPACT UTILITY ICON BUTTONS */}
@@ -528,7 +785,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       )}
 
       {/* METROIDVANIA LIVE MINIMAP (top-right below utility buttons) */}
-      {mode === 'playing' && !cutsceneActive && worldMapContext && (
+      {mode === 'playing' && !cutsceneActive && showMinimap && worldMapContext && (
         <div className="fixed top-16 right-4 pointer-events-none">
           <WorldMinimap
             world={worldMapContext.world}
@@ -740,159 +997,370 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         </div>
       )}
 
-      {/* PAUSE MODAL */}
+      {/* PAUSE MODAL — sleek compact tabbed dialog */}
       {mode === 'paused' && (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#060916]/82 p-4 pointer-events-auto animate-gp-backdrop-in">
           <div
             role="dialog"
             aria-modal="true"
             aria-label={t('pause.aria')}
-            className="w-full max-w-md max-h-[92vh] overflow-y-auto gp-scroll rounded-xl bg-[#0e142d] border border-[#4b59a5] p-6 shadow-[0_24px_64px_rgba(2,4,12,0.85)] animate-gp-modal-in"
+            className="w-full max-w-md max-h-[92vh] flex flex-col overflow-hidden rounded-xl bg-[#0c1228] border border-[#3e4f96]/85 shadow-[0_24px_64px_rgba(2,4,12,0.88)] animate-gp-modal-in"
           >
-            <div className="text-xs font-mono-tabular text-[#8affc8] uppercase tracking-widest mb-1">
-              {hud.zoneName}
-            </div>
-            <h2 className="font-display text-2xl font-bold text-white tracking-wide mb-1">
-              {t('pause.title')}
-            </h2>
-            <p className="text-xs text-[#9cb0dc] mb-4 leading-relaxed">{hud.hint}</p>
-
-            {/* Controls: AZERTY / QWERTY Keyboard + Plug & Play Gamepad Mapping */}
-            <div className="mb-4 pt-3 border-t border-[#26305c]">
-              <div className="flex items-center justify-between gap-2 mb-2">
-                <span className="text-[11px] font-mono-tabular uppercase tracking-wider text-[#90a3d1] inline-flex items-center gap-1.5">
-                  <Keyboard className="w-3.5 h-3.5 text-[#8affc8]" /> {t('pause.keyboard')}
-                </span>
-                <div className="flex items-center gap-1 bg-[#090d1f] p-0.5 rounded-md border border-[#2a3463]">
-                  <button
-                    type="button"
-                    onClick={() => onChangeKeyboardLayout('azerty')}
-                    className={`px-2.5 py-0.5 rounded text-[11px] font-mono-tabular font-bold cursor-pointer ${
-                      keyboardLayout === 'azerty'
-                        ? 'bg-[#8affc8] text-[#07131e]'
-                        : 'text-[#8ea1cf] hover:text-white'
-                    }`}
-                  >
-                    AZERTY (ZQSD)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onChangeKeyboardLayout('qwerty')}
-                    className={`px-2.5 py-0.5 rounded text-[11px] font-mono-tabular font-bold cursor-pointer ${
-                      keyboardLayout === 'qwerty'
-                        ? 'bg-[#8affc8] text-[#07131e]'
-                        : 'text-[#8ea1cf] hover:text-white'
-                    }`}
-                  >
-                    QWERTY (WASD)
-                  </button>
-                </div>
-              </div>
-              <div className="p-2.5 rounded-lg bg-[#090d1f] border border-[#242e57] text-[10.5px] font-mono-tabular text-[#9db0dc] space-y-1">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 font-semibold text-white">
-                    <Gamepad2 className="w-3.5 h-3.5 text-[#38f9d7]" />
-                    {gamepadName ? gamepadName.split('(')[0].trim() : t('pause.gamepadDefault')}
-                  </span>
-                  <span className={gamepadName ? 'text-[#38f9d7] font-bold' : 'text-[#6c7fae]'}>
-                    {gamepadName ? t('pause.gamepadOn') : t('pause.gamepadOff')}
-                  </span>
-                </div>
-                <div className="text-[#7c90be] leading-snug">
-                  {t(padInfo?.scheme === 'classic' ? 'pause.padMapClassic' : 'pause.padMap')}
-                </div>
-              </div>
-
-              {/* Mix Audio: Sliders Musique & SFX */}
-              <div className="grid grid-cols-2 gap-2.5 mt-2.5 p-2.5 rounded-lg bg-[#090d1f] border border-[#242e57] text-[10.5px] font-mono-tabular">
-                <label className="flex flex-col gap-1 text-[#9db0dc]">
-                  <div className="flex items-center justify-between">
-                    <span>{t('pause.music')}</span>
-                    <span className="text-[#8affc8] font-bold">{Math.round(musicVolume * 100)}%</span>
+            {/* Header */}
+            <div className="px-6 pt-5 pb-3 border-b border-[#1f2952]">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-[10.5px] font-mono-tabular text-[#8affc8] uppercase tracking-[0.16em]">
+                    {hud.zoneName}
                   </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    value={Math.round(musicVolume * 100)}
-                    onChange={(e) => onChangeMusicVolume(Number(e.target.value) / 100)}
-                    aria-label={t('pause.musicAria')}
-                    className="w-full accent-[#8affc8] cursor-pointer"
-                  />
-                </label>
-                <label className="flex flex-col gap-1 text-[#9db0dc]">
-                  <div className="flex items-center justify-between">
-                    <span>{t('pause.sfx')}</span>
-                    <button
-                      type="button"
-                      onClick={onTestSfx}
-                      className="text-[#38f9d7] hover:text-white underline cursor-pointer"
-                      title={t('pause.testTitle')}
+                  <h2 className="font-display text-2xl font-bold text-white tracking-wide leading-tight">
+                    {t('pause.title')}
+                  </h2>
+                </div>
+                <div
+                  className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[#080c1d] border border-[#243060] shrink-0"
+                  role="tablist"
+                  aria-label={t('pause.aria')}
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={pauseTab === 'controls'}
+                    onClick={() => setPauseTab('controls')}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-display font-bold uppercase tracking-wider cursor-pointer transition-colors ${
+                      pauseTab === 'controls'
+                        ? 'bg-[#1a2854] text-[#8affc8]'
+                        : 'text-[#7f93c4] hover:text-white'
+                    }`}
+                  >
+                    {lang === 'fr' ? 'Contrôles' : 'Controls'}
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={pauseTab === 'display'}
+                    onClick={() => setPauseTab('display')}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-display font-bold uppercase tracking-wider cursor-pointer transition-colors ${
+                      pauseTab === 'display'
+                        ? 'bg-[#1a2854] text-[#8affc8]'
+                        : 'text-[#7f93c4] hover:text-white'
+                    }`}
+                  >
+                    Audio / FX
+                  </button>
+                </div>
+              </div>
+              {hud.hint && (
+                <p className="text-[11px] text-[#8da3d4] mt-1.5 leading-snug line-clamp-2">{hud.hint}</p>
+              )}
+            </div>
+
+            {/* Body */}
+            <div className="px-6 py-4 overflow-y-auto gp-scroll space-y-3">
+              {pauseTab === 'controls' ? (
+                <>
+                  {/* Compact Keyboard Layout + Gamepad status */}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-[11px] font-mono-tabular text-[#8da3d4]">
+                      <Gamepad2 className={`w-3.5 h-3.5 ${gamepadName ? 'text-[#38f9d7]' : 'text-[#5c6fa0]'}`} />
+                      <span className={gamepadName ? 'text-[#38f9d7] font-semibold' : 'text-[#7588b8]'}>
+                        {gamepadName ? gamepadName.split('(')[0].trim() : t('pause.gamepadOff')}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-0.5 bg-[#080c1d] p-0.5 rounded-md border border-[#243060]">
+                      <button
+                        type="button"
+                        onClick={() => onChangeKeyboardLayout('azerty')}
+                        className={`px-2 py-0.5 rounded text-[10.5px] font-mono-tabular font-bold cursor-pointer transition-colors ${
+                          keyboardLayout === 'azerty'
+                            ? 'bg-[#8affc8] text-[#07131e]'
+                            : 'text-[#8ea1cf] hover:text-white'
+                        }`}
+                      >
+                        AZERTY
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onChangeKeyboardLayout('qwerty')}
+                        className={`px-2 py-0.5 rounded text-[10.5px] font-mono-tabular font-bold cursor-pointer transition-colors ${
+                          keyboardLayout === 'qwerty'
+                            ? 'bg-[#8affc8] text-[#07131e]'
+                            : 'text-[#8ea1cf] hover:text-white'
+                        }`}
+                      >
+                        QWERTY
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Solo live input switcher */}
+                  {mpSlots.length <= 1 && onChangeSoloInputMode && (
+                    <div className="p-3 rounded-lg bg-[#080c1d] border border-[#1f2952] space-y-2">
+                      <div className="text-[10.5px] font-mono-tabular uppercase tracking-wider text-[#8fa3d4]">
+                        {t('pause.inputTitle')}
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          data-solo-input="auto"
+                          onClick={() => onChangeSoloInputMode({ kind: 'auto' })}
+                          className={`px-2.5 py-1 rounded-md text-[11px] font-mono-tabular font-bold border cursor-pointer transition-colors ${
+                            soloInputMode.kind === 'auto'
+                              ? 'bg-[#8affc8] border-[#8affc8] text-[#07131e]'
+                              : 'bg-[#101733] border-[#263260] text-[#a9bbe3] hover:border-[#8affc8]'
+                          }`}
+                        >
+                          Auto
+                        </button>
+                        <button
+                          type="button"
+                          data-solo-input="kbd"
+                          onClick={() => onChangeSoloInputMode({ kind: 'kbd' })}
+                          className={`px-2.5 py-1 rounded-md text-[11px] font-mono-tabular font-bold border cursor-pointer inline-flex items-center gap-1 transition-colors ${
+                            soloInputMode.kind === 'kbd'
+                              ? 'bg-[#57d2ff] border-[#57d2ff] text-[#07131e]'
+                              : 'bg-[#101733] border-[#263260] text-[#a9bbe3] hover:border-[#57d2ff]'
+                          }`}
+                        >
+                          <Keyboard className="w-3 h-3" /> {t('pause.inputKbd')}
+                        </button>
+                        {(connectedPadIndices.length > 0 ? connectedPadIndices : [0]).map((padIdx) => {
+                          const active = soloInputMode.kind === 'pad' && soloInputMode.padIndex === padIdx;
+                          const connected = connectedPadIndices.includes(padIdx);
+                          return (
+                            <button
+                              key={padIdx}
+                              type="button"
+                              data-solo-input={`pad:${padIdx}`}
+                              disabled={!connected && !active}
+                              onClick={() => onChangeSoloInputMode({ kind: 'pad', padIndex: padIdx })}
+                              className={`px-2.5 py-1 rounded-md text-[11px] font-mono-tabular font-bold border inline-flex items-center gap-1 transition-colors ${
+                                active
+                                  ? 'bg-[#38f9d7] border-[#38f9d7] text-[#07131e] cursor-pointer'
+                                  : connected
+                                    ? 'bg-[#101733] border-[#263260] text-[#a9bbe3] hover:border-[#38f9d7] cursor-pointer'
+                                    : 'bg-[#0b1024] border-[#1a2242] text-[#4c5d8d] cursor-not-allowed'
+                              }`}
+                            >
+                              <Gamepad2 className="w-3 h-3" /> Pad {padIdx + 1}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Multiplayer one-click player controllers + per-player deaths */}
+                  {mpSlots.length > 1 && onAssignPlayerDevice && (
+                    <div
+                      data-mp-controls="true"
+                      className="p-3 rounded-lg bg-[#080c1d] border border-[#243269] space-y-2.5"
                     >
-                      {Math.round(sfxVolume * 100)}% · {t('pause.test')}
-                    </button>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10.5px] font-mono-tabular uppercase tracking-wider text-[#8affc8] font-bold">
+                          {t('pause.mpControlsTitle')}
+                        </span>
+                        {onSwapPlayerDevices && mpSlots.length === 2 && (
+                          <button
+                            type="button"
+                            data-mp-swap="0-1"
+                            onClick={() => onSwapPlayerDevices(0, 1)}
+                            className="px-2 py-0.5 rounded bg-[#14224a] border border-[#4f6ac4] text-[10.5px] font-mono-tabular font-bold text-[#9be8ff] hover:border-[#8affc8] hover:text-white inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <ArrowLeftRight className="w-3 h-3" /> P1 ↔ P2
+                          </button>
+                        )}
+                      </div>
+                      <div className="space-y-2">
+                        {(() => {
+                          const choices = listInputDeviceChoices(mpSlots, connectedPadIndices);
+                          const moveHint = keyboardLayout === 'azerty' ? 'ZQSD' : 'WASD';
+                          const chipLabel = (c: InputDeviceChoice) =>
+                            c.kind === 'kbd_p1'
+                              ? moveHint
+                              : c.kind === 'kbd_p2'
+                                ? (lang === 'fr' ? 'Flèches' : 'Arrows')
+                                : `Pad ${c.padIndex + 1}`;
+                          return mpSlots.map((slot, idx) => {
+                            const pDeaths = hud.playersHud.find((p) => p.index === idx)?.deaths ?? 0;
+                            const activeKey = deviceKey(slot);
+                            return (
+                              <div key={idx} className="flex items-center gap-2">
+                                <span
+                                  className="w-8 py-0.5 text-center rounded text-[11px] font-mono-tabular font-bold text-[#07131e] shrink-0"
+                                  style={{ backgroundColor: slot.colorHex }}
+                                >
+                                  P{idx + 1}
+                                </span>
+                                <div className="flex flex-wrap items-center gap-1 flex-1 min-w-0">
+                                  {choices.map((c) => {
+                                    const k = deviceKey(c);
+                                    const selected = activeKey === k;
+                                    const ownerIdx = mpSlots.findIndex((s) => deviceKey(s) === k);
+                                    return (
+                                      <button
+                                        key={k}
+                                        type="button"
+                                        data-mp-slot={idx}
+                                        data-mp-device={k}
+                                        onClick={() => onAssignPlayerDevice(idx, c)}
+                                        aria-pressed={selected}
+                                        title={
+                                          selected
+                                            ? chipLabel(c)
+                                            : ownerIdx >= 0
+                                              ? `${chipLabel(c)} (P${ownerIdx + 1} ↔ P${idx + 1})`
+                                              : chipLabel(c)
+                                        }
+                                        className={`px-2 py-1 rounded text-[10.5px] font-mono-tabular font-bold border inline-flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap ${
+                                          selected
+                                            ? 'text-[#07131e] border-transparent'
+                                            : 'bg-[#101733] border-[#263260] text-[#9cb0dc] hover:border-[#8affc8] hover:text-white'
+                                        }`}
+                                        style={selected ? { backgroundColor: slot.colorHex } : undefined}
+                                      >
+                                        {c.kind === 'pad' ? (
+                                          <Gamepad2 className="w-3 h-3" />
+                                        ) : (
+                                          <Keyboard className="w-3 h-3" />
+                                        )}
+                                        {chipLabel(c)}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                                <span
+                                  className="inline-flex items-center gap-0.5 text-[10.5px] font-mono-tabular text-[#9fb2de] shrink-0"
+                                  title={t('hud.deathsAria', { n: pDeaths })}
+                                >
+                                  <Skull className="w-3 h-3 text-[#ff8db5]/80" aria-hidden="true" />
+                                  {pDeaths}
+                                </span>
+                              </div>
+                            );
+                          });
+                        })()}
+                      </div>
+                      {onSwapPlayerDevices && mpSlots.length > 2 && (
+                        <div className="flex flex-wrap gap-1 pt-0.5">
+                          {mpSlots.slice(0, -1).map((_, idx) => (
+                            <button
+                              key={idx}
+                              type="button"
+                              data-mp-swap={`${idx}-${idx + 1}`}
+                              onClick={() => onSwapPlayerDevices(idx, idx + 1)}
+                              className="px-2 py-0.5 rounded bg-[#14224a] border border-[#384d8f] text-[10px] font-mono-tabular font-bold text-[#a8c5ff] hover:border-[#8affc8] hover:text-white inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <ArrowLeftRight className="w-2.5 h-2.5" /> P{idx + 1}↔P{idx + 2}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      <div className="text-[10px] text-[#7588b8] leading-snug">{t('pause.mpSwappedHint')}</div>
+                    </div>
+                  )}
+
+                  {gamepadName && (
+                    <div className="text-[10.5px] font-mono-tabular text-[#7588b8] leading-snug">
+                      {t(padInfo?.scheme === 'classic' ? 'pause.padMapClassic' : 'pause.padMap')}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <>
+                  {/* Audio sliders */}
+                  <div className="grid grid-cols-2 gap-3 p-3 rounded-lg bg-[#080c1d] border border-[#1f2952] text-[10.5px] font-mono-tabular">
+                    <label className="flex flex-col gap-1.5 text-[#9db0dc]">
+                      <div className="flex items-center justify-between">
+                        <span>{t('pause.music')}</span>
+                        <span className="text-[#8affc8] font-bold">{Math.round(musicVolume * 100)}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={Math.round(musicVolume * 100)}
+                        onChange={(e) => onChangeMusicVolume(Number(e.target.value) / 100)}
+                        aria-label={t('pause.musicAria')}
+                        className="w-full accent-[#8affc8] cursor-pointer"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1.5 text-[#9db0dc]">
+                      <div className="flex items-center justify-between">
+                        <span>{t('pause.sfx')}</span>
+                        <button
+                          type="button"
+                          onClick={onTestSfx}
+                          className="text-[#38f9d7] hover:text-white underline cursor-pointer"
+                          title={t('pause.testTitle')}
+                        >
+                          {Math.round(sfxVolume * 100)}% · {t('pause.test')}
+                        </button>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={200}
+                        step={5}
+                        value={Math.round(sfxVolume * 100)}
+                        onChange={(e) => onChangeSfxVolume(Number(e.target.value) / 100)}
+                        aria-label={t('pause.sfxAria')}
+                        className="w-full accent-[#38f9d7] cursor-pointer"
+                      />
+                    </label>
                   </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={200}
-                    step={5}
-                    value={Math.round(sfxVolume * 100)}
-                    onChange={(e) => onChangeSfxVolume(Number(e.target.value) / 100)}
-                    aria-label={t('pause.sfxAria')}
-                    className="w-full accent-[#38f9d7] cursor-pointer"
-                  />
-                </label>
-              </div>
+
+                  {/* Visual quality toggles */}
+                  <div>
+                    <div className="text-[10.5px] font-mono-tabular uppercase tracking-wider text-[#8fa3d4] mb-2">
+                      {t('pause.visualQuality')}
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {(
+                        [
+                          ['parallax', t('settings.gfx.parallax')],
+                          ['autoTile', t('settings.gfx.autoTile')],
+                          ['lightmap', t('settings.gfx.lightmap')],
+                          ['emissive', t('settings.gfx.emissive')],
+                          ['foreground', t('settings.gfx.foreground')],
+                          ['grayscale', t('settings.gfx.grayscale')],
+                        ] as Array<[keyof RenderPipelineFlags, string]>
+                      ).map(([k, label]) => (
+                        <button
+                          key={k}
+                          type="button"
+                          onClick={() => onTogglePipeline(k)}
+                          className={`px-2.5 py-1.5 rounded-md text-[10.5px] font-mono-tabular text-left border transition-colors cursor-pointer whitespace-nowrap truncate ${
+                            pipeline[k]
+                              ? 'bg-[#13243b] border-[#8affc8]/65 text-[#effff8]'
+                              : 'bg-[#0b1024] border-[#1f2952] text-[#6d80ad]'
+                          }`}
+                        >
+                          {pipeline[k] ? 'ON' : 'OFF'} · {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
 
-            {/* Options Graphiques */}
-            <div className="mb-5 pt-4 border-t border-[#26305c]">
-              <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-[#90a3d1] mb-2.5">
-                {t('pause.visualQuality')}
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                {(
-                  [
-                    ['parallax', t('settings.gfx.parallax')],
-                    ['autoTile', t('settings.gfx.autoTile')],
-                    ['lightmap', t('settings.gfx.lightmap')],
-                    ['emissive', t('settings.gfx.emissive')],
-                    ['foreground', t('settings.gfx.foreground')],
-                    ['grayscale', t('settings.gfx.grayscale')],
-                  ] as Array<[keyof RenderPipelineFlags, string]>
-                ).map(([k, label]) => (
-                  <button
-                    key={k}
-                    type="button"
-                    onClick={() => onTogglePipeline(k)}
-                    className={`px-2.5 py-1.5 rounded-md text-[11px] font-mono-tabular text-left border transition-colors cursor-pointer whitespace-nowrap truncate ${
-                      pipeline[k]
-                        ? 'bg-[#172840] border-[#8affc8]/70 text-[#effff8]'
-                        : 'bg-[#11162e] border-[#2a3463] text-[#7c8eb8]'
-                    }`}
-                  >
-                    {pipeline[k] ? 'ON' : 'OFF'} · {label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-2.5">
+            {/* Pinned footer actions */}
+            <div className="px-6 py-4 bg-[#080c1d] border-t border-[#1f2952] space-y-2">
               <button
                 type="button"
                 data-start="true"
                 onClick={onResume}
-                className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-lg bg-[#8affc8] text-[#07131e] font-display font-bold text-sm uppercase tracking-wider hover:bg-[#a6ffd6] cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-lg bg-[#8affc8] text-[#07131e] font-display font-bold text-sm uppercase tracking-wider hover:bg-[#a6ffd6] cursor-pointer transition-colors"
               >
                 <Play className="w-4 h-4 fill-current" />
                 {t('pause.resume')}
               </button>
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={onRestart}
-                  className="inline-flex items-center justify-center gap-2 py-2.5 rounded-lg bg-[#172044] border border-[#3e4c8a] text-white text-xs font-display font-semibold uppercase tracking-wider hover:border-[#8affc8] cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 py-2 rounded-lg bg-[#131b3a] border border-[#2d3b72] text-white text-xs font-display font-semibold uppercase tracking-wider hover:border-[#8affc8] cursor-pointer transition-colors"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   {t('pause.restart')}
@@ -900,22 +1368,36 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 <button
                   type="button"
                   onClick={isPlaytest ? onReturnEditor : onReturnTitle}
-                  className="inline-flex items-center justify-center gap-2 py-2.5 rounded-lg bg-[#141a36] border border-[#323e73] text-[#c5d4f5] text-xs font-display font-semibold uppercase tracking-wider hover:border-[#798ce0] hover:text-white cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 py-2 rounded-lg bg-[#101630] border border-[#263260] text-[#b8c9ee] text-xs font-display font-semibold uppercase tracking-wider hover:border-[#798ce0] hover:text-white cursor-pointer transition-colors"
                 >
                   {isPlaytest ? <Wrench className="w-3.5 h-3.5" /> : <ArrowLeft className="w-3.5 h-3.5" />}
                   {isPlaytest ? t('pause.editor') : t('pause.titleMenu')}
                 </button>
               </div>
-              {!isPlaytest && (
-                <button
-                  type="button"
-                  onClick={onEditSector}
-                  className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-lg bg-[#111936] border border-[#384682] text-[#8affc8] text-xs font-display font-semibold uppercase tracking-wider hover:bg-[#19264d] hover:border-[#8affc8] transition-colors cursor-pointer"
-                >
-                  <Wrench className="w-3.5 h-3.5" />
-                  {t('pause.editSector')}
-                </button>
-              )}
+              <div className="flex items-center justify-between gap-2 pt-1 text-[11px] font-display font-semibold uppercase tracking-wider">
+                {onOpenOptions ? (
+                  <button
+                    type="button"
+                    onClick={onOpenOptions}
+                    className="inline-flex items-center gap-1.5 text-[#8ea1cf] hover:text-white cursor-pointer transition-colors"
+                  >
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-[#8affc8]" />
+                    {t('pause.options')}
+                  </button>
+                ) : (
+                  <span />
+                )}
+                {!isPlaytest && (
+                  <button
+                    type="button"
+                    onClick={onEditSector}
+                    className="inline-flex items-center gap-1.5 text-[#8affc8]/85 hover:text-[#8affc8] cursor-pointer transition-colors"
+                  >
+                    <Wrench className="w-3.5 h-3.5" />
+                    {t('pause.editSector')}
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         </div>

@@ -58,6 +58,7 @@ export function getActiveActor(this: GameSimulation): { x: number; y: number; fa
 
 export function isEnemyHackable(this: GameSimulation, e: EnemyEntity): boolean {
   if (!e.alive || e.hackStunTimer > 0 || !this.isHackableKind(e.kind)) return false;
+  if (this.players.some((pl) => pl.hackedEnemyId === e.id)) return false;
   // Cross-ability synergy: Cryo Freeze [E] or Slow Time [Q] exposes all hackable units immediately!
   if (this.player.freezeTimer > 0 || this.player.slowTimer > 0) return true;
   switch (e.kind) {
@@ -157,7 +158,10 @@ export function getHackedUnitMeta(this: GameSimulation, kind: EnemyEntity['kind'
   }
 }
 
-export function triggerHack(this: GameSimulation, input?: InputState): void {
+export function triggerHack(this: GameSimulation, input?: InputState, playerIndex?: number): void {
+  if (playerIndex !== undefined && this.players[playerIndex]) {
+    return this.withPlayer(this.players[playerIndex], () => this.triggerHack(input));
+  }
   if (this.outcome !== 'none' || !this.level.abilities.hacking) return;
   if (this.hackedEnemyId !== null) {
     this.ejectHack('manual');
@@ -169,10 +173,15 @@ export function triggerHack(this: GameSimulation, input?: InputState): void {
   let best: EnemyEntity | null = null;
   let bestDist = 285;
   let blockedNear = false;
+  let takenNear = false;
   for (const e of this.enemies) {
     if (!e.alive || !this.isHackableKind(e.kind)) continue;
     const d = Math.hypot(e.x - p.x, e.y - p.y);
     if (d <= 285) {
+      if (this.players.some((pl) => pl.hackedEnemyId === e.id)) {
+        takenNear = true;
+        continue;
+      }
       if (this.isEnemyHackable(e)) {
         if (d < bestDist) {
           bestDist = d;
@@ -185,7 +194,9 @@ export function triggerHack(this: GameSimulation, input?: InputState): void {
   }
 
   if (!best) {
-    if (blockedNear) {
+    if (takenNear && !blockedNear) {
+      this.showToast('Unité déjà contrôlée par un autre joueur !');
+    } else if (blockedNear) {
       this.showToast('Signal verrouillé — Attendez la fenêtre CYAN (ou Cryo [E] / Slow [A/Q])');
     }
     return;
@@ -1126,7 +1137,7 @@ export function clipRayAgainstShieldBulwarks(this: GameSimulation,
   let hitShield: EnemyEntity | null = null;
   for (const s of this.enemies) {
     if (!s.alive || s.kind !== 'shield') continue;
-    if (s.id !== this.hackedEnemyId && s.shieldBulwarkTimer <= 0) continue;
+    if (!this.players.some((pl) => pl.hackedEnemyId === s.id) && s.shieldBulwarkTimer <= 0) continue;
     const sx = s.x + s.facing * 12;
     const sy = s.y;
     const proj = clamp(((sx - x1) * dx + (sy - y1) * dy) / lenSq, 0, 1);

@@ -14,11 +14,13 @@ import {
   PlacedEntity,
   StoryProp,
   TileType,
+  WireType,
   WorldData,
   WorldRoom,
   ZoneId,
 } from '../types';
 import { pick } from '../i18n';
+import { withReach } from '../reach';
 
 export interface AsciiRoomBase {
   id: string;
@@ -29,6 +31,10 @@ export interface AsciiRoomBase {
   abilities?: Partial<Record<1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9, AbilityKey>>;
   /** Extra entities that the map cannot express (moving platforms with custom paths…). */
   extra?: Omit<PlacedEntity, 'id'>[];
+  /** Optional orthogonal wire segments painted on the wiring overlay layer. */
+  wireRuns?: Array<{ c0: number; r0: number; c1: number; r1: number; t?: WireType }>;
+  /** Optional custom reach overrides (1..8 for Cryo Pistons, 1..12 for Wind Turbines). */
+  reaches?: Array<{ c: number; r: number; reach: number }>;
 }
 
 /** A room with an absolute world position. */
@@ -62,7 +68,11 @@ export const TILE_LEGEND: Record<string, { t: TileType; rot?: number }> = {
   L: { t: TileType.LASER_GATE, rot: 0 },
   '=': { t: TileType.LASER_GATE, rot: 1 },
   G: { t: TileType.GLASS },
-  K: { t: TileType.CRYO_PISTON },
+  K: { t: TileType.CRYO_PISTON, rot: 0 },
+  '}': { t: TileType.CRYO_PISTON, rot: 1 },
+  '!': { t: TileType.CRYO_PISTON, rot: 2 },
+  '{': { t: TileType.CRYO_PISTON, rot: 3 },
+  J: { t: TileType.KINETIC_MEM },
   '[': { t: TileType.CONVEY_L },
   ']': { t: TileType.CONVEY_R },
   U: { t: TileType.BUMPER, rot: 0 },
@@ -79,6 +89,9 @@ export const TILE_LEGEND: Record<string, { t: TileType; rot?: number }> = {
   Y: { t: TileType.SWITCH_B },
   Z: { t: TileType.SWITCH_TRIG },
   '%': { t: TileType.DREAM },
+  '|': { t: TileType.E_GATE, rot: 0 },
+  ':': { t: TileType.E_GATE, rot: 1 },
+  '_': { t: TileType.BRIDGE },
 };
 
 export const ENTITY_LEGEND: Record<string, { kind: EntityKind; rotation?: 0 | 1 | 2 | 3 }> = {
@@ -165,6 +178,26 @@ export function compileAsciiRoom(room: AsciiRoom, zone: ZoneId): WorldRoom {
     }
   }
   for (const extra of room.extra ?? []) level.entities.push({ ...extra, id: `${room.id}_x${serial++}` } as PlacedEntity);
+  for (const run of room.wireRuns ?? []) {
+    const wt = run.t ?? WireType.CONDUIT;
+    const dc = run.c1 === run.c0 ? 0 : run.c1 > run.c0 ? 1 : -1;
+    const dr = run.r1 === run.r0 ? 0 : run.r1 > run.r0 ? 1 : -1;
+    let c = run.c0;
+    let r = run.r0;
+    for (;;) {
+      if (r >= 0 && r < rows && c >= 0 && c < cols) {
+        level.wires[r][c] = wt;
+      }
+      if (c === run.c1 && r === run.r1) break;
+      if (c !== run.c1) c += dc;
+      else if (r !== run.r1) r += dr;
+    }
+  }
+  for (const ov of room.reaches ?? []) {
+    if (ov.r >= 0 && ov.r < rows && ov.c >= 0 && ov.c < cols) {
+      level.rotations[ov.r][ov.c] = withReach(level.tiles[ov.r][ov.c], level.rotations[ov.r][ov.c], ov.reach);
+    }
+  }
   return { level, worldCol: room.x, worldRow: room.y };
 }
 

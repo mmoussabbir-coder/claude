@@ -6,7 +6,7 @@ import type { GameSimulation, EnemyEntity } from '../../simulation';
 import { clamp } from '../helpers';
 
 export function updatePendulum(this: GameSimulation, e: EnemyEntity, dt: number, _isAlerted: boolean): boolean {
-  const p = this.player;
+  const p = this.nearestLivingPlayer(e.x, e.y);
   const edt = dt;
   // UNIT V-18 · THE PENDULUM (Adaptive Ceiling-Rail Gravitational Scythe-Bob)
   const alerted = e.alertedTimer > 0;
@@ -256,7 +256,7 @@ export function updatePendulum(this: GameSimulation, e: EnemyEntity, dt: number,
     const rowW = Math.floor((w.y - 6) / TILE_SIZE);
     if (!w.hitPlayer && Math.abs(p.x - w.x) < 18 && Math.abs(p.y + p.h * 0.5 - w.y) < 22 && p.dashTimer <= 0 && this.hasLineOfSight(w.x, w.y - 12, p.x, p.y)) {
       w.hitPlayer = true;
-      this.damagePlayer(false);
+      this.damagePlayer(false, p);
     }
     if (traveled >= w.maxDist || this.isTileSolid(colW, rowW, false) || this.checkDynamicOrThinPointHit(w.x, w.y - 12, 2).hit) {
       e.pendShockwaves.splice(i, 1);
@@ -350,7 +350,7 @@ export function updatePendulum(this: GameSimulation, e: EnemyEntity, dt: number,
       this.spawnParticles(bobX, bobY, 16, '#f0abfc', 210, 0.34, 3.4, 30);
       this.showToast('BLINDÉ — Balancier repoussé ! Visez le noyau cyan au plafond !');
     } else if (this.hasLineOfSight(bobX, bobY, p.x, p.y)) {
-      this.damagePlayer(false);
+      this.damagePlayer(false, p);
     }
   }
   return true;

@@ -9,6 +9,7 @@
 
 import { ZONES, type ZoneId } from '../types';
 import { ENEMY_CALLS, enemyDeathCall, playPatch } from './sfxPatches';
+import { playEnemyCallStudio, playFormantVoice, playRingModVoice } from './enemyStudio';
 
 export type EnemyVoice = 'heavy' | 'curious' | 'nervous' | 'timid';
 
@@ -47,7 +48,7 @@ export interface AmbienceBuses {
   noise: AudioBuffer;
 }
 
-type OneShot = 'creak' | 'whir' | 'tinkle' | 'crackle' | 'chime' | 'groan';
+type OneShot = 'creak' | 'whir' | 'tinkle' | 'crackle' | 'chime' | 'groan' | 'cathedralBell' | 'abyssSong' | 'distantSign' | 'astralGong';
 
 /** The distant sound each zone makes now and then. */
 const ZONE_ONE_SHOT: Record<ZoneId, OneShot> = {
@@ -57,6 +58,10 @@ const ZONE_ONE_SHOT: Record<ZoneId, OneShot> = {
   3: 'crackle',
   4: 'chime',
   5: 'groan',
+  6: 'cathedralBell',
+  7: 'abyssSong',
+  8: 'distantSign',
+  9: 'astralGong',
 };
 
 /** Pitch of the little alert chirps, by robot temperament. */
@@ -98,20 +103,26 @@ export class WorldAmbience {
     this.uneaseFilter.connect(this.uneaseGain);
     this.uneaseGain.connect(g.music);
 
-    // Drone buzz: a triangle and its detuned octave through a narrow band.
+    // Drone buzz: spinning micro-rotor harmonic flutter through a resonant bandpass.
     this.dronePan = ctx.createStereoPanner();
     this.droneGain = ctx.createGain();
     this.droneGain.gain.value = 0;
     const droneBand = ctx.createBiquadFilter();
     droneBand.type = 'bandpass';
-    droneBand.frequency.value = 260;
-    droneBand.Q.value = 1.6;
+    droneBand.frequency.value = 340;
+    droneBand.Q.value = 2.0;
     const droneOsc = ctx.createOscillator();
-    droneOsc.type = 'triangle';
-    droneOsc.frequency.value = 112;
+    droneOsc.type = 'sawtooth';
+    droneOsc.frequency.value = 118;
     const droneOctave = ctx.createOscillator();
-    droneOctave.type = 'sine';
-    droneOctave.frequency.value = 224.8;
+    droneOctave.type = 'triangle';
+    droneOctave.frequency.value = 237.2;
+    const rotorLfo = ctx.createOscillator();
+    rotorLfo.frequency.value = 14.5;
+    const rotorDepth = ctx.createGain();
+    rotorDepth.gain.value = 110;
+    rotorLfo.connect(rotorDepth);
+    rotorDepth.connect(droneBand.frequency);
     droneOsc.connect(droneBand);
     droneOctave.connect(droneBand);
     droneBand.connect(this.droneGain);
@@ -119,31 +130,41 @@ export class WorldAmbience {
     this.dronePan.connect(g.sfx);
     droneOsc.start();
     droneOctave.start();
+    rotorLfo.start();
 
-    // Sentinel hum: low sine with a 5.2 Hz tremolo.
+    // Sentinel hum: ominous ring-modulated brass turbine pulsing at 4.8 Hz.
     this.sentPan = ctx.createStereoPanner();
     this.sentGain = ctx.createGain();
     this.sentGain.gain.value = 0;
     const tremolo = ctx.createGain();
-    tremolo.gain.value = 0.7;
+    tremolo.gain.value = 0.65;
     const sentLow = ctx.createBiquadFilter();
     sentLow.type = 'lowpass';
-    sentLow.frequency.value = 170;
+    sentLow.frequency.value = 290;
+    sentLow.Q.value = 2.2;
     const sentOsc = ctx.createOscillator();
-    sentOsc.type = 'sine';
-    sentOsc.frequency.value = 110;
+    sentOsc.type = 'sawtooth';
+    sentOsc.frequency.value = 72;
+    const sentMod = ctx.createOscillator();
+    sentMod.type = 'sine';
+    sentMod.frequency.value = 36.5;
+    const sentRing = ctx.createGain();
+    sentRing.gain.value = 0.45;
+    sentMod.connect(sentRing.gain);
     const lfo = ctx.createOscillator();
-    lfo.frequency.value = 5.2;
+    lfo.frequency.value = 4.8;
     const lfoDepth = ctx.createGain();
-    lfoDepth.gain.value = 0.3;
+    lfoDepth.gain.value = 0.38;
     lfo.connect(lfoDepth);
     lfoDepth.connect(tremolo.gain);
-    sentOsc.connect(sentLow);
+    sentOsc.connect(sentRing);
+    sentRing.connect(sentLow);
     sentLow.connect(tremolo);
     tremolo.connect(this.sentGain);
     this.sentGain.connect(this.sentPan);
     this.sentPan.connect(g.sfx);
     sentOsc.start();
+    sentMod.start();
     lfo.start();
   }
 
@@ -206,10 +227,10 @@ export class WorldAmbience {
     }
 
     const drone = active && frame?.droneHum ? frame.droneHum : null;
-    this.droneGain.gain.setTargetAtTime(drone ? drone.level * 0.025 : 0, t, 0.12);
+    this.droneGain.gain.setTargetAtTime(drone ? drone.level * 0.048 : 0, t, 0.12);
     if (drone) this.dronePan.pan.setTargetAtTime(drone.pan, t, 0.1);
     const sentinel = active && frame?.sentinelHum ? frame.sentinelHum : null;
-    this.sentGain.gain.setTargetAtTime(sentinel ? sentinel.level * 0.03 : 0, t, 0.12);
+    this.sentGain.gain.setTargetAtTime(sentinel ? sentinel.level * 0.068 : 0, t, 0.12);
     if (sentinel) this.sentPan.pan.setTargetAtTime(sentinel.pan, t, 0.1);
 
     if (active && frame) for (const ev of frame.events) this.cue(ev);
@@ -260,57 +281,95 @@ export class WorldAmbience {
 
   private cue(ev: AmbienceEvent): void {
     const { ctx } = this.g;
-    const t = ctx.currentTime;
+    const near = clamp(ev.near, 0, 1);
+    // Bold studio vocal/mechanical performances for every robot personality.
+    if (ev.kind) {
+      const mode = ev.type === 'call' ? 'idle' : ev.type;
+      const handled = playEnemyCallStudio(ctx, this.g.sfx, this.g.noise, ev.kind, mode, ev.pan, near);
+      if (handled) return;
+    }
+
     const def = ev.kind ? ENEMY_CALLS[ev.kind] : undefined;
     if (ev.type === 'call' || ev.type === 'death') {
       const patch = ev.type === 'call' ? def?.call : ev.kind ? enemyDeathCall(ev.kind) : null;
-      if (patch) playPatch(ctx, this.g.sfx, this.g.noise, patch, { pan: ev.pan, gain: 0.45 + 0.75 * clamp(ev.near, 0, 1) });
+      if (patch) playPatch(ctx, this.g.sfx, this.g.noise, patch, { pan: ev.pan, gain: 0.7 + 0.9 * near });
       return;
     }
-    if (ev.type === 'notice' && def) {
-      // Spotting the player: its own call, slightly higher, right after the alert chirp.
-      const patch = def.call.map((v) => ({ ...v, at: (v.at ?? 0) + 0.2 }));
-      playPatch(ctx, this.g.sfx, this.g.noise, patch, { pan: ev.pan, pitch: 1.12, gain: 0.6 + 0.6 * clamp(ev.near, 0, 1) });
-    }
     const p = VOICE_PITCH[ev.voice];
-    const peak = 0.05 + 0.08 * clamp(ev.near, 0, 1);
+    const peak = 0.09 + 0.12 * near;
     const out = this.panned(ev.pan);
     if (ev.type === 'notice') {
-      // "!": a short rising double chirp.
-      this.osc('triangle', 520 * p, 560 * p, t, 0.07, peak, out);
-      this.osc('sine', 780 * p, 900 * p, t + (ev.voice === 'heavy' ? 0.11 : 0.07), 0.12, peak * 1.1, out);
+      playRingModVoice(ctx, out, { f0: 440 * p, f1: 880 * p, modHz0: 140 * p, dur: 0.18, vol: peak, fold: 2.0 });
+      playFormantVoice(ctx, out, { f0: 520 * p, f1: 980 * p, vowel0: 'i', vowel1: 'squawk', dur: 0.16, vol: peak * 0.85, delay: 0.05 });
     } else if (ev.type === 'search') {
-      // "?": down then up.
-      this.osc('sine', 620 * p, 470 * p, t, 0.16, peak * 0.8, out, 0.02);
-      this.osc('sine', 470 * p, 700 * p, t + 0.17, 0.2, peak * 0.8, out, 0.02);
+      playFormantVoice(ctx, out, { f0: 540 * p, f1: 380 * p, vowel0: 'o', vowel1: 'e', dur: 0.2, vol: peak * 0.9 });
+      playFormantVoice(ctx, out, { f0: 400 * p, f1: 680 * p, vowel0: 'e', vowel1: 'i', dur: 0.22, vol: peak * 0.9, delay: 0.18 });
     } else {
-      // Gave up: a long relieved upward sigh.
-      this.osc('triangle', 220 * p, 880 * p, t, 0.42, peak * 0.5, out, 0.05);
-      this.osc('sine', 440 * p, 1320 * p, t, 0.42, peak * 0.5, out, 0.05);
+      playFormantVoice(ctx, out, { f0: 360 * p, f1: 220 * p, vowel0: 'sigh', vowel1: 'u', dur: 0.44, vol: peak * 0.7 });
     }
   }
 
   private oneShot(kind: OneShot): void {
-    const t = this.g.ctx.currentTime;
-    const out = this.panned((Math.random() - 0.5) * 1.6);
+    const { ctx } = this.g;
+    const t = ctx.currentTime;
+    const out = this.panned((Math.random() - 0.5) * 1.65);
     switch (kind) {
       case 'creak':
-        this.osc('sine', 180 + Math.random() * 40, 140, t, 0.8, 0.01, out, 0.2);
+        // Resonant steel bulkhead strain (beating harmonic bend)
+        this.osc('sawtooth', 165 + Math.random() * 35, 118, t, 1.15, 0.009, out, 0.28);
+        this.osc('sine', 330 + Math.random() * 50, 240, t + 0.08, 0.9, 0.007, out, 0.22);
         break;
       case 'whir':
-        this.osc('sine', 400, 700 + Math.random() * 200, t, 1, 0.008, out, 0.3);
+        // Distant gyroscope / elevator servo spooling up & settling
+        this.osc('triangle', 340, 680 + Math.random() * 180, t, 0.85, 0.007, out, 0.28);
+        this.osc('sine', 680, 420, t + 0.65, 0.95, 0.005, out, 0.25);
         break;
       case 'tinkle':
-        for (let i = 0; i < 3; i++) this.osc('sine', 2093 + i * 523, 2093 + i * 523, t + i * 0.09, 0.25, 0.008, out, 0.002);
+        // Delicate ice-crystal wind chimes in Lydian intervals
+        [2093, 2637, 2960, 3520].forEach((hz, i) => {
+          this.osc('sine', hz, hz * 1.002, t + i * 0.11, 0.72, 0.0085, out, 0.004);
+          this.osc('sine', hz * 2.756, hz * 2.756, t + i * 0.11, 0.22, 0.0025, out, 0.002);
+        });
         break;
       case 'crackle':
-        for (let i = 0; i < 3; i++) this.osc('sine', 1568, 1568, t + i * 0.07, 0.06, 0.008, out, 0.002);
+        // Distant induction relay arc ticks
+        for (let i = 0; i < 4; i++) {
+          const f = 1480 + Math.random() * 900;
+          this.osc('triangle', f, f * 0.65, t + i * (0.055 + Math.random() * 0.04), 0.06, 0.009, out, 0.002);
+        }
         break;
       case 'chime':
-        this.osc('sine', 1046, 1046, t, 2, 0.008, out, 0.4);
+        // Vast orbital cathedral harmonic fifth bell
+        this.osc('sine', 987.77, 987.77, t, 2.6, 0.009, out, 0.35);
+        this.osc('sine', 1479.98, 1479.98, t + 0.06, 2.2, 0.006, out, 0.4);
+        this.osc('sine', 2722, 2722, t + 0.06, 1.3, 0.0025, out, 0.15);
         break;
       case 'groan':
-        this.osc('sine', 98, 82, t, 1.8, 0.015, out, 0.5);
+        // Deep tectonic hull groan (detuned sub pair)
+        this.osc('sine', 82.4, 65.4, t, 2.2, 0.018, out, 0.65);
+        this.osc('triangle', 123.6, 98.1, t + 0.12, 1.9, 0.007, out, 0.6);
+        break;
+      case 'cathedralBell':
+        // Distant sunlit bronze bell (D4 + A4 + F5 warm minor-third shimmer)
+        this.osc('sine', 293.66, 293.66, t, 3.2, 0.012, out, 0.08);
+        this.osc('sine', 440.0, 440.0, t + 0.03, 2.6, 0.007, out, 0.12);
+        this.osc('sine', 698.46, 698.46, t + 0.05, 1.9, 0.0035, out, 0.06);
+        break;
+      case 'abyssSong':
+        // Haunting distant deep-sea leviathan harmonic glide
+        this.osc('sine', 138.59, 185.0, t, 2.8, 0.014, out, 0.72);
+        this.osc('sine', 277.18, 246.94, t + 0.55, 2.4, 0.006, out, 0.68);
+        break;
+      case 'distantSign':
+        // Soft neon transformer sigh & high-speed elevated rail whoosh
+        this.osc('triangle', 261.63, 246.94, t, 0.9, 0.008, out, 0.18);
+        this.osc('sine', 523.25, 392.0, t + 0.08, 1.1, 0.004, out, 0.25);
+        break;
+      case 'astralGong':
+        // Monumental floating temple harmonic gong
+        this.osc('sine', 164.81, 164.0, t, 3.6, 0.015, out, 0.22);
+        this.osc('sine', 246.94, 246.94, t + 0.04, 3.1, 0.009, out, 0.3);
+        this.osc('sine', 493.88, 491.5, t + 0.09, 2.4, 0.0045, out, 0.35);
         break;
     }
   }

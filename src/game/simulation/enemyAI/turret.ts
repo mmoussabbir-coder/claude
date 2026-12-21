@@ -5,7 +5,7 @@ import type { GameSimulation, EnemyEntity } from '../../simulation';
 import { clamp } from '../helpers';
 
 export function updateTurret(this: GameSimulation, e: EnemyEntity, dt: number, isAlerted: boolean): boolean {
-  const p = this.player;
+  const p = this.nearestLivingPlayer(e.x, e.y);
   // Unit T-03: 2-HP Rotatable Wall/Ceiling/Floor Turret (Damaged 1-HP or Alerted fires faster & wider!)
   const damaged = e.hp === 1;
   if (damaged && Math.random() < 0.14) {

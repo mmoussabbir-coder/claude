@@ -28,10 +28,12 @@ const REST_ROOMS = new Set(['pw_d11_repos', 'pw_d19_repos', 'pw_e5_repos', 'pw_e
 /** The room of the Heart has its own theme. */
 const HEART_ROOMS = new Set(['pw_e8_coeur']);
 
-export function musicCueFor(screen: 'title' | 'play', zone: ZoneId, roomId: string | null): string | null {
+export function musicCueFor(screen: 'title' | 'play' | 'ending', zone: ZoneId, roomId: string | null): string | null {
   if (screen === 'title') return 'menu';
+  if (screen === 'ending') return 'ending';
   if (roomId && HEART_ROOMS.has(roomId)) return 'heart';
   if (roomId && REST_ROOMS.has(roomId)) return 'rest';
+  if (roomId && (roomId.startsWith('pw_i') || roomId.startsWith('pw_fin_'))) return 'finale';
   return ZONE_CUES[zone] ?? null;
 }
 

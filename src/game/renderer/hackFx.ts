@@ -7,8 +7,9 @@ import type { GravityRenderer } from '../renderer';
 import { clamp } from './helpers';
 
 export function drawNeuralHackWorldFX(this: GravityRenderer, c: CanvasRenderingContext2D, sim: GameSimulation): void {
-  const p = sim.player;
   const t = sim.worldTime;
+  const isMulti = sim.players.length > 1;
+  const isEnemyHackedByAny = (id: string) => sim.players.some((pl) => pl.hackedEnemyId === id);
 
   // 0. Hacked Parasite P-06 temporary injected power nodes (glowing cyan conduit surge ring)
   if (sim.hackPowerNodes.size > 0) {
@@ -72,7 +73,7 @@ export function drawNeuralHackWorldFX(this: GravityRenderer, c: CanvasRenderingC
     if (!e.alive) continue;
 
     // Deployed Friendly Shield SH-05 Aegis Bulwark (14s persistent cover + mirror wall + armored top deck!)
-    if (e.kind === 'shield' && e.shieldBulwarkTimer > 0 && sim.hackedEnemyId !== e.id) {
+    if (e.kind === 'shield' && e.shieldBulwarkTimer > 0 && !isEnemyHackedByAny(e.id)) {
       const frac = clamp(e.shieldBulwarkTimer / 14.0, 0, 1);
       const pulse = 0.72 + 0.25 * Math.sin(t * 7);
       c.save();
@@ -159,7 +160,7 @@ export function drawNeuralHackWorldFX(this: GravityRenderer, c: CanvasRenderingC
     // Periodic / active Cyan Sync Window ring on basic hackable units when Hacking is enabled
     if (
       sim.level.abilities.hacking &&
-      sim.hackedEnemyId !== e.id &&
+      !isEnemyHackedByAny(e.id) &&
       sim.isEnemyHackable(e)
     ) {
       const pulse = 0.55 + 0.35 * Math.sin(t * 9);
@@ -177,107 +178,115 @@ export function drawNeuralHackWorldFX(this: GravityRenderer, c: CanvasRenderingC
     }
   }
 
-  // 2. Diegetic [H] HACK Target Lock Bracket + faint sync line on nearest hackable candidate
-  if (sim.hackedEnemyId === null && sim.hackCandidateId !== null) {
-    const cand = sim.enemies.find((en) => en.id === sim.hackCandidateId && en.alive);
-    if (cand) {
-      const pulse = Math.sin(t * 10) * 2.5;
-      const r = cand.radius + 16 + pulse;
-      const arm = 9;
-      c.save();
-      // Faint dashed sync-preview filament from Nova to target
-      c.strokeStyle = '#38f9d7';
-      c.globalAlpha = 0.32;
-      c.lineWidth = 1.6;
-      c.setLineDash([6, 6]);
-      c.lineDashOffset = -t * 70;
+  // 2. Diegetic [H] HACK Target Lock Bracket + faint sync line per player on nearest hackable candidate
+  for (let pi = 0; pi < sim.players.length; pi++) {
+    const p = sim.players[pi];
+    if (p.hackedEnemyId !== null || p.hackCandidateId === null) continue;
+    const cand = sim.enemies.find((en) => en.id === p.hackCandidateId && en.alive);
+    if (!cand || isEnemyHackedByAny(cand.id)) continue;
+    const col = isMulti ? p.colorHex || '#38f9d7' : '#38f9d7';
+    const pulse = Math.sin(t * 10) * 2.5;
+    const r = cand.radius + 16 + pulse;
+    const arm = 9;
+    c.save();
+    // Faint dashed sync-preview filament from player to target
+    c.strokeStyle = col;
+    c.globalAlpha = 0.32;
+    c.lineWidth = 1.6;
+    c.setLineDash([6, 6]);
+    c.lineDashOffset = -t * 70;
+    c.beginPath();
+    c.moveTo(p.x, p.y - 6);
+    c.lineTo(cand.x, cand.y);
+    c.stroke();
+    c.setLineDash([]);
+
+    // 4 crisp corner target brackets
+    c.translate(cand.x, cand.y);
+    c.globalAlpha = 0.95;
+    c.strokeStyle = col;
+    c.lineWidth = 2.4;
+    const corners: Array<[number, number]> = [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ];
+    for (const [cx, cy] of corners) {
       c.beginPath();
-      c.moveTo(p.x, p.y - 6);
-      c.lineTo(cand.x, cand.y);
+      c.moveTo(cx * r, cy * (r - arm));
+      c.lineTo(cx * r, cy * r);
+      c.lineTo(cx * (r - arm), cy * r);
       c.stroke();
-      c.setLineDash([]);
-
-      // 4 crisp corner target brackets
-      c.translate(cand.x, cand.y);
-      c.globalAlpha = 0.95;
-      c.strokeStyle = '#38f9d7';
-      c.lineWidth = 2.4;
-      const corners: Array<[number, number]> = [
-        [-1, -1],
-        [1, -1],
-        [1, 1],
-        [-1, 1],
-      ];
-      for (const [cx, cy] of corners) {
-        c.beginPath();
-        c.moveTo(cx * r, cy * (r - arm));
-        c.lineTo(cx * r, cy * r);
-        c.lineTo(cx * (r - arm), cy * r);
-        c.stroke();
-      }
-
-      // Diegetic [H] HACK tag above target
-      const tagY = -r - 18;
-      c.fillStyle = 'rgba(7, 16, 32, 0.92)';
-      c.fillRect(-31, tagY - 8, 62, 16);
-      c.strokeStyle = '#38f9d7';
-      c.lineWidth = 1.4;
-      c.strokeRect(-31, tagY - 8, 62, 16);
-      c.fillStyle = '#e6fffb';
-      c.font = 'bold 10px "JetBrains Mono", monospace';
-      c.textAlign = 'center';
-      c.textBaseline = 'middle';
-      c.fillText('[H] HACK', 0, tagY + 0.5);
-      c.restore();
     }
+
+    // Diegetic HACK tag above target
+    const tag = isMulti ? `P${pi + 1} HACK` : '[H] HACK';
+    const tagW = isMulti ? 62 : 62;
+    const tagY = -r - 18;
+    c.fillStyle = 'rgba(7, 16, 32, 0.92)';
+    c.fillRect(-tagW * 0.5, tagY - 8, tagW, 16);
+    c.strokeStyle = col;
+    c.lineWidth = 1.4;
+    c.strokeRect(-tagW * 0.5, tagY - 8, tagW, 16);
+    c.fillStyle = '#e6fffb';
+    c.font = 'bold 10px "JetBrains Mono", monospace';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText(tag, 0, tagY + 0.5);
+    c.restore();
   }
 
-  // 3. Active Neural Link: Nova Trance Halo, Curved Cyan Tether, & Controlled Unit Circular Battery Arc
-  if (sim.hackedEnemyId !== null) {
-    const controlled = sim.enemies.find((en) => en.id === sim.hackedEnemyId && en.alive);
-    if (controlled) {
-      const danger = sim.hackBodyDanger;
-      const linkColor = danger ? (Math.sin(t * 22) > 0 ? '#ff3e7f' : '#ffb703') : '#38f9d7';
-      const batRatio = clamp(sim.hackBattery / Math.max(0.01, sim.hackMaxBattery), 0, 1);
-      const batColor = batRatio < 0.18 ? '#ff3e7f' : batRatio < 0.35 ? '#ffb703' : '#38f9d7';
+  // 3. Active Neural Link per player: Trance Halo, Curved Tether, & Controlled Unit Circular Battery Arc
+  for (let pi = 0; pi < sim.players.length; pi++) {
+    const p = sim.players[pi];
+    if (p.hackedEnemyId === null) continue;
+    const controlled = sim.enemies.find((en) => en.id === p.hackedEnemyId && en.alive);
+    if (!controlled) continue;
+    const accent = isMulti ? p.colorHex || '#38f9d7' : '#38f9d7';
+    const danger = p.hackBodyDanger;
+    const linkColor = danger ? (Math.sin(t * 22) > 0 ? '#ff3e7f' : '#ffb703') : accent;
+    const batRatio = clamp(p.hackBattery / Math.max(0.01, sim.hackMaxBattery), 0, 1);
+    const batColor = batRatio < 0.18 ? '#ff3e7f' : batRatio < 0.35 ? '#ffb703' : accent;
 
-      // 3a. Nova's Neural Trance Halo (around idle vulnerable body)
-      c.save();
-      c.translate(p.x, p.y);
-      c.strokeStyle = danger ? '#ff3e7f' : '#38f9d7';
-      c.globalAlpha = danger ? 0.9 : 0.72;
-      c.lineWidth = 2.2;
-      c.setLineDash([8, 5]);
-      c.beginPath();
-      c.arc(0, 0, 31, t * 2.4, t * 2.4 + Math.PI * 2);
-      c.stroke();
-      c.setLineDash([]);
-      c.globalAlpha = 0.22;
-      c.fillStyle = danger ? '#ff3e7f' : '#38f9d7';
-      c.beginPath();
-      c.arc(0, 0, 26, 0, Math.PI * 2);
-      c.fill();
-      // Clear body tag above Nova
-      c.globalAlpha = 0.95;
-      const bTagW = danger ? 72 : 52;
-      c.fillStyle = danger ? 'rgba(48, 8, 22, 0.94)' : 'rgba(8, 16, 34, 0.9)';
-      c.fillRect(-bTagW * 0.5, -49, bTagW, 15);
-      c.strokeStyle = danger ? '#ff3e7f' : '#38f9d7';
-      c.lineWidth = 1.3;
-      c.strokeRect(-bTagW * 0.5, -49, bTagW, 15);
-      c.fillStyle = danger ? '#ffd4e4' : '#8affc8';
-      c.font = 'bold 9px "JetBrains Mono", monospace';
-      c.textAlign = 'center';
-      c.textBaseline = 'middle';
-      c.fillText(danger ? '! DANGER !' : 'BODY', 0, -41.5);
-      c.restore();
+    // 3a. Player's Neural Trance Halo (around idle vulnerable body)
+    c.save();
+    c.translate(p.x, p.y);
+    c.strokeStyle = danger ? '#ff3e7f' : accent;
+    c.globalAlpha = danger ? 0.9 : 0.72;
+    c.lineWidth = 2.2;
+    c.setLineDash([8, 5]);
+    c.beginPath();
+    c.arc(0, 0, 31, t * 2.4, t * 2.4 + Math.PI * 2);
+    c.stroke();
+    c.setLineDash([]);
+    c.globalAlpha = 0.22;
+    c.fillStyle = danger ? '#ff3e7f' : accent;
+    c.beginPath();
+    c.arc(0, 0, 26, 0, Math.PI * 2);
+    c.fill();
+    // Clear body tag above player
+    c.globalAlpha = 0.95;
+    const bTagText = danger ? '! DANGER !' : isMulti ? `P${pi + 1} BODY` : 'BODY';
+    const bTagW = danger ? 72 : isMulti ? 62 : 52;
+    c.fillStyle = danger ? 'rgba(48, 8, 22, 0.94)' : 'rgba(8, 16, 34, 0.9)';
+    c.fillRect(-bTagW * 0.5, -49, bTagW, 15);
+    c.strokeStyle = danger ? '#ff3e7f' : accent;
+    c.lineWidth = 1.3;
+    c.strokeRect(-bTagW * 0.5, -49, bTagW, 15);
+    c.fillStyle = danger ? '#ffd4e4' : '#8affc8';
+    c.font = 'bold 9px "JetBrains Mono", monospace';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText(bTagText, 0, -41.5);
+    c.restore();
 
-      // 3a-extra. Live cyan aim sightline for hacked Turret T-03, Drone D-02, Coil W-15, Magnet M-11 vortex & Lens L-14 2-bounce preview
-      if (controlled.kind === 'turret' || controlled.kind === 'drone' || controlled.kind === 'coil') {
-        const ang = controlled.kind === 'coil' ? controlled.strikeAngle : controlled.aimAngle;
-        const len = controlled.kind === 'turret' ? 320 : 190;
-        const aimX = controlled.x + Math.cos(ang) * len;
-        const aimY = controlled.y + Math.sin(ang) * len;
+    // 3a-extra. Live cyan aim sightline for hacked Turret T-03, Drone D-02, Coil W-15, Magnet M-11 vortex & Lens L-14 2-bounce preview
+    if (controlled.kind === 'turret' || controlled.kind === 'drone' || controlled.kind === 'coil') {
+      const ang = controlled.kind === 'coil' ? controlled.strikeAngle : controlled.aimAngle;
+      const len = controlled.kind === 'turret' ? 320 : 190;
+      const aimX = controlled.x + Math.cos(ang) * len;
+      const aimY = controlled.y + Math.sin(ang) * len;
         c.save();
         c.strokeStyle = '#38f9d7';
         c.globalAlpha = 0.48;
@@ -382,7 +391,7 @@ export function drawNeuralHackWorldFX(this: GravityRenderer, c: CanvasRenderingC
       // 3b. Brief 0.85s connection tether flash on hijack (or red alert if Nova's body is in danger), then clean screen!
       const ex = controlled.x;
       const ey = controlled.y;
-      const tetherAlpha = danger ? 0.9 : clamp(sim.hackLinkVisualTimer / 0.85, 0, 1);
+      const tetherAlpha = danger ? 0.9 : clamp(p.hackLinkVisualTimer / 0.85, 0, 1);
       if (tetherAlpha > 0.02) {
         const sx = p.x;
         const sy = p.y - 6;
@@ -450,14 +459,26 @@ export function drawNeuralHackWorldFX(this: GravityRenderer, c: CanvasRenderingC
       c.arc(0, 0, ringR, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * batRatio);
       c.stroke();
       // Subtle inner friendly ring
-      c.strokeStyle = '#38f9d7';
+      c.strokeStyle = accent;
       c.globalAlpha = 0.45;
       c.lineWidth = 1.4;
       c.beginPath();
       c.arc(0, 0, ringR - 6, 0, Math.PI * 2);
       c.stroke();
+      if (isMulti) {
+        c.globalAlpha = 0.95;
+        c.fillStyle = 'rgba(8, 16, 34, 0.9)';
+        c.fillRect(-16, -ringR - 17, 32, 13);
+        c.strokeStyle = accent;
+        c.lineWidth = 1.2;
+        c.strokeRect(-16, -ringR - 17, 32, 13);
+        c.fillStyle = '#e6fffb';
+        c.font = 'bold 9px "JetBrains Mono", monospace';
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillText(`P${pi + 1}`, 0, -ringR - 10.5);
+      }
       c.restore();
-    }
   }
 }
 
@@ -470,14 +491,20 @@ export function drawNeuralHackScreenHUD(this: GravityRenderer,
   viewH: number
 ): void {
   const t = sim.worldTime;
-  const danger = sim.hackBodyDanger;
-  const frameCol = danger ? '#ff3e7f' : '#38f9d7';
+  const isMulti = sim.players.length > 1;
+  const hackingEntries = sim.players
+    .map((pl, idx) => ({ pl, idx }))
+    .filter(({ pl }) => pl.hackedEnemyId !== null);
+  if (hackingEntries.length === 0) return;
+
+  const anyDanger = hackingEntries.some(({ pl }) => pl.hackBodyDanger);
+  const frameCol = anyDanger ? '#ff3e7f' : hackingEntries.length === 1 && isMulti ? (hackingEntries[0].pl.colorHex || '#38f9d7') : '#38f9d7';
 
   // Subtle viewport corner framing (signals neural remote perspective)
   c.save();
   c.strokeStyle = frameCol;
-  c.globalAlpha = danger ? 0.45 + 0.35 * Math.abs(Math.sin(t * 14)) : 0.32;
-  c.lineWidth = danger ? 3.5 : 2.2;
+  c.globalAlpha = anyDanger ? 0.45 + 0.35 * Math.abs(Math.sin(t * 14)) : 0.32;
+  c.lineWidth = anyDanger ? 3.5 : 2.2;
   const pad = 12;
   const len = 28;
   const corners: Array<[number, number, number, number]> = [
@@ -494,20 +521,22 @@ export function drawNeuralHackScreenHUD(this: GravityRenderer,
     c.stroke();
   }
 
-  // Off-screen (or Danger) Directional Indicator pointing back to Nova's vulnerable body!
-  const bx = sim.player.x - camX;
-  const by = sim.player.y - camY;
-  const offScreen = bx < 36 || bx > viewW - 36 || by < 36 || by > viewH - 36;
-  if (offScreen || danger) {
+  // Off-screen (or Danger) Directional Indicator pointing back to each hacking player's vulnerable body!
+  for (const { pl, idx } of hackingEntries) {
+    const danger = pl.hackBodyDanger;
+    const bx = pl.x - camX;
+    const by = pl.y - camY;
+    const offScreen = bx < 36 || bx > viewW - 36 || by < 36 || by > viewH - 36;
+    if (!offScreen && !danger) continue;
     const margin = 52;
     const clampedX = clamp(bx, margin, viewW - margin);
     const clampedY = clamp(by, margin + 44, viewH - margin - 44);
     const ang = Math.atan2(by - clampedY, bx - clampedX);
-    const badgeCol = danger ? '#ff3e7f' : '#38f9d7';
+    const badgeCol = danger ? '#ff3e7f' : isMulti ? (pl.colorHex || '#38f9d7') : '#38f9d7';
 
+    c.save();
     c.translate(clampedX, clampedY);
     c.globalAlpha = 0.96;
-    // Directional chevron arrow
     if (offScreen) {
       c.save();
       c.rotate(ang);
@@ -521,8 +550,9 @@ export function drawNeuralHackScreenHUD(this: GravityRenderer,
       c.fill();
       c.restore();
     }
-    // Crisp text label (non-hue-only affordance)
-    const label = danger ? 'BODY ALERT!' : 'NOVA BODY';
+    const label = danger
+      ? isMulti ? `P${idx + 1} ALERT!` : 'BODY ALERT!'
+      : isMulti ? `P${idx + 1} BODY` : 'NOVA BODY';
     const w = danger ? 86 : 74;
     c.fillStyle = danger ? 'rgba(42, 7, 20, 0.92)' : 'rgba(8, 16, 34, 0.9)';
     c.fillRect(-w * 0.5, -12, w, 24);
@@ -534,6 +564,7 @@ export function drawNeuralHackScreenHUD(this: GravityRenderer,
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     c.fillText(label, 0, 0.5);
+    c.restore();
   }
   c.restore();
 }

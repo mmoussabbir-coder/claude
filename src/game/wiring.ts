@@ -85,7 +85,7 @@ export function getCellPortMask(
   }
   if (w !== WireType.NONE) return 15;
   const t = tiles[row][col];
-  return t === TileType.E_GATE || t === TileType.BRIDGE ? 15 : 0;
+  return t === TileType.E_GATE || t === TileType.BRIDGE || t === TileType.TESLA_NODE ? 15 : 0;
 }
 
 /**
@@ -100,7 +100,30 @@ export function isConductiveCell(
   const w = wires[row][col];
   if (w !== WireType.NONE) return true;
   const t = tiles[row][col];
-  return t === TileType.E_GATE || t === TileType.BRIDGE;
+  return t === TileType.E_GATE || t === TileType.BRIDGE || t === TileType.TESLA_NODE;
+}
+
+/**
+ * Checks whether two orthogonally adjacent cells have matching open electrical ports.
+ */
+export function canPortConnect(
+  tiles: number[][],
+  wires: number[][],
+  rotations: number[][] | undefined,
+  c1: number,
+  r1: number,
+  c2: number,
+  r2: number
+): boolean {
+  const dx = c2 - c1;
+  const dy = r2 - r1;
+  if (Math.abs(dx) + Math.abs(dy) !== 1) return false;
+  const outBit = dx === 1 ? PORT_R : dx === -1 ? PORT_L : dy === 1 ? PORT_D : PORT_U;
+  const inBit = dx === 1 ? PORT_L : dx === -1 ? PORT_R : dy === 1 ? PORT_U : PORT_D;
+  const m1 = getCellPortMask(tiles, wires, rotations, c1, r1);
+  if ((m1 & outBit) === 0) return false;
+  const m2 = getCellPortMask(tiles, wires, rotations, c2, r2);
+  return (m2 & inBit) !== 0;
 }
 
 /**

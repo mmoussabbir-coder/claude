@@ -166,6 +166,49 @@ export function drawTileCellToContext(this: GravityRenderer,
   polished: boolean
 ): void {
   const t = tiles[r][c];
+  if (t === TileType.AIR) {
+    if (!polished) return;
+    const n = this.isStructuralSolid(tiles, cols, rows, c, r - 1);
+    const e = this.isStructuralSolid(tiles, cols, rows, c + 1, r);
+    const s = this.isStructuralSolid(tiles, cols, rows, c, r + 1);
+    const w = this.isStructuralSolid(tiles, cols, rows, c - 1, r);
+    if (!n && !e && !s && !w) return;
+    if (n) {
+      const drop = ctx.createLinearGradient(x, y, x, y + 15);
+      drop.addColorStop(0, 'rgba(3, 6, 16, 0.44)');
+      drop.addColorStop(0.55, 'rgba(3, 6, 16, 0.16)');
+      drop.addColorStop(1, 'rgba(3, 6, 16, 0)');
+      ctx.fillStyle = drop;
+      ctx.fillRect(x, y, TILE_SIZE, 15);
+    }
+    if (w) {
+      const aoL = ctx.createLinearGradient(x, y, x + 9, y);
+      aoL.addColorStop(0, 'rgba(3, 6, 16, 0.28)');
+      aoL.addColorStop(1, 'rgba(3, 6, 16, 0)');
+      ctx.fillStyle = aoL;
+      ctx.fillRect(x, y, 9, TILE_SIZE);
+    }
+    if (e) {
+      const aoR = ctx.createLinearGradient(x + TILE_SIZE, y, x + TILE_SIZE - 9, y);
+      aoR.addColorStop(0, 'rgba(3, 6, 16, 0.28)');
+      aoR.addColorStop(1, 'rgba(3, 6, 16, 0)');
+      ctx.fillStyle = aoR;
+      ctx.fillRect(x + TILE_SIZE - 9, y, 9, TILE_SIZE);
+    }
+    // Concave corner contact pockets where walls meet floors or ceilings
+    const cornerAo = (cx: number, cy: number, rx: number, ry: number, rw: number, rh: number) => {
+      const rg = ctx.createRadialGradient(cx, cy, 0, cx, cy, 15);
+      rg.addColorStop(0, 'rgba(3, 6, 16, 0.34)');
+      rg.addColorStop(1, 'rgba(3, 6, 16, 0)');
+      ctx.fillStyle = rg;
+      ctx.fillRect(rx, ry, rw, rh);
+    };
+    if (s && w) cornerAo(x, y + TILE_SIZE, x, y + TILE_SIZE - 15, 15, 15);
+    if (s && e) cornerAo(x + TILE_SIZE, y + TILE_SIZE, x + TILE_SIZE - 15, y + TILE_SIZE - 15, 15, 15);
+    if (n && w) cornerAo(x, y, x, y, 15, 15);
+    if (n && e) cornerAo(x + TILE_SIZE, y, x + TILE_SIZE - 15, y, 15, 15);
+    return;
+  }
   if (t !== TileType.SOLID && t !== TileType.ICE && t !== TileType.STICKY) return;
   const isIce = t === TileType.ICE;
   const isSticky = t === TileType.STICKY;
@@ -380,17 +423,31 @@ export function drawTileCellToContext(this: GravityRenderer,
 
   if (n) {
     const ao = ctx.createLinearGradient(x, y, x, y + 10);
-    ao.addColorStop(0, 'rgba(7, 10, 24, 0.48)');
-    ao.addColorStop(1, 'rgba(7, 10, 24, 0)');
+    ao.addColorStop(0, 'rgba(5, 8, 20, 0.48)');
+    ao.addColorStop(1, 'rgba(5, 8, 20, 0)');
     ctx.fillStyle = ao;
     ctx.fillRect(x, y, TILE_SIZE, 10);
   }
   if (s) {
     const ao = ctx.createLinearGradient(x, y + TILE_SIZE, x, y + TILE_SIZE - 10);
-    ao.addColorStop(0, 'rgba(7, 10, 24, 0.52)');
-    ao.addColorStop(1, 'rgba(7, 10, 24, 0)');
+    ao.addColorStop(0, 'rgba(5, 8, 20, 0.52)');
+    ao.addColorStop(1, 'rgba(5, 8, 20, 0)');
     ctx.fillStyle = ao;
     ctx.fillRect(x, y + TILE_SIZE - 10, TILE_SIZE, 10);
+  }
+  if (w) {
+    const aoW = ctx.createLinearGradient(x, y, x + 6, y);
+    aoW.addColorStop(0, 'rgba(5, 8, 20, 0.34)');
+    aoW.addColorStop(1, 'rgba(5, 8, 20, 0)');
+    ctx.fillStyle = aoW;
+    ctx.fillRect(x, y, 6, TILE_SIZE);
+  }
+  if (e) {
+    const aoE = ctx.createLinearGradient(x + TILE_SIZE, y, x + TILE_SIZE - 6, y);
+    aoE.addColorStop(0, 'rgba(5, 8, 20, 0.34)');
+    aoE.addColorStop(1, 'rgba(5, 8, 20, 0)');
+    ctx.fillStyle = aoE;
+    ctx.fillRect(x + TILE_SIZE - 6, y, 6, TILE_SIZE);
   }
 
   const edgeCol = isIce ? '#9df5ff' : isSticky ? '#a8ff60' : theme.wallEdge;
@@ -399,7 +456,9 @@ export function drawTileCellToContext(this: GravityRenderer,
     ctx.fillStyle = edgeCol;
     ctx.fillRect(x, y, TILE_SIZE, 7);
     ctx.fillStyle = lipCol;
-    ctx.fillRect(x, y, TILE_SIZE, 2.2);
+    ctx.fillRect(x, y, TILE_SIZE, 2.4);
+    ctx.fillStyle = isIce ? 'rgba(255, 255, 255, 0.42)' : 'rgba(255, 255, 255, 0.22)';
+    ctx.fillRect(x, y, TILE_SIZE, 1);
   }
   if (!s) {
     ctx.fillStyle = theme.wallCore;

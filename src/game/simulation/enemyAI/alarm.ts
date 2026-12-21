@@ -4,7 +4,7 @@
 import type { GameSimulation, EnemyEntity } from '../../simulation';
 
 export function updateAlarm(this: GameSimulation, e: EnemyEntity, dt: number, _isAlerted: boolean): boolean {
-  const p = this.player;
+  const p = this.nearestLivingPlayer(e.x, e.y);
   // Unit A-10: Bi-Rotor Acoustic Beacon — detects player and dispatches ALL nearby enemies to player's exact position!
   e.rotorAngle += dt * (e.state === 'alarm' ? 14 : 7.5);
   const dx = p.x - e.x;

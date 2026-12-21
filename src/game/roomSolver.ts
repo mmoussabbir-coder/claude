@@ -21,6 +21,7 @@ export interface SolverMove {
   jump: 'press' | 'hold' | 'none';
   dash: boolean;
   flip: boolean;
+  freeze?: boolean;
   frames: number;
   /** Frames the jump button stays held (default: all of them, or none for jump 'none'). */
   holdFrames?: number;
@@ -106,14 +107,19 @@ function deepCopy<T>(value: T, seen = new Map<unknown, unknown>()): T {
   seen.set(value, out);
   for (const key of Object.keys(value as object)) {
     const v = (value as Record<string, unknown>)[key];
-    out[key] = SHARED_KEYS.has(key) || typeof v === 'function' ? v : deepCopy(v, seen);
+    if (key === 'level' && v && typeof v === 'object') {
+      const lvl = v as LevelData;
+      out[key] = { ...lvl, abilities: { ...lvl.abilities } };
+    } else {
+      out[key] = SHARED_KEYS.has(key) || typeof v === 'function' ? v : deepCopy(v, seen);
+    }
   }
   return out;
 }
 
 /* ------------------------------------------------------------- moves */
 
-function movesFor(frames: number, canFlip: boolean): SolverMove[] {
+function movesFor(frames: number, canFlip: boolean, canFreeze = false): SolverMove[] {
   const list: SolverMove[] = [];
   for (const dx of [1, 0, -1] as const) {
     // Whole jumps as single moves: a full jump to its apex, and a short hop.
@@ -125,8 +131,12 @@ function movesFor(frames: number, canFlip: boolean): SolverMove[] {
     list.push({ dx, dy: 0, jump: 'none', dash: false, flip: false, frames });
     if (canFlip) list.push({ dx, dy: 0, jump: 'none', dash: false, flip: true, frames });
   }
-  // Waiting half a second in one move: rooms with tempo blocks or lifts are often about the right moment,
-  // and twenty short waits in a row rank too low for the search to reach them.
+  if (canFreeze) {
+    list.push({ dx: 0, dy: 0, jump: 'none', dash: false, flip: false, freeze: true, frames: 8 });
+    list.push({ dx: 1, dy: 0, jump: 'none', dash: false, flip: false, freeze: true, frames: 12 });
+  }
+  // Waiting half a second in one move: rooms with tempo blocks, lifts, or freeze cooldowns are often
+  // about the right moment, and twenty short waits in a row rank too low for the search to reach them.
   list.push({ dx: 0, dy: 0, jump: 'none', dash: false, flip: false, frames: 30 });
   for (const dx of [1, 0, -1] as const) {
     for (const dy of [-1, 0, 1] as const) {
@@ -153,6 +163,7 @@ function applyMove(sim: GameSimulation, move: SolverMove, frameRef: { f: number 
     rngCall = 0;
     input.jumpHeld = i < holdFrames;
     if (i === 0) {
+      if (move.freeze) sim.triggerFreeze();
       if (move.jump === 'press') sim.triggerJump(input);
       if (move.dash) sim.triggerDash({ ...input, dashHeld: true });
       if (move.flip) sim.triggerFlip();
@@ -208,11 +219,14 @@ export function makeRoomSim(room: WorldRoom, opts: SolveOptions): GameSimulation
   }
 }
 
-function stateKey(sim: GameSimulation, timePhase: boolean): string {
+function stateKey(sim: GameSimulation, timePhase: boolean, trackFreeze = false): string {
   const p = sim.player;
   const crystals = sim.dashCrystals.map((d) => (d.active ? 1 : 0)).join('');
   const crumbles = sim.crumbles.map((c) => c.state[0]).join('');
   const phase = timePhase ? Math.floor(sim.elapsedTime / 0.2) % 40 : 0;
+  const freezeKey = trackFreeze
+    ? `${sim.level.abilities.freeze ? 1 : 0}${p.freezeTimer > 0 ? 1 : 0}${p.freezeCd <= 0 ? 1 : 0}${sim.kineticWave ? 1 : 0}`
+    : '';
   return [
     Math.round(p.x / 6),
     Math.round(p.y / 6),
@@ -228,6 +242,7 @@ function stateKey(sim: GameSimulation, timePhase: boolean): string {
     crystals,
     crumbles,
     phase,
+    freezeKey,
   ].join(',');
 }
 
@@ -254,7 +269,11 @@ class DistanceFields {
       t === TileType.BEAT_B ||
       t === TileType.FALL ||
       t === TileType.CRACK ||
-      t === TileType.DREAM
+      t === TileType.DREAM ||
+      t === TileType.WATER ||
+      t === TileType.GLASS ||
+      t === TileType.KINETIC_MEM ||
+      t === TileType.LASER_GATE
     );
   }
 
@@ -358,12 +377,21 @@ export function solveRoom(room: WorldRoom, opts: SolveOptions): SolveResult {
   const maxNodes = opts.maxNodes ?? 60000;
   const level = room.level;
   const goalX = (level.cols - 0.7) * TILE_SIZE;
-  const timePhase = level.tiles.some((row) => row.some((t) => t === 27 || t === 28)) || level.entities.some((e) => /plat_|turret|drone|pendulum/.test(e.kind));
+  const hasFreezePickup = level.entities.some((e) => e.kind === 'ability_pickup' && e.abilityKey === 'freeze');
+  const hasCryoTech =
+    !!opts.abilities.freeze ||
+    hasFreezePickup ||
+    level.tiles.some((row) =>
+      row.some((t) => t === TileType.CRYO_PISTON || t === TileType.WATER || t === TileType.KINETIC_MEM)
+    );
+  const timePhase =
+    level.tiles.some((row) => row.some((t) => t === 27 || t === 28)) ||
+    level.entities.some((e) => /plat_|turret|drone|pendulum/.test(e.kind));
   const realRandom = Math.random;
   Math.random = deterministicRandom;
   try {
     const start = makeRoomSim(room, opts);
-    const moves = movesFor(frames, !!opts.abilities.gravityFlip);
+    const moves = movesFor(frames, !!opts.abilities.gravityFlip, hasCryoTech);
     interface Node { sim: GameSimulation; path: SolverMove[]; frame: number; score: number }
     const open: Node[] = [];
     const push = (n: Node) => {
@@ -407,8 +435,12 @@ export function solveRoom(room: WorldRoom, opts: SolveOptions): SolveResult {
     const fields = new DistanceFields(level, opts.exitRow);
     // A gravity charge in hand is progress: it is what lets Nova reach a ceiling or flip back down.
     const score = (sim: GameSimulation, depth: number) =>
-      depth * 0.35 + fields.distance(sim.switchBlockOn, sim.player.x / TILE_SIZE, sim.player.y / TILE_SIZE) - sim.player.gravCharge * 3;
-    const seen = new Set<string>([stateKey(start, timePhase)]);
+      depth * 0.35 +
+      fields.distance(sim.switchBlockOn, sim.player.x / TILE_SIZE, sim.player.y / TILE_SIZE) -
+      sim.player.gravCharge * 3 -
+      (hasFreezePickup && sim.level.abilities.freeze ? 4 : 0) -
+      (sim.kineticWave ? 3 : 0);
+    const seen = new Set<string>([stateKey(start, timePhase, hasCryoTech)]);
     push({ sim: start, path: [], frame: 0, score: score(start, 0) });
     let explored = 0;
     let bestCol = 0;
@@ -418,6 +450,7 @@ export function solveRoom(room: WorldRoom, opts: SolveOptions): SolveResult {
       explored++;
       for (const move of moves) {
         const p = node.sim.player;
+        if (move.freeze && (!node.sim.level.abilities.freeze || p.freezeCd > 0)) continue;
         if (move.dash && (p.airDashUsed || p.dashCd > 0) && !p.grounded) continue;
         if (move.flip && p.gravCharge < 1) continue;
         const sim = deepCopy(node.sim);
@@ -432,7 +465,7 @@ export function solveRoom(room: WorldRoom, opts: SolveOptions): SolveResult {
         if (sim.outcome === 'victory' || (sim.player.x >= goalX && (exitY === null || Math.abs(sim.player.y - exitY) < TILE_SIZE * 1.5))) {
           return { solved: true, moves: path, seconds: frameRef.f / 60, explored, bestCol, bestRow, ms: Date.now() - t0 };
         }
-        const key = stateKey(sim, timePhase);
+        const key = stateKey(sim, timePhase, hasCryoTech);
         if (seen.has(key)) continue;
         seen.add(key);
         push({ sim, path, frame: frameRef.f, score: score(sim, path.length) });
@@ -458,13 +491,25 @@ export interface SolutionTrace {
   dreams: number;
   /** Turbo arrow launches. */
   arrows: number;
+  /** Cryo Freeze [E] activations. */
+  freezes: number;
+  /** Cryo Piston catapult launches. */
+  pistonLaunches: number;
+  /** Frames grounded on frozen water. */
+  frozenWaterFrames: number;
+  /** Frames grounded on cryo glass (or shattering it). */
+  glassFrames: number;
+  /** Frames grounded on/gripping sticky mag-grip tiles. */
+  stickyFrames: number;
+  /** Kinetic memory record or replay activations. */
+  kineticTriggers: number;
 }
 
-/** True if a tile of this type is in the 3×3 cells around Nova (a spring launch happens on its contact). */
-function nearTile(sim: GameSimulation, type: TileType): boolean {
+/** True if a tile of this type is in the radius around Nova. */
+function nearTile(sim: GameSimulation, type: TileType, radius = 1): boolean {
   const c0 = Math.floor(sim.player.x / TILE_SIZE);
   const r0 = Math.floor(sim.player.y / TILE_SIZE);
-  for (let r = r0 - 1; r <= r0 + 1; r++) for (let c = c0 - 1; c <= c0 + 1; c++) if (sim.tiles[r]?.[c] === type) return true;
+  for (let r = r0 - radius; r <= r0 + radius; r++) for (let c = c0 - radius; c <= c0 + radius; c++) if (sim.tiles[r]?.[c] === type) return true;
   return false;
 }
 
@@ -474,7 +519,24 @@ export function traceSolution(room: WorldRoom, opts: SolveOptions, moves: Solver
   Math.random = deterministicRandom;
   try {
     const sim = makeRoomSim(room, opts);
-    const trace: SolutionTrace = { reached: false, switchToggles: 0, beltFrames: 0, platformFrames: 0, dashes: 0, flips: 0, crystals: 0, springs: 0, dreams: 0, arrows: 0 };
+    const trace: SolutionTrace = {
+      reached: false,
+      switchToggles: 0,
+      beltFrames: 0,
+      platformFrames: 0,
+      dashes: 0,
+      flips: 0,
+      crystals: 0,
+      springs: 0,
+      dreams: 0,
+      arrows: 0,
+      freezes: 0,
+      pistonLaunches: 0,
+      frozenWaterFrames: 0,
+      glassFrames: 0,
+      stickyFrames: 0,
+      kineticTriggers: 0,
+    };
     let f = 0;
     for (const move of moves) {
       const input: InputState = { ...IDLE, left: move.dx < 0, right: move.dx > 0, up: move.dy < 0, down: move.dy > 0 };
@@ -484,8 +546,21 @@ export function traceSolution(room: WorldRoom, opts: SolveOptions, moves: Solver
         rngCall = 0;
         input.jumpHeld = i < holdFrames;
         const p = sim.player;
-        const before = { sw: sim.switchBlockOn, grav: p.gravDir, dash: p.dashTimer, vy: p.vy, dream: p.inDreamBlock, bumperCd: p.bumperCd, crystals: sim.dashCrystals.filter((d) => d.active).length };
+        const before = {
+          sw: sim.switchBlockOn,
+          grav: p.gravDir,
+          dash: p.dashTimer,
+          vy: p.vy,
+          dream: p.inDreamBlock,
+          bumperCd: p.bumperCd,
+          crystals: sim.dashCrystals.filter((d) => d.active).length,
+          freeze: p.freezeTimer,
+          bounceLock: p.bounceLockTimer,
+          kineticIdx: sim.kineticWave?.sourceIdx ?? -1,
+          kineticCd: sim.kineticWave?.cooldown ?? 0,
+        };
         if (i === 0) {
+          if (move.freeze) sim.triggerFreeze();
           if (move.jump === 'press') sim.triggerJump(input);
           if (move.dash) sim.triggerDash({ ...input, dashHeld: true });
           if (move.flip) sim.triggerFlip();
@@ -498,8 +573,24 @@ export function traceSolution(room: WorldRoom, opts: SolveOptions, moves: Solver
         if (p.vy * p.gravDir <= -900 && before.vy * p.gravDir > -900 && nearTile(sim, TileType.BOUNCE)) trace.springs++;
         if (!before.dream && p.inDreamBlock) trace.dreams++;
         if (before.bumperCd <= 0 && p.bumperCd > 0) trace.arrows++;
+        if (before.freeze <= 0 && p.freezeTimer > 0) trace.freezes++;
+        if (p.freezeTimer > 0 && p.bounceLockTimer >= 0.3 && before.bounceLock < 0.3 && nearTile(sim, TileType.CRYO_PISTON, 4)) {
+          trace.pistonLaunches++;
+        }
+        const curKineticIdx = sim.kineticWave?.sourceIdx ?? -1;
+        const curKineticCd = sim.kineticWave?.cooldown ?? 0;
+        if (curKineticIdx >= 0 && (curKineticIdx !== before.kineticIdx || curKineticCd > before.kineticCd + 0.05)) {
+          trace.kineticTriggers++;
+        }
         if (p.grounded && p.underfootMaterial === 'conveyor') trace.beltFrames++;
         if (p.grounded && p.underfootMaterial === 'hover') trace.platformFrames++;
+        if (p.grounded && p.underfootMaterial === 'water_ice') trace.frozenWaterFrames++;
+        if (p.grounded && p.underfootMaterial === 'sticky') trace.stickyFrames++;
+        if (p.grounded && nearTile(sim, TileType.GLASS, 1)) {
+          const fc = Math.floor(p.x / TILE_SIZE);
+          const fr = Math.floor((p.y + p.h * 0.5 + 3) / TILE_SIZE);
+          if (sim.tiles[fr]?.[fc] === TileType.GLASS) trace.glassFrames++;
+        }
       }
     }
     trace.reached = sim.outcome === 'victory' || sim.player.x >= (room.level.cols - 0.7) * TILE_SIZE;

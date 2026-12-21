@@ -1,7 +1,7 @@
 // Entity drawing: player robot, enemies, crates, plates, platforms, pickups, checkpoints, doors.
 // Methods of GravityRenderer, attached to its prototype in ../renderer.ts.
 
-import { ABILITY_LABELS, EnemyEntity, GameSimulation } from '../simulation';
+import { ABILITY_LABELS, EnemyEntity, GameSimulation, PlayerState } from '../simulation';
 import { drawAlarmA10, drawBlinkerB07, drawCoilW15, drawCutterC13, drawDroneD02, drawJumperJ04, drawLensL14, drawMagnetM11, drawMantaH12, drawParasiteP06, drawSentinelPrimeBoss, drawSentinelS04, drawShieldSH05, drawTurretT03 } from '../enemyRenderer';
 import { drawHorizonZ22, drawLatticeF21, drawTetherX16 } from '../enemyRendererNew';
 import { drawDredgeD30, drawGlaiveR29, drawPendulumV18, drawShooterR08 } from '../enemyRendererWave2';
@@ -615,16 +615,17 @@ export function drawEnemyEntity(this: GravityRenderer,
 export function drawCarriedTubeAndGhost(this: GravityRenderer, 
   c: CanvasRenderingContext2D,
   sim: GameSimulation,
-  theme: ZoneTheme
+  theme: ZoneTheme,
+  player: PlayerState = sim.player
 ): void {
-  const p = sim.player;
+  const p = player;
   const carried = p.carriedTube;
   if (!carried) return;
   const ghost = p.tubeGhost;
 
   const hackedActor =
-    sim.hackedEnemyId !== null
-      ? sim.enemies.find((en) => en.id === sim.hackedEnemyId && en.alive) ?? null
+    p.hackedEnemyId !== null
+      ? sim.enemies.find((en) => en.id === p.hackedEnemyId && en.alive) ?? null
       : null;
   const anchorX = hackedActor ? hackedActor.x : p.x;
   const anchorY = hackedActor ? hackedActor.y : p.y;
@@ -886,11 +887,13 @@ export function drawRobot7Parts(this: GravityRenderer,
   tilt: number,
   isGhost: boolean,
   ghostAlpha: number,
-  tint?: string
+  tint?: string,
+  player?: PlayerState
 ): void {
-  drawRobotBody.call(this, c, sim, theme, x, y, facing, vFlip, tilt, isGhost, ghostAlpha, tint);
+  const p = player ?? sim.player;
+  drawRobotBody.call(this, c, sim, theme, x, y, facing, vFlip, tilt, isGhost, ghostAlpha, tint, p);
   // Precision worlds: show the held gravity charge next to Nova.
-  if (!isGhost && sim.level.precision && sim.level.abilities.gravityFlip) this.drawGravChargeCue(c, sim, x, y, vFlip);
+  if (!isGhost && sim.level.precision && sim.level.abilities.gravityFlip) this.drawGravChargeCue(c, sim, x, y, vFlip, p);
 }
 
 function drawRobotBody(this: GravityRenderer,
@@ -904,13 +907,14 @@ function drawRobotBody(this: GravityRenderer,
   tilt: number,
   isGhost: boolean,
   ghostAlpha: number,
-  tint?: string
+  tint?: string,
+  player?: PlayerState
 ): void {
+  const p = player ?? sim.player;
   if (artA.enabled) {
-    drawNovaA(this, c, sim, x, y, facing, vFlip, tilt, isGhost, ghostAlpha, tint);
+    drawNovaA(this, c, sim, x, y, facing, vFlip, tilt, isGhost, ghostAlpha, tint, p);
     return;
   }
-  const p = sim.player;
   const isJumpingAnim = !isGhost && p.jumpAnimTimer > 0 && p.dashTimer <= 0;
   const isDblJumpAnim = !isGhost && p.doubleJumpAnimTimer > 0 && p.dashTimer <= 0;
   const jumpProg = isJumpingAnim ? clamp(1 - p.jumpAnimTimer / 0.30, 0, 1) : 0;
@@ -966,10 +970,12 @@ function drawRobotBody(this: GravityRenderer,
       ? Math.sin(sim.worldTime * 2.8) * 2.5
       : 0;
 
+  const isMp = sim.players.length > 1;
   const hullCol = isGhost ? (tint ?? theme.accent) : p.hitFlash > 0 ? '#ffffff' : '#e6f2ff';
   const shadeCol = isGhost ? (tint ?? '#4be3b2') : '#899bc9';
   const darkCol = isGhost ? (tint ?? '#2a8f7a') : '#1d2448';
-  const accent = isGhost && tint ? tint : p.freezeTimer > 0 ? '#7ff0ff' : p.slowTimer > 0 ? '#c4b5fd' : theme.accent;
+  const baseAccent = isMp ? p.colorHex : theme.accent;
+  const accent = isGhost && tint ? tint : p.freezeTimer > 0 ? '#7ff0ff' : p.slowTimer > 0 ? '#c4b5fd' : baseAccent;
   const bootFlame = isDblJumpAnim
     ? (1 - dblProg) * (11 + Math.sin(sim.worldTime * 55) * 3)
     : isJumpingAnim
@@ -1144,8 +1150,8 @@ function drawRobotBody(this: GravityRenderer,
   c.roundRect(-13, -11, 26, 20, 9);
   c.fill();
   if (!isGhost) {
-    c.strokeStyle = '#28365e';
-    c.lineWidth = 1.2;
+    c.strokeStyle = isMp ? p.colorHex : '#28365e';
+    c.lineWidth = isMp ? 1.8 : 1.2;
     c.stroke();
   }
   // Deep obsidian smoked-glass visor recess
@@ -2039,6 +2045,29 @@ export function drawStaticEntitiesRange(this: GravityRenderer,
       ctx.font = '700 10px monospace';
       ctx.textAlign = 'center';
       ctx.fillText('SPAWN', cx, e.row * TILE_SIZE + 14);
+    } else if (e.kind === 'spawn_slot') {
+      const slotColors = ['#ff4d5a', '#ff9429', '#ffe033', '#2ee56e', '#22e6f0', '#4f8cff', '#b366ff', '#ff66c4'];
+      const slot = Math.max(2, Math.min(8, Math.round(Number(e.playerSlot) || 2)));
+      const colHex = slotColors[slot - 1] ?? '#57d2ff';
+      ctx.save();
+      ctx.fillStyle = `${colHex}26`;
+      ctx.fillRect(e.col * TILE_SIZE + 5, e.row * TILE_SIZE + 5, TILE_SIZE - 10, TILE_SIZE - 10);
+      ctx.strokeStyle = colHex;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 3]);
+      ctx.strokeRect(e.col * TILE_SIZE + 5, e.row * TILE_SIZE + 5, TILE_SIZE - 10, TILE_SIZE - 10);
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#e6f2ff';
+      ctx.beginPath();
+      ctx.roundRect(cx - 10, cy - 10, 20, 24, 6);
+      ctx.fill();
+      ctx.fillStyle = colHex;
+      ctx.fillRect(cx - 3, cy - 6, 10, 5);
+      ctx.fillStyle = colHex;
+      ctx.font = '700 11px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(`P${slot}`, cx, e.row * TILE_SIZE + 15);
+      ctx.restore();
     } else if (e.kind === 'exit') {
       this.drawExitPortal(ctx, cx, floorY, timeSec, theme, true);
     } else if (e.kind === 'room_door') {

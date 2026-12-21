@@ -17,13 +17,17 @@ import { fileURLToPath } from 'node:url';
 import { createProtocolWorld } from '../src/game/worlds/protocolWorld';
 import { CH5_ROOMS } from '../src/game/worlds/foundryRooms';
 import { CH6_ROOMS } from '../src/game/worlds/abyssRooms';
+import { CH7_ROOMS } from '../src/game/worlds/finaleRooms';
+import { CH8_ROOMS } from '../src/game/worlds/cryoAbyssRooms';
 import type { ChainedRoom } from '../src/game/worlds/asciiRooms';
 import { compileWorldToContinuousPlayfield } from '../src/game/worldSchema';
 import { solveRoom, timingTolerance, traceSolution, type SolveOptions, type SolverMove } from '../src/game/roomSolver';
 
-const CHAPTERS: Record<string, { rooms: ChainedRoom[]; file: string }> = {
+const CHAPTERS: Record<string, { rooms: ChainedRoom[]; file: string; freeze?: boolean }> = {
   foundry: { rooms: CH5_ROOMS, file: 'foundrySolutions.json' },
   abyss: { rooms: CH6_ROOMS, file: 'abyssSolutions.json' },
+  finale: { rooms: CH7_ROOMS, file: 'finaleSolutions.json' },
+  cryo: { rooms: CH8_ROOMS, file: 'cryoAbyssSolutions.json', freeze: true },
 };
 
 const args = process.argv.slice(2);
@@ -45,9 +49,14 @@ for (const def of chapter.rooms) {
   if (want.size && !want.has(def.id)) continue;
   const room = world.rooms.find((r) => r.level.id === def.id)!;
   const region = compiled.regions.find((r) => r.id === def.id)!;
+  const hasPickup = room.level.entities.some((e) => e.kind === 'ability_pickup' && e.abilityKey === 'freeze');
   const base: SolveOptions = {
-    abilities: { dash: true, gravityFlip: true },
-    maxNodes: 50000,
+    abilities: {
+      dash: true,
+      gravityFlip: true,
+      ...(chapter.freeze && !hasPickup ? { freeze: true } : {}),
+    },
+    maxNodes: chapter.freeze ? 90000 : 50000,
     worldCol0: region.localCol0,
     worldRow0: region.localRow0,
     exitRow: room.level.entities.some((e) => e.kind === 'exit') ? undefined : def.exit + 1,
@@ -81,7 +90,8 @@ for (const def of chapter.rooms) {
     let line =
       `delay ${startDelay}: ${res.seconds.toFixed(1)} s, ${res.explored} states — switch ×${trace.switchToggles}, belt ${trace.beltFrames}f, ` +
       `platform ${trace.platformFrames}f, dashes ${trace.dashes}, flips ${trace.flips}, crystals ${trace.crystals}, springs ${trace.springs}, ` +
-      `dreams ${trace.dreams}, arrows ${trace.arrows}`;
+      `dreams ${trace.dreams}, arrows ${trace.arrows}, freeze ×${trace.freezes}, piston ×${trace.pistonLaunches}, ` +
+      `iceH2O ${trace.frozenWaterFrames}f, glass ${trace.glassFrames}f, sticky ${trace.stickyFrames}f, kinetic ×${trace.kineticTriggers}`;
     if (measure && startDelay === 0) {
       const tol = timingTolerance(room, opts, res.moves);
       line += ` | tolerance ±2f ${(tol.at2 * 100).toFixed(0)}%, ±4f ${(tol.at4 * 100).toFixed(0)}%`;

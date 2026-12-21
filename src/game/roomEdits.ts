@@ -10,6 +10,7 @@
 // - the start room, if you moved it.
 
 import type { CutsceneSequence, LevelData, WorldCodeBase, WorldData, WorldRoom } from './types';
+import { mirrorSaveToPlatform } from './platform';
 
 const STORAGE_KEY = 'gravity_protocol_room_edits_v1';
 
@@ -49,7 +50,9 @@ function readStore(): EditStore {
 
 function writeStore(store: EditStore): boolean {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+    const json = JSON.stringify(store);
+    localStorage.setItem(STORAGE_KEY, json);
+    mirrorSaveToPlatform(STORAGE_KEY, json);
     return true;
   } catch {
     return false;

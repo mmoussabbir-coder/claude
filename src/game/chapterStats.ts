@@ -4,6 +4,7 @@
 
 import type { EntityKind, LevelData, MetroidvaniaSaveState, RoomDeltaState, WorldData, ZoneId } from './types';
 import { TILE_SIZE, TileType } from './types';
+import { mirrorSaveToPlatform } from './platform';
 
 export interface ChapterInfo {
   /** 1-based chapter number. */
@@ -198,7 +199,9 @@ export function recordChapterClear(index: number, time: number, deaths: number):
     clears: (prev?.clears ?? 0) + 1,
   };
   try {
-    localStorage.setItem(RECORDS_KEY, JSON.stringify(records));
+    const json = JSON.stringify(records);
+    localStorage.setItem(RECORDS_KEY, json);
+    mirrorSaveToPlatform(RECORDS_KEY, json);
   } catch {
     /* storage unavailable */
   }

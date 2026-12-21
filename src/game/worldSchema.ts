@@ -30,7 +30,7 @@ import {
   ZoneId,
   ZONES,
 } from './types';
-import { computeWiringPower } from './wiring';
+import { canPortConnect, computeWiringPower } from './wiring';
 import { isPortalTile, levelPortalNetwork } from './portals';
 import { roomSpawnPoint } from './chapterStats';
 import { WIND_REACH, tileReach } from './reach';
@@ -1313,7 +1313,7 @@ function sanitizeStep(raw: unknown, idx: number): CutsceneStep | null {
       kicker: typeof obj.kicker === 'string' ? obj.kicker.slice(0, 48) : undefined,
       title: typeof obj.title === 'string' ? obj.title.slice(0, 64) : 'GRAVITY PROTOCOL',
       subtitle: typeof obj.subtitle === 'string' ? obj.subtitle.slice(0, 180) : undefined,
-      zone: typeof obj.zone === 'number' ? (Math.max(0, Math.min(5, obj.zone)) as ZoneId) : undefined,
+      zone: typeof obj.zone === 'number' ? (Math.max(0, Math.min(9, obj.zone)) as ZoneId) : undefined,
       durationSec: obj.durationSec !== undefined ? Number(obj.durationSec) : 2.2,
     };
   }
@@ -1323,7 +1323,7 @@ function sanitizeStep(raw: unknown, idx: number): CutsceneStep | null {
       type: 'cg_card',
       title: typeof obj.title === 'string' ? obj.title.slice(0, 64) : 'GRAVITY PROTOCOL',
       subtitle: typeof obj.subtitle === 'string' ? obj.subtitle.slice(0, 220) : '',
-      zone: typeof obj.zone === 'number' ? (Math.max(0, Math.min(5, obj.zone)) as ZoneId) : undefined,
+      zone: typeof obj.zone === 'number' ? (Math.max(0, Math.min(9, obj.zone)) as ZoneId) : undefined,
       durationSec: obj.durationSec !== undefined ? Number(obj.durationSec) : 2.6,
     };
   }
@@ -2253,7 +2253,9 @@ export function computeWorldOptimalPath(world: WorldData): WorldOptimalPathResul
               if (nc < 0 || nc >= cols || nr < 0 || nr >= rows) continue;
               const ni = nr * cols + nc;
               if (tVisited.has(ni)) continue;
-              const isCond = lvl.tiles[nr][nc] === TileType.TESLA_NODE || (lvl.wires?.[nr]?.[nc] ?? WireType.NONE) !== WireType.NONE;
+              const isCond =
+                (lvl.tiles[nr][nc] === TileType.TESLA_NODE || (lvl.wires?.[nr]?.[nc] ?? WireType.NONE) !== WireType.NONE) &&
+                (!lvl.wires || canPortConnect(lvl.tiles, lvl.wires, lvl.rotations, tc, tr, nc, nr));
               if (isCond) {
                 tVisited.add(ni);
                 tQueue.push(ni);

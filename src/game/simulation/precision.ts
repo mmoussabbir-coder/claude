@@ -2,13 +2,14 @@
 // Methods of GameSimulation, attached to its prototype in ../simulation.ts.
 
 import { ZoneId, ZONES } from '../types';
-import type { FxEventKind, GameSimulation, HapticKind } from '../simulation';
+import type { FxEventKind, GameSimulation, HapticKind, PlayerState } from '../simulation';
 import { getPortalSeams } from '../portalSeams';
 
 /** Gives the air dash back; with resetCooldown the dash is usable immediately. */
-export function refillDash(this: GameSimulation, resetCooldown = true): void {
-  this.player.airDashUsed = false;
-  if (resetCooldown) this.player.dashCd = 0;
+export function refillDash(this: GameSimulation, resetCooldown = true, target?: PlayerState): void {
+  const p = target ?? this.player;
+  p.airDashUsed = false;
+  if (resetCooldown) p.dashCd = 0;
 }
 
 /** Queues a controller rumble cue; the app drains the queue every frame. */
@@ -25,24 +26,26 @@ export function pushFx(this: GameSimulation, kind: FxEventKind, x: number, y: nu
   this.fxEvents.push({ kind, x, y, t0: now, dir, color });
 }
 
-/** Starts an airlock jump when Nova walks into the open edge of a chapter. */
+/** Starts an airlock jump when any living Nova walks into the open edge of a chapter. */
 export function checkPortalEntry(this: GameSimulation): void {
   if (this.continuousRegions.length === 0) return;
-  const p = this.player;
-  for (const pair of getPortalSeams(this)) {
-    for (const [from, to] of [
-      [pair.a, pair.b],
-      [pair.b, pair.a],
-    ] as const) {
-      if (p.y < from.y0 || p.y > from.y1 + 4) continue;
-      const entering =
-        from.side === 'right'
-          ? p.x + p.w / 2 >= from.x - 3 && p.x < from.x + 10 && p.vx >= 0
-          : p.x - p.w / 2 <= from.x + 3 && p.x > from.x - 10 && p.vx <= 0;
-      if (entering) {
-        this.portalJump = { t: 0, half: 0.3, from, to, swapped: false };
-        this.audio?.portalPass();
-        return;
+  const seams = getPortalSeams(this);
+  for (const p of this.livingPlayers()) {
+    for (const pair of seams) {
+      for (const [from, to] of [
+        [pair.a, pair.b],
+        [pair.b, pair.a],
+      ] as const) {
+        if (p.y < from.y0 || p.y > from.y1 + 4) continue;
+        const entering =
+          from.side === 'right'
+            ? p.x + p.w / 2 >= from.x - 3 && p.x < from.x + 10 && p.vx >= 0
+            : p.x - p.w / 2 <= from.x + 3 && p.x > from.x - 10 && p.vx <= 0;
+        if (entering) {
+          this.portalJump = { t: 0, half: 0.3, from, to, swapped: false };
+          this.audio?.portalPass();
+          return;
+        }
       }
     }
   }
