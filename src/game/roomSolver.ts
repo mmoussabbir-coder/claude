@@ -574,6 +574,7 @@ export function traceSolution(room: WorldRoom, opts: SolveOptions, moves: Solver
           if (move.jump === 'press') sim.triggerJump(input);
           if (move.dash) sim.triggerDash({ ...input, dashHeld: true });
           if (move.flip) sim.triggerFlip();
+          if (move.freeze) sim.triggerFreeze();
         }
         sim.step(1 / 60, input);
         if (sim.switchBlockOn !== before.sw) {

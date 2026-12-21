@@ -23,7 +23,7 @@ function optsFor(id: string) {
   return { abilities: { dash: true, gravityFlip: true }, worldCol0: region.localCol0, worldRow0: region.localRow0 };
 }
 
-test('Les Archives: rooms in zone 7 (its own) after the Power Plant, entered from the left; the campaign ends in the Reading Room', () => {
+test('Les Archives: rooms in zone 7 (its own) after the Power Plant, entered from the left; the Reading Room leads on to the Labo Cryo', () => {
   const rooms = world.rooms.filter((r) => r.level.id.startsWith('pw_j'));
   assert.equal(rooms.length, CH8_ROOMS.length);
   const transformer = world.rooms.find((r) => r.level.id === 'pw_i13_transformateur')!;
@@ -33,7 +33,7 @@ test('Les Archives: rooms in zone 7 (its own) after the Power Plant, entered fro
     assert.ok(roomSpawnPoint(room.level).x < 3 * 64, `${room.level.id}: Nova enters at the left opening`);
   }
   const exits = world.rooms.filter((r) => r.level.entities.some((e) => e.kind === 'exit')).map((r) => r.level.id);
-  assert.deepEqual(exits, ['pw_j5_lecture']);
+  assert.deepEqual(exits, ['pw_k4_pont'], 'the game now ends at the end of chapter 9');
 });
 
 for (const def of CH8_ROOMS) {

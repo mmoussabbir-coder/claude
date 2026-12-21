@@ -74,4 +74,13 @@ export function zoneLabel(zone: number): string {
   return key in FR ? t(key) : '';
 }
 
+/**
+ * Name of the part of the world a room belongs to: its chapter, from a "CHAPTER — Room" name (two chapters
+ * can share a zone, as L’Abîme and the Labo Cryo do), else the zone's name.
+ */
+export function sectorLabel(roomName: string, zone: number): string {
+  const chapter = roomName.includes('—') ? roomName.split('—')[0].trim() : '';
+  return chapter || zoneLabel(zone);
+}
+
 if (typeof document !== 'undefined') document.documentElement.lang = current;

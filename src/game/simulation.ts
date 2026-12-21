@@ -52,7 +52,7 @@ import {
   ShooterRingState,
 } from './enemyRendererWave2';
 import { clamp } from './simulation/helpers';
-import { t, zoneLabel } from './i18n';
+import { sectorLabel, t } from './i18n';
 import { attachMethods, type MethodsOf } from './mixin';
 import * as levelLoadingMethods from './simulation/levelLoading';
 import * as effectsMethods from './simulation/effects';
@@ -4151,7 +4151,7 @@ export class GameSimulation {
         this.pendingRoomChange = reg.id;
         this.sectorBanner = {
           title: reg.name,
-          subtitle: zoneLabel(reg.zone) || ZONES[reg.zone].name,
+          subtitle: sectorLabel(reg.name, reg.zone) || ZONES[reg.zone].name,
           color: ZONES[reg.zone].accent,
           timer: 2.6,
           maxTimer: 2.6,
@@ -4330,7 +4330,7 @@ export class GameSimulation {
       precision: !!this.level.precision,
       gravCharge: this.player.gravCharge,
       levelName: this.level.name,
-      zoneName: zoneLabel(this.level.zone) || ZONES[this.level.zone].name,
+      zoneName: sectorLabel(this.level.name, this.level.zone) || ZONES[this.level.zone].name,
       hint: this.level.hint,
       abilities: { ...this.level.abilities },
       carryingTube: this.player.carriedTube ? this.player.carriedTube.wireType : null,

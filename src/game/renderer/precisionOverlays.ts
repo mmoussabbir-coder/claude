@@ -4,7 +4,7 @@
 import type { GameSimulation, FxEvent, PortalSeamSide } from '../simulation';
 import { ZONES } from '../types';
 import { getPortalSeams } from '../portalSeams';
-import { zoneLabel } from '../i18n';
+import { sectorLabel } from '../i18n';
 
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const easeOut = (v: number) => 1 - (1 - v) * (1 - v);
@@ -113,6 +113,7 @@ export function drawAirlockSeams(c: CanvasRenderingContext2D, sim: GameSimulatio
       if (x < camX - 120 || x > camX + viewW + 120 || side.y1 < camY - 120 || side.y0 > camY + viewH + 120) continue;
       const zone = other.zone;
       const accent = ZONES[zone].accent;
+      const target = sim.continuousRegions.find((r) => r.id === other.regionId);
       c.save();
       c.fillStyle = '#0a0f22';
       c.fillRect(x - 58 - 4, side.y0 - 18, 124, 18);
@@ -127,7 +128,7 @@ export function drawAirlockSeams(c: CanvasRenderingContext2D, sim: GameSimulatio
       c.fillStyle = accent;
       c.shadowColor = accent;
       c.shadowBlur = 8;
-      c.fillText(`▸ ${zoneLabel(zone) || ZONES[zone].name}`.toUpperCase(), x, side.y0 - 22);
+      c.fillText(`▸ ${sectorLabel(target?.name ?? '', zone) || ZONES[zone].name}`.toUpperCase(), x, side.y0 - 22);
       c.restore();
     }
   }

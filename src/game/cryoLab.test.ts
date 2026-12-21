@@ -5,9 +5,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { CRYO_LAB_ROOMS, createCryoLabWorld } from './worlds/cryoLabWorld';
+import { CH9_ROOMS, CRYO_LAB_ROOMS, createCryoLabWorld } from './worlds/cryoLabWorld';
+import { createProtocolWorld, protocolRoomLabel } from './worlds/protocolWorld';
+import { chaptersOf, roomSpawnPoint } from './chapterStats';
 import { replayPath, type SolverMove } from './roomSolver';
-import { validateWorld } from './worldSchema';
+import { compileWorldToContinuousPlayfield, validateWorld } from './worldSchema';
 import { draftFromTemplate } from './studioWorlds';
 import { FREEZE_RADIUS, TILE_SIZE, TileType } from './types';
 
@@ -57,3 +59,57 @@ test('Labo Cryo: offered in the studio as a world to start from, never the game'
   assert.equal(draft.rooms.length, CRYO_LAB_ROOMS.length);
   assert.equal(draft.startAbilities.freeze, true);
 });
+
+/* ------------------------------------------------- chapter 9 of the game */
+// The same rooms, in the game after Les Archives, where Nova also has her dash and gravity flip.
+// `solve-rooms.ts cryo` records their paths; `solve-cryo-lab.ts --without` showed that a dash alone gets
+// through none of them.
+
+const chapterSolutions = JSON.parse(readFileSync(new URL('./worlds/cryoChapterSolutions.json', import.meta.url), 'utf8')) as Record<string, SolverMove[]>;
+const game = createProtocolWorld();
+const compiled = compileWorldToContinuousPlayfield(game, null);
+const inGame = (id: string, freeze: boolean) => {
+  const region = compiled.regions.find((r) => r.id === id)!;
+  return { abilities: { dash: true, gravityFlip: true, freeze }, worldCol0: region.localCol0, worldRow0: region.localRow0 };
+};
+
+test('Chapter 9 — Labo Cryo: after the Reading Room, through an airlock, in zone 2; the freeze module waits in the first room', () => {
+  const rooms = game.rooms.filter((r) => r.level.id.startsWith('pw_k'));
+  assert.deepEqual(rooms.map((r) => r.level.id), CH9_ROOMS.map((r) => r.id));
+  const reading = game.rooms.find((r) => r.level.id === 'pw_j5_lecture')!;
+  for (const room of rooms) {
+    assert.equal(room.level.zone, 2);
+    assert.ok(room.worldCol > reading.worldCol);
+  }
+  const chapters = chaptersOf(game);
+  const last = chapters[chapters.length - 1];
+  assert.equal(last.index, 9);
+  assert.equal(last.firstRoomId, 'pw_k1_lac');
+  const lake = rooms[0].level;
+  assert.ok(lake.entities.some((e) => e.kind === 'ability_pickup' && e.abilityKey === 'freeze'), 'the freeze module');
+  assert.ok(roomSpawnPoint(lake).x < 3 * TILE_SIZE, 'Nova comes in at the left opening');
+  assert.equal(protocolRoomLabel('pw_k3_rail', 'fr')?.name, 'LABO CRYO — Le Rail Laser');
+  assert.equal(protocolRoomLabel('pw_k3_rail', 'en')?.name, 'CRYO LAB — The Laser Rail');
+  // The Reading Room's way out and the lake's way in face each other across the gap.
+  const readingRegion = compiled.regions.find((r) => r.id === 'pw_j5_lecture')!;
+  const lakeRegion = compiled.regions.find((r) => r.id === 'pw_k1_lac')!;
+  const edge = readingRegion.localCol0 + readingRegion.cols - 1;
+  const open = (row: number, col: number) => compiled.level.tiles[row][col] === TileType.AIR;
+  const shared = [0, 1, 2].map((i) => lakeRegion.localRow0 + 9 + i);
+  for (const row of shared) assert.ok(open(row, edge) && open(row, lakeRegion.localCol0), `row ${row} open on both sides`);
+  // The prototype's end card plays at the end of the chapter now.
+  const finale = game.cutscenes.find((c) => c.id === 'st_c9_finale');
+  assert.ok(finale);
+});
+
+for (const def of CH9_ROOMS) {
+  test(`Chapter 9 — Labo Cryo: ${def.id} is beatable in the game, and its path fails without freezing`, () => {
+    const moves = chapterSolutions[def.id];
+    assert.ok(moves?.length, `no recorded solution for ${def.id}: run scripts/solve-rooms.ts cryo`);
+    const room = game.rooms.find((r) => r.level.id === def.id)!;
+    assert.equal(replayPath(room, inGame(def.id, true), moves), true, `${def.id}: the recorded path no longer reaches the exit`);
+    // Without the power, and without the module lying in the first room either.
+    const bare = { ...room, level: { ...room.level, entities: room.level.entities.filter((e) => e.kind !== 'ability_pickup') } };
+    assert.equal(replayPath(bare, inGame(def.id, false), moves), false, `${def.id}: the same path works without freezing`);
+  });
+}

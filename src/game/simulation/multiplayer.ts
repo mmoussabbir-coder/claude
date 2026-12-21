@@ -3,7 +3,7 @@
 // Methods of GameSimulation, attached to its prototype in ../simulation.ts.
 
 import { CONVEYOR_BASE_SPEED, CONVEYOR_CRATE_FACTOR } from '../conveyors';
-import { t, zoneLabel } from '../i18n';
+import { sectorLabel, t } from '../i18n';
 import { findSeamlessTargetAtEdge } from '../worldSchema';
 import { isCarryableWire } from '../wiring';
 import { evaluateSyncPlates, stepChainedPlayers, stepCoopTeamwork } from './coopMechanics';
@@ -2338,7 +2338,7 @@ export function runStepMulti(
       if (!wasVisited) {
         this.sectorBanner = {
           title: reg.name,
-          subtitle: zoneLabel(reg.zone) || ZONES[reg.zone].name,
+          subtitle: sectorLabel(reg.name, reg.zone) || ZONES[reg.zone].name,
           color: ZONES[reg.zone].accent,
           timer: 2.6,
           maxTimer: 2.6,

@@ -29,7 +29,7 @@
 //   9  the far shore: the wire throws you over the pit, too low for the ledge; the charge from the start is
 //      for the far side: flip once thrown (or riding), fall up onto the far ceiling, take its crystal, and
 //      drop down to the exit (a pit a flipped Nova can't go down into),
-//   10 the reading room: the exit, and what the Archives remember.
+//   10 the reading room: what the Archives remember, and the way on to the Labo Cryo (chapter 9).
 // Rooms 5 to 9 came after the reading room was written: their ids (j6–j10) say so, the order is the map's.
 // Measured with scripts/try-rooms.ts: each room is solved, and the variant without its key fails.
 
@@ -274,9 +274,9 @@ export const CH8_ROOMS: ChainedRoom[] = [
       '#..........................#',
       '#..........................#',
       '#..........................#',
-      '...........................#',
-      '...........................#',
-      '.........................E.#',
+      '............................',
+      '............................',
+      '............................',
       '############################',
       '############################',
       '############################',
@@ -339,7 +339,7 @@ export const CH8_STORY: StoryDef[] = [
       { fx: 'shake' },
       { say: 'perigee', text: ['Les serrures ont cédé. Le Cœur sait que tu es là, maintenant.', 'The locks gave way. The Heart knows you’re here now.'], mood: 'corrupted' },
       { fx: 'shockwave', color: '#e8d9a8' },
-      { card: ['FIN DU PROTOTYPE', 'END OF THE PROTOTYPE'], title: ['À SUIVRE', 'TO BE CONTINUED'], sub: ['Merci d’avoir joué.', 'Thank you for playing.'], zone: 7 },
+      { say: 'perigee', text: ['Plus loin, le Labo Cryo. Le froid t’y attend.', 'Further on, the Cryo Lab. The cold is waiting for you there.'], mood: 'corrupted' },
     ] satisfies StoryBeatDef[],
   },
 ];

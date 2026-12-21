@@ -20,15 +20,17 @@ import { CH5_ROOMS } from '../src/game/worlds/foundryRooms';
 import { CH6_ROOMS } from '../src/game/worlds/abyssRooms';
 import { CH7_ROOMS } from '../src/game/worlds/centralRooms';
 import { CH8_ROOMS } from '../src/game/worlds/archivesRooms';
+import { CH9_ROOMS } from '../src/game/worlds/cryoLabWorld';
 import type { ChainedRoom } from '../src/game/worlds/asciiRooms';
 import { compileWorldToContinuousPlayfield } from '../src/game/worldSchema';
 import { solveRoom, timingTolerance, traceSolution, type SolveOptions, type SolverMove } from '../src/game/roomSolver';
 
-const CHAPTERS: Record<string, { rooms: ChainedRoom[]; file: string }> = {
+const CHAPTERS: Record<string, { rooms: ChainedRoom[]; file: string; freeze?: boolean }> = {
   foundry: { rooms: CH5_ROOMS, file: 'foundrySolutions.json' },
   abyss: { rooms: CH6_ROOMS, file: 'abyssSolutions.json' },
   central: { rooms: CH7_ROOMS, file: 'centralSolutions.json' },
   archives: { rooms: CH8_ROOMS, file: 'archivesSolutions.json' },
+  cryo: { rooms: CH9_ROOMS, file: 'cryoChapterSolutions.json', freeze: true },
 };
 
 const args = process.argv.slice(2);
@@ -55,7 +57,7 @@ for (const def of chapter.rooms) {
   const room = world.rooms.find((r) => r.level.id === def.id)!;
   const region = compiled.regions.find((r) => r.id === def.id)!;
   const base: SolveOptions = {
-    abilities: { dash: true, gravityFlip: true },
+    abilities: { dash: true, gravityFlip: true, freeze: !!chapter.freeze },
     maxNodes: maxNodes ?? 50000,
     worldCol0: region.localCol0,
     worldRow0: region.localRow0,
