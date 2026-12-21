@@ -46,7 +46,10 @@ function layoutRooms(): Array<{ room: AsciiRoom; zone: ZoneId }> {
   const ch8 = chainRooms(CH8_ROOMS, rightEdge(ch7End) + CHAPTER_GAP, ch7End.y + 4);
   const ch8End = lastOf(ch8);
   // Chapter 9: the Labo Cryo's way in (rows 9–11) lines up with the Reading Room's way out (rows 7–9).
-  const ch9 = chainRooms(CH9_ROOMS, rightEdge(ch8End) + CHAPTER_GAP, ch8End.y + 9);
+  // Far below Les Archives, because its rooms climb about seventy rows: the highest row of the world is the
+  // origin of the map, and lifts start their ride according to their row. A chapter rising above all the others
+  // would change the timing of every lift in the game (archives.test.ts checks it).
+  const ch9 = chainRooms(CH9_ROOMS, rightEdge(ch8End) + CHAPTER_GAP, ch8End.y + 74);
   return [
     ...CH1_ROOMS.map((room) => ({ room, zone: 0 as ZoneId })),
     ...ch2.map((room) => ({ room, zone: 1 as ZoneId })),

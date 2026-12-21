@@ -52,6 +52,13 @@ const compiled = compileWorldToContinuousPlayfield(world, null);
 const recorded: Record<string, SolverMove[]> = fs.existsSync(OUT) ? JSON.parse(fs.readFileSync(OUT, 'utf8')) : {};
 let failures = 0;
 
+/** Writes one room's path at once, over the file as it is now: several runs can solve different rooms side by side. */
+function save(id: string, moves: SolverMove[]): void {
+  const now: Record<string, SolverMove[]> = fs.existsSync(OUT) ? JSON.parse(fs.readFileSync(OUT, 'utf8')) : {};
+  now[id] = moves;
+  fs.writeFileSync(OUT, JSON.stringify(now, null, 0) + '\n');
+}
+
 for (const def of chapter.rooms) {
   if (want.size && !want.has(def.id)) continue;
   const room = world.rooms.find((r) => r.level.id === def.id)!;
@@ -61,7 +68,8 @@ for (const def of chapter.rooms) {
     maxNodes: maxNodes ?? 50000,
     worldCol0: region.localCol0,
     worldRow0: region.localRow0,
-    exitRow: room.level.entities.some((e) => e.kind === 'exit') ? undefined : def.exit + 1,
+    // The Labo Cryo gives the lowest open row of an exit, the other chapters the highest.
+    exitRow: room.level.entities.some((e) => e.kind === 'exit') ? undefined : chapter.freeze ? def.exit : def.exit + 1,
   };
   if (toleranceOnly) {
     const moves = recorded[def.id];
@@ -88,7 +96,7 @@ for (const def of chapter.rooms) {
       failures++;
       break;
     }
-    if (startDelay === 0) recorded[def.id] = res.moves;
+    if (startDelay === 0) save(def.id, res.moves);
     let line =
       `delay ${startDelay}: ${res.seconds.toFixed(1)} s, ${res.explored} states — switch ×${trace.switchToggles}, belt ${trace.beltFrames}f, ` +
       `platform ${trace.platformFrames}f, dashes ${trace.dashes}, flips ${trace.flips}, crystals ${trace.crystals}, springs ${trace.springs}, ` +
@@ -102,6 +110,5 @@ for (const def of chapter.rooms) {
   console.log(`${def.id}\n  ${report.join('\n  ')}`);
 }
 
-if (!toleranceOnly) fs.writeFileSync(OUT, JSON.stringify(recorded, null, 0) + '\n');
 console.log(failures ? `\n${failures} room(s) not solved` : '\nall rooms solved');
 process.exitCode = failures ? 1 : 0;

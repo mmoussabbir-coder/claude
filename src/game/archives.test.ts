@@ -33,7 +33,7 @@ test('Les Archives: rooms in zone 7 (its own) after the Power Plant, entered fro
     assert.ok(roomSpawnPoint(room.level).x < 3 * 64, `${room.level.id}: Nova enters at the left opening`);
   }
   const exits = world.rooms.filter((r) => r.level.entities.some((e) => e.kind === 'exit')).map((r) => r.level.id);
-  assert.deepEqual(exits, ['pw_k4_pont'], 'the game now ends at the end of chapter 9');
+  assert.deepEqual(exits, ['pw_k16_examen'], 'the game now ends at the end of chapter 9');
 });
 
 for (const def of CH8_ROOMS) {
@@ -132,4 +132,9 @@ test('Precision rules: a cracked wall broken in a try stands again when Nova res
   assert.equal(sim.tiles[12][12], TileType.CRACK, 'the wall is back');
   assert.equal(sim.tiles[13][12], TileType.CRACK);
   assert.equal(sim.brokenCrackCells.size, 0);
+});
+test('Labo Cryo climbs, yet stays below the highest room of the other chapters (it would shift the timing of every lift)', () => {
+  const top = (rooms: typeof world.rooms) => Math.min(...rooms.map((r) => r.worldRow));
+  const cryo = world.rooms.filter((r) => r.level.id.startsWith('pw_k'));
+  assert.ok(top(cryo) >= top(world.rooms.filter((r) => !r.level.id.startsWith('pw_k'))));
 });

@@ -74,11 +74,11 @@ function stepAll(sim: GameSimulation, inputs: InputState[], frames: number): voi
   }
 }
 
-test('campaign has 9 chapters and 112 rooms including Chapter 8 Les Archives and Chapter 9 Labo Cryo', () => {
+test('campaign has 9 chapters and 124 rooms including Chapter 8 Les Archives and Chapter 9 Labo Cryo', () => {
   const world = createProtocolWorld();
   const chapters = chaptersOf(world);
   assert.equal(chapters.length, 9);
-  assert.equal(world.rooms.length, 112);
+  assert.equal(world.rooms.length, 124);
   assert.equal(
     world.rooms.filter((r) => r.level.id.startsWith('pw_j')).length,
     10

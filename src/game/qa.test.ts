@@ -38,11 +38,11 @@ test('QA i18n parity: FR and EN define identical non-empty keys and placeholder 
   }
 });
 
-test('QA campaign integrity: all 112 campaign rooms validate with clean FR & EN labels across 9 chapters', () => {
+test('QA campaign integrity: all 124 campaign rooms validate with clean FR & EN labels across 9 chapters', () => {
   const world = createProtocolWorld();
   const chapters = chaptersOf(world);
   assert.equal(chapters.length, 9);
-  assert.equal(world.rooms.length, 112);
+  assert.equal(world.rooms.length, 124);
 
   const worldIssues = validateWorld(world).filter((iss) => iss.severity === 'error');
   assert.deepEqual(worldIssues, [], `World validation errors: ${worldIssues.map((i) => i.message).join('; ')}`);

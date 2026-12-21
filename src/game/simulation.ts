@@ -1635,6 +1635,11 @@ export class GameSimulation {
             pl.airJumpsLeft = this.level.abilities.doubleJump ? 1 : 0;
             if (this.level.precision) {
               pl.gravCharge = this.anchorGravCharge;
+              // A new try starts with the freeze ready: no waiting for the cooldown of the try that failed.
+              pl.freezeTimer = 0;
+              pl.frozenCells.clear();
+              pl.freezeCenters.length = 0;
+              pl.freezeCd = 0;
             }
             if (cr.restoreFullHp) {
               pl.hp = pl.maxHp;
