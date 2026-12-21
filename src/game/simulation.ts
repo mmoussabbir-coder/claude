@@ -1110,6 +1110,8 @@ export class GameSimulation {
   public cutsceneCameraTarget: { x: number; y: number } | null = null;
   public cutsceneTargetZoom = 1;
   public cameraZoom = 1;
+  /** Where the camera looks when several players share the screen (their centre); null for one player. */
+  public cameraGroupFocus: { x: number; y: number; vx: number } | null = null;
   public cutsceneActorCmd: {
     action: 'walk' | 'run' | 'dash' | 'flip_gravity' | 'pose';
     targetX?: number;
@@ -3842,9 +3844,11 @@ export class GameSimulation {
     const worldH = this.level.rows * TILE_SIZE;
     const camFocus =
       this.hackedEnemyId !== null ? this.enemies.find((en) => en.id === this.hackedEnemyId && en.alive) ?? null : null;
-    const focusX = camFocus ? camFocus.x : p.x;
-    const focusY = camFocus ? camFocus.y : p.y;
-    const focusVx = camFocus ? camFocus.vx : p.vx;
+    // Multiplayer on one screen: the camera follows the group (see multiplayer/session.ts). Null when alone.
+    const group = this.cameraGroupFocus;
+    const focusX = camFocus ? camFocus.x : group ? group.x : p.x;
+    const focusY = camFocus ? camFocus.y : group ? group.y : p.y;
+    const focusVx = camFocus ? camFocus.vx : group ? group.vx : p.vx;
     const focusVy = camFocus ? camFocus.vy : p.vy;
     const focusFacing = camFocus ? camFocus.facing : p.facing;
 

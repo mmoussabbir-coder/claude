@@ -61,7 +61,7 @@ import {
 import { createProtocolWorld, loadCampaignWorld, PROTOCOL_WORLD_ID, protocolRoomLabel, relabelProtocolWorld } from './game/worlds/protocolWorld';
 import { discardRoomEdit, editedRoomIds, storeRoomEdits } from './game/roomEdits';
 import { draftFromTemplate, summarizeDraft, type StudioWorldChoice } from './game/studioWorlds';
-import { useLang } from './game/i18n';
+import { t, useLang, zoneLabel } from './game/i18n';
 import { isDevMode } from './game/devMode';
 import { getViewScale, setViewScale, viewScaleFor } from './game/viewScale';
 import {
@@ -80,6 +80,11 @@ import {
   summarizeChapters,
 } from './game/chapterStats';
 import { ChapterClearedPill, ChapterSelect } from './components/ChapterScreens';
+import { MultiplayerLobby, type LobbyStart } from './components/MultiplayerLobby';
+import { MultiplayerHud, type MultiHudInfo } from './components/MultiplayerHud';
+import { MultiplayerSession, PLAYER_COLORS } from './game/multiplayer/session';
+import { DeviceReader, KeyboardTracker, isPad, padIndexOf, type DeviceId } from './game/multiplayer/devices';
+import { playerOnlyAudio } from './game/multiplayer/quietAudio';
 
 const oppositeEdge = (edge: EdgeDirection): EdgeDirection => {
   if (edge === 'left') return 'right';
@@ -232,6 +237,14 @@ export default function App() {
   const padMenuRef = useRef<PadMenuNavigator | null>(null);
   const inputRef = useRef<InputState>({ ...IDLE_INPUT });
   const recordedOutcomeRef = useRef<string | null>(null);
+  // Multiplayer on one screen: the lobby (who joins, which mode, from where) and the running session.
+  const [lobby, setLobby] = useState<{ world: WorldData; roomId: string | null } | null>(null);
+  const lobbyOpenRef = useRef(false);
+  lobbyOpenRef.current = lobby !== null;
+  const multiRef = useRef<{ session: MultiplayerSession; devices: DeviceId[]; reader: DeviceReader; keyboard: KeyboardTracker } | null>(null);
+  const [multiHud, setMultiHud] = useState<MultiHudInfo | null>(null);
+  /** What launchWorldSession loaded, so the other players' simulations can load the same. */
+  const worldLoadRef = useRef<{ compiled: ReturnType<typeof compileWorldToContinuousPlayfield>; opts: Parameters<GameSimulation['loadLevel']>[2] } | null>(null);
 
   useEffect(() => { playKindRef.current = playKind; }, [playKind]);
   useEffect(() => { activeWorldRef.current = activeWorld; }, [activeWorld]);
@@ -326,6 +339,7 @@ export default function App() {
     let lastToast: string | null = null;
 
     let lastStaticKey = '';
+    let lastMultiKey = '';
 
     const hudKeyOf = (s: HudSnapshot) =>
       `${s.hp}|${s.maxHp}|${s.score}|${s.shardsCollected}/${s.shardsTotal}|${s.keys}|${s.dashReady ? 1 : s.dashCooldown.toFixed(1)}|${s.inZeroG ? 1 : 0}|${s.gravDir}|${s.freezeActive > 0 ? s.freezeActive.toFixed(1) : s.freezeReady ? 'R' : s.freezeCooldown.toFixed(1)}|${s.slowActive > 0 ? s.slowActive.toFixed(1) : s.slowReady ? 'R' : s.slowCooldown.toFixed(1)}|${s.magnetMode}|${s.airJumpReady ? 1 : 0}|${s.carryingTube ?? 0}|${s.hackingActive ? `H:${s.hackingUnitName}:${s.hackingBattery.toFixed(1)}:${s.hackingBodyInDanger ? 1 : 0}` : s.hackingReady ? 'HR' : s.hackingCooldown.toFixed(1)}|${s.boss ? `${s.boss.hp}/${s.boss.overdrive ? 1 : 0}/${s.boss.vulnerable ? 1 : 0}` : 'none'}|${s.levelName}|${s.outcome}`;
@@ -391,6 +405,9 @@ export default function App() {
           return;
         }
         padMenu.update({ ...menuInput, back: false }, now);
+      } else if (curMode === 'title' && lobbyOpenRef.current) {
+        // The multiplayer lobby reads every controller itself.
+        padMenu.reset();
       } else if (curMode === 'title') {
         if (pad.edges.confirm || pad.edges.pause) audioEngine.init();
         if (pad.edges.pause) {
@@ -406,6 +423,8 @@ export default function App() {
       }
 
       if (curMode === 'paused' || curMode === 'gameover') {
+        // Keys pressed in the pause menu are not moves for when the game goes on.
+        multiRef.current?.keyboard.endFrame();
         const pf = pipelineRef.current;
         const staticKey = `${curMode}|${viewW}x${viewH}|${pf.parallax}|${pf.autoTile}|${pf.lightmap}|${pf.emissive}|${pf.foreground}|${pf.grayscale}`;
         if (staticKey !== lastStaticKey) {
@@ -431,6 +450,34 @@ export default function App() {
         } else if (worldMapOpenRef.current) {
           if (pad.edges.map || pad.edges.pause || pad.edges.back) {
             setWorldMapOpen(false);
+          }
+        } else if (multiRef.current) {
+          // Several players: each reads their own controller or half of the keyboard.
+          const m = multiRef.current;
+          const frames = m.reader.read(m.devices, scheme);
+          if (frames.some((f) => f.pause)) {
+            setMode('paused');
+          } else {
+            if (frames.some((f) => f.jump || f.dash || f.flip)) audioEngine.init();
+            m.session.step(rawDt, frames);
+            m.session.players.forEach((p, i) => {
+              const s = p.sim;
+              if (s !== sim) {
+                s.camera.w = sim.camera.w;
+                s.camera.h = sim.camera.h;
+                // Saving and story scenes follow the first player only.
+                s.pendingAbilityUnlock = null;
+                s.lastCheckpointSaved = null;
+                s.pendingRoomChange = null;
+                s.pendingCutsceneTrigger = null;
+                s.pendingTransition = null;
+              }
+              const dev = m.devices[i];
+              if (s.haptics.length > 0) {
+                if (dev && isPad(dev)) rumbleForHaptics(s.haptics, padIndexOf(dev));
+                s.haptics.length = 0;
+              }
+            });
           }
         } else {
           if (pad.edges.map && (playKindRef.current === 'world' || playKindRef.current === 'world_playtest')) {
@@ -732,6 +779,20 @@ export default function App() {
       hudTick += rawDt;
       if (hudTick >= 0.1 && curMode === 'playing') {
         hudTick = 0;
+        const m = multiRef.current;
+        if (m) {
+          const { session } = m;
+          const win = session.lastWin && session.time - session.lastWin.at < 2.5 ? session.lastWin.player : null;
+          const key = `${session.players.map((p) => `${p.points}/${p.deaths}`).join(',')}|${win}`;
+          if (key !== lastMultiKey) {
+            lastMultiKey = key;
+            setMultiHud({
+              mode: session.mode,
+              players: session.players.map((p) => ({ color: p.color, points: p.points, deaths: p.deaths })),
+              winner: win,
+            });
+          }
+        }
         const snap = sim.getHudSnapshot();
         // Precision worlds count shards per chapter.
         if ((playKindRef.current === 'world' || playKindRef.current === 'world_playtest') && sim.currentRegionId && sim.level.precision) {
@@ -773,7 +834,19 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /** Ends a multiplayer game (the first player's simulation goes on alone). */
+  const stopMultiplayer = useCallback(() => {
+    const m = multiRef.current;
+    if (!m) return;
+    multiRef.current = null;
+    m.session.dispose();
+    m.keyboard.detach();
+    if (rendererRef.current) rendererRef.current.multiPlayers = null;
+    setMultiHud(null);
+  }, []);
+
   const loadIntoSimulation = useCallback((lvl: LevelData, nextMode: AppMode) => {
+    stopMultiplayer();
     setActiveLevel(cloneLevel(lvl));
     activeLevelRef.current = lvl;
     recordedOutcomeRef.current = null;
@@ -785,10 +858,11 @@ export default function App() {
       setToast(null);
     }
     setMode(nextMode);
-  }, []);
+  }, [stopMultiplayer]);
 
   const launchWorldSession = useCallback(
     (world: WorldData, saveState: MetroidvaniaSaveState, kind: 'world' | 'world_playtest') => {
+      stopMultiplayer();
       audioEngine.init();
       const room = world.rooms.find((r) => r.level.id === saveState.currentRoomId) ?? world.rooms[0];
       if (!room) return;
@@ -819,7 +893,7 @@ export default function App() {
             rendererRef.current?.prewarmZoneBackdrop(wr.level.zone);
           }
         }
-        simRef.current.loadLevel(compiled.level, true, {
+        const loadOpts = {
           worldMode: true,
           continuousWorld: compiled,
           unlockedAbilities: saveState.unlockedAbilities,
@@ -833,13 +907,15 @@ export default function App() {
             elapsedTime: saveState.elapsedTime,
             deaths: saveState.deaths ?? 0,
           },
-        });
+        };
+        simRef.current.loadLevel(compiled.level, true, loadOpts);
+        worldLoadRef.current = { compiled, opts: loadOpts };
         setHud(simRef.current.getHudSnapshot());
         setToast(null);
       }
       setMode('playing');
     },
-    []
+    [stopMultiplayer]
   );
 
   const handleSelectChapter = useCallback((chapter: 'world' | 'ch1' | 'ch2' | 'ch3' | 'ch4' | 'ch5') => {
@@ -998,7 +1074,7 @@ export default function App() {
 
     const onKeyDown = (e: KeyboardEvent) => {
       const curMode = modeRef.current;
-      if (curMode === 'editor') return;
+      if (curMode === 'editor' || lobbyOpenRef.current) return;
       // A real key press: back to keyboard symbols (the pad's own synthetic Space / Escape do not count).
       if (e.isTrusted && padInfoRef.current) {
         padInfoRef.current = null;
@@ -1043,6 +1119,19 @@ export default function App() {
 
       const action = resolveKeyboardAction(e.code, e.key, keyboardLayoutRef.current);
       if (!action) return;
+
+      // Several players: the moves are read per player each frame (see the game loop); only pause and mute here.
+      if (multiRef.current) {
+        if (e.repeat) return;
+        if (action === 'pause') setMode('paused');
+        else if (action === 'mute') {
+          setMuted((m) => {
+            audioEngine.setMuted(!m);
+            return !m;
+          });
+        }
+        return;
+      }
 
       if (action === 'left') inputRef.current.left = true;
       else if (action === 'right') inputRef.current.right = true;
@@ -1226,6 +1315,7 @@ export default function App() {
   );
 
   const handleReturnTitle = useCallback(() => {
+    stopMultiplayer();
     flushCampaignSave();
     setIsPlaytest(false);
     setPlayKind('standalone');
@@ -1243,7 +1333,7 @@ export default function App() {
       latestWorld.rooms[0];
     const titleLvl = resumeRoom ? cloneLevel(resumeRoom.level) : activeLevelRef.current;
     loadIntoSimulation(titleLvl, 'title');
-  }, [devMode, flushCampaignSave, loadIntoSimulation]);
+  }, [devMode, flushCampaignSave, loadIntoSimulation, stopMultiplayer]);
 
   const handlePlayWorldFromRoom = useCallback(
     (w: WorldData, roomId: string) => {
@@ -1257,6 +1347,63 @@ export default function App() {
       launchWorldSession(cloned, testSave, 'world_playtest');
     },
     [launchWorldSession]
+  );
+
+  /**
+   * Starts a game for several players on this screen: from a chapter of the campaign, or from the
+   * editor's room. Nothing is saved (a game together is not anyone's progress) and the story scenes are
+   * skipped. Each player gets a simulation of their own, loaded with the same world.
+   */
+  const startMultiplayer = useCallback(
+    (cfg: LobbyStart) => {
+      const ctx = lobby;
+      if (!ctx || !simRef.current) return;
+      stopMultiplayer();
+      const world = ctx.world;
+      let roomId = ctx.roomId;
+      if (!roomId) {
+        const chapters = chaptersOf(world);
+        roomId = (chapters.find((c) => c.index === cfg.chapterIndex) ?? chapters[0])?.firstRoomId ?? world.startRoomId;
+      }
+      const fresh = makeFreshWorldSave(world, roomId);
+      const save: MetroidvaniaSaveState = { ...fresh, playedCutscenes: world.cutscenes.map((c) => c.id) };
+      setLobby(null);
+      if (ctx.roomId) {
+        // From the editor: the pause menu goes back to this room.
+        const room = world.rooms.find((r) => r.level.id === ctx.roomId);
+        if (room) setEditorLevel(cloneLevel(room.level));
+        setEditorWorldMode(true);
+        setEditorInitialTab('room');
+      }
+      launchWorldSession(world, save, 'world_playtest');
+      // Back to the editor from the pause menu only when the game was started from the editor.
+      setIsPlaytest(ctx.roomId !== null);
+      const host = simRef.current;
+      const loaded = worldLoadRef.current;
+      if (!loaded) return;
+      const sims = [host];
+      for (let i = 1; i < cfg.devices.length; i++) {
+        const sim = new GameSimulation(CAMPAIGN_LEVELS[0], playerOnlyAudio(audioEngine));
+        sim.loadLevel(loaded.compiled.level, true, loaded.opts);
+        sim.camera.w = host.camera.w;
+        sim.camera.h = host.camera.h;
+        sims.push(sim);
+      }
+      const session = new MultiplayerSession(cfg.mode, sims);
+      const keyboard = new KeyboardTracker();
+      keyboard.attach();
+      inputRef.current = { ...IDLE_INPUT };
+      multiRef.current = { session, devices: cfg.devices, reader: new DeviceReader(keyboard), keyboard };
+      if (rendererRef.current) {
+        rendererRef.current.multiPlayers = session.players.map((p) => ({
+          sim: p.sim,
+          color: p.color,
+          label: t('mp.player', { n: p.index + 1 }),
+        }));
+      }
+      setMultiHud({ mode: cfg.mode, players: session.players.map((p) => ({ color: p.color, points: 0, deaths: 0 })), winner: null });
+    },
+    [lobby, launchWorldSession, stopMultiplayer]
   );
 
   const handleSaveCustomLevel = useCallback((lvl: LevelData): LevelData => {
@@ -1282,6 +1429,7 @@ export default function App() {
   );
 
   const handleReturnEditor = () => {
+    stopMultiplayer();
     setWorldMapOpen(false);
     setActiveCutscene(null);
     if (playKind === 'world' || playKind === 'world_playtest') {
@@ -1333,7 +1481,11 @@ export default function App() {
   };
 
   const handleRestart = () => {
-    if (mode === 'playing' && simRef.current && simRef.current.outcome === 'none') {
+    if (multiRef.current && simRef.current?.outcome === 'none') {
+      // Together: the room starts again for everyone.
+      multiRef.current.session.restartRoom();
+      setMode('playing');
+    } else if (mode === 'playing' && simRef.current && simRef.current.outcome === 'none') {
       simRef.current.smartRespawn();
       setHud(simRef.current.getHudSnapshot());
     } else if ((playKind === 'world' || playKind === 'world_playtest') && worldSave) {
@@ -1455,6 +1607,7 @@ export default function App() {
             onOpenWorldStudio={handleOpenWorldStudio}
             onOpenSectors={() => setSectorModalOpen(true)}
             onOpenChapters={!devMode && persistedSave ? () => setChapterSelectOpen(true) : undefined}
+            onOpenMultiplayer={() => setLobby({ world: activeWorld, roomId: null })}
           />
         );
       })()}
@@ -1472,6 +1625,32 @@ export default function App() {
           />
         );
       })()}
+
+      {lobby && (() => {
+        const save = lobby.roomId ? null : loadMetroidvaniaSave(lobby.world.id);
+        const chapters = lobby.roomId
+          ? null
+          : summarizeChapters(lobby.world, save, loadChapterRecords()).map((c) => ({
+              index: c.chapter.index,
+              title: c.chapter.title || zoneLabel(c.chapter.zone),
+              unlocked: c.unlocked || devMode,
+            }));
+        const current = save ? chapterOfRoom(chaptersOf(lobby.world), save.currentRoomId) : null;
+        const room = lobby.roomId ? lobby.world.rooms.find((r) => r.level.id === lobby.roomId) : null;
+        return (
+          <MultiplayerLobby
+            chapters={chapters}
+            initialChapter={current?.index ?? null}
+            roomLabel={room ? protocolRoomLabel(room.level.id)?.name ?? room.level.name : undefined}
+            onStart={startMultiplayer}
+            onClose={() => setLobby(null)}
+          />
+        );
+      })()}
+
+      {mode === 'playing' && multiHud && (
+        <MultiplayerHud info={multiHud} onRestartRoom={() => multiRef.current?.session.restartRoom()} />
+      )}
 
       {mode === 'playing' && chapterClear && <ChapterClearedPill info={chapterClear} onDone={() => setChapterClear(null)} />}
 
@@ -1575,6 +1754,7 @@ export default function App() {
           onSaveWorld={handleSaveWorldData}
           onUpdateWorkingWorld={(w) => setActiveWorld(w)}
           onPlayWorldFromRoom={handlePlayWorldFromRoom}
+          onPlayWorldMultiFromRoom={(w, roomId) => setLobby({ world: cloneWorld(w), roomId })}
           campaignMode={editorWorldMode && activeWorld.id === PROTOCOL_WORLD_ID}
           onRestoreRoom={(roomId) => {
             discardRoomEdit(PROTOCOL_WORLD_ID, roomId);

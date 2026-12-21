@@ -32,6 +32,7 @@ import {
   Sparkles,
   MousePointer,
   Trash2,
+  Users,
 } from 'lucide-react';
 import { staleRoomEditsOf, worldContentPrint } from '../game/roomEdits';
 import {
@@ -123,6 +124,8 @@ interface LevelEditorProps {
   onSaveWorld?: (world: WorldData) => WorldData;
   onUpdateWorkingWorld?: (world: WorldData) => void;
   onPlayWorldFromRoom?: (world: WorldData, roomId: string) => void;
+  /** Same, for several players on this screen (opens the multiplayer lobby). */
+  onPlayWorldMultiFromRoom?: (world: WorldData, roomId: string) => void;
   /** Editing the campaign itself: saving keeps your room edits, and a room can go back to the game's version. */
   campaignMode?: boolean;
   /** Campaign mode: forgets your edits of a room and returns the campaign as the game builds it. */
@@ -653,6 +656,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
   onSaveWorld,
   onUpdateWorkingWorld,
   onPlayWorldFromRoom,
+  onPlayWorldMultiFromRoom,
   campaignMode = false,
   onRestoreRoom,
   onAutosaveWorld,
@@ -1878,6 +1882,21 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
             </button>
           )}
 
+          {workingWorld && onPlayWorldMultiFromRoom && studioView === 'room' && (
+            <button
+              type="button"
+              onClick={() => {
+                saveWorldNow(true);
+                onPlayWorldMultiFromRoom(workingWorld, level.id);
+              }}
+              title="Jouer à plusieurs (jusqu'à 8) depuis cette salle"
+              className="inline-flex items-center gap-1 px-2 h-8 rounded-md bg-[#2a1a3d] border border-[#ff5ca8] text-[11px] font-display font-bold uppercase tracking-wider text-[#ff9cc8] hover:bg-[#3a2352] cursor-pointer whitespace-nowrap"
+            >
+              <Users className="w-3 h-3" />
+              À plusieurs
+            </button>
+          )}
+
           {studioView === 'room' && (
             <button
               type="button"
@@ -1909,6 +1928,14 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
             saveWorldNow(true);
             onPlayWorldFromRoom?.(workingWorld, roomId);
           }}
+          onPlayWorldMultiFrom={
+            onPlayWorldMultiFromRoom
+              ? (roomId) => {
+                  saveWorldNow(true);
+                  onPlayWorldMultiFromRoom(workingWorld, roomId);
+                }
+              : undefined
+          }
           isGameWorld={campaignMode}
           drafts={drafts}
           autosaveState={onAutosaveWorld ? autosaveState : undefined}

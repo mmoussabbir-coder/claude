@@ -164,6 +164,8 @@ export class GravityRenderer {
   /** Set while the world pass runs with lighting on: Nova is then drawn after the lightmap. */
   deferPlayer = false;
   hidePlayer = false;
+  /** Multiplayer on one screen: every player's simulation (the first is the one rendered), color and tag. */
+  multiPlayers: Array<{ sim: GameSimulation; color: string; label: string }> | null = null;
 
   constructor() {
     this.tileCacheCtx = this.tileCache.getContext('2d')!;
@@ -327,7 +329,7 @@ export class GravityRenderer {
       ctx.save();
       if (z !== 1) ctx.scale(z, z);
       ctx.translate(-camX, -camY);
-      this.drawPlayerLayer(ctx, sim, theme);
+      this.drawPlayers(ctx, sim, theme);
       ctx.restore();
     }
 

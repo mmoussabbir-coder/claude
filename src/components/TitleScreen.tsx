@@ -1,5 +1,5 @@
 import React from 'react';
-import { Play, Compass, Layers, Keyboard, Gamepad2, BookOpen } from 'lucide-react';
+import { Play, Compass, Layers, Keyboard, Gamepad2, BookOpen, Users } from 'lucide-react';
 import { KeyboardLayout } from '../game/controls';
 import { CAMPAIGN_LEVELS } from '../game/levelSchema';
 import { t, useLang } from '../game/i18n';
@@ -24,6 +24,8 @@ interface TitleScreenProps {
   onOpenSectors: () => void;
   /** Present when the player has a save to pick a chapter from. */
   onOpenChapters?: () => void;
+  /** Opens the multiplayer lobby (several players on one screen). */
+  onOpenMultiplayer?: () => void;
 }
 
 export const TitleScreen: React.FC<TitleScreenProps> = ({
@@ -42,6 +44,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onOpenWorldStudio,
   onOpenSectors,
   onOpenChapters,
+  onOpenMultiplayer,
 }) => {
   useLang();
   const legacyCh1 =
@@ -240,6 +243,17 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             >
               <BookOpen className="w-4 h-4" />
               {t('chapter.openSelect')}
+            </button>
+          )}
+
+          {onOpenMultiplayer && (
+            <button
+              type="button"
+              onClick={onOpenMultiplayer}
+              className="h-11 inline-flex items-center justify-center gap-2 px-4 rounded-lg bg-[#111936] border border-[#ff5ca8]/60 text-[#ffe0ee] font-display font-semibold text-sm tracking-wider uppercase hover:border-[#ff5ca8] hover:text-white hover:-translate-y-0.5 transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Users className="w-4 h-4" />
+              {t('mp.open')}
             </button>
           )}
 

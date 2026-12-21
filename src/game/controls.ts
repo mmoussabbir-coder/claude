@@ -342,14 +342,16 @@ const RUMBLE: Record<string, { ms: number; weak: number; strong: number }> = {
 };
 
 /** Plays the strongest of this frame's rumble cues on the controller, if it can rumble. */
-export function rumbleForHaptics(kinds: ReadonlyArray<string>): void {
+export function rumbleForHaptics(kinds: ReadonlyArray<string>, padIndex?: number): void {
   let best: { ms: number; weak: number; strong: number } | null = null;
   for (const k of kinds) {
     const r = RUMBLE[k];
     if (r && (!best || r.weak + r.strong > best.weak + best.strong)) best = r;
   }
   if (!best) return;
-  const act = firstConnectedPad()?.vibrationActuator as
+  const pad =
+    padIndex === undefined ? firstConnectedPad() : typeof navigator.getGamepads === 'function' ? navigator.getGamepads()[padIndex] : null;
+  const act = pad?.vibrationActuator as
     | { playEffect?: (type: string, params: Record<string, number>) => Promise<unknown> }
     | undefined;
   if (!act?.playEffect) return;

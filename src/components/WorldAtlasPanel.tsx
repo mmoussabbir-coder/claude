@@ -33,6 +33,7 @@ import {
   ClipboardCopy,
   ClipboardPaste,
   Route,
+  Users,
 } from 'lucide-react';
 import { ABILITY_LABELS } from '../game/simulation';
 import {
@@ -83,6 +84,8 @@ interface WorldAtlasPanelProps {
   onSelectRoom: (roomId: string, openRoomEditor?: boolean) => void;
   onSaveWorld: () => void;
   onPlayWorldFrom: (roomId: string) => void;
+  /** Several players on this screen, from this room (opens the multiplayer lobby). */
+  onPlayWorldMultiFrom?: (roomId: string) => void;
   /** The open world is the game's own (the campaign players get), not a draft. */
   isGameWorld?: boolean;
   /** Drafts in the library, listed in the world picker. */
@@ -378,6 +381,7 @@ export const WorldAtlasPanel: React.FC<WorldAtlasPanelProps> = ({
   onSelectRoom,
   onSaveWorld,
   onPlayWorldFrom,
+  onPlayWorldMultiFrom,
   isGameWorld = false,
   drafts = [],
   autosaveState,
@@ -1894,6 +1898,16 @@ export const WorldAtlasPanel: React.FC<WorldAtlasPanelProps> = ({
                     <Play className="w-3.5 h-3.5 fill-current" />
                     Jouer ici
                   </button>
+                  {onPlayWorldMultiFrom && (
+                    <button
+                      type="button"
+                      onClick={() => onPlayWorldMultiFrom(rLvl.id)}
+                      className="col-span-2 inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-md bg-[#2a1a3d] border border-[#ff5ca8]/60 text-[#ff9cc8] text-xs font-display font-bold uppercase cursor-pointer hover:bg-[#3a2352]"
+                    >
+                      <Users className="w-3.5 h-3.5" />
+                      Jouer ici à plusieurs
+                    </button>
+                  )}
                 </div>
 
                 {(() => {
