@@ -12,6 +12,7 @@ import { CH6_LABEL, CH6_LABELS_EN, CH6_STORY } from './abyssRooms';
 import { CH7_LABEL, CH7_LABELS_EN, CH7_STORY } from './centralRooms';
 import { CH8_LABEL, CH8_LABELS_EN, CH8_STORY } from './archivesRooms';
 import { CH9_LABEL, CH9_LABELS_EN, CH9_STORY } from './cryoLabWorld';
+import { CH10_LABEL, CH10_LABELS_EN, CH10_STORY } from './glassCathedralWorld';
 
 /** World row of the chapter 1 corridor (every room after the first sits on it). */
 export const CH1_ROW = -8;
@@ -1546,6 +1547,7 @@ export const CHAPTER_LABELS: Record<string, { fr: string; en: string }> = {
   pw_i: CH7_LABEL,
   pw_j: CH8_LABEL,
   pw_k: CH9_LABEL,
+  pw_l: CH10_LABEL,
 };
 
 /** English room names and hints (the French ones are in the room definitions). */
@@ -1614,6 +1616,7 @@ export const ROOM_LABELS_EN: Record<string, { name: string; hint?: string }> = {
   ...CH7_LABELS_EN,
   ...CH8_LABELS_EN,
   ...CH9_LABELS_EN,
+  ...CH10_LABELS_EN,
 };
 
 /** Default speaker names [fr, en]. */
@@ -1830,4 +1833,5 @@ export const STORY: StoryDef[] = [
   ...CH7_STORY,
   ...CH8_STORY,
   ...CH9_STORY,
+  ...CH10_STORY,
 ];

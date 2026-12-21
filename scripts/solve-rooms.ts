@@ -5,6 +5,8 @@
 //   npx tsx scripts/solve-rooms.ts abyss --measure    also measure how forgiving each path is
 //   npx tsx scripts/solve-rooms.ts foundry --tolerance-only   only measure the recorded paths
 //   npx tsx scripts/solve-rooms.ts archives --max=200000     a bigger search (default 50000 states)
+//   npx tsx scripts/solve-rooms.ts cathedral --once   one arrival time, for rooms where nothing moves by itself
+//   npx tsx scripts/solve-rooms.ts cathedral --fine   the exact search (chapter 10 uses a rougher one, see coarse)
 //
 // For each room it searches a path from the entrance at three arrival times (moving platforms and
 // tempo blocks are periodic), checks the path replays exactly, reports which mechanics the path really
@@ -21,16 +23,18 @@ import { CH6_ROOMS } from '../src/game/worlds/abyssRooms';
 import { CH7_ROOMS } from '../src/game/worlds/centralRooms';
 import { CH8_ROOMS } from '../src/game/worlds/archivesRooms';
 import { CH9_ROOMS } from '../src/game/worlds/cryoLabWorld';
+import { CH10_ROOMS } from '../src/game/worlds/glassCathedralWorld';
 import type { ChainedRoom } from '../src/game/worlds/asciiRooms';
 import { compileWorldToContinuousPlayfield } from '../src/game/worldSchema';
 import { solveRoom, timingTolerance, traceSolution, type SolveOptions, type SolverMove } from '../src/game/roomSolver';
 
-const CHAPTERS: Record<string, { rooms: ChainedRoom[]; file: string; freeze?: boolean }> = {
+const CHAPTERS: Record<string, { rooms: ChainedRoom[]; file: string; freeze?: boolean; coarse?: boolean; lowExit?: boolean }> = {
   foundry: { rooms: CH5_ROOMS, file: 'foundrySolutions.json' },
   abyss: { rooms: CH6_ROOMS, file: 'abyssSolutions.json' },
   central: { rooms: CH7_ROOMS, file: 'centralSolutions.json' },
   archives: { rooms: CH8_ROOMS, file: 'archivesSolutions.json' },
-  cryo: { rooms: CH9_ROOMS, file: 'cryoChapterSolutions.json', freeze: true },
+  cryo: { rooms: CH9_ROOMS, file: 'cryoChapterSolutions.json', freeze: true, lowExit: true },
+  cathedral: { rooms: CH10_ROOMS, file: 'cathedralSolutions.json', coarse: true, lowExit: true },
 };
 
 const args = process.argv.slice(2);
@@ -66,10 +70,11 @@ for (const def of chapter.rooms) {
   const base: SolveOptions = {
     abilities: { dash: true, gravityFlip: true, freeze: !!chapter.freeze },
     maxNodes: maxNodes ?? 50000,
+    coarse: chapter.coarse && !args.includes('--fine'),
     worldCol0: region.localCol0,
     worldRow0: region.localRow0,
-    // The Labo Cryo gives the lowest open row of an exit, the other chapters the highest.
-    exitRow: room.level.entities.some((e) => e.kind === 'exit') ? undefined : chapter.freeze ? def.exit : def.exit + 1,
+    // Chapters 9 and 10 give the lowest open row of an exit, the other chapters the highest.
+    exitRow: room.level.entities.some((e) => e.kind === 'exit') ? undefined : chapter.lowExit ? def.exit : def.exit + 1,
   };
   if (toleranceOnly) {
     const moves = recorded[def.id];
@@ -82,7 +87,7 @@ for (const def of chapter.rooms) {
     continue;
   }
   const report: string[] = [];
-  for (const startDelay of [0, 80, 160]) {
+  for (const startDelay of args.includes('--once') ? [0] : [0, 80, 160]) {
     const opts = { ...base, startDelay };
     const res = solveRoom(room, opts);
     if (!res.solved) {

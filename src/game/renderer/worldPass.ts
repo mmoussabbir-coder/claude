@@ -7,6 +7,7 @@ import { conveyorSpeed } from '../conveyors';
 import { Rotation, TILE_SIZE, TileType, ZoneTheme } from '../types';
 import { dreamEdgeMask } from './dreamEdges';
 import { PORTAL_COOLDOWN } from '../simulation/worldMechanics';
+import { portalGroupKey } from '../portals';
 import type { GravityRenderer } from '../renderer';
 import { clamp } from './helpers';
 import { drawFxEventsWorld } from './precisionOverlays';
@@ -77,7 +78,16 @@ export function drawWorldPass3(this: GravityRenderer,
   }
 
   // 2. Wiring conduits & Conductive Electric Tubes (viewport-culled & directional port-aware!)
-  const maxPortalCd = sim.players.reduce((m, pl) => Math.max(m, pl.portalCd), 0);
+  // How much of a portal's recharge is left: only the loop Nova went through recharges, the others stay bright.
+  const portalRecharge = (col: number, r: number): number => {
+    let left = 0;
+    for (const pl of sim.players) {
+      if (pl.portalCd <= 0 || !pl.portalBusy) continue;
+      const node = sim.portalNetwork().at(col, r);
+      if (node) left = Math.max(left, Math.min(pl.portalCd, (pl.portalBusy[portalGroupKey(node)] ?? 0) - sim.worldTime));
+    }
+    return left / PORTAL_COOLDOWN;
+  };
   const maxSlow = sim.players.reduce((m, pl) => Math.max(m, pl.slowTimer), 0);
   const anyTeslaSurf = sim.players.some((pl) => pl.teslaSurf !== null);
   const hlSwitch = sim.players.find((pl) => pl.nearSwitchIdx !== null)?.nearSwitchIdx ?? null;
@@ -149,7 +159,7 @@ export function drawWorldPass3(this: GravityRenderer,
           sim.rotations[r]?.[col],
           sim.worldTime,
           sim.portalFlashMap.get(idx) ?? 0,
-          maxPortalCd > 0 ? maxPortalCd / PORTAL_COOLDOWN : 0
+          portalRecharge(col, r)
         );
       } else if (t === TileType.SWITCH_TRIG) {
         this.drawSwitchTriggerTile(c, x, y, sim.switchBlockOn, sim.worldTime, sim.switchFlashTimer);

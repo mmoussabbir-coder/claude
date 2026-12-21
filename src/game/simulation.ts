@@ -421,6 +421,8 @@ export interface PlayerState {
   ridingPlatVx: number;
   ridingPlatVy: number;
   portalCd: number;
+  /** Per portal loop (see portalGroupKey): the world time until which it does not take her again. */
+  portalBusy?: Record<string, number>;
   underfootMaterial: FootstepMaterial;
   jumpAnimTimer: number;
   doubleJumpAnimTimer: number;
@@ -491,6 +493,8 @@ export interface CrateEntity {
   dockedPlateId: string | null;
   bobPhase: number;
   portalCd: number;
+  /** Per portal loop (see portalGroupKey): the world time until which it does not take her again. */
+  portalBusy?: Record<string, number>;
 }
 
 export interface PlateEntity {
@@ -1640,6 +1644,9 @@ export class GameSimulation {
               pl.frozenCells.clear();
               pl.freezeCenters.length = 0;
               pl.freezeCd = 0;
+              // So do portals, and a movement recorded in a memory block is forgotten.
+              pl.portalCd = 0;
+              pl.kineticWave = null;
             }
             if (cr.restoreFullHp) {
               pl.hp = pl.maxHp;
@@ -1649,6 +1656,7 @@ export class GameSimulation {
           }
           if (this.level.precision) {
             this.setSwitchStateQuiet(this.anchorSwitchOn);
+            this.restoreGlass();
             // A wall broken in a wrong try stands again: a choice that can't be undone stays a choice, not a dead end.
             this.restoreCracksSinceAnchor();
             // Respawning onto a selector does not fire it: step off first.

@@ -197,7 +197,7 @@ export const ZONES: Record<ZoneId, ZoneTheme> = {
     midiRoot: 46,
     bpmMs: 300,
   },
-  // Biomes from the AI Studio version (not used by the campaign; free for worlds made in the editor).
+  // Biomes from the AI Studio version (8 is chapter 10, La Cathédrale; the others are free for worlds made in the editor).
   8: {
     id: 8,
     name: 'SOLAR CATHEDRAL',
@@ -209,7 +209,7 @@ export const ZONES: Record<ZoneId, ZoneTheme> = {
     wallEdge: '#c89252',
     wallLip: '#f6c978',
     accent: '#ffd166',
-    ambientLight: '#281a24',
+    ambientLight: '#5c4a50',
     danger: '#ff4d6d',
     blinker: '#f59e0b',
     fgDark: '#09040c',

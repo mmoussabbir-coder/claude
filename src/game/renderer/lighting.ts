@@ -417,6 +417,9 @@ export function collectSimLights(this: GravityRenderer,
         this.pushLight((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, 220, '#38f9d7', 0.85 * tFlick);
       } else if (tile === TileType.CRYO_PISTON) {
         this.pushLight((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, 155, '#7dd3fc', sim.isCellFrozen(c, r) ? 0.78 : 0.44);
+      } else if (tile === TileType.GLASS && (c + r) % 2 === 0) {
+        // Glass glows faintly: a pane has to be seen from far enough to keep running, or to dash.
+        this.pushLight((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, 120, '#93eaff', 0.4);
       } else if (tile === TileType.KINETIC_MEM) {
         this.pushLight((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, 160, sim.kineticWave ? '#38f9d7' : '#fbbf24', sim.kineticWave ? 0.74 : 0.46);
       }

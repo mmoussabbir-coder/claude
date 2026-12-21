@@ -21,8 +21,9 @@ const world = createCryoLabWorld();
 test('Labo Cryo: the template is the chapter, room for room, with the powers it needs and one exit at the end', () => {
   assert.equal(CRYO_LAB_ROOMS.length, 16);
   assert.equal(world.rooms.length, CRYO_LAB_ROOMS.length);
-  // Only the first room differs: a start point instead of the way in and the freeze module.
-  for (let i = 1; i < CH9_ROOMS.length; i++) assert.deepEqual(CH9_ROOMS[i].map, CRYO_LAB_ROOMS[i].map);
+  // Only two rooms differ: the first (a start point instead of the way in and the freeze module) and the last
+  // (the exit instead of the way on to La Cathédrale).
+  for (let i = 1; i < CH9_ROOMS.length - 1; i++) assert.deepEqual(CH9_ROOMS[i].map, CRYO_LAB_ROOMS[i].map);
   assert.deepEqual([world.startAbilities.freeze, world.startAbilities.dash, world.startAbilities.gravityFlip], [true, true, true]);
   const exits = world.rooms.filter((r) => r.level.entities.some((e) => e.kind === 'exit')).map((r) => r.level.id);
   assert.deepEqual(exits, ['cryo_16_examen']);
@@ -70,17 +71,13 @@ test('Chapter 9 — Labo Cryo: after the Reading Room, through an airlock, in zo
     assert.ok(room.worldCol > reading.worldCol);
   }
   const chapters = chaptersOf(game);
-  const last = chapters[chapters.length - 1];
-  assert.equal(last.index, 9);
-  assert.equal(last.firstRoomId, 'pw_k1_lac');
+  assert.equal(chapters[8].index, 9);
+  assert.equal(chapters[8].firstRoomId, 'pw_k1_lac');
   const lake = rooms[0].level;
   assert.ok(lake.entities.some((e) => e.kind === 'ability_pickup' && e.abilityKey === 'freeze'), 'the freeze module');
   assert.ok(roomSpawnPoint(lake).x < 3 * TILE_SIZE, 'Nova comes in at the left opening');
   assert.equal(protocolRoomLabel('pw_k3_rail', 'fr')?.name, 'LABO CRYO — Le Rail Laser');
   assert.equal(protocolRoomLabel('pw_k3_rail', 'en')?.name, 'CRYO LAB — The Laser Rail');
-  // The prototype's end card plays at the end of the chapter now.
-  const finale = game.cutscenes.find((c) => c.id === 'st_c9_finale');
-  assert.ok(finale);
 });
 
 test('Chapter 9 — Labo Cryo: walking out of the Reading Room leads to the lake, and walking back leads to the Reading Room', () => {

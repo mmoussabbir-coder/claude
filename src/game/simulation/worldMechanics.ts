@@ -6,7 +6,7 @@ import { canPortConnect, computeWiringPower, getCellPortMask, isElectricTube, PO
 import type { CryoPistonState, GameSimulation, InputState, PlayerState } from '../simulation';
 import { clamp } from './helpers';
 import { conveyorSpeed } from '../conveyors';
-import { buildPortalNetwork, collectPortals, isPortalTile, PORTAL_CHANNELS, readPortal, type PortalNetwork, type PortalNode } from '../portals';
+import { buildPortalNetwork, collectPortals, isPortalTile, portalGroupKey, PORTAL_CHANNELS, readPortal, type PortalNetwork, type PortalNode } from '../portals';
 import { WIND_REACH, tileReach } from '../reach';
 import { beatNearness, windNearness } from '../audio/windFalloff';
 
@@ -264,6 +264,14 @@ export function dashBreakAt(this: GameSimulation, c: number, r: number): void {
   this.trauma = Math.min(1, this.trauma + (firstOfDash ? 0.3 : 0.12));
 }
 
+/** After a death: broken glass is whole again at once. */
+export function restoreGlass(this: GameSimulation): void {
+  for (const gb of this.glassBlocks) {
+    gb.state = 'solid';
+    gb.timer = 0;
+  }
+}
+
 /**
  * Sets the switch blocks without the toggle effects (precision rules put them back as they were when
  * the room was entered). A block that turns solid around Nova stays passable until she steps out.
@@ -389,8 +397,15 @@ export function findLinkedPortal(this: GameSimulation, col: number, row: number)
   const from = net.at(col, row);
   return from ? net.destinationOf(from) : null;
 }
-/** Seconds before a portal can take Nova (or a crate) again: no endless bouncing between two portals. */
+/**
+ * Seconds before the portals of one loop can take Nova (or a crate) again: no endless bouncing between two
+ * portals. The other channels stay open, so one trip can lead straight into the next.
+ */
 export const PORTAL_COOLDOWN = 2;
+
+/** Entering faster than this (a fall of about two rows) and coming out sideways, Nova keeps her speed in the air this long. */
+const PORTAL_FLING_SPEED = 560;
+const PORTAL_FLING_TIME = 0.9;
 
 /** How close to a portal's centre Nova (or a crate) must be for it to take her. */
 const PORTAL_REACH = 28;
@@ -401,7 +416,7 @@ const PORTAL_REACH = 28;
  */
 const portalLatched = new WeakSet<object>();
 export function tryPortalTeleport(this: GameSimulation, 
-  ent: { x: number; y: number; w: number; h: number; vx: number; vy: number; portalCd: number; grounded?: boolean },
+  ent: { x: number; y: number; w: number; h: number; vx: number; vy: number; portalCd: number; portalBusy?: Record<string, number>; grounded?: boolean },
   isPlayer: boolean
 ): boolean {
   const c = clamp(Math.floor(ent.x / TILE_SIZE), 0, this.level.cols - 1);
@@ -414,7 +429,10 @@ export function tryPortalTeleport(this: GameSimulation,
     portalLatched.delete(ent);
     return false;
   }
-  if (ent.portalCd > 0 || portalLatched.has(ent)) return false;
+  if (portalLatched.has(ent)) return false;
+  const loopNode = this.portalNetwork().at(c, r);
+  const loopKey = loopNode ? portalGroupKey(loopNode) : '';
+  if (ent.portalCd > 0 && (ent.portalBusy?.[loopKey] ?? 0) > this.worldTime) return false;
 
   // An exit-only portal, or one alone in its loop, takes no one.
   const dest = this.findLinkedPortal(c, r);
@@ -474,6 +492,8 @@ export function tryPortalTeleport(this: GameSimulation,
     if (pl && Math.abs(nx) > 0.5) {
       pl.facing = nx > 0 ? 1 : -1;
       pl.bounceLockTimer = Math.max(pl.bounceLockTimer, 0.22);
+      // Precision rules: the speed of a long fall becomes a long flight, not a quarter of a second of it.
+      if (this.level.precision && pl.dashTimer <= 0 && spd > PORTAL_FLING_SPEED) pl.airMomentumTimer = Math.max(pl.airMomentumTimer, PORTAL_FLING_TIME);
     } else if (pl && ny < -0.5) {
       pl.bounceLockTimer = Math.max(pl.bounceLockTimer, 0.26);
     }
@@ -485,6 +505,10 @@ export function tryPortalTeleport(this: GameSimulation,
 
   ent.x = tx;
   ent.y = ty;
+  // Loops still recharging from earlier trips keep their own time.
+  const busy: Record<string, number> = { [loopKey]: this.worldTime + PORTAL_COOLDOWN };
+  if (ent.portalCd > 0) for (const key in ent.portalBusy) if (key !== loopKey && ent.portalBusy[key] > this.worldTime) busy[key] = ent.portalBusy[key];
+  ent.portalBusy = busy;
   ent.portalCd = PORTAL_COOLDOWN;
   // No free cell beside it: she is set on the portal, which waits until she has stepped off it.
   if (beside) portalLatched.delete(ent);

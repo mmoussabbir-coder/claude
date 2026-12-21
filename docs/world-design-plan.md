@@ -90,8 +90,8 @@ Ordre proposé pour les prochains chapitres :
 |---|---|---|---|
 | 7 — La Centrale | Conducteur Tesla | Mag-Grip | pics, passerelles, blocs rythmes |
 | 8 — Les Archives (énigmes) | sélecteurs | fissures | cristaux de dash, (Tesla, gravité à venir) |
-| 9 | Portails (canaux) | Verre | Tesla, turbines |
-| 10 | Piston cryo | Mémoire cinétique | glace, rêve |
+| 9 — Labo Cryo | gel (eau, laser) | Piston cryo | glace, turbines, gravité |
+| 10 — La Cathédrale | Portails (canaux) | Verre, mémoire cinétique | cristal de gravité, pics |
 
 ## 6. Fiche du chapitre 7 — La Centrale (difficulté 6/10)
 

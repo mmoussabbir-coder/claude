@@ -33,7 +33,7 @@ test('Les Archives: rooms in zone 7 (its own) after the Power Plant, entered fro
     assert.ok(roomSpawnPoint(room.level).x < 3 * 64, `${room.level.id}: Nova enters at the left opening`);
   }
   const exits = world.rooms.filter((r) => r.level.entities.some((e) => e.kind === 'exit')).map((r) => r.level.id);
-  assert.deepEqual(exits, ['pw_k16_examen'], 'the game now ends at the end of chapter 9');
+  assert.deepEqual(exits, ['pw_l16_examen'], 'the game now ends at the end of chapter 10');
 });
 
 for (const def of CH8_ROOMS) {

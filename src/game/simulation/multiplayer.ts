@@ -455,6 +455,9 @@ export function runStepMulti(
             pl.frozenCells.clear();
             pl.freezeCenters.length = 0;
             pl.freezeCd = 0;
+            // So do portals, and a movement recorded in a memory block is forgotten.
+            pl.portalCd = 0;
+            pl.kineticWave = null;
           }
           if (cr.restoreFullHp) {
             pl.hp = pl.maxHp;
@@ -464,6 +467,7 @@ export function runStepMulti(
         }
         if (this.level.precision) {
           this.setSwitchStateQuiet(this.anchorSwitchOn);
+          this.restoreGlass();
           this.switchContact = true;
           for (const dc of this.dashCrystals) {
             dc.active = true;

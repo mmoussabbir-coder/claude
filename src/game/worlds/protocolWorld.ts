@@ -1,6 +1,7 @@
 // Gravity Protocol — the campaign world of the Windows demo (chapters 1–4, precision rules)
-// Chapters 5 (La Fonderie), 6 (L’Abîme), 7 (La Centrale), 8 (Les Archives) and 9 (Labo Cryo) are ours, after
-// the demo: see foundryRooms.ts, abyssRooms.ts, centralRooms.ts, archivesRooms.ts, cryoLabWorld.ts.
+// Chapters 5 (La Fonderie), 6 (L’Abîme), 7 (La Centrale), 8 (Les Archives), 9 (Labo Cryo) and 10 (La Cathédrale)
+// are ours, after the demo: see foundryRooms.ts, abyssRooms.ts, centralRooms.ts, archivesRooms.ts,
+// cryoLabWorld.ts, glassCathedralWorld.ts.
 //
 // Layout: chapter 1 sits on a fixed corridor; chapter 2 starts right after it; chapters 3 and 4 are
 // each pushed 12 columns further right, and the gap between two chapters is crossed by an airlock
@@ -16,6 +17,7 @@ import { CH6_ROOMS } from './abyssRooms';
 import { CH7_ROOMS } from './centralRooms';
 import { CH8_ROOMS } from './archivesRooms';
 import { CH9_ROOMS } from './cryoLabWorld';
+import { CH10_ROOMS } from './glassCathedralWorld';
 
 export const PROTOCOL_WORLD_ID = 'world_protocol_c1';
 
@@ -49,7 +51,10 @@ function layoutRooms(): Array<{ room: AsciiRoom; zone: ZoneId }> {
   // Far below Les Archives, because its rooms climb about seventy rows: the highest row of the world is the
   // origin of the map, and lifts start their ride according to their row. A chapter rising above all the others
   // would change the timing of every lift in the game (archives.test.ts checks it).
-  const ch9 = chainRooms(CH9_ROOMS, rightEdge(ch8End) + CHAPTER_GAP, ch8End.y + 74);
+  const ch9 = chainRooms(CH9_ROOMS, rightEdge(ch8End) + CHAPTER_GAP, ch8End.y + 78);
+  const ch9End = lastOf(ch9);
+  // Chapter 10: its entrance lines up with the Exam's way out (row 8). It goes down, room after room.
+  const ch10 = chainRooms(CH10_ROOMS, rightEdge(ch9End) + CHAPTER_GAP, ch9End.y + 8);
   return [
     ...CH1_ROOMS.map((room) => ({ room, zone: 0 as ZoneId })),
     ...ch2.map((room) => ({ room, zone: 1 as ZoneId })),
@@ -60,12 +65,13 @@ function layoutRooms(): Array<{ room: AsciiRoom; zone: ZoneId }> {
     ...ch7.map((room) => ({ room, zone: 6 as ZoneId })),
     ...ch8.map((room) => ({ room, zone: 7 as ZoneId })),
     ...ch9.map((room) => ({ room, zone: 2 as ZoneId })),
+    ...ch10.map((room) => ({ room, zone: 8 as ZoneId })),
   ];
 }
 
 /** French title (after the "—") and hint of every campaign room, from the room definitions. */
 const FR_LABELS = new Map<string, { title: string; hint: string }>(
-  [...CH1_ROOMS, ...CH2_ROOMS, ...CH3_ROOMS, ...CH4_ROOMS, ...CH5_ROOMS, ...CH6_ROOMS, ...CH7_ROOMS, ...CH8_ROOMS, ...CH9_ROOMS].map((r) => [
+  [...CH1_ROOMS, ...CH2_ROOMS, ...CH3_ROOMS, ...CH4_ROOMS, ...CH5_ROOMS, ...CH6_ROOMS, ...CH7_ROOMS, ...CH8_ROOMS, ...CH9_ROOMS, ...CH10_ROOMS].map((r) => [
     r.id,
     { title: r.name.includes('—') ? r.name.split('—').slice(1).join('—').trim() : r.name, hint: r.hint ?? '' },
   ])

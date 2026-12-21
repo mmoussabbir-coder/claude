@@ -35,17 +35,17 @@ function startCampaign(): GameSimulation {
   return sim;
 }
 
-test('Protocol world: 124 precision rooms in 9 chapters (the demo’s 4 + La Fonderie + L’Abîme + La Centrale + Les Archives + Labo Cryo), 29 story scenes, no overlaps', () => {
+test('Protocol world: 140 precision rooms in 10 chapters (the demo’s 4 + La Fonderie + L’Abîme + La Centrale + Les Archives + Labo Cryo + La Cathédrale), 30 story scenes, no overlaps', () => {
   setLang('fr');
   const world = createProtocolWorld();
   assert.equal(world.id, PROTOCOL_WORLD_ID);
-  assert.equal(world.rooms.length, 124);
-  assert.equal(world.cutscenes.length, 29);
+  assert.equal(world.rooms.length, 140);
+  assert.equal(world.cutscenes.length, 30);
   assert.equal(world.startRoomId, 'pw_c1_eveil');
   assert.equal(world.startAbilities.dash, true);
   assert.equal(world.startAbilities.gravityFlip, false, 'Gravity is earned in chapter 3');
 
-  const zoneByPrefix: Record<string, number> = { pw_c: 0, pw_d: 1, pw_e: 3, pw_f: 4, pw_g: 5, pw_h: 2, pw_i: 6, pw_j: 7, pw_k: 2 };
+  const zoneByPrefix: Record<string, number> = { pw_c: 0, pw_d: 1, pw_e: 3, pw_f: 4, pw_g: 5, pw_h: 2, pw_i: 6, pw_j: 7, pw_k: 2, pw_l: 8 };
   const counts: Record<number, number> = {};
   const ids = new Set<string>();
   for (const { level } of world.rooms) {
@@ -55,7 +55,7 @@ test('Protocol world: 124 precision rooms in 9 chapters (the demo’s 4 + La Fon
     ids.add(level.id);
     counts[level.zone] = (counts[level.zone] ?? 0) + 1;
   }
-  assert.deepEqual(counts, { 0: 10, 1: 22, 2: 29, 3: 20, 4: 7, 5: 13, 6: 13, 7: 10 });
+  assert.deepEqual(counts, { 0: 10, 1: 22, 2: 29, 3: 20, 4: 7, 5: 13, 6: 13, 7: 10, 8: 16 });
 
   // Rooms never overlap in world space.
   for (let i = 0; i < world.rooms.length; i++) {
@@ -84,7 +84,7 @@ test('Protocol world: 124 precision rooms in 9 chapters (the demo’s 4 + La Fon
   assert.ok(props.every((p) => p === 'terminal' || p === 'nova_carcass'));
   // Only chapter openings and turning points are played to you; logs and terminals wait for Up.
   const forced = world.rooms.flatMap((r) => r.level.entities.filter((e) => e.kind === 'story_trigger' && !e.optional).map((e) => e.cutsceneId));
-  assert.deepEqual(forced, ['st_c1_wake', 'st_c2_lab', 'st_c3_core', 'st_c3_finale', 'st_c4_zero', 'st_c5_foundry', 'st_c5_finale', 'st_c6_abyss', 'st_c6_finale', 'st_c7_centrale', 'st_c7_finale', 'st_c8_archives', 'st_c8_finale', 'st_c9_cryo', 'st_c9_finale']);
+  assert.deepEqual(forced, ['st_c1_wake', 'st_c2_lab', 'st_c3_core', 'st_c3_finale', 'st_c4_zero', 'st_c5_foundry', 'st_c5_finale', 'st_c6_abyss', 'st_c6_finale', 'st_c7_centrale', 'st_c7_finale', 'st_c8_archives', 'st_c8_finale', 'st_c9_cryo', 'st_c10_cathedrale', 'st_c10_finale']);
   for (const id of forced) {
     const lines = world.cutscenes.find((c) => c.id === id)!.steps.filter((s) => s.type === 'dialogue').length;
     assert.ok(lines <= 5, `${id}: a scene you must watch stays short (${lines} lines)`);
@@ -106,10 +106,10 @@ test('Protocol world: room names follow the language', () => {
 test('Protocol world: compiled playfield keeps precision and links each chapter by an airlock', () => {
   const sim = startCampaign();
   assert.equal(sim.level.precision, true, 'The continuous playfield must keep precision rules');
-  assert.equal(sim.continuousRegions.length, 124);
+  assert.equal(sim.continuousRegions.length, 140);
   const seams = getPortalSeams(sim);
   const links = new Set(seams.map((s) => `${s.a.zone}->${s.b.zone}`));
-  for (const link of ['0->1', '1->3', '3->4', '4->5', '5->2', '2->6', '6->7', '7->2']) assert.ok(links.has(link), `missing airlock ${link} (have ${[...links].join(', ')})`);
+  for (const link of ['0->1', '1->3', '3->4', '4->5', '5->2', '2->6', '6->7', '7->2', '2->8']) assert.ok(links.has(link), `missing airlock ${link} (have ${[...links].join(', ')})`);
   for (const s of seams) {
     assert.equal(s.a.side, 'right');
     assert.equal(s.b.side, 'left');
@@ -196,19 +196,19 @@ test('Air dash: one per jump, refilled by landing or a dash crystal', () => {
   assert.ok(p.dashTimer > 0, 'Refilled dash fires again');
 });
 
-test('Protocol chapters: 9 groups in order, shard totals add up, locked until reached', () => {
+test('Protocol chapters: 10 groups in order, shard totals add up, locked until reached', () => {
   setLang('fr');
   const world = createProtocolWorld();
   const chapters = chaptersOf(world);
-  assert.deepEqual(chapters.map((c) => c.index), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
-  assert.deepEqual(chapters.map((c) => c.roomIds.length), [10, 22, 20, 7, 13, 13, 13, 10, 16]);
+  assert.deepEqual(chapters.map((c) => c.index), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  assert.deepEqual(chapters.map((c) => c.roomIds.length), [10, 22, 20, 7, 13, 13, 13, 10, 16, 16]);
   assert.equal(chapters[0].firstRoomId, world.startRoomId);
   const perChapter = chapters.reduce((sum, c) => sum + shardTotal(world, c), 0);
   assert.equal(perChapter, shardTotal(world, null));
   assert.equal(chapterOfRoom(chapters, chapters[2].roomIds[3])?.index, 3);
 
   const summary = summarizeChapters(world, null, {});
-  assert.deepEqual(summary.map((c) => c.unlocked), [true, false, false, false, false, false, false, false, false]);
+  assert.deepEqual(summary.map((c) => c.unlocked), [true, false, false, false, false, false, false, false, false, false]);
   assert.ok(summary.every((c) => !c.cleared && c.deaths === 0));
 });
 
@@ -255,7 +255,7 @@ test('Protocol language switch renames rooms and rebuilds cutscenes in place', (
   assert.notEqual(world.rooms[0].level.name, frName);
   assert.equal(world.rooms[0].level.name, protocolRoomLabel(world.rooms[0].level.id, 'en')?.name);
   assert.notDeepEqual(firstLine(), frLine);
-  assert.equal(world.cutscenes.length, 29);
+  assert.equal(world.cutscenes.length, 30);
   setLang('fr');
   relabelProtocolWorld(world);
   assert.equal(world.rooms[0].level.name, frName);
@@ -427,7 +427,7 @@ test('Studio worlds: a draft from a template is its own world, never the game', 
   assert.equal(a.name, DRAFT_TEMPLATES.find((t) => t.id === 'proto_ch1')!.label);
   assert.ok(a.rooms.length > 0);
   assert.equal(draftFromTemplate('nope' as never), null);
-  assert.equal(DRAFT_TEMPLATES.length, 7);
+  assert.equal(DRAFT_TEMPLATES.length, 8);
 });
 
 test('Studio worlds: a new world is a playable empty room of its own, with a name not yet taken', () => {

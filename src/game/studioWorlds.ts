@@ -15,6 +15,7 @@ import {
   createWorldRoomLevel,
 } from './worldSchema';
 import { createCryoLabWorld } from './worlds/cryoLabWorld';
+import { createCathedralWorld } from './worlds/glassCathedralWorld';
 
 export type StudioWorldChoice =
   | { kind: 'game' }
@@ -30,7 +31,7 @@ export interface DraftSummary {
   updatedAt?: number;
 }
 
-export type DraftTemplateId = 'cryo_lab' | 'proto_ch1' | 'proto_ch2' | 'proto_ch3' | 'proto_ch4' | 'proto_ch5' | 'starter';
+export type DraftTemplateId = 'cryo_lab' | 'cathedral' | 'proto_ch1' | 'proto_ch2' | 'proto_ch3' | 'proto_ch4' | 'proto_ch5' | 'starter';
 
 export interface DraftTemplate {
   id: DraftTemplateId;
@@ -39,9 +40,10 @@ export interface DraftTemplate {
   create: () => WorldData;
 }
 
-/** The Labo Cryo, the old prototype worlds (before the demo campaign) and the small starter, as draft templates. */
+/** The Labo Cryo, the Glass Cathedral, the old prototype worlds (before the demo campaign) and the small starter, as draft templates. */
 export const DRAFT_TEMPLATES: DraftTemplate[] = [
   { id: 'cryo_lab', label: 'Labo Cryo — apprendre le gel', detail: '16 salles : lac, cascade, rails laser, pistons, vent', create: createCryoLabWorld },
+  { id: 'cathedral', label: 'La Cathédrale de Verre — portails et mémoire', detail: '16 salles : portails, verre, blocs mémoire', create: createCathedralWorld },
   { id: 'proto_ch1', label: 'Prototype 1 — Orbital Citadel', detail: '16 salles, boss et énigmes', create: createGrandWorld },
   { id: 'proto_ch2', label: 'Prototype 2 — Labyrinthe d’Obsidienne', detail: '36 salles, sans gravité inversée', create: createChapterTwoWorld },
   { id: 'proto_ch3', label: 'Prototype 3 — Ascension de Titane', detail: '16 salles de plateforme', create: createChapterThreeWorld },

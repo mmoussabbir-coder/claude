@@ -20,6 +20,7 @@ import {
   ZoneId,
 } from '../types';
 import { pick } from '../i18n';
+import { packPortal } from '../portals';
 import { withReach } from '../reach';
 
 export interface AsciiRoomBase {
@@ -35,6 +36,11 @@ export interface AsciiRoomBase {
   wireRuns?: Array<{ c0: number; r0: number; c1: number; r1: number; t?: WireType }>;
   /** Optional custom reach overrides (1..8 for Cryo Pistons, 1..12 for Wind Turbines). */
   reaches?: Array<{ c: number; r: number; reach: number }>;
+  /**
+   * The portals of the map ('0' cells), in reading order: a channel A–H, the side Nova comes out of (^ > v <),
+   * then '!' for an exit-only portal, then its place in the loop (default: reading order). 'B>', 'A^!', 'C<2'.
+   */
+  portals?: string[];
 }
 
 /** A room with an absolute world position. */
@@ -160,6 +166,8 @@ export function compileAsciiRoom(room: AsciiRoom, zone: ZoneId): WorldRoom {
   level.rotations ||= Array.from({ length: rows }, () => Array(cols).fill(0));
 
   let serial = 0;
+  let portalSerial = 0;
+  const portalPlaces: Record<string, number> = {};
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       const ch = room.map[r][c];
@@ -168,6 +176,19 @@ export function compileAsciiRoom(room: AsciiRoom, zone: ZoneId): WorldRoom {
         level.tiles[r][c] = wired;
         level.rotations[r][c] = 0;
         level.wires[r][c] = WireType.CONDUIT;
+        continue;
+      }
+      if (ch === '0') {
+        const def = /^([A-H])([\^>v<])(!?)(\d*)$/.exec(room.portals?.[portalSerial++] ?? '');
+        if (!def) throw new AsciiRoomError(`${room.id}: portal ${portalSerial} at (${c}, ${r}) is not declared, or badly`);
+        portalPlaces[def[1]] = (portalPlaces[def[1]] ?? 0) + 1;
+        level.tiles[r][c] = TileType.PORTAL_A;
+        level.rotations[r][c] = packPortal({
+          rot: '^>v<'.indexOf(def[2]),
+          channel: def[1].charCodeAt(0) - 65,
+          exitOnly: def[3] === '!',
+          place: def[4] ? Number(def[4]) : portalPlaces[def[1]],
+        });
         continue;
       }
       const tile = TILE_LEGEND[ch];
@@ -195,6 +216,7 @@ export function compileAsciiRoom(room: AsciiRoom, zone: ZoneId): WorldRoom {
       }
     }
   }
+  if (portalSerial !== (room.portals?.length ?? 0)) throw new AsciiRoomError(`${room.id}: ${room.portals?.length} portals declared, ${portalSerial} on the map`);
   for (const extra of room.extra ?? []) level.entities.push({ ...extra, id: `${room.id}_x${serial++}` } as PlacedEntity);
   for (const run of room.wireRuns ?? []) {
     const wt = run.t ?? WireType.CONDUIT;

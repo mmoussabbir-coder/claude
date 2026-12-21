@@ -514,10 +514,15 @@ export function createCryoLabWorld(): WorldData {
 /* ------------------------------------------------- chapter 9 of the game */
 
 // The same rooms, after Les Archives. The first one is entered from the left, through the airlock from the
-// Reading Room, and holds the freeze module; the game ends at the exit of the last one.
+// Reading Room, and holds the freeze module; the last one opens to the right, onto La Cathédrale (chapter 10),
+// where the template has its exit.
 
 export const CH9_ROOMS: ChainedRoom[] = CRYO_LAB_ROOMS.map((room, i) => {
   const id = room.id.replace(/^cryo_/, 'pw_k');
+  if (i === CRYO_LAB_ROOMS.length - 1) {
+    const map = room.map.map((line, r) => (r >= room.exit - 2 && r <= room.exit ? `${line.slice(0, -1).replace('E', '.')}.` : line));
+    return { ...room, id, map };
+  }
   if (i > 0) return { ...room, id };
   // The way in from the airlock, and the freeze module where the template's spawn stands.
   const map = room.map.map((line, r) => {
@@ -559,17 +564,6 @@ export const CH9_STORY: StoryDef[] = [
       { card: ['CHAPITRE 9', 'CHAPTER 9'], title: ['LABO CRYO', 'CRYO LAB'], sub: ['Là où la station gardait son froid', 'Where the station kept its cold'], zone: 2 },
       { say: 'perigee', text: ['Un module de gel. Prends-le : E gèle tout ce qui t’entoure.', 'A freeze module. Take it: E freezes everything around you.'], mood: 'corrupted' },
       { say: 'perigee', text: ['L’eau devient un sol, un laser devient un rail. Mais la glace fond vite.', 'Water becomes floor, a laser becomes a rail. But ice melts fast.'], mood: 'corrupted' },
-    ] satisfies StoryBeatDef[],
-  },
-  {
-    id: 'st_c9_finale',
-    title: ['La sortie du Labo', 'Out of the Lab'],
-    roomId: 'pw_k16_examen',
-    col: 36,
-    row: 8,
-    beats: [
-      { fx: 'shockwave', color: '#7ff0ff' },
-      { card: ['FIN DU PROTOTYPE', 'END OF THE PROTOTYPE'], title: ['À SUIVRE', 'TO BE CONTINUED'], sub: ['Merci d’avoir joué.', 'Thank you for playing.'], zone: 2 },
     ] satisfies StoryBeatDef[],
   },
 ];

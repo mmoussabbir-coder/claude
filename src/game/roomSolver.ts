@@ -10,6 +10,7 @@ import { GameSimulation, type InputState } from './simulation';
 import { compileWorldToContinuousPlayfield } from './worldSchema';
 import { roomSpawnPoint } from './chapterStats';
 import { TILE_SIZE, TileType, type LevelAbilities, type LevelData, type WorldData, type WorldRoom } from './types';
+import { isPortalTile, levelPortalNetwork } from './portals';
 
 const IDLE: InputState = { left: false, right: false, up: false, down: false, jumpHeld: false, dashHeld: false, magnetAttract: false, magnetRepel: false };
 
@@ -44,6 +45,11 @@ export interface SolveOptions {
   abilities: Partial<LevelAbilities>;
   /** Give up after this many expanded states. */
   maxNodes?: number;
+  /**
+   * Takes states close to one another for the same: a rougher search that gets much further in big open
+   * rooms (long flights, falls), but may miss a narrow way through.
+   */
+  coarse?: boolean;
   /** Frames per move (60 fps). */
   frames?: number;
   /** Start with a gravity charge (as when arriving with one from the previous room). */
@@ -215,7 +221,8 @@ export function makeRoomSim(room: WorldRoom, opts: SolveOptions): GameSimulation
   }
 }
 
-function stateKey(sim: GameSimulation, timePhase: boolean): string {
+function stateKey(sim: GameSimulation, timePhase: boolean, coarse = false): string {
+  const [dx, dv] = coarse ? [20, 130] : [6, 50];
   const p = sim.player;
   const crystals = sim.dashCrystals.map((d) => (d.active ? 1 : 0)).join('');
   const crumbles = sim.crumbles.map((c) => c.state[0]).join('');
@@ -224,10 +231,10 @@ function stateKey(sim: GameSimulation, timePhase: boolean): string {
   for (const idx of sim.brokenCrackCells) cracks = (cracks + Math.imul(idx + 1, 2654435761)) >>> 0;
   const phase = timePhase ? Math.floor(sim.elapsedTime / 0.2) % 40 : 0;
   return [
-    Math.round(p.x / 6),
-    Math.round(p.y / 6),
-    Math.round(p.vx / 50),
-    Math.round(p.vy / 50),
+    Math.round(p.x / dx),
+    Math.round(p.y / dx),
+    Math.round(p.vx / dv),
+    Math.round(p.vy / dv),
     p.grounded ? 1 : 0,
     p.airDashUsed ? 1 : 0,
     p.dashTimer > 0 ? 1 : 0,
@@ -241,6 +248,11 @@ function stateKey(sim: GameSimulation, timePhase: boolean): string {
     cracks,
     phase,
     // Ice: how long it lasts and how much of it there is.
+    // Portals still recharging, the movement in memory, and broken glass.
+    p.portalCd > 0 ? Object.entries(p.portalBusy ?? {}).filter(([, t]) => t > sim.worldTime).map(([k, t]) => `${k}${Math.ceil((t - sim.worldTime) * 4)}`).sort().join('/') : '',
+    p.kineticWave ? `k${Math.round(p.kineticWave.vx / 50)}.${Math.round(p.kineticWave.vy / 50)}.${Math.ceil(p.kineticWave.timer * 2)}` : '',
+    // Only the glass within reach: every pattern of panes broken far behind her would be a new state.
+    sim.glassBlocks.filter((g) => Math.abs(g.col * TILE_SIZE - p.x) < 3 * TILE_SIZE && Math.abs(g.row * TILE_SIZE - p.y) < 3 * TILE_SIZE).map((g) => g.state[1]).join(''),
     p.freezeTimer > 0 ? `f${Math.ceil(p.freezeTimer * 4)}.${p.frozenCells.size}` : p.freezeCd > 0 ? 'fc' : '',
   ].join(',');
 }
@@ -262,6 +274,8 @@ export class DistanceFields {
    */
   private upCost: number;
   private cells: number;
+  /** For a portal's cell, the cells of the portals that lead to it. */
+  private warps = new Map<number, number[]>();
   /**
    * Tesla rooms only: cells with ground at most 3 rows below (or on a wire). Crossing open air with no
    * ground under it costs 3 per cell, for the same reason: launches cross it, walking doesn't.
@@ -270,6 +284,14 @@ export class DistanceFields {
   constructor(private level: LevelData, private exitRow?: number) {
     const tesla = level.tiles.some((row) => row.some((t) => t === TileType.TESLA_NODE));
     this.upCost = tesla ? 5 : 1;
+    // Portals: from a cell beside an exit portal, the way back leads to the portals that send there.
+    const net = levelPortalNetwork(level);
+    for (const node of net.nodes) {
+      const dest = net.destinationOf(node);
+      if (!dest) continue;
+      const at = dest.row * level.cols + dest.col;
+      this.warps.set(at, [...(this.warps.get(at) ?? []), node.row * level.cols + node.col]);
+    }
     this.cells = level.cols * level.rows;
     if (tesla) {
       const open = new Set<number>([TileType.AIR, TileType.SPIKE, TileType.PLASMA, TileType.DREAM, TileType.TESLA_NODE, TileType.WATER, TileType.ANTIGRAV, TileType.LASER_GATE]);
@@ -302,6 +324,9 @@ export class DistanceFields {
       t === TileType.BEAT_B ||
       t === TileType.FALL ||
       t === TileType.CRACK ||
+      t === TileType.GLASS ||
+      t === TileType.KINETIC_MEM ||
+      isPortalTile(t) ||
       t === TileType.DREAM
     );
   }
@@ -336,6 +361,7 @@ export class DistanceFields {
           // Out of the current into open air, anywhere along the wire.
           relax(n + i, cost + 1);
         }
+        if (!onWire) for (const from of this.warps.get(i) ?? []) relax(from, cost + 1);
         for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
           const nc = c + dc;
           const nr = r + dr;
@@ -483,8 +509,10 @@ export function solveRoom(room: WorldRoom, opts: SolveOptions): SolveResult {
       path.length * 0.35 +
       fields.distance(sim.switchBlockOn, sim.player.x / TILE_SIZE, sim.player.y / TILE_SIZE, !!sim.teslaSurf) -
       (sim.player.gravCharge + path.filter((m) => m.flip).length) * 6 -
-      (sim.teslaSurf ? 12 : sim.teslaExitCd > 0 ? 8 : 0);
-    const seen = new Set<string>([stateKey(start, timePhase)]);
+      (sim.teslaSurf ? 12 : sim.teslaExitCd > 0 ? 8 : 0) -
+      // A movement held in memory is worth a detour: it is what the next memory block plays back.
+      (sim.player.kineticWave ? 6 : 0);
+    const seen = new Set<string>([stateKey(start, timePhase, opts.coarse)]);
     push({ sim: start, path: [], frame: 0, score: score(start, []) });
     let explored = 0;
     let bestCol = 0;
@@ -508,7 +536,7 @@ export function solveRoom(room: WorldRoom, opts: SolveOptions): SolveResult {
         if (sim.outcome === 'victory' || (sim.player.x >= goalX && (exitY === null || Math.abs(sim.player.y - exitY) < TILE_SIZE * 1.5))) {
           return { solved: true, moves: path, seconds: frameRef.f / 60, explored, bestCol, bestRow, ms: Date.now() - t0 };
         }
-        const key = stateKey(sim, timePhase);
+        const key = stateKey(sim, timePhase, opts.coarse);
         if (seen.has(key)) continue;
         seen.add(key);
         push({ sim, path, frame: frameRef.f, score: score(sim, path) });
