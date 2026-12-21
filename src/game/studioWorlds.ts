@@ -14,6 +14,7 @@ import {
   createStarterWorld,
   createWorldRoomLevel,
 } from './worldSchema';
+import { createCryoLabWorld } from './worlds/cryoLabWorld';
 
 export type StudioWorldChoice =
   | { kind: 'game' }
@@ -29,7 +30,7 @@ export interface DraftSummary {
   updatedAt?: number;
 }
 
-export type DraftTemplateId = 'proto_ch1' | 'proto_ch2' | 'proto_ch3' | 'proto_ch4' | 'proto_ch5' | 'starter';
+export type DraftTemplateId = 'cryo_lab' | 'proto_ch1' | 'proto_ch2' | 'proto_ch3' | 'proto_ch4' | 'proto_ch5' | 'starter';
 
 export interface DraftTemplate {
   id: DraftTemplateId;
@@ -38,8 +39,9 @@ export interface DraftTemplate {
   create: () => WorldData;
 }
 
-/** The old prototype worlds (before the demo campaign) and the small starter, as draft templates. */
+/** The Labo Cryo, the old prototype worlds (before the demo campaign) and the small starter, as draft templates. */
 export const DRAFT_TEMPLATES: DraftTemplate[] = [
+  { id: 'cryo_lab', label: 'Labo Cryo — apprendre le gel', detail: '4 salles : lac, piston, rail laser, pont', create: createCryoLabWorld },
   { id: 'proto_ch1', label: 'Prototype 1 — Orbital Citadel', detail: '16 salles, boss et énigmes', create: createGrandWorld },
   { id: 'proto_ch2', label: 'Prototype 2 — Labyrinthe d’Obsidienne', detail: '36 salles, sans gravité inversée', create: createChapterTwoWorld },
   { id: 'proto_ch3', label: 'Prototype 3 — Ascension de Titane', detail: '16 salles de plateforme', create: createChapterThreeWorld },
@@ -53,7 +55,7 @@ export function draftFromTemplate(id: DraftTemplateId, now = Date.now()): WorldD
   const template = DRAFT_TEMPLATES.find((t) => t.id === id);
   if (!template) return null;
   const world = template.create();
-  return { ...world, id: `draft_${now.toString(36)}`, name: `Brouillon — ${template.label}`, isBuiltIn: false, updatedAt: now };
+  return { ...world, id: `draft_${now.toString(36)}`, name: template.label, isBuiltIn: false, updatedAt: now };
 }
 
 export function summarizeDraft(world: WorldData): DraftSummary {

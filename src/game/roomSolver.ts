@@ -24,6 +24,8 @@ export interface SolverMove {
   frames: number;
   /** Frames the jump button stays held (default: all of them, or none for jump 'none'). */
   holdFrames?: number;
+  /** Press Cryo Freeze [E] at the start of the move. */
+  freeze?: boolean;
 }
 
 export interface SolveResult {
@@ -113,7 +115,7 @@ function deepCopy<T>(value: T, seen = new Map<unknown, unknown>()): T {
 
 /* ------------------------------------------------------------- moves */
 
-function movesFor(frames: number, canFlip: boolean, canSteer = false): SolverMove[] {
+function movesFor(frames: number, canFlip: boolean, canSteer = false, canFreeze = false): SolverMove[] {
   const list: SolverMove[] = [];
   for (const dx of [1, 0, -1] as const) {
     // Whole jumps as single moves: a full jump to its apex, and a short hop.
@@ -124,6 +126,8 @@ function movesFor(frames: number, canFlip: boolean, canSteer = false): SolverMov
     list.push({ dx, dy: 0, jump: 'hold', dash: false, flip: false, frames });
     list.push({ dx, dy: 0, jump: 'none', dash: false, flip: false, frames });
     if (canFlip) list.push({ dx, dy: 0, jump: 'none', dash: false, flip: true, frames });
+    // Cryo Freeze [E]: a press while walking or standing (pressing again during a freeze freezes again).
+    if (canFreeze) list.push({ dx, dy: 0, jump: 'none', dash: false, flip: false, frames, freeze: true });
   }
   // Waiting half a second in one move: rooms with tempo blocks or lifts are often about the right moment,
   // and twenty short waits in a row rank too low for the search to reach them.
@@ -158,6 +162,7 @@ function applyMove(sim: GameSimulation, move: SolverMove, frameRef: { f: number 
       if (move.jump === 'press') sim.triggerJump(input);
       if (move.dash) sim.triggerDash({ ...input, dashHeld: true });
       if (move.flip) sim.triggerFlip();
+      if (move.freeze) sim.triggerFreeze();
     }
     sim.step(1 / 60, input);
     if (sim.deaths !== deaths || sim.celesteRespawn) return false;
@@ -235,6 +240,8 @@ function stateKey(sim: GameSimulation, timePhase: boolean): string {
     crumbles,
     cracks,
     phase,
+    // Ice: how long it lasts and how much of it there is.
+    p.freezeTimer > 0 ? `f${Math.ceil(p.freezeTimer * 4)}.${p.frozenCells.size}` : p.freezeCd > 0 ? 'fc' : '',
   ].join(',');
 }
 
@@ -424,7 +431,7 @@ export function solveRoom(room: WorldRoom, opts: SolveOptions): SolveResult {
   try {
     const start = makeRoomSim(room, opts);
     const hasTesla = level.tiles.some((row) => row.some((t) => t === TileType.TESLA_NODE));
-    const moves = movesFor(frames, !!opts.abilities.gravityFlip, hasTesla);
+    const moves = movesFor(frames, !!opts.abilities.gravityFlip, hasTesla, !!opts.abilities.freeze);
     interface Node { sim: GameSimulation; path: SolverMove[]; frame: number; score: number }
     const open: Node[] = [];
     const push = (n: Node) => {

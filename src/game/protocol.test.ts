@@ -423,10 +423,10 @@ test('Studio worlds: a draft from a template is its own world, never the game', 
   assert.ok(a.id.startsWith('draft_') && b.id.startsWith('draft_') && a.id !== b.id);
   assert.notEqual(a.id, createProtocolWorld().id);
   assert.equal(a.isBuiltIn, false);
-  assert.ok(a.name.startsWith('Brouillon — '));
+  assert.equal(a.name, DRAFT_TEMPLATES.find((t) => t.id === 'proto_ch1')!.label);
   assert.ok(a.rooms.length > 0);
   assert.equal(draftFromTemplate('nope' as never), null);
-  assert.equal(DRAFT_TEMPLATES.length, 6);
+  assert.equal(DRAFT_TEMPLATES.length, 7);
 });
 
 test('Studio worlds: a new world is a playable empty room of its own, with a name not yet taken', () => {
