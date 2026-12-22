@@ -25,9 +25,9 @@ function optsFor(id: string) {
   return { abilities: { dash: true, gravityFlip: true }, worldCol0: region.localCol0, worldRow0: region.localRow0 };
 }
 
-test('La Centrale: 13 rooms in zone 6 (its own) after the Abyss, entered from the left; the Transformer opens onto the Archives', () => {
+test('La Centrale: 15 rooms in zone 6 (its own) after the Abyss, entered from the left; the Transformer opens onto the Archives', () => {
   const rooms = world.rooms.filter((r) => r.level.id.startsWith('pw_i'));
-  assert.equal(rooms.length, 13);
+  assert.equal(rooms.length, 15);
   const edge = world.rooms.find((r) => r.level.id === 'pw_h13_bord')!;
   for (const room of rooms) {
     assert.equal(room.level.zone, 6);

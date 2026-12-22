@@ -60,6 +60,8 @@ import * as playerActionsMethods from './simulation/playerActions';
 import * as hackMethods from './simulation/hack';
 import * as tubesMethods from './simulation/tubes';
 import * as worldMechanicsMethods from './simulation/worldMechanics';
+import * as orbitMethods from './simulation/orbit';
+import type { OrbitState } from './simulation/orbit';
 import * as collisionMethods from './simulation/collision';
 import * as enemiesMethods from './simulation/enemies';
 import * as precisionMethods from './simulation/precision';
@@ -457,6 +459,10 @@ export interface PlayerState {
   grappleActive: { nodeId: string; x: number; y: number; timer: number; dirX: number; dirY: number } | null;
   chronoAnchor: ChronoAnchorState | null;
   kineticWave: KineticWaveState | null;
+  /** Circling a star; orbitCd and lastStar: the one she has just left does not catch her at once. */
+  orbit: OrbitState | null;
+  orbitCd: number;
+  lastStar: number;
   safeRespawnPoint: { x: number; y: number; gravDir: GravityDir };
   precisionAnchorPending: boolean;
   anchorGravCharge: number;
@@ -1217,6 +1223,9 @@ export class GameSimulation {
   public readonly beatPeriod = 1.6;
   public beatGhostSet = new Set<number>();
   public hasBeatBlocks = false;
+  /** Whether the level has stars, and for each dying star used, the world time when it lights up again. */
+  public hasStars = false;
+  public starDark = new Map<number, number>();
   public bumperAnimMap = new Map<number, number>();
   public cryoPistons: CryoPistonState[] = [];
   public cryoPistonSolidSet = new Set<number>();
@@ -1647,6 +1656,7 @@ export class GameSimulation {
               // So do portals, and a movement recorded in a memory block is forgotten.
               pl.portalCd = 0;
               pl.kineticWave = null;
+              this.resetStars(pl);
             }
             if (cr.restoreFullHp) {
               pl.hp = pl.maxHp;
@@ -2296,6 +2306,8 @@ export class GameSimulation {
           }
         }
       }
+    } else if (this.stepOrbit(p, playerDt)) {
+      // Circling a star, or just let go: orbit.ts set her speed.
     } else if (this.grappleActive) {
       const g = this.grappleActive;
       g.timer -= dt;
@@ -2728,6 +2740,8 @@ export class GameSimulation {
     if (this.outcome === 'none') {
       this.tryPortalTeleport(p, true);
     }
+    this.settleOrbit(p, hitInfo.bounceLaunchX !== 0 || hitInfo.bounceLaunchY !== 0);
+    this.tryStarCatch(p, playerDt);
 
     // Wall-Slide & Wall-Coyote detection (climbable solid walls excluding ELECTRO_WALL / hazards)
     p.wallSlideDir = 0;
@@ -4413,8 +4427,9 @@ export interface GameSimulation
     MethodsOf<typeof hackMethods>,
     MethodsOf<typeof tubesMethods>,
     MethodsOf<typeof worldMechanicsMethods>,
+    MethodsOf<typeof orbitMethods>,
     MethodsOf<typeof collisionMethods>,
     MethodsOf<typeof enemiesMethods>,
     MethodsOf<typeof precisionMethods>,
     MethodsOf<typeof multiplayerMethods> {}
-attachMethods(GameSimulation, [levelLoadingMethods, effectsMethods, playerActionsMethods, hackMethods, tubesMethods, worldMechanicsMethods, collisionMethods, enemiesMethods, precisionMethods, multiplayerMethods]);
+attachMethods(GameSimulation, [levelLoadingMethods, effectsMethods, playerActionsMethods, hackMethods, tubesMethods, worldMechanicsMethods, orbitMethods, collisionMethods, enemiesMethods, precisionMethods, multiplayerMethods]);

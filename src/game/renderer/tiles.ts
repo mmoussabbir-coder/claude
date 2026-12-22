@@ -6,6 +6,7 @@ import { conveyorSpeed } from '../conveyors';
 import { DREAM_BOTTOM, DREAM_LEFT, DREAM_RIGHT, DREAM_TOP, dreamEdgeMask, type DreamWell } from './dreamEdges';
 import type { GravityRenderer } from '../renderer';
 import { clamp, coordHash } from './helpers';
+import { ORBIT_RADIUS, type OrbitState } from '../simulation/orbit';
 import { artA, drawArtAOneWay } from './artA';
 import { PORTAL_CHANNELS, readPortal } from '../portals';
 import { tracePortalSymbol } from './portalSymbols';
@@ -1620,6 +1621,111 @@ export function drawCryoPistonShaft(this: GravityRenderer,
   c.restore();
 }
 
+/**
+ * A star and the ring it holds Nova on (the ring is where it catches her, so it is always drawn). `lit` is 1, or
+ * how far a dark dying star is from lighting up again.
+ */
+export function drawStarTile(this: GravityRenderer,
+  c: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  time: number,
+  dying: boolean,
+  lit: number,
+  held: OrbitState | null
+): void {
+  const main = dying ? '#fb923c' : '#c4b5fd';
+  const pale = dying ? '#fed7aa' : '#f5f0ff';
+  const on = lit >= 1;
+  const left = held ? clamp(1 - held.time / held.hold, 0, 1) : 1;
+  // A star about to let go flickers.
+  const flicker = held && left < 0.3 ? 0.65 + 0.35 * Math.sin(time * 42) : 1;
+  c.save();
+  c.translate(x + TILE_SIZE / 2, y + TILE_SIZE / 2);
+
+  // The ring: dots that drift along it; bright and turning her way while it holds her.
+  c.save();
+  c.rotate(held ? held.spin * time * 2.4 : time * 0.25);
+  c.strokeStyle = main;
+  c.globalAlpha = on ? (held ? 0.95 * flicker : 0.55) : 0.16;
+  c.lineWidth = held ? 3 : 2;
+  c.lineCap = 'round';
+  c.setLineDash(dying ? [2, 14] : [10, 11.78]);
+  c.beginPath();
+  c.arc(0, 0, ORBIT_RADIUS, 0, Math.PI * 2);
+  c.stroke();
+  c.restore();
+  if (!on) {
+    // How long before it lights up again.
+    c.globalAlpha = 0.5;
+    c.strokeStyle = main;
+    c.lineWidth = 2;
+    c.beginPath();
+    c.arc(0, 0, 17, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * lit);
+    c.stroke();
+  }
+  if (held) {
+    c.globalAlpha = 0.9;
+    c.strokeStyle = '#99f6e4';
+    c.lineWidth = 3;
+    c.beginPath();
+    c.arc(0, 0, 27, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left);
+    c.stroke();
+  }
+
+  // The star itself: a halo, eight rays and a core. It shrinks as it tires.
+  const size = on ? (0.72 + 0.28 * left) * (1 + 0.05 * Math.sin(time * 3)) : 0.45;
+  c.globalAlpha = on ? 1 : 0.4;
+  if (on) {
+    const g = c.createRadialGradient(0, 0, 4, 0, 0, 46 * size);
+    g.addColorStop(0, dying ? 'rgba(251, 146, 60, 0.6)' : 'rgba(196, 181, 253, 0.6)');
+    g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    c.fillStyle = g;
+    c.beginPath();
+    c.arc(0, 0, 46 * size, 0, Math.PI * 2);
+    c.fill();
+  }
+  c.rotate(time * (dying ? 0.9 : 0.35));
+  c.fillStyle = main;
+  c.beginPath();
+  for (let i = 0; i < 16; i++) {
+    const r = (i % 2 ? 9 : i % 4 ? 16 : 24) * size;
+    const a = (i * Math.PI) / 8;
+    if (i) c.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    else c.moveTo(r, 0);
+  }
+  c.closePath();
+  c.fill();
+  c.fillStyle = on ? pale : '#4b4360';
+  c.beginPath();
+  c.arc(0, 0, 9 * size, 0, Math.PI * 2);
+  c.fill();
+  c.restore();
+
+  if (held) {
+    // Where she would leave if she let go now.
+    const a = Math.atan2(held.ty - held.cy, held.tx - held.cx);
+    c.save();
+    c.translate(held.tx, held.ty);
+    c.rotate(a + (held.spin * Math.PI) / 2);
+    c.fillStyle = '#99f6e4';
+    for (let i = 0; i < 4; i++) {
+      c.globalAlpha = 0.85 - i * 0.18;
+      c.beginPath();
+      c.arc(34 + i * 17, 0, 3.6 - i * 0.5, 0, Math.PI * 2);
+      c.fill();
+    }
+    c.globalAlpha = 0.9;
+    c.beginPath();
+    c.moveTo(112, 0);
+    c.lineTo(98, -8);
+    c.lineTo(98, 8);
+    c.closePath();
+    c.fill();
+    c.restore();
+  }
+}
+
 /** Bloc Mémoire Cinétique: hexagonal kinetic capacitor that records and replays Nova's velocity vector */
 export function drawKineticMemTile(this: GravityRenderer, 
   c: CanvasRenderingContext2D,
@@ -2647,6 +2753,8 @@ export function drawSpecialTilesRange(this: GravityRenderer,
         this.drawCryoPistonTile(ctx, x, y, rot, 0, pistonReach, timeSec, true, studioReachCells(level.tiles, col, r, rot, pistonReach, PISTON_STOPS));
       } else if (t === TileType.KINETIC_MEM) {
         this.drawKineticMemTile(ctx, x, y, timeSec, null);
+      } else if (t === TileType.STAR) {
+        this.drawStarTile(ctx, x, y, timeSec, rot === 1, 1, null);
       }
     }
   }

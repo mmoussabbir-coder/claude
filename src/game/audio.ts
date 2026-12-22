@@ -3207,6 +3207,25 @@ export class GravityAudioEngine {
     this.fmTone(880, 1760, 0.2, 2.0, 0.24, 0.085, 0.022);
   }
 
+  /** A star catches Nova: a glass bell (lower and rougher for a dying star). */
+  public starCatch(dying: boolean): void {
+    const f = dying ? 440 : 659.25;
+    this.fmTone(f, f * 1.5, 0.22, 3.0, 0.24, 0.085, 0);
+    this.fmTone(f * 2, f * 2, 0.3, 2.0, 0.12, 0.05, 0.03);
+  }
+
+  /** Half a turn round a star: a tick that rises as the star tires (0–1). */
+  public starTurn(tired: number): void {
+    const f = 880 * (1 + 0.5 * Math.max(0, Math.min(1, tired)));
+    this.fmTone(f, f, 0.05, 2.0, 0.08, 0.035, 0);
+  }
+
+  /** Letting go of a star. */
+  public starRelease(): void {
+    this.fmTone(587.33, 1174.66, 0.18, 2.0, 0.26, 0.09, 0);
+    this.sweptNoise(0.12, 0.05, 900, 3400, 'bandpass', 1.8);
+  }
+
   public chronoAnchorPlace(): void {
     // Deep pocket-watch escapement chime settling in space
     this.fmTone(523.25, 392, 0.22, 2.756, 0.26, 0.098, 0);

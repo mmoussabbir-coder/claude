@@ -16,6 +16,7 @@ import {
 } from './worldSchema';
 import { createCryoLabWorld } from './worlds/cryoLabWorld';
 import { createCathedralWorld } from './worlds/glassCathedralWorld';
+import { createObservatoryWorld } from './worlds/observatoryWorld';
 
 export type StudioWorldChoice =
   | { kind: 'game' }
@@ -31,7 +32,7 @@ export interface DraftSummary {
   updatedAt?: number;
 }
 
-export type DraftTemplateId = 'cryo_lab' | 'cathedral' | 'proto_ch1' | 'proto_ch2' | 'proto_ch3' | 'proto_ch4' | 'proto_ch5' | 'starter';
+export type DraftTemplateId = 'cryo_lab' | 'cathedral' | 'observatory' | 'proto_ch1' | 'proto_ch2' | 'proto_ch3' | 'proto_ch4' | 'proto_ch5' | 'starter';
 
 export interface DraftTemplate {
   id: DraftTemplateId;
@@ -44,6 +45,7 @@ export interface DraftTemplate {
 export const DRAFT_TEMPLATES: DraftTemplate[] = [
   { id: 'cryo_lab', label: 'Labo Cryo — apprendre le gel', detail: '16 salles : lac, cascade, rails laser, pistons, vent', create: createCryoLabWorld },
   { id: 'cathedral', label: 'La Cathédrale de Verre — portails et mémoire', detail: '16 salles : portails, verre, blocs mémoire', create: createCathedralWorld },
+  { id: 'observatory', label: 'L’Observatoire — les étoiles', detail: '20 salles : étoiles, étoiles mourantes, et tout le reste', create: createObservatoryWorld },
   { id: 'proto_ch1', label: 'Prototype 1 — Orbital Citadel', detail: '16 salles, boss et énigmes', create: createGrandWorld },
   { id: 'proto_ch2', label: 'Prototype 2 — Labyrinthe d’Obsidienne', detail: '36 salles, sans gravité inversée', create: createChapterTwoWorld },
   { id: 'proto_ch3', label: 'Prototype 3 — Ascension de Titane', detail: '16 salles de plateforme', create: createChapterThreeWorld },

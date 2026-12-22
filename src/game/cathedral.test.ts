@@ -43,7 +43,7 @@ test('La Cathédrale: the template is a world of its own, valid, with one exit a
   assert.equal(draft.rooms.length, 16);
 });
 
-test('Chapter 10 — La Cathédrale: after the Labo Cryo, in zone 8, and the game ends there', () => {
+test('Chapter 10 — La Cathédrale: after the Labo Cryo, in zone 8, and it leads on to L’Observatoire', () => {
   const rooms = game.rooms.filter((r) => r.level.id.startsWith('pw_l'));
   assert.deepEqual(rooms.map((r) => r.level.id), CH10_ROOMS.map((r) => r.id));
   const exam = roomOf('pw_k16_examen');
@@ -52,11 +52,11 @@ test('Chapter 10 — La Cathédrale: after the Labo Cryo, in zone 8, and the gam
     assert.ok(room.worldCol > exam.worldCol);
     assert.ok(roomSpawnPoint(room.level).x < 3 * TILE_SIZE, `${room.level.id}: Nova comes in at the left opening`);
   }
-  const last = chaptersOf(game).at(-1)!;
+  const last = chaptersOf(game)[9];
   assert.deepEqual([last.index, last.firstRoomId], [10, 'pw_l1_premier']);
   assert.equal(protocolRoomLabel('pw_l9_echo', 'fr')?.name, 'LA CATHÉDRALE — L’Écho');
   assert.equal(protocolRoomLabel('pw_l9_echo', 'en')?.name, 'THE CATHEDRAL — The Echo');
-  assert.ok(game.cutscenes.some((c) => c.id === 'st_c10_finale'), 'the end card plays at the end of chapter 10');
+  assert.ok(!roomOf('pw_l16_examen').level.entities.some((e) => e.kind === 'exit'), 'the last chamber opens on chapter 11');
 });
 
 test('Chapter 10 — La Cathédrale: walking out of the Exam leads to the first portal, and walking back leads to the Exam', () => {

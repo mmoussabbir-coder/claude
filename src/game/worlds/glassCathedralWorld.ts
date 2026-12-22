@@ -471,7 +471,13 @@ const ROOMS: ChainedRoom[] = [
 
 /* ------------------------------------------------- chapter 10 of the game */
 
-export const CH10_ROOMS: ChainedRoom[] = ROOMS.map((room) => ({ ...room, id: room.id.replace(/^cath_/, 'pw_l') }));
+export const CH10_ROOMS: ChainedRoom[] = ROOMS.map((room, i) => {
+  const id = room.id.replace(/^cath_/, 'pw_l');
+  if (i < ROOMS.length - 1) return { ...room, id };
+  // The template ends here; in the game, the last chamber opens on the Observatory.
+  const map = room.map.map((line, r) => (r >= room.exit - 2 && r <= room.exit ? `${line.slice(0, -1).replace('E', '.')}.` : line));
+  return { ...room, id, map };
+});
 
 export const CH10_LABEL = { fr: 'LA CATHÉDRALE', en: 'THE CATHEDRAL' };
 
@@ -505,17 +511,6 @@ export const CH10_STORY: StoryDef[] = [
       { card: ['CHAPITRE 10', 'CHAPTER 10'], title: ['LA CATHÉDRALE DE VERRE', 'THE GLASS CATHEDRAL'], sub: ['Ici, une chute est un élan', 'Here, a fall is a head start'], zone: ZONE },
       { say: 'perigee', text: ['Des portes sans couloir. Tu entres ici, tu sors là-bas.', 'Doors without a corridor. You go in here, you come out there.'], mood: 'corrupted' },
       { say: 'perigee', text: ['Elles gardent ta vitesse. Alors tombe de haut.', 'They keep your speed. So fall from high up.'], mood: 'corrupted' },
-    ] satisfies StoryBeatDef[],
-  },
-  {
-    id: 'st_c10_finale',
-    title: ['La Rosace', 'The Rose Window'],
-    roomId: 'pw_l16_examen',
-    col: 46,
-    row: 17,
-    beats: [
-      { fx: 'shockwave', color: '#ffd166' },
-      { card: ['FIN DU PROTOTYPE', 'END OF THE PROTOTYPE'], title: ['À SUIVRE', 'TO BE CONTINUED'], sub: ['Merci d’avoir joué.', 'Thank you for playing.'], zone: ZONE },
     ] satisfies StoryBeatDef[],
   },
 ];

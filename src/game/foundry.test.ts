@@ -20,9 +20,9 @@ function optsFor(id: string) {
   return { abilities: { dash: true, gravityFlip: true }, worldCol0: region.localCol0, worldRow0: region.localRow0 };
 }
 
-test('La Fonderie: 13 rooms in zone 5, entered from the left at a safe spot', () => {
+test('La Fonderie: 15 rooms in zone 5, entered from the left at a safe spot', () => {
   const rooms = world.rooms.filter((r) => r.level.id.startsWith('pw_g'));
-  assert.equal(rooms.length, 13);
+  assert.equal(rooms.length, 15);
   for (const { level } of rooms) {
     assert.equal(level.zone, 5);
     const sp = roomSpawnPoint(level);
@@ -118,4 +118,6 @@ test('La Fonderie: the rooms really ask for their mechanic', () => {
   assert.ok(trace('pw_g11_laminoir').switchToggles >= 1, 'The Rolling Mill needs its selector');
   assert.ok(trace('pw_g11_laminoir').springs >= 1, 'The Rolling Mill needs its spring');
   assert.ok(trace('pw_g12_examen').switchToggles >= 1, 'The Exam needs its selector');
+  assert.ok(trace('pw_g14_vitesses').beltFrames > 0, 'Two Speeds rides the belts');
+  assert.ok(trace('pw_g15_trois_coups').switchToggles >= 2, 'Three Strikes: the floor is made on the way');
 });

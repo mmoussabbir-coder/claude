@@ -269,7 +269,7 @@ export const ZONES: Record<ZoneId, ZoneTheme> = {
     wallEdge: '#9b8ec9',
     wallLip: '#f2e8ff',
     accent: '#e9d5ff',
-    ambientLight: '#221a3b',
+    ambientLight: '#5a5080',
     danger: '#fb7185',
     blinker: '#99f6e4',
     fgDark: '#05030b',
@@ -332,6 +332,8 @@ export enum TileType {
   TESLA_NODE = 32,
   CRYO_PISTON = 33,
   KINETIC_MEM = 34,
+  /** A star Nova circles (rotation 1: a dying star). See simulation/orbit.ts. */
+  STAR = 35,
 }
 
 /** Wiring layer IDs (separate overlay so conduits & tubes can run over AIR, ANTIGRAV, or SOLID!) */
@@ -501,6 +503,7 @@ export const PALETTE_ITEMS: PaletteItem[] = [
   { id: 'tile_tesla_node', label: 'Conducteur Tesla', shortDesc: 'Dash [Shift] dedans pour surfer en arc électrique sur tout le câble !', category: 'terrain', layer: 'tile', tileType: TileType.TESLA_NODE, accentColor: '#38f9d7' },
   { id: 'tile_cryo_piston', label: 'Piston Cryo', shortDesc: 'Rotatable [R] — Cryo [E] le dilate en glace solide (3 blocs par défaut, réglable)', category: 'terrain', layer: 'tile', tileType: TileType.CRYO_PISTON, rotatable: true, accentColor: '#7ff0ff' },
   { id: 'tile_kinetic_mem', label: 'Mémoire Cinétique', shortDesc: 'Enregistre ton vecteur vitesse/direction et le rejoue au passage suivant', category: 'terrain', layer: 'tile', tileType: TileType.KINETIC_MEM, accentColor: '#fbbf24' },
+  { id: 'tile_star', label: 'Étoile', shortDesc: 'Attrape Nova en l’air et la fait tourner : SAUT = partir tout droit, DASH = partir où tu veux. [R] = étoile mourante', category: 'terrain', layer: 'tile', tileType: TileType.STAR, rotatable: true, accentColor: '#e9d5ff' },
   { id: 'tile_wind', label: 'Turbine à Vent', shortDesc: 'Rotatable [R] 4 directions, portée réglable — Cryo [E] fige les pales', category: 'terrain', layer: 'tile', tileType: TileType.WIND, rotatable: true, accentColor: '#7dd3fc' },
   { id: 'tile_beat_a', label: 'Bloc Rythme 1', shortDesc: 'Alterne automatiquement — Slow Time [A/Q] ralentit le tempo', category: 'terrain', layer: 'tile', tileType: TileType.BEAT_A, accentColor: '#22d3ee' },
   { id: 'tile_beat_b', label: 'Bloc Rythme 2', shortDesc: 'Alterne en opposition au Rythme 1 — ralenti par Slow Time', category: 'terrain', layer: 'tile', tileType: TileType.BEAT_B, accentColor: '#fbbf24' },

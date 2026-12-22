@@ -407,6 +407,13 @@ const PaletteIcon: React.FC<{ item: PaletteItem }> = ({ item }) => {
           <path d="M14 6 L17 10 H11 Z" fill="#ffffff" />
         </>
       )}
+      {item.id === 'tile_star' && (
+        <>
+          <circle cx="14" cy="14" r="11" fill="none" stroke={c} strokeWidth="1.4" strokeDasharray="3 2.8" />
+          <path d="M14 6 L15.8 12.2 L22 14 L15.8 15.8 L14 22 L12.2 15.8 L6 14 L12.2 12.2 Z" fill={c} />
+          <circle cx="14" cy="14" r="2.4" fill="#ffffff" />
+        </>
+      )}
       {item.id === 'tile_kinetic_mem' && (
         <>
           <polygon points="14,3 23,8.5 23,19.5 14,25 5,19.5 5,8.5" fill="rgba(40,28,10,0.75)" stroke={c} strokeWidth="1.8" />

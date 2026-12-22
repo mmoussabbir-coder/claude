@@ -33,7 +33,7 @@ test('Les Archives: rooms in zone 7 (its own) after the Power Plant, entered fro
     assert.ok(roomSpawnPoint(room.level).x < 3 * 64, `${room.level.id}: Nova enters at the left opening`);
   }
   const exits = world.rooms.filter((r) => r.level.entities.some((e) => e.kind === 'exit')).map((r) => r.level.id);
-  assert.deepEqual(exits, ['pw_l16_examen'], 'the game now ends at the end of chapter 10');
+  assert.deepEqual(exits, ['pw_m20_finale'], 'the game now ends at the end of chapter 11');
 });
 
 for (const def of CH8_ROOMS) {
@@ -56,6 +56,10 @@ test('Les Archives: each lock is opened with its key', () => {
   assert.equal(breaker.teslaRides, 1, 'The Breaker: one ride, up at the junction');
   assert.equal(breaker.switchToggles, 1, 'The Breaker: the end of the wire strikes the selector once');
   assert.ok(trace('pw_j7_parite').switchToggles > 0, 'Parity: the ceiling is struck on the way');
+  assert.equal(trace('pw_j12_demi_tour').switchToggles, 1, 'The Lost Bridge: the bridge is given up once');
+  assert.equal(trace('pw_j13_envers').flips, 2, 'Behind the Scenery: onto the underside, then back down');
+  assert.ok(trace('pw_j14_cheminee').switchToggles >= 2, 'The Counting Chimney: the wall opposite changes on the way up');
+  assert.equal(trace('pw_j15_plafond_fele').flips, 2, 'The Cracked Ceiling: broken from upside down');
 });
 
 test('Selectors: touching one beside another block still strikes it', () => {

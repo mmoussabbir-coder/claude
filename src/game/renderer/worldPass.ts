@@ -7,6 +7,7 @@ import { conveyorSpeed } from '../conveyors';
 import { Rotation, TILE_SIZE, TileType, ZoneTheme } from '../types';
 import { dreamEdgeMask } from './dreamEdges';
 import { PORTAL_COOLDOWN } from '../simulation/worldMechanics';
+import { DYING_STAR_DARK } from '../simulation/orbit';
 import { portalGroupKey } from '../portals';
 import type { GravityRenderer } from '../renderer';
 import { clamp } from './helpers';
@@ -268,6 +269,10 @@ export function drawWorldPass3(this: GravityRenderer,
         this.drawCryoPistonTile(c, x, y, rot, cp ? cp.extProg : 0, tileReach(t, sim.rotations[r]?.[col]), sim.worldTime, false);
       } else if (t === TileType.KINETIC_MEM) {
         this.drawKineticMemTile(c, x, y, sim.worldTime, sim.kineticWave);
+      } else if (t === TileType.STAR) {
+        const held = sim.players.find((pl) => pl.orbit?.star === idx)?.orbit ?? null;
+        const dark = (sim.starDark.get(idx) ?? 0) - sim.worldTime;
+        this.drawStarTile(c, x, y, sim.worldTime, rot === 1, dark > 0 ? clamp(1 - dark / DYING_STAR_DARK, 0, 1) : 1, held);
       }
     }
   }

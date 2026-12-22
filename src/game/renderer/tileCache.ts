@@ -767,6 +767,8 @@ export function drawNeighborRoomsLive(this: GravityRenderer,
           this.drawCryoPistonTile(ctx, x, y, rot, waterFrozen ? 1 : 0, tileReach(t, nb.rotations?.[r]?.[c]), sim.worldTime, false);
         } else if (t === TileType.KINETIC_MEM) {
           this.drawKineticMemTile(ctx, x, y, sim.worldTime, null);
+        } else if (t === TileType.STAR) {
+          this.drawStarTile(ctx, x, y, sim.worldTime, rot === 1, 1, null);
         }
       }
     }

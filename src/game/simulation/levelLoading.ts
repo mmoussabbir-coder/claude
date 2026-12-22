@@ -121,6 +121,9 @@ export function createInitialPlayer(this: GameSimulation, playerIndex = 0, color
     grappleActive: null,
     chronoAnchor: null,
     kineticWave: null,
+    orbit: null,
+    orbitCd: 0,
+    lastStar: -1,
     safeRespawnPoint: { x: this.spawnPoint.x, y: this.spawnPoint.y, gravDir: 1 },
     precisionAnchorPending: false,
     anchorGravCharge: 0,
@@ -294,6 +297,8 @@ export function loadLevel(this: GameSimulation, level: LevelData, fullReset = tr
   this.beatTimer = 0;
   this.beatGhostSet.clear();
   this.hasBeatBlocks = false;
+  this.hasStars = false;
+  this.starDark.clear();
   this.bumperAnimMap.clear();
   this.enemies = [];
   this.conveyorCarriedEnemies.clear();
@@ -369,6 +374,8 @@ export function loadLevel(this: GameSimulation, level: LevelData, fullReset = tr
         this.cryoPistons.push({ col: c, row: r, rot, maxCells: tileReach(t, this.rotations[r]?.[c]), extProg: 0 });
       } else if (t === TileType.BEAT_A || t === TileType.BEAT_B) {
         this.hasBeatBlocks = true;
+      } else if (t === TileType.STAR) {
+        this.hasStars = true;
       } else if (t === TileType.E_GATE) {
         this.gateOpenMap.set(idx, 0);
       } else if (t === TileType.BRIDGE) {
@@ -1569,6 +1576,7 @@ export function smartRespawn(this: GameSimulation): void {
       pl.teslaExitCd = 0;
       pl.chronoAnchor = null;
       pl.kineticWave = null;
+      this.resetStars(pl);
       pl.slingshotTimer = 0;
       pl.slingshotTargetId = null;
       pl.slingshotTrail = [];

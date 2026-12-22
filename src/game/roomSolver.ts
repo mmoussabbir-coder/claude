@@ -149,6 +149,18 @@ function movesFor(frames: number, canFlip: boolean, canSteer = false, canFreeze 
   return list;
 }
 
+/** On a star: wait a little, let go by jumping (steering either way after), or by a dash. */
+function orbitMoves(canFlip: boolean): SolverMove[] {
+  const rest = { dy: 0, jump: 'none', dash: false, flip: false } as const;
+  const list: SolverMove[] = [{ ...rest, dx: 0, frames: 3 }, { ...rest, dx: 0, frames: 12 }];
+  for (const dx of [1, 0, -1] as const) {
+    list.push({ ...rest, dx, jump: 'press', frames: 10 });
+    for (const dy of [-1, 0, 1] as const) if (dx || dy) list.push({ ...rest, dx, dy, dash: true, frames: 11 });
+  }
+  if (canFlip) list.push({ ...rest, dx: 0, flip: true, frames: 3 });
+  return list;
+}
+
 function applyMove(sim: GameSimulation, move: SolverMove, frameRef: { f: number }): boolean {
   const deaths = sim.deaths;
   const input: InputState = {
@@ -250,6 +262,8 @@ function stateKey(sim: GameSimulation, timePhase: boolean, coarse = false): stri
     // Ice: how long it lasts and how much of it there is.
     // Portals still recharging, the movement in memory, and broken glass.
     p.portalCd > 0 ? Object.entries(p.portalBusy ?? {}).filter(([, t]) => t > sim.worldTime).map(([k, t]) => `${k}${Math.ceil((t - sim.worldTime) * 4)}`).sort().join('/') : '',
+    p.orbit ? `o${p.orbit.spin}${Math.round(p.orbit.speed / 60)}.${Math.floor(p.orbit.time * 1.5)}` : p.orbitCd > 0 ? 'oc' : '',
+    sim.starDark.size ? [...sim.starDark].filter(([, t]) => t > sim.worldTime).map(([k, t]) => `${k}:${Math.ceil(t - sim.worldTime)}`).join('/') : '',
     p.kineticWave ? `k${Math.round(p.kineticWave.vx / 50)}.${Math.round(p.kineticWave.vy / 50)}.${Math.ceil(p.kineticWave.timer * 2)}` : '',
     // Only the glass within reach: every pattern of panes broken far behind her would be a new state.
     sim.glassBlocks.filter((g) => Math.abs(g.col * TILE_SIZE - p.x) < 3 * TILE_SIZE && Math.abs(g.row * TILE_SIZE - p.y) < 3 * TILE_SIZE).map((g) => g.state[1]).join(''),
@@ -281,9 +295,13 @@ export class DistanceFields {
    * ground under it costs 3 per cell, for the same reason: launches cross it, walking doesn't.
    */
   private support: Uint8Array | null = null;
+  /** Rooms with stars: cells a star's launch reaches, where climbing is cheap. */
+  private lift: Uint8Array | null = null;
   constructor(private level: LevelData, private exitRow?: number) {
     const tesla = level.tiles.some((row) => row.some((t) => t === TileType.TESLA_NODE));
-    this.upCost = tesla ? 5 : 1;
+    const stars: [number, number][] = [];
+    level.tiles.forEach((row, r) => row.forEach((t, c) => t === TileType.STAR && stars.push([c, r])));
+    this.upCost = tesla || stars.length ? 5 : 1;
     // Portals: from a cell beside an exit portal, the way back leads to the portals that send there.
     const net = levelPortalNetwork(level);
     for (const node of net.nodes) {
@@ -293,12 +311,18 @@ export class DistanceFields {
       this.warps.set(at, [...(this.warps.get(at) ?? []), node.row * level.cols + node.col]);
     }
     this.cells = level.cols * level.rows;
-    if (tesla) {
-      const open = new Set<number>([TileType.AIR, TileType.SPIKE, TileType.PLASMA, TileType.DREAM, TileType.TESLA_NODE, TileType.WATER, TileType.ANTIGRAV, TileType.LASER_GATE]);
+    if (stars.length) {
+      this.lift = new Uint8Array(this.cells);
+      for (const [c, r] of stars)
+        for (let j = Math.max(0, r - 4); j <= Math.min(level.rows - 1, r + 3); j++)
+          for (let i = Math.max(0, c - 4); i <= Math.min(level.cols - 1, c + 4); i++) this.lift[j * level.cols + i] = 1;
+    }
+    if (tesla || stars.length) {
+      const open = new Set<number>([TileType.AIR, TileType.SPIKE, TileType.PLASMA, TileType.DREAM, TileType.TESLA_NODE, TileType.WATER, TileType.ANTIGRAV, TileType.LASER_GATE, TileType.STAR, TileType.KINETIC_MEM, TileType.GLASS]);
       this.support = new Uint8Array(this.cells);
       for (let r = 0; r < level.rows; r++)
         for (let c = 0; c < level.cols; c++) {
-          let ok = this.wired(r, c);
+          let ok = this.wired(r, c) || !!this.lift?.[r * level.cols + c];
           for (let k = 1; k <= 3 && !ok && r + k < level.rows; k++) ok = !open.has(level.tiles[r + k][c]);
           this.support[r * level.cols + c] = ok ? 1 : 0;
         }
@@ -326,6 +350,7 @@ export class DistanceFields {
       t === TileType.CRACK ||
       t === TileType.GLASS ||
       t === TileType.KINETIC_MEM ||
+      t === TileType.STAR ||
       isPortalTile(t) ||
       t === TileType.DREAM
     );
@@ -372,7 +397,7 @@ export class DistanceFields {
             if (this.wired(nr, nc)) relax(n + j, cost + 1);
           } else if (this.passable(tiles[nr][nc], switchOn)) {
             // Nova goes from j to i, so dr = 1 means she climbs.
-            relax(j, cost + (dr === 1 ? this.upCost : this.support && !this.support[i] ? 3 : 1));
+            relax(j, cost + (dr === 1 && !this.lift?.[i] ? this.upCost : this.support && !this.support[i] ? 3 : 1));
           }
         }
       }
@@ -458,6 +483,7 @@ export function solveRoom(room: WorldRoom, opts: SolveOptions): SolveResult {
     const start = makeRoomSim(room, opts);
     const hasTesla = level.tiles.some((row) => row.some((t) => t === TileType.TESLA_NODE));
     const moves = movesFor(frames, !!opts.abilities.gravityFlip, hasTesla, !!opts.abilities.freeze);
+    const onStar = orbitMoves(!!opts.abilities.gravityFlip);
     interface Node { sim: GameSimulation; path: SolverMove[]; frame: number; score: number }
     const open: Node[] = [];
     const push = (n: Node) => {
@@ -520,7 +546,7 @@ export function solveRoom(room: WorldRoom, opts: SolveOptions): SolveResult {
     while (open.length && explored < maxNodes) {
       const node = pop();
       explored++;
-      for (const move of moves) {
+      for (const move of node.sim.player.orbit ? onStar : moves) {
         const p = node.sim.player;
         if (move.dash && (p.airDashUsed || p.dashCd > 0) && !p.grounded) continue;
         if (move.flip && p.gravCharge < 1) continue;

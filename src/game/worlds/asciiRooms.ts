@@ -79,6 +79,9 @@ export const TILE_LEGEND: Record<string, { t: TileType; rot?: number }> = {
   '!': { t: TileType.CRYO_PISTON, rot: 2 },
   '{': { t: TileType.CRYO_PISTON, rot: 3 },
   J: { t: TileType.KINETIC_MEM },
+  // A star, and a dying star.
+  z: { t: TileType.STAR },
+  q: { t: TileType.STAR, rot: 1 },
   '[': { t: TileType.CONVEY_L },
   ']': { t: TileType.CONVEY_R },
   U: { t: TileType.BUMPER, rot: 0 },

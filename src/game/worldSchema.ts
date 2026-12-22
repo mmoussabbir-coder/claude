@@ -2080,6 +2080,7 @@ export function computeWorldOptimalPath(world: WorldData): WorldOptimalPathResul
 
     const isMidAirRelay = (t: TileType): boolean =>
       t === TileType.KINETIC_MEM ||
+      t === TileType.STAR ||
       (hasDash && t === TileType.TESLA_NODE) ||
       t === TileType.BUMPER ||
       t === TileType.DREAM ||
@@ -2219,7 +2220,7 @@ export function computeWorldOptimalPath(world: WorldData): WorldOptimalPathResul
         if (inWindUpdraft && r - 1 >= 0 && isPassable(c, r - 1, sAOpen, sBOpen, gOpen)) {
           pushCell(c, r - 1, d + 1, idx);
         }
-        if (tHere === TileType.BUMPER || tHere === TileType.DREAM || tHere === TileType.KINETIC_MEM) {
+        if (tHere === TileType.BUMPER || tHere === TileType.DREAM || tHere === TileType.KINETIC_MEM || tHere === TileType.STAR) {
           for (const [dc, dr] of [
             [1, -1],
             [-1, -1],
@@ -2294,6 +2295,7 @@ export function computeWorldOptimalPath(world: WorldData): WorldOptimalPathResul
           !nearBoostNode &&
           tHere !== TileType.BUMPER &&
           tHere !== TileType.KINETIC_MEM &&
+          tHere !== TileType.STAR &&
           tHere !== TileType.TESLA_NODE &&
           !(hasFreeze && tHere === TileType.LASER_GATE)
         ) {
@@ -2316,7 +2318,7 @@ export function computeWorldOptimalPath(world: WorldData): WorldOptimalPathResul
         const standingBounce = r + 1 < rows && lvl.tiles[r + 1][c] === TileType.BOUNCE;
         const standingCryoPiston = hasFreeze && r + 1 < rows && (lvl.tiles[r + 1][c] === TileType.CRYO_PISTON || cryoPistonFloorSet.has((r + 1) * cols + c));
         const maxJump =
-          standingBounce || standingCryoPiston || tHere === TileType.BUMPER || tHere === TileType.KINETIC_MEM
+          standingBounce || standingCryoPiston || tHere === TileType.BUMPER || tHere === TileType.KINETIC_MEM || tHere === TileType.STAR
             ? 5
             : hasDJ || nearBoostNode
             ? 4
@@ -2330,6 +2332,7 @@ export function computeWorldOptimalPath(world: WorldData): WorldOptimalPathResul
           nearBoostNode ||
           tHere === TileType.BUMPER ||
           tHere === TileType.KINETIC_MEM ||
+          tHere === TileType.STAR ||
           tHere === TileType.TESLA_NODE ||
           (hasFreeze && tHere === TileType.LASER_GATE)
         ) {

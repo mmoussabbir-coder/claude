@@ -6,7 +6,8 @@
 //   npx tsx scripts/solve-rooms.ts foundry --tolerance-only   only measure the recorded paths
 //   npx tsx scripts/solve-rooms.ts archives --max=200000     a bigger search (default 50000 states)
 //   npx tsx scripts/solve-rooms.ts cathedral --once   one arrival time, for rooms where nothing moves by itself
-//   npx tsx scripts/solve-rooms.ts cathedral --fine   the exact search (chapter 10 uses a rougher one, see coarse)
+//   npx tsx scripts/solve-rooms.ts cathedral --fine   the exact search (chapters 1, 4, 10 and 11 use a rougher one, see coarse)
+//   npx tsx scripts/solve-rooms.ts abyss --coarse    the rougher search, for a chapter that uses the exact one
 //
 // For each room it searches a path from the entrance at three arrival times (moving platforms and
 // tempo blocks are periodic), checks the path replays exactly, reports which mechanics the path really
@@ -24,17 +25,25 @@ import { CH7_ROOMS } from '../src/game/worlds/centralRooms';
 import { CH8_ROOMS } from '../src/game/worlds/archivesRooms';
 import { CH9_ROOMS } from '../src/game/worlds/cryoLabWorld';
 import { CH10_ROOMS } from '../src/game/worlds/glassCathedralWorld';
+import { CH11_ROOMS } from '../src/game/worlds/observatoryWorld';
+import { CH1_ROOMS, CH4_ROOMS } from '../src/game/worlds/protocolRooms';
 import type { ChainedRoom } from '../src/game/worlds/asciiRooms';
 import { compileWorldToContinuousPlayfield } from '../src/game/worldSchema';
 import { solveRoom, timingTolerance, traceSolution, type SolveOptions, type SolverMove } from '../src/game/roomSolver';
 
-const CHAPTERS: Record<string, { rooms: ChainedRoom[]; file: string; freeze?: boolean; coarse?: boolean; lowExit?: boolean }> = {
+const ADDED = /^pw_(c1[1-5]|f([89]|1[0-5]))_/;
+const CHAPTERS: Record<string, { rooms: ChainedRoom[]; file: string; freeze?: boolean; coarse?: boolean; lowExit?: boolean; noFlip?: boolean }> = {
+  // Chapters 1 and 4 come from the demo: only the rooms added since have a recorded path.
+  // Chapter 1 sits on a fixed corridor, whose openings are on rows 3 to 5.
+  fall: { rooms: CH1_ROOMS.filter((r) => ADDED.test(r.id)).map((r) => ({ ...r, entry: 3, exit: 3 })), file: 'fallSolutions.json', coarse: true, noFlip: true },
+  zero: { rooms: CH4_ROOMS.filter((r) => ADDED.test(r.id)), file: 'zeroSolutions.json', coarse: true },
   foundry: { rooms: CH5_ROOMS, file: 'foundrySolutions.json' },
   abyss: { rooms: CH6_ROOMS, file: 'abyssSolutions.json' },
   central: { rooms: CH7_ROOMS, file: 'centralSolutions.json' },
   archives: { rooms: CH8_ROOMS, file: 'archivesSolutions.json' },
   cryo: { rooms: CH9_ROOMS, file: 'cryoChapterSolutions.json', freeze: true, lowExit: true },
   cathedral: { rooms: CH10_ROOMS, file: 'cathedralSolutions.json', coarse: true, lowExit: true },
+  observatory: { rooms: CH11_ROOMS, file: 'observatorySolutions.json', coarse: true, lowExit: true },
 };
 
 const args = process.argv.slice(2);
@@ -68,12 +77,12 @@ for (const def of chapter.rooms) {
   const room = world.rooms.find((r) => r.level.id === def.id)!;
   const region = compiled.regions.find((r) => r.id === def.id)!;
   const base: SolveOptions = {
-    abilities: { dash: true, gravityFlip: true, freeze: !!chapter.freeze },
+    abilities: { dash: true, gravityFlip: !chapter.noFlip, freeze: !!chapter.freeze },
     maxNodes: maxNodes ?? 50000,
-    coarse: chapter.coarse && !args.includes('--fine'),
+    coarse: (chapter.coarse || args.includes('--coarse')) && !args.includes('--fine'),
     worldCol0: region.localCol0,
     worldRow0: region.localRow0,
-    // Chapters 9 and 10 give the lowest open row of an exit, the other chapters the highest.
+    // Chapters 9 to 11 give the lowest open row of an exit, the other chapters the highest.
     exitRow: room.level.entities.some((e) => e.kind === 'exit') ? undefined : chapter.lowExit ? def.exit : def.exit + 1,
   };
   if (toleranceOnly) {

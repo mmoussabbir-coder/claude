@@ -458,6 +458,7 @@ export function runStepMulti(
             // So do portals, and a movement recorded in a memory block is forgotten.
             pl.portalCd = 0;
             pl.kineticWave = null;
+            this.resetStars(pl);
           }
           if (cr.restoreFullHp) {
             pl.hp = pl.maxHp;
@@ -1073,6 +1074,8 @@ export function runStepMulti(
             if (p.teslaSurf.trail.length > 18) p.teslaSurf.trail.pop();
           }
         }
+      } else if (this.stepOrbit(p, playerDt)) {
+        // Circling a star, or just let go: orbit.ts set her speed.
       } else if (p.grappleActive) {
         const g = p.grappleActive;
         g.timer -= dt;
@@ -1410,6 +1413,8 @@ export function runStepMulti(
       if (this.outcome === 'none') {
         this.tryPortalTeleport(p, true);
       }
+      this.settleOrbit(p, hitInfo.bounceLaunchX !== 0 || hitInfo.bounceLaunchY !== 0);
+      this.tryStarCatch(p, playerDt);
 
       // Wall slide & wall coyote
       p.wallSlideDir = 0;

@@ -92,6 +92,7 @@ Ordre proposé pour les prochains chapitres :
 | 8 — Les Archives (énigmes) | sélecteurs | fissures | cristaux de dash, (Tesla, gravité à venir) |
 | 9 — Labo Cryo | gel (eau, laser) | Piston cryo | glace, turbines, gravité |
 | 10 — La Cathédrale | Portails (canaux) | Verre, mémoire cinétique | cristal de gravité, pics |
+| 11 — L'Observatoire | Étoile (bloc nouveau) | Étoile mourante | sélecteurs, portails, rêve, rythme, Tesla, mémoire, gravité |
 
 ## 6. Fiche du chapitre 7 — La Centrale (difficulté 6/10)
 
@@ -163,3 +164,27 @@ Idées pour les salles suivantes (à construire, une par une, avec la preuve ci-
   frappes qu'on ne peut ni éviter ni ajouter (bascules comptées par les cristaux) et sur le pont définitif.
 - Plus tard : la couche électrique (interrupteurs, portes E, ponts) n'a encore jamais servi dans la campagne ;
   la vérifier en mode précision avant de s'en servir.
+
+## 9. Fiche du chapitre 11 — L'Observatoire (visée : 8,5/10)
+
+Zone 11. Principale : **l'étoile**, un bloc inventé pour ce chapitre (`src/game/simulation/orbit.ts`).
+
+**Ses verbes.** Elle **attrape** Nova en l'air (à 1,6 bloc du centre), la **fait tourner** du côté où elle est
+arrivée, à la vitesse où elle est arrivée, lui **rend son dash**, et la **lance** tout droit quand elle saute
+(plus vite qu'elle ne tournait). Un dash la quitte dans la direction tenue. Un mur sur le cercle la renvoie dans
+l'autre sens, un sélecteur est frappé, des pics tuent.
+
+**L'étoile mourante** ne tient Nova que 0,9 s, puis s'éteint 3,5 s (ou jusqu'à l'essai suivant).
+
+**Construire avec.** Laisser libres les trois cases autour de l'étoile : un mur à deux cases coupe le cercle.
+Lâchée au bon moment, Nova retombe 5 à 5,5 blocs plus loin à la même hauteur, 3,9 blocs plus loin si elle monte
+de 2 ; un dash en ajoute 2 à 3,5. Chaque salle est vérifiée deux fois : faisable, et infaisable sans son étoile.
+
+L'idée de chaque salle est écrite en tête de `src/game/worlds/observatoryWorld.ts`.
+
+## 10. Quinze salles au moins par chapitre
+
+Les chapitres 1, 4, 5, 6, 7 et 8 sont passés à 15 salles (24 salles ajoutées, placées avant l'examen ou à la suite
+de la salle dont elles prolongent l'idée). Leurs numéros suivent ceux d'avant : l'ordre de jeu est celui de la
+liste, pas celui des numéros. Les salles ajoutées aux chapitres 1 et 4 ont aussi un trajet enregistré
+(`scripts/solve-rooms.ts fall` et `zero`).
