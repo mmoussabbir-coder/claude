@@ -13,21 +13,14 @@ import {
 import { t, useLang, zoneLabel } from '../game/i18n';
 import type { ChapterInfo } from '../game/chapterStats';
 import type { MultiplayerMode, PlayerSlotConfig } from '../game/types';
+import { campaignStyle, type GameStyle } from '../game/style';
+import { castOf, PLAYER_COLOURS } from '../game/renderer/players';
+import { groundOf } from '../game/renderer/playerFigures';
+import { ColourPicker, PlayerFigure } from './PlayerToken';
 
 export const MAX_LOCAL_PLAYERS = 8;
 
-export const MP_COLOR_PALETTE: ReadonlyArray<{ hex: string; label: string }> = [
-  { hex: '#ff4d5a', label: 'Red' },
-  { hex: '#ff9429', label: 'Orange' },
-  { hex: '#ffe033', label: 'Yellow' },
-  { hex: '#2ee56e', label: 'Green' },
-  { hex: '#22e6f0', label: 'Cyan' },
-  { hex: '#4f8cff', label: 'Blue' },
-  { hex: '#b366ff', label: 'Purple' },
-  { hex: '#ff66c4', label: 'Pink' },
-  { hex: '#c48a5a', label: 'Brown' },
-  { hex: '#f8fafc', label: 'White' },
-];
+export const MP_COLOR_PALETTE = PLAYER_COLOURS;
 
 export interface MultiplayerLaunchConfig {
   mode: Exclude<MultiplayerMode, 'none'>;
@@ -45,6 +38,8 @@ interface MultiplayerJoinModalProps {
   onClose: () => void;
   hideChapterPick?: boolean;
   targetLabel?: string;
+  /** The look of the room to play, when it is not a chapter of the story. */
+  look?: GameStyle;
   scopeToggle?: {
     value: 'room' | 'world';
     onChange: (next: 'room' | 'world') => void;
@@ -61,6 +56,7 @@ export const MultiplayerJoinModal: React.FC<MultiplayerJoinModalProps> = ({
   onClose,
   hideChapterPick = false,
   targetLabel,
+  look: roomLook,
   scopeToggle,
 }) => {
   const lang = useLang();
@@ -165,8 +161,9 @@ export const MultiplayerJoinModal: React.FC<MultiplayerJoinModalProps> = ({
     setSlots((prev) => reindex(prev.filter((_, i) => i !== slotIdx)));
   };
 
+  // Taking somebody's colour gives her yours: two players never look alike.
   const cycleColor = (slotIdx: number, hex: string) => {
-    setSlots((prev) => prev.map((s, i) => (i === slotIdx ? { ...s, colorHex: hex } : s)));
+    setSlots((prev) => prev.map((s, i) => (i === slotIdx ? { ...s, colorHex: hex } : s.colorHex === hex ? { ...s, colorHex: prev[slotIdx].colorHex } : s)));
   };
 
   const assignDevice = (slotIdx: number, target: InputDeviceChoice) => {
@@ -195,6 +192,13 @@ export const MultiplayerJoinModal: React.FC<MultiplayerJoinModalProps> = ({
     if (s.inputKind === 'pad') return t('mp.input.pad', { n: (s.padIndex ?? 0) + 1 });
     return t('mp.input.kbdSolo');
   };
+
+  // Everybody is shown as she will be drawn in the chapter chosen above.
+  const chapter = hideChapterPick ? null : chapters.find((c) => c.index === chapterIndex);
+  const look = (chapter && campaignStyle(chapter.firstRoomId)) ?? roomLook ?? 'neon';
+  const ground = groundOf(look, chapter ? { id: chapter.firstRoomId, zone: chapter.zone } : null);
+  const cast = castOf(look, slots.map((s, i) => ({ slot: i, colorHex: s.colorHex })));
+  const taken = new Map(slots.map((s, i) => [s.colorHex, i]));
 
   const canStart = slots.length >= 2 && slots.length <= MAX_LOCAL_PLAYERS;
 
@@ -225,6 +229,134 @@ export const MultiplayerJoinModal: React.FC<MultiplayerJoinModalProps> = ({
         </div>
 
         <div className="flex-1 overflow-y-auto gp-scroll p-6 space-y-5">
+          {/* 8 Player Slots Grid (2x4 on desktop) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {Array.from({ length: MAX_LOCAL_PLAYERS }, (_, idx) => {
+              const slot = slots[idx];
+              // Only the next free seat offers its buttons: the others would repeat them.
+              if (!slot && idx > slots.length)
+                return (
+                  <div key={idx} className="rounded-ui border border-dashed border-ui-line bg-ui-card p-3 text-xs font-mono-tabular text-ui-dim">
+                    P{idx + 1} · {t('mp.emptySlot')}
+                  </div>
+                );
+              if (!slot) {
+                return (
+                  <div
+                    key={idx}
+                    className="rounded-ui border border-dashed border-ui-line bg-ui-card p-3 flex flex-col justify-between"
+                  >
+                    <div>
+                      <div className="text-xs font-mono-tabular uppercase tracking-normal text-ui-dim">
+                        P{idx + 1} · {t('mp.emptySlot')}
+                      </div>
+                      <p className="text-[11px] text-ui-dim mt-1.5 leading-relaxed">{t('mp.joinHint')}</p>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 mt-2.5">
+                      {!hasKbdP1 && (
+                        <button
+                          type="button"
+                          onClick={() => addKbdSlot('kbd_p1')}
+                          className="grow py-1.5 px-2.5 rounded-ui bg-ui-panel border border-ui-line text-xs font-mono-tabular text-ui-accent hover:border-ui-accent cursor-pointer inline-flex items-center justify-center gap-1"
+                        >
+                          <Plus className="w-3.5 h-3.5" /> {t('mp.addKbdP1')}
+                        </button>
+                      )}
+                      {!hasKbdP2 && (
+                        <button
+                          type="button"
+                          onClick={() => addKbdSlot('kbd_p2')}
+                          className="grow py-1.5 px-2.5 rounded-ui bg-ui-panel border border-ui-line text-xs font-mono-tabular text-ui-dim hover:border-ui-accent cursor-pointer inline-flex items-center justify-center gap-1"
+                        >
+                          <Plus className="w-3.5 h-3.5" /> {t('mp.addKbdP2')}
+                        </button>
+                      )}
+                      {unassignedPads.map((pad) => (
+                        <button
+                          key={pad.padIndex}
+                          type="button"
+                          onClick={() => addPadSlot(pad.padIndex)}
+                          className="grow py-1.5 px-2.5 rounded-ui bg-ui-panel border border-ui-accent text-xs font-mono-tabular text-ui-accent hover:border-ui-accent cursor-pointer inline-flex items-center justify-center gap-1"
+                        >
+                          <Gamepad2 className="w-3.5 h-3.5" /> {t('mp.addPad', { n: pad.padIndex + 1 })}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              }
+
+              const mark = cast.get(idx)!;
+              return (
+                <div
+                  key={idx}
+                  className="rounded-ui border border-ui-line p-3 bg-ui-card flex flex-col justify-between"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <span className="text-sm font-display font-bold text-ui-ink">{t('mp.slotTitle', { n: idx + 1 })}</span>
+                      <button
+                        type="button"
+                        onClick={() => removeSlot(idx)}
+                        className="p-1 rounded-ui border border-ui-line text-ui-ink hover:border-ui-red hover:text-ui-accent cursor-pointer"
+                        title={t('mp.remove')}
+                        aria-label={t('mp.remove')}
+                      >
+                        <UserMinus className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-2.5">
+                      <div className="rounded-ui shrink-0" style={{ backgroundColor: ground }}>
+                        <PlayerFigure look={look} mark={mark} w={72} h={84} />
+                      </div>
+                      <div className="flex-1" role="group" aria-label={t('mp.colorLabel')}>
+                        <ColourPicker look={look} value={slot.colorHex} onPick={(hex) => cycleColor(idx, hex)} taken={taken} small />
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1 mt-2.5">
+                      {deviceChoices.map((c) => {
+                        const k = deviceKey(c);
+                        const selected = deviceKey(slot) === k;
+                        const chipText =
+                          c.kind === 'kbd_p1'
+                            ? moveHint
+                            : c.kind === 'kbd_p2'
+                              ? (fr ? 'Flèches' : 'Arrows')
+                              : `Pad ${c.padIndex + 1}`;
+                        return (
+                          <button
+                            key={k}
+                            type="button"
+                            data-lobby-slot={idx}
+                            data-lobby-device={k}
+                            onClick={() => assignDevice(idx, c)}
+                            aria-pressed={selected}
+                            title={shortDeviceLabel(c)}
+                            className={`px-1.5 py-1 rounded-ui text-[10.5px] font-mono-tabular font-bold border inline-flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap ${
+                              selected
+                                ? 'border-transparent'
+                                : 'bg-ui-panel border-ui-line text-ui-dim hover:border-ui-accent hover:text-ui-accent'
+                            }`}
+                            style={selected ? { backgroundColor: mark.ink, color: mark.on } : undefined}
+                          >
+                            {c.kind === 'pad' ? (
+                              <Gamepad2 className="w-3 h-3 shrink-0" />
+                            ) : (
+                              <Keyboard className="w-3 h-3 shrink-0" />
+                            )}
+                            {chipText}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="text-[10px] text-ui-dim mt-1.5 leading-snug">{inputLabel(slot)}</div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
           {/* Mode + Chapter Row */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div className="p-3.5 rounded-ui bg-ui-card border border-ui-line space-y-2">
@@ -386,145 +518,6 @@ export const MultiplayerJoinModal: React.FC<MultiplayerJoinModalProps> = ({
                 </button>
               </div>
             </div>
-          </div>
-
-          {/* 8 Player Slots Grid (2x4 on desktop) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {Array.from({ length: MAX_LOCAL_PLAYERS }, (_, idx) => {
-              const slot = slots[idx];
-              if (!slot) {
-                return (
-                  <div
-                    key={idx}
-                    className="rounded-ui border border-dashed border-ui-line bg-ui-card p-3.5 flex flex-col justify-between min-h-[168px]"
-                  >
-                    <div>
-                      <div className="text-xs font-mono-tabular uppercase tracking-normal text-ui-dim">
-                        P{idx + 1} · {t('mp.emptySlot')}
-                      </div>
-                      <p className="text-[11px] text-ui-dim mt-1.5 leading-relaxed">{t('mp.joinHint')}</p>
-                    </div>
-                    <div className="flex flex-col gap-1.5 mt-2.5">
-                      {!hasKbdP1 && (
-                        <button
-                          type="button"
-                          onClick={() => addKbdSlot('kbd_p1')}
-                          className="w-full py-1.5 px-2.5 rounded-ui bg-ui-panel border border-ui-line text-xs font-mono-tabular text-ui-accent hover:border-ui-accent cursor-pointer inline-flex items-center justify-center gap-1"
-                        >
-                          <Plus className="w-3.5 h-3.5" /> {t('mp.addKbdP1')}
-                        </button>
-                      )}
-                      {!hasKbdP2 && (
-                        <button
-                          type="button"
-                          onClick={() => addKbdSlot('kbd_p2')}
-                          className="w-full py-1.5 px-2.5 rounded-ui bg-ui-panel border border-ui-line text-xs font-mono-tabular text-ui-dim hover:border-ui-accent cursor-pointer inline-flex items-center justify-center gap-1"
-                        >
-                          <Plus className="w-3.5 h-3.5" /> {t('mp.addKbdP2')}
-                        </button>
-                      )}
-                      {unassignedPads.map((pad) => (
-                        <button
-                          key={pad.padIndex}
-                          type="button"
-                          onClick={() => addPadSlot(pad.padIndex)}
-                          className="w-full py-1.5 px-2.5 rounded-ui bg-ui-panel border border-ui-accent text-xs font-mono-tabular text-ui-accent hover:border-ui-accent cursor-pointer inline-flex items-center justify-center gap-1"
-                        >
-                          <Gamepad2 className="w-3.5 h-3.5" /> {t('mp.addPad', { n: pad.padIndex + 1 })}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                );
-              }
-
-              return (
-                <div
-                  key={idx}
-                  className="rounded-ui border p-3.5 bg-ui-card flex flex-col justify-between min-h-[168px]"
-                  style={{ borderColor: slot.colorHex }}
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-2 mb-1.5">
-                      <span
-                        className="px-2 py-0.5 rounded-ui text-xs font-mono-tabular font-bold text-ui-on"
-                        style={{ backgroundColor: slot.colorHex }}
-                      >
-                        P{idx + 1} · {t('mp.slotTitle', { n: idx + 1 })}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => removeSlot(idx)}
-                        className="p-1 rounded-ui border border-ui-line text-ui-ink hover:border-ui-red hover:text-ui-accent cursor-pointer"
-                        title={t('mp.remove')}
-                        aria-label={t('mp.remove')}
-                      >
-                        <UserMinus className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-1 mt-2">
-                      {deviceChoices.map((c) => {
-                        const k = deviceKey(c);
-                        const selected = deviceKey(slot) === k;
-                        const chipText =
-                          c.kind === 'kbd_p1'
-                            ? moveHint
-                            : c.kind === 'kbd_p2'
-                              ? (fr ? 'Flèches' : 'Arrows')
-                              : `Pad ${c.padIndex + 1}`;
-                        return (
-                          <button
-                            key={k}
-                            type="button"
-                            data-lobby-slot={idx}
-                            data-lobby-device={k}
-                            onClick={() => assignDevice(idx, c)}
-                            aria-pressed={selected}
-                            title={shortDeviceLabel(c)}
-                            className={`px-2 py-1 rounded-ui text-[10.5px] font-mono-tabular font-bold border inline-flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap ${
-                              selected
-                                ? 'text-ui-on border-transparent'
-                                : 'bg-ui-panel border-ui-line text-ui-dim hover:border-ui-accent hover:text-ui-accent'
-                            }`}
-                            style={selected ? { backgroundColor: slot.colorHex } : undefined}
-                          >
-                            {c.kind === 'pad' ? (
-                              <Gamepad2 className="w-3 h-3 shrink-0" />
-                            ) : (
-                              <Keyboard className="w-3 h-3 shrink-0" />
-                            )}
-                            {chipText}
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <div className="text-[10px] text-ui-dim mt-1.5 leading-snug">{inputLabel(slot)}</div>
-                  </div>
-
-                  <div className="mt-3 pt-2.5 border-t border-ui-line">
-                    <div className="text-[10px] font-mono-tabular uppercase tracking-normal text-ui-dim mb-1.5">
-                      {t('mp.colorLabel')}
-                    </div>
-                    <div className="grid grid-cols-5 gap-2 place-items-center">
-                      {MP_COLOR_PALETTE.map((c) => (
-                        <button
-                          key={c.hex}
-                          type="button"
-                          onClick={() => cycleColor(idx, c.hex)}
-                          aria-label={c.label}
-                          title={c.label}
-                          className={`w-6 h-6 rounded-full cursor-pointer transition-transform ${
-                            slot.colorHex === c.hex ? 'scale-110 ring-2 ring-white' : 'opacity-80 hover:opacity-100 hover:scale-105'
-                          }`}
-                          style={{ backgroundColor: c.hex }}
-                        />
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
           </div>
         </div>
 

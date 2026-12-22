@@ -6,13 +6,17 @@ import { TILE_SIZE } from '../../types';
 import { clamp } from '../helpers';
 import { canvas, getDensity, type Ctx } from './bake';
 import { INK, mix, rgba } from './gels';
-import { FLATSKIN, LIMP, REST, SKIN, blend, paintPuppet, paintShade, postureOf, stringPoints, type Pose } from './puppet';
+import { fallenOf, markOf, type PlayerMark } from '../players';
+import { FLATSKIN, LIMP, REST, SKIN, blend, enamelled, paintPuppet, paintShade, postureOf, stringPoints, type Pose } from './puppet';
 import { throwOf } from './light';
 import { isCard, isGlass } from './walls';
 
 interface Str { x: number; v: number }
 interface Actor {
   pose: Pose;
+  /** Where she was seen last: when she falls the game has already moved her. */
+  x: number;
+  y: number;
   t: number;
   sway: Str[];
   spin: number;
@@ -34,12 +38,15 @@ interface Heap {
   /** Cut strings, whipping back up. */
   cut: Array<[number, number]>;
   g: number;
+  who: PlayerMark | null;
 }
+/** Where a follow spot falls. */
+export interface Spot { x: number; y: number; r: number; on: number }
 
 /** One flat silhouette, all parts merged: a shadow has no joints showing through. */
 let ghostCv: [HTMLCanvasElement, Ctx] | null = null;
 const GHOST = 200;
-function silhouette(c: Ctx, pose: Pose, color: string, alpha: number, scale: number): void {
+function silhouette(c: Ctx, pose: Pose, color: string, alpha: number, scale: number, who: PlayerMark | null = null): void {
   const k = Math.max(1, getDensity()) * scale;
   const px = Math.ceil(GHOST * k);
   if (!ghostCv || ghostCv[0].width !== px) ghostCv = canvas(px, px);
@@ -47,7 +54,7 @@ function silhouette(c: Ctx, pose: Pose, color: string, alpha: number, scale: num
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.clearRect(0, 0, px, px);
   g.setTransform(k, 0, 0, k, px / 2, px / 2);
-  paintPuppet(g, pose, FLATSKIN(color), 0);
+  paintPuppet(g, pose, FLATSKIN(color, who), 0);
   c.globalAlpha *= alpha;
   c.drawImage(cv, -GHOST / 2, -GHOST / 2, GHOST, GHOST);
 }
@@ -58,10 +65,13 @@ export class Stagehand {
   house = 1;
   time = -1;
   /** The follow spot is held by somebody: it arrives a little after her. */
-  spot = { x: 0, y: 0, r: 250, on: 1 };
+  spot: Spot = { x: 0, y: 0, r: 250, on: 1 };
+  /** With several players everybody has one: the first is `spot`, these are the others'. */
+  others: Spot[] = [];
   actors = new Map<number, Actor>();
   heaps: Heap[] = [];
   private dying = false;
+  private counted = new Map<number, number>();
 
   /** Called once per frame before anything is drawn. */
   update(sim: GameSimulation): void {
@@ -81,9 +91,18 @@ export class Stagehand {
     const cr = sim.celesteRespawn;
     if (cr && cr.phase === 'burst' && !this.dying) {
       this.dying = true;
-      this.fall(sim, cr.deathX, cr.deathY, sim.player);
+      this.fall(sim, cr.deathX, cr.deathY, fallenOf(sim.players, cr.deathX, cr.deathY));
     }
     if (!cr) this.dying = false;
+    // One of several falls alone: the show goes on, her parts stay on the boards.
+    if (sim.players.length > 1) for (const p of sim.players) {
+      const had = this.counted.get(p.playerIndex);
+      if (had !== undefined && p.deaths > had && !cr) {
+        const at = this.actors.get(p.playerIndex);
+        this.fall(sim, at?.x ?? p.x, at?.y ?? p.y, p);
+      }
+      this.counted.set(p.playerIndex, p.deaths);
+    }
     const out = cr?.phase === 'burst' && cr.timer >= -0.02;
     this.bulb = out ? 0 : cr ? 0.12 : Math.min(1, this.bulb + dt * (this.bulb < 0.55 ? 3 : 1.6));
     this.house += clamp((cr ? (cr.phase === 'burst' ? 0.12 : 0.5) : 1) - this.house, -dt * 9, dt * 3.2);
@@ -99,7 +118,22 @@ export class Stagehand {
     sp.y += (ty - sp.y) * e;
     const R = cr ? (cr.phase === 'burst' ? 74 : 170) : 250;
     sp.r += (R - sp.r) * (1 - Math.exp(-dt * (R < sp.r ? 26 : 7)));
+    this.others.length = cr ? 0 : sim.players.length - 1;
+    for (let i = 0; i < this.others.length; i++) {
+      const p = sim.players[i + 1];
+      const o = (this.others[i] ??= { x: p.x, y: p.y, r: 200, on: 1 });
+      if (Math.abs(p.x - o.x) + Math.abs(p.y - o.y) > 1300) Object.assign(o, { x: p.x, y: p.y });
+      o.x += (p.x - o.x) * e;
+      o.y += (p.y - o.y) * e;
+    }
     for (const h of this.heaps) this.stepHeap(sim, h, dt);
+  }
+
+  /** The spots of the other players that are not already standing in somebody's light. */
+  extraSpots(): Spot[] {
+    const lit: Spot[] = [this.spot];
+    for (const o of this.others) if (!lit.some((s) => Math.hypot(s.x - o.x, s.y - o.y) < 130)) lit.push(o);
+    return lit.slice(1);
   }
 
   /** Bulb as seen: it flickers once when it comes back. */
@@ -112,6 +146,7 @@ export class Stagehand {
     const g = p.gravDir;
     const mk = (kind: Part['kind'], dx: number, dy: number, vx: number, vy: number, a: number, va: number): Part => ({ kind, x: x + dx * p.facing, y: y + dy * g, vx: vx * p.facing, vy: vy * g, a, va, g, rest: false });
     this.heaps.push({
+      who: markOf(p),
       t0: sim.worldTime,
       g,
       cut: [[x, y - 34 * g], [x - 12, y], [x + 12, y]],
@@ -164,9 +199,9 @@ export class Stagehand {
     for (const h of this.heaps) {
       const age = sim.worldTime - h.t0;
       const cool = clamp(age / 1.2, 0, 1);
-      const skin = SKIN(0, false);
+      const skin = enamelled(SKIN(0, false), h.who);
       const dead = (a: string) => mix(a, '#4c4a50', 0.42 * cool);
-      const k = { ...skin, shade: dead(skin.shade), shadeLight: dead(skin.shadeLight), wood: dead(skin.wood), inside: '#4a4236', bulb: '#5d5a54' };
+      const k = { ...skin, who: h.who, shade: dead(skin.shade), shadeLight: dead(skin.shadeLight), wood: dead(skin.wood), inside: '#4a4236', bulb: '#5d5a54' };
       if (age < 0.4) {
         // cut strings: they fly back up into the dark
         const u = age / 0.4;
@@ -209,11 +244,12 @@ export class Stagehand {
   private actor(sim: GameSimulation, p: PlayerState): Actor {
     let a = this.actors.get(p.playerIndex);
     if (!a) {
-      a = { pose: REST, t: sim.worldTime, sway: [{ x: 0, v: 0 }, { x: 0, v: 0 }, { x: 0, v: 0 }], spin: 0.5 };
+      a = { pose: REST, x: p.x, y: p.y, t: sim.worldTime, sway: [{ x: 0, v: 0 }, { x: 0, v: 0 }, { x: 0, v: 0 }], spin: 0.5 };
       this.actors.set(p.playerIndex, a);
     }
     const dt = clamp(sim.worldTime - a.t, 0, 0.05);
     a.t = sim.worldTime;
+    if (!p.bubbleRespawn) Object.assign(a, { x: p.x, y: p.y });
     if (dt > 0) {
       const speed = p.dashTimer > 0 ? 34 : p.state === 'run' ? 26 : p.state === 'fall' ? 11 : 17;
       a.pose = blend(a.pose, postureOf(p, sim.worldTime), 1 - Math.exp(-speed * dt));
@@ -228,9 +264,9 @@ export class Stagehand {
     return a;
   }
 
-  private strings(c: Ctx, pose: Pose, x: number, y: number, facing: number, flip: number, sway: Str[], slack: number, alpha: number): void {
+  private strings(c: Ctx, pose: Pose, x: number, y: number, facing: number, flip: number, sway: Str[], slack: number, alpha: number, who: PlayerMark | null = null): void {
     const len = 420;
-    const pts = stringPoints(pose);
+    const pts = stringPoints(pose, who);
     const g = c.createLinearGradient(0, y - 20 * flip, 0, y - (len + 20) * flip);
     g.addColorStop(0, rgba('#fff4dc', 0.85 * alpha));
     g.addColorStop(0.35, rgba('#fff4dc', 0.4 * alpha));
@@ -249,19 +285,19 @@ export class Stagehand {
   }
 
   /** Nova herself. `ghost` draws one flat silhouette (afterimages, ghosts, other players' tint). */
-  drawNova(c: Ctx, sim: GameSimulation, p: PlayerState, x: number, y: number, facing: number, vFlip: number, tilt: number, ghost: string | null, alpha: number, still = false): void {
+  drawNova(c: Ctx, sim: GameSimulation, p: PlayerState, x: number, y: number, facing: number, vFlip: number, tilt: number, ghost: string | null, alpha: number, still = false, who: PlayerMark | null = markOf(p)): void {
     const a = this.actor(sim, p);
     if (ghost) {
       c.save();
       c.translate(x, y);
       c.scale(facing, vFlip);
       c.rotate(tilt);
-      silhouette(c, still ? LIMP : a.pose, ghost, alpha, 1);
+      silhouette(c, still ? LIMP : a.pose, ghost, alpha, 1, who);
       c.restore();
       return;
     }
     const slack = p.state === 'fall' ? 1 : 0;
-    if (Math.abs(vFlip) > 0.35 && !p.orbit) this.strings(c, a.pose, x, y, facing, Math.sign(vFlip), a.sway, slack, p.dashTimer > 0 ? 0.35 : 0.8);
+    if (Math.abs(vFlip) > 0.35 && !p.orbit) this.strings(c, a.pose, x, y, facing, Math.sign(vFlip), a.sway, slack, p.dashTimer > 0 ? 0.35 : 0.8, who);
     c.save();
     c.globalAlpha = p.invuln > 0 && Math.floor(sim.worldTime * 18) % 2 === 0 && sim.level.precision !== true ? 0.45 : 1;
     c.translate(x, y);
@@ -269,25 +305,59 @@ export class Stagehand {
     c.rotate(tilt);
     const fil = p.dashTimer > 0 ? 0 : p.state === 'fall' ? -0.7 : p.hitFlash > 0 ? -1 : 0.7;
     const key = !p.airDashUsed || p.grounded;
-    paintPuppet(c, a.pose, SKIN(this.glow, sim.level.abilities.dash && (key || p.dashTimer > 0)), this.glow, { spin: a.spin, filament: fil, mark: String(sim.deaths + 1) });
+    paintPuppet(c, a.pose, enamelled(SKIN(this.glow, sim.level.abilities.dash && (key || p.dashTimer > 0)), who), this.glow, { spin: a.spin, filament: fil, mark: String((who ? p.deaths : sim.deaths) + 1), straight: [facing < 0 ? -1 : 1, vFlip < 0 ? -1 : 1] });
+    c.restore();
+  }
+
+  /** Waiting to be fetched: sat limp in a hoop of her colour, hung from the flies. */
+  drawWaiting(c: Ctx, sim: GameSimulation, p: PlayerState, who: PlayerMark | null): void {
+    const a = this.actor(sim, p);
+    const sway = Math.sin(sim.worldTime * 1.8 + p.playerIndex) * 0.07;
+    const R = 42;
+    c.save();
+    c.translate(p.x, p.y - 420);
+    c.rotate(sway * 0.3);
+    c.translate(0, 420);
+    const g = c.createLinearGradient(0, -R, 0, -R - 380);
+    g.addColorStop(0, rgba('#fff4dc', 0.85));
+    g.addColorStop(1, rgba('#fff4dc', 0));
+    c.strokeStyle = g;
+    c.lineWidth = 2;
+    c.beginPath();
+    c.moveTo(0, -R);
+    c.lineTo(0, -R - 380);
+    c.stroke();
+    for (const [w, col] of [[9, INK], [5.6, who?.ink ?? '#c79a4b'], [1.4, rgba('#ffffff', 0.55)]] as const) {
+      c.strokeStyle = col;
+      c.lineWidth = w;
+      c.beginPath();
+      if (w < 2) c.arc(-0.8, -1.2, R, Math.PI * 0.95, Math.PI * 1.45);
+      else c.arc(0, 0, R, 0, 7);
+      c.stroke();
+    }
+    c.rotate(sway);
+    c.translate(0, 6);
+    c.scale(p.facing * 0.86, 0.86);
+    a.pose = LIMP;
+    paintPuppet(c, LIMP, enamelled(SKIN(0.3, false), who), 0.3, { filament: -0.8, straight: [p.facing < 0 ? -1 : 1, 1] });
     c.restore();
   }
 
   /** A new one, let down on her strings. `u` goes from 0 (in the flies) to 1 (feet on the boards). */
-  drawLowered(c: Ctx, sim: GameSimulation, x: number, y: number, facing: number, flip: number, u: number): void {
+  drawLowered(c: Ctx, sim: GameSimulation, x: number, y: number, facing: number, flip: number, u: number, p: PlayerState = sim.player): void {
+    const who = markOf(p);
     const e = 1 - (1 - u) * (1 - u);
     const yy = y - (1 - e) * 210 * flip;
     const q = blend(LIMP, REST, clamp((u - 0.55) / 0.45, 0, 1));
     const sw = [{ x: 0, v: 0 }, { x: 0, v: 0 }, { x: 0, v: 0 }];
-    this.strings(c, q, x, yy, facing, flip, sw, 0, 1);
+    this.strings(c, q, x, yy, facing, flip, sw, 0, 1, who);
     c.save();
     c.translate(x, yy);
     c.scale(facing, flip);
     c.rotate(Math.sin(sim.worldTime * 9) * 0.1 * (1 - e));
-    paintPuppet(c, q, SKIN(this.glow, true), this.glow, { filament: -0.4, mark: String(sim.deaths + 1) });
+    paintPuppet(c, q, enamelled(SKIN(this.glow, true), who), this.glow, { filament: -0.4, mark: String((who ? p.deaths : sim.deaths) + 1), straight: [facing < 0 ? -1 : 1, flip < 0 ? -1 : 1] });
     c.restore();
-    const a = this.actor(sim, sim.player);
-    a.pose = q;
+    this.actor(sim, p).pose = q;
   }
 
   /** Her shadow, thrown by the house light on the flats behind her. */
@@ -299,7 +369,7 @@ export class Stagehand {
     c.translate(p.x + dx, p.y + dy);
     c.scale(p.facing * 1.25, p.visualFlip * 1.25);
     c.rotate(p.tiltAngle);
-    silhouette(c, a.pose, color, 0.62 * this.house, 1.25);
+    silhouette(c, a.pose, color, 0.62 * this.house, 1.25, markOf(p));
     c.restore();
   }
 }

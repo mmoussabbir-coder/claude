@@ -3,7 +3,8 @@
 // with the coat and the tag on its string.
 
 import type { GameSimulation, PlayerState } from '../../simulation';
-import { BLACK, BLUE, WHITE, clamp01, type Ctx } from './ink';
+import type { PlayerMark } from '../players';
+import { BLACK, BLUE, WHITE, clamp01, typeFont, type Ctx } from './ink';
 
 const TAU = Math.PI * 2;
 
@@ -174,6 +175,103 @@ function legPath(p: Path2D, hipX: number, hipY: number, x: number, y: number, be
   p.rect(x - 3, y - 4.6, 9.5, 4.6);
 }
 
+/* When several play, each is another part out of the same box, with her number cut in it where the hole would be. */
+
+/** A closed outline whose radius turns with the angle. */
+function turnedPart(r: (a: number) => number, sx = 1): Path2D {
+  const p = new Path2D();
+  for (let i = 0; i < 96; i++) {
+    const a = (i / 96) * TAU - Math.PI / 2;
+    const d = r(a + Math.PI / 2);
+    if (i) p.lineTo(Math.cos(a) * d * sx, Math.sin(a) * d);
+    else p.moveTo(Math.cos(a) * d * sx, Math.sin(a) * d);
+  }
+  p.closePath();
+  return p;
+}
+const toothed = (n: number, r0: number, r1: number) => (a: number) => {
+  const u = Math.cos(a * n) * 2.6;
+  return r0 + (r1 - r0) * (0.5 + 0.5 * Math.max(-1, Math.min(1, u)));
+};
+const polygon = (n: number, r: number, turn: number, round: number) => (a: number) => {
+  const w = TAU / n;
+  const q = ((((a + turn) % w) + w) % w) - w / 2;
+  return Math.min(r / Math.cos(q), r * round);
+};
+const box = (w: number, h: number, r: number): Path2D => {
+  const p = new Path2D();
+  p.roundRect(-w / 2, -h / 2, w, h, r);
+  return p;
+};
+/** The heads by place: washer, gear, square plate, wing, flange with three ears, wheel with a cross, nut, half round. */
+const PARTS: ReadonlyArray<() => Path2D> = [
+  () => turnedPart(() => 16.5),
+  () => turnedPart(toothed(7, 14.2, 20)),
+  () => box(31, 31, 2.5),
+  () => {
+    const p = new Path2D();
+    p.arc(0, 0, 14.5, 0, TAU);
+    p.roundRect(-26, -8, 52, 13, 4);
+    return p;
+  },
+  () => turnedPart((a) => {
+    // Three round ears: the farthest edge of four discs.
+    let d = 14;
+    for (const k of [0, 1, 2]) {
+      const q = Math.cos(a - (k * TAU) / 3);
+      const u = 81 - 169 * (1 - q * q);
+      if (q > 0 && u > 0) d = Math.max(d, 13 * q + Math.sqrt(u));
+    }
+    return d;
+  }),
+  () => {
+    const p = new Path2D();
+    p.roundRect(-10.5, -20, 21, 40, 3);
+    p.roundRect(-20, -10.5, 40, 21, 3);
+    return p;
+  },
+  () => turnedPart(polygon(6, 16.6, 0, 1.1)),
+  () => {
+    const p = new Path2D();
+    p.arc(0, 5, 20, Math.PI, TAU);
+    p.roundRect(-20, 4, 40, 8.5, 1.5);
+    return p;
+  },
+];
+const partPaths: Path2D[] = [];
+export const partOf = (slot: number): Path2D => (partPaths[slot % 8] ??= PARTS[slot % 8]());
+
+/** A player's head at 0,0: the part in her ink, her number in reserve. `flat` leaves only the outline of the part. */
+export function drawPart(c: Ctx, mark: PlayerMark, o: { mirror?: number; flip?: number; open?: number; dx?: number; dy?: number; trap?: boolean; flat?: string } = {}): void {
+  const part = partOf(mark.slot);
+  c.save();
+  c.lineJoin = 'round';
+  if (o.trap) {
+    c.strokeStyle = WHITE;
+    c.lineWidth = mark.pale ? 9 : 6.4;
+    c.stroke(part);
+  }
+  if (mark.pale && !o.flat) {
+    // Paler than most papers: cut out with a black edge, like the tag.
+    c.strokeStyle = BLACK;
+    c.lineWidth = 4.6;
+    c.stroke(part);
+  }
+  c.fillStyle = o.flat ?? mark.ink;
+  c.fill(part);
+  if (!o.flat) {
+    // The number looks where she looks, but it is always the right way round.
+    c.translate(o.dx ?? 0, o.dy ?? 0);
+    c.scale(o.mirror ?? 1, (o.flip ?? 1) * Math.max(0.16, o.open ?? 1));
+    c.fillStyle = mark.on;
+    c.font = typeFont(19, 0);
+    c.textAlign = 'center';
+    c.textBaseline = 'alphabetic';
+    c.fillText(mark.n, 0, 6.9);
+  }
+  c.restore();
+}
+
 interface Shapes {
   legs: Path2D;
   coat: Path2D;
@@ -242,10 +340,19 @@ export interface NovaLook {
   trap?: boolean;
   head?: string;
   coat?: string;
+  /** Who she is, when several play. */
+  mark?: PlayerMark | null;
 }
 
 export function drawNova(c: Ctx, o: Pose, x: number, y: number, facing: number, flip: number, look: NovaLook = {}): void {
   const s = shapesOf(o);
+  const mark = look.mark;
+  const part = (extra: Parameters<typeof drawPart>[2]) => {
+    c.save();
+    c.translate(o.headX, o.headY);
+    drawPart(c, mark!, { mirror: facing < 0 ? -1 : 1, flip: flip < 0 ? -1 : 1, open: o.open, dx: o.gx * 2.2, dy: o.gy * 1.8, ...extra });
+    c.restore();
+  };
   c.save();
   place(c, o, x, y, facing, flip);
   if (look.flat) {
@@ -253,7 +360,8 @@ export function drawNova(c: Ctx, o: Pose, x: number, y: number, facing: number, 
     c.fill(s.legs);
     c.fill(s.coat);
     if (s.arm) c.fill(s.arm);
-    c.fill(s.head, 'evenodd');
+    if (mark) part({ flat: look.flat });
+    else c.fill(s.head, 'evenodd');
     c.restore();
     return;
   }
@@ -264,7 +372,7 @@ export function drawNova(c: Ctx, o: Pose, x: number, y: number, facing: number, 
     c.stroke(s.legs);
     c.stroke(s.coat);
     if (s.arm) c.stroke(s.arm);
-    c.stroke(s.disc);
+    if (!mark) c.stroke(s.disc);
     // No white in the hole: it is a real one, the poster shows through it.
   }
   const plates = look.plates ?? { blue: true, black: true };
@@ -288,7 +396,8 @@ export function drawNova(c: Ctx, o: Pose, x: number, y: number, facing: number, 
     c.ellipse(cx, cy, 3.9, 4.6, 0, 0, TAU);
     c.stroke();
   }
-  if (plates.blue) {
+  if (plates.blue && mark) part({ trap: look.trap !== false });
+  else if (plates.blue) {
     c.fillStyle = look.head ?? BLUE;
     c.fill(s.head, 'evenodd');
   }
@@ -319,7 +428,7 @@ const LINKS = 5;
 const LINK = 6.2;
 
 /** String and tag, tied at her neck: it lags behind, and always hangs toward the floor she has now. */
-export function drawTag(c: Ctx, sim: GameSimulation, p: PlayerState, o: Pose, number: number): void {
+export function drawTag(c: Ctx, sim: GameSimulation, p: PlayerState, o: Pose, number: number, ink = BLUE): void {
   const ax = p.x + (o.headX * 0.7 - 7) * p.facing;
   const ay = p.y + (o.headY + 11) * p.visualFlip;
   let g = tags.get(p.playerIndex);
@@ -374,12 +483,12 @@ export function drawTag(c: Ctx, sim: GameSimulation, p: PlayerState, o: Pose, nu
   c.stroke();
   c.translate(end.x, end.y);
   c.rotate(Math.atan2(end.y - prev.y, end.x - prev.x) - Math.PI / 2);
-  drawTagLabel(c, 12, 16, number);
+  drawTagLabel(c, 12, 16, number, ink);
   c.restore();
 }
 
 /** The label alone, hanging from its hole at 0,0. */
-export function drawTagLabel(c: Ctx, w: number, h: number, number: number): void {
+export function drawTagLabel(c: Ctx, w: number, h: number, number: number, ink = BLUE): void {
   c.fillStyle = WHITE;
   c.strokeStyle = BLACK;
   c.lineWidth = 1.7;
@@ -387,7 +496,7 @@ export function drawTagLabel(c: Ctx, w: number, h: number, number: number): void
   c.rect(-w / 2, -3, w, h);
   c.fill();
   c.stroke();
-  c.fillStyle = BLUE;
+  c.fillStyle = ink;
   c.fillRect(-w / 2 + 0.8, -2.2, w - 1.6, h * 0.36);
   c.fillStyle = BLACK;
   const text = String(number);

@@ -23,6 +23,12 @@
 | 4 Point Zero | `#3d4a68` | `#384152` | `#0a0c16` | `#04050c` |
 | 12 Moorings | `#ffcaa4` | `#8a6382` | `#251f3e` | `#120e26` |
 
+## Several players
+
+Player 1 alone is the usual marionette. In company each player wears her own enamelled lampshade: eight shapes, her colour, her number painted on it. Each has her own spotlight, strings and fallen puppets. Waiting to come back, she hangs in a hoop.
+
+Who is who is decided in one place, `src/game/renderer/players.ts` (shape and number by slot, ink by chosen colour), for the game, the HUD, the lobbies, the results and the map. Numbers rise above the heads only when players hide each other, and wait at the edge of the screen for those out of view. `players.test.ts` checks that the inks stay apart, also for the colour-blind.
+
 ## Why it fits the story
 
 The Heart replays the same descent with one Nova after another: that is a rehearsal. The spot is its attention, the pencil its voice, the strings its hand. The earlier Novas hang in the wings. N-0's false sky is a painted cloth with lamps behind the holes, and the stars she collects are tin ones that fell from it.

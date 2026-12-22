@@ -11,6 +11,7 @@ import { clamp } from './helpers';
 import { SCENERY_ZONES } from './scenery';
 import { artA, drawNovaAEmissive } from './artA';
 import { drawWorldAmbientLightning, getLightningPalette } from './atmosphere';
+import { tintOf } from './players';
 
 export function pushLight(this: GravityRenderer, x: number, y: number, radius: number, color: string, intensity: number): void {
   if (this.lightCount >= this.lightPool.length) return;
@@ -278,15 +279,15 @@ export function collectSimLights(this: GravityRenderer,
   const isMp = sim.players.length > 1;
   for (const pl of sim.players) {
     // Layered fill light: wide atmospheric halo + crisp inner helmet/torso read
-    const pCol = pl.freezeTimer > 0 ? '#7ff0ff' : isMp ? pl.colorHex : theme.accent;
+    const pCol = pl.freezeTimer > 0 ? '#7ff0ff' : isMp ? tintOf(pl) : theme.accent;
     // Where the scenery is light, a strong lamp around her would only wash her out.
     const lamp = SCENERY_ZONES.has(theme.id) ? 0.4 : 1;
     this.pushLight(pl.x, pl.y, pl.bubbleRespawn ? 155 : 255, pCol, (pl.bubbleRespawn ? 0.34 : 0.36) * lamp);
     if (!pl.bubbleRespawn) {
-      this.pushLight(pl.x, pl.y - 4 * pl.gravDir, 128, isMp ? pl.colorHex : '#d8f6ff', 0.42 * lamp);
+      this.pushLight(pl.x, pl.y - 4 * pl.gravDir, 128, isMp ? tintOf(pl) : '#d8f6ff', 0.42 * lamp);
     }
     if (pl.teslaSurf) {
-      this.pushLight(pl.x, pl.y, 195, isMp ? pl.colorHex : '#38f9d7', 0.82);
+      this.pushLight(pl.x, pl.y, 195, isMp ? tintOf(pl) : '#38f9d7', 0.82);
     }
     if (pl.tubeGhost && pl.tubeGhost.valid) {
       this.pushLight(
@@ -593,7 +594,7 @@ export function drawSimEmissive(this: GravityRenderer,
   const isMp = sim.players.length > 1;
   for (const p of sim.players) {
     if (p.bubbleRespawn) continue;
-    const pAccent = p.freezeTimer > 0 ? '#7ff0ff' : isMp ? p.colorHex : theme.accent;
+    const pAccent = p.freezeTimer > 0 ? '#7ff0ff' : isMp ? tintOf(p) : theme.accent;
 
     // Player emissives: ONLY antenna tip + thruster flame + tiny chest core (NEVER over the face/visor!)
     if (p.teslaSurf) {
@@ -619,7 +620,7 @@ export function drawSimEmissive(this: GravityRenderer,
       c.fill();
     }
     if (p.slingshotTrail.length >= 2) {
-      c.strokeStyle = isMp ? p.colorHex : '#38f9d7';
+      c.strokeStyle = isMp ? tintOf(p) : '#38f9d7';
       c.lineWidth = 7;
       c.lineCap = 'round';
       c.beginPath();
@@ -810,7 +811,7 @@ export function drawSimEmissive(this: GravityRenderer,
     if (pl.hackedEnemyId === null) continue;
     const controlled = sim.enemies.find((en) => en.id === pl.hackedEnemyId && en.alive);
     if (controlled) {
-      c.strokeStyle = pl.hackBodyDanger ? '#ff3e7f' : sim.players.length > 1 ? (pl.colorHex || '#38f9d7') : '#38f9d7';
+      c.strokeStyle = pl.hackBodyDanger ? '#ff3e7f' : sim.players.length > 1 ? (tintOf(pl) || '#38f9d7') : '#38f9d7';
       c.lineWidth = 4;
       if (pl.hackLinkVisualTimer > 0.02 || pl.hackBodyDanger) {
         c.beginPath();

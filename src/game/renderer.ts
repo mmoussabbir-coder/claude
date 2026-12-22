@@ -37,6 +37,7 @@ import { renderStage } from './renderer/theatre/stage';
 import * as stageProps from './renderer/theatre/props';
 import * as stageProps2 from './renderer/theatre/props2';
 import { dye, SHARED_DRAWINGS } from './renderer/dye';
+import { setCast, type Roster } from './renderer/players';
 import { renderNotebook } from './renderer/encre';
 
 type Methods = Record<string, unknown>;
@@ -200,6 +201,8 @@ export class GravityRenderer {
   setRemotePeers(peers: RenderableOnlinePeer[]): void {
     this.remotePeers = peers;
   }
+  /** Everybody in the online room (null when not online): who is who must not depend on who is in view. */
+  roster: Roster | null = null;
   hidePlayer = false;
   /** Current distant storm lightning flash intensity (0..1) for lightmap ambient pulse. */
   stormFlashAlpha = 0;
@@ -264,6 +267,7 @@ export class GravityRenderer {
     viewH: number,
     flags: RenderPipelineFlags
   ): void {
+    setCast(this.look, sim.players, this.roster);
     if (this.look === 'affiche') return renderPoster(this, ctx, sim, viewW, viewH, flags);
     if (this.look === 'theatre') return renderStage(this, ctx, sim, viewW, viewH, flags);
     if (this.look === 'encre') return renderNotebook(this, ctx, sim, this.frameView(sim, viewW, viewH, flags), viewW, viewH);
