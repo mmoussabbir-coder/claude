@@ -4192,7 +4192,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
                                   : 'bg-[#1c1336] border-[#c08bff]/60 text-[#e7d1ff]'
                               }`}
                             >
-                              Story ({ent.col},{ent.row})
+                              Scène ({ent.col},{ent.row})
                             </button>
                           );
                         })}
