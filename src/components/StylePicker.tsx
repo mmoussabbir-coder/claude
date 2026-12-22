@@ -17,7 +17,7 @@ const VIEW_H = 720;
 const FLAGS = { parallax: true, autoTile: true, lightmap: true, emissive: true, foreground: true, grayscale: false, screenShake: false };
 
 /** Draws the room, as it is now, in each look: one picture at a time so that the editor never stops. */
-function useRoomPictures(level: LevelData) {
+export function useRoomPictures(level: LevelData) {
   const canvases = useRef<Partial<Record<GameStyle, HTMLCanvasElement | null>>>({});
   useEffect(() => {
     let timer = 0;
