@@ -10,6 +10,8 @@
 import { ZONES, type ZoneId } from '../types';
 import { ENEMY_CALLS, enemyDeathCall, playPatch } from './sfxPatches';
 import { playEnemyCallStudio, playFormantVoice, playRingModVoice } from './enemyStudio';
+import type { EffectName } from './looks/effects';
+import type { EffectOptions, LookSound } from './looks/sound';
 
 export type EnemyVoice = 'heavy' | 'curious' | 'nervous' | 'timid';
 
@@ -46,7 +48,14 @@ export interface AmbienceBuses {
   sfx: AudioNode;
   music: AudioNode;
   noise: AudioBuffer;
+  /** The drawn look being worn, which has its own sounds for all this; null: the first sounds of the game. */
+  look?: () => LookSound | null;
+  /** Plays a moment of the look at its measured level. */
+  moment?: (name: EffectName, o?: EffectOptions) => void;
 }
+
+/** Size of the machines, as the pitch of their voice in a drawn look. */
+const KIND_PITCH: Record<string, number> = { sentinel: 0.65, turret: 0.9, drone: 1.35, jumper: 1.1, shield: 0.8, blinker: 1.4, shooter: 0.75, parasite: 1.5, magnet: 0.7, manta: 0.65, dredge: 0.55, horizon: 0.6, pendulum: 0.65 };
 
 type OneShot = 'creak' | 'whir' | 'tinkle' | 'crackle' | 'chime' | 'groan' | 'cathedralBell' | 'abyssSong' | 'distantSign' | 'astralGong';
 
@@ -69,6 +78,9 @@ const ZONE_ONE_SHOT: Record<ZoneId, OneShot> = {
 /** Pitch of the little alert chirps, by robot temperament. */
 const VOICE_PITCH: Record<EnemyVoice, number> = { heavy: 0.62, curious: 1.25, nervous: 1, timid: 1.5 };
 
+/** Level of the held sounds of the drawn looks, next to the player. */
+const LOOP_LEVEL = { drone: 0.125, sentinel: 0.112 };
+
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
 const midiHz = (note: number) => 440 * 2 ** ((note - 69) / 12);
 
@@ -77,6 +89,7 @@ export class WorldAmbience {
   private nextOneShot = 3;
   private tension = 0;
   private uneaseOscs: OscillatorNode[] = [];
+  private uneaseHz = 0;
   private beatClock = 0;
   private tickClock = 0;
   private beatCount = 0;
@@ -170,17 +183,24 @@ export class WorldAmbience {
     lfo.start();
   }
 
+  /** The low note of the place: the zone's, or the tonic of the piece a drawn look is playing. */
+  private rootHz(zone: ZoneId): number {
+    const on = ZONES[zone].midiRoot - 12;
+    return this.g.look?.()?.root(on) ?? midiHz(on);
+  }
+
   private setZone(zone: ZoneId): void {
-    if (this.zone === zone) return;
+    const root = this.rootHz(zone);
+    if (this.zone === zone && root === this.uneaseHz) return;
     this.zone = zone;
+    this.uneaseHz = root;
     const t = this.g.ctx.currentTime;
     for (const osc of this.uneaseOscs) osc.stop(t + 1.5);
     this.uneaseOscs = [];
-    const root = ZONES[zone].midiRoot - 12;
     for (const cents of [-5, 5]) {
       const osc = this.g.ctx.createOscillator();
       osc.type = 'sine';
-      osc.frequency.value = midiHz(root);
+      osc.frequency.value = root;
       osc.detune.value = cents;
       osc.connect(this.uneaseFilter);
       osc.start();
@@ -209,11 +229,15 @@ export class WorldAmbience {
         this.beatClock -= beatPeriod;
         this.beatCount++;
         const level = clamp((k - 0.25) / 0.5, 0, 1);
-        this.thump(t, 0.11 * level, 62);
-        this.thump(t + 0.16, 0.07 * level, 54);
+        if (this.g.look?.()) {
+          this.g.moment?.('heart1', { gain: level });
+          this.g.moment?.('heart2', { gain: level, delay: 0.16 });
+        } else {
+          this.thump(t, 0.11 * level, 62);
+          this.thump(t + 0.16, 0.07 * level, 54);
+        }
         if (k > 0.55) {
-          const note = ZONES[zone].midiRoot - 12 + (this.beatCount % 2 === 0 ? 0 : 7);
-          this.pluck(t, midiHz(note), 0.05 * clamp((k - 0.55) / 0.3, 0, 1));
+          this.pluck(t, this.rootHz(zone) * (this.beatCount % 2 === 0 ? 1 : 2 ** (7 / 12)), 0.05 * clamp((k - 0.55) / 0.3, 0, 1));
         }
       }
       if (k > 0.55) {
@@ -229,10 +253,13 @@ export class WorldAmbience {
     }
 
     const drone = active && frame?.droneHum ? frame.droneHum : null;
-    this.droneGain.gain.setTargetAtTime(drone ? drone.level * 0.048 : 0, t, 0.12);
-    if (drone) this.dronePan.pan.setTargetAtTime(drone.pan, t, 0.1);
     const sentinel = active && frame?.sentinelHum ? frame.sentinelHum : null;
-    this.sentGain.gain.setTargetAtTime(sentinel ? sentinel.level * 0.068 : 0, t, 0.12);
+    const look = this.g.look?.() ?? null;
+    look?.loop('drone', drone ? drone.level * LOOP_LEVEL.drone : 0, { pan: drone?.pan, tau: 0.12 });
+    look?.loop('sentinel', sentinel ? sentinel.level * LOOP_LEVEL.sentinel : 0, { pan: sentinel?.pan, tau: 0.12 });
+    this.droneGain.gain.setTargetAtTime(drone && !look ? drone.level * 0.048 : 0, t, 0.12);
+    if (drone) this.dronePan.pan.setTargetAtTime(drone.pan, t, 0.1);
+    this.sentGain.gain.setTargetAtTime(sentinel && !look ? sentinel.level * 0.068 : 0, t, 0.12);
     if (sentinel) this.sentPan.pan.setTargetAtTime(sentinel.pan, t, 0.1);
 
     if (active && frame) for (const ev of frame.events) this.cue(ev);
@@ -241,7 +268,8 @@ export class WorldAmbience {
       this.nextOneShot -= dt;
       if (this.nextOneShot <= 0) {
         this.nextOneShot = 14 + Math.random() * 14;
-        this.oneShot(ZONE_ONE_SHOT[zone] ?? 'creak');
+        if (look) this.g.moment?.((['far1', 'far2', 'far3'] as const)[Math.floor(Math.random() * 3)], { pan: (Math.random() - 0.5) * 1.65 });
+        else this.oneShot(ZONE_ONE_SHOT[zone] ?? 'creak');
       }
     }
   }
@@ -274,16 +302,29 @@ export class WorldAmbience {
   }
 
   private pluck(at: number, hz: number, peak: number): void {
+    if (this.g.look?.()) {
+      this.g.moment?.('fearNote', { gain: peak / 0.05, pitch: hz / this.uneaseHz });
+      return;
+    }
     this.osc('triangle', hz, hz * 0.995, at, 0.32, peak, this.g.music, 0.01);
   }
 
   private tick(at: number, peak: number): void {
+    if (this.g.look?.()) {
+      this.g.moment?.('fearTick', { gain: peak / 0.02 });
+      return;
+    }
     this.osc('sine', 2093, 2093, at, 0.05, peak, this.g.music, 0.002);
   }
 
   private cue(ev: AmbienceEvent): void {
     const { ctx } = this.g;
     const near = clamp(ev.near, 0, 1);
+    if (this.g.look?.()) {
+      const pitch = (ev.kind && KIND_PITCH[ev.kind]) || VOICE_PITCH[ev.voice];
+      this.g.moment?.(ev.type === 'death' ? 'lost' : ev.type, { pan: ev.pan, gain: 0.45 + 0.55 * near, pitch });
+      return;
+    }
     // Bold studio vocal/mechanical performances for every robot personality.
     if (ev.kind) {
       const mode = ev.type === 'call' ? 'idle' : ev.type;

@@ -1189,6 +1189,7 @@ export default function App() {
         wornIn = curMode === 'title' ? null : sim;
         wornRoom = sim.currentRegionId ?? '';
         wearStyle(next);
+        audioEngine.setStyle(next, passage.moment);
         setPassing(passage.holds);
         // A poster is laid over each chapter it opens, once the way is clear.
         setCards(curMode !== 'title' && !passage.holds);

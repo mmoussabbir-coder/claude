@@ -9,6 +9,14 @@ import {
 } from './audio/musicThemes';
 import { footstepPatch, landPatch, playPatch, SFX, type PatchOptions, type SfxName, type SfxPatch } from './audio/sfxPatches';
 import { WorldAmbience, type AudioFrame } from './audio/worldAmbience';
+import { SoundBank } from './audio/looks/bank';
+import type { EffectName } from './audio/looks/effects';
+import type { DrawnStyle } from './audio/looks/looks';
+import { MOMENT_NAMES, MOMENTS, SHARED_GAP, type Moment } from './audio/looks/moments';
+import { PASSAGE_SOUNDS, SIGNATURES } from './audio/looks/passages';
+import { LookSound, type EffectOptions } from './audio/looks/sound';
+import { TRIMS } from './audio/looks/trims';
+import type { GameStyle } from './style';
 import { startDreamHum, type DreamHumVoice } from './audio/dreamHum';
 import { startTeslaCurrent, type TeslaCurrentVoice } from './audio/teslaCurrent';
 import {
@@ -1138,6 +1146,15 @@ export function getSceneMusicProfile(
   };
 }
 
+/** Order of the looks in TRIMS. */
+const LOOK_ORDER: readonly DrawnStyle[] = ['theatre', 'affiche', 'encre'];
+/** Levels of the held sounds of the drawn looks. */
+const LOOK_LOOPS = { dream: 0.2, current: 0.25, thruster: 0.088, wind: 0.0095 };
+/** The passages of the story are as loud as the airlock's doors. */
+const PASSAGE_LEVEL = 0.32;
+/** Who speaks, and with which voice of the look. */
+const LOOK_VOICES: Record<CutsceneSpeakerId, EffectName> = { nova: 'voiceNova', ai: 'voiceAi', sentinel: 'voiceSentinel', system: 'voiceSystem', perigee: 'voicePerigee', echo: 'voiceEcho' };
+
 export class GravityAudioEngine {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
@@ -1193,6 +1210,145 @@ export class GravityAudioEngine {
   private world: WorldAmbience | null = null;
   private sfxDedupMs = new Map<string, number>();
   private playerCountHint = 1;
+  // The look being worn and, for the drawn ones, its sound (audio/looks/); `neon` is everything else in this file.
+  private style: GameStyle = 'neon';
+  private look: LookSound | null = null;
+  /** The looks on their way out: freed at that time (audio clock). */
+  private oldLooks: Array<{ look: LookSound; until: number }> = [];
+  private preview: LookSound | null = null;
+  private bank: SoundBank | null = null;
+  private lookTimer: number | null = null;
+  private lookSfxBus: GainNode | null = null;
+
+  constructor() {
+    // In a drawn look, each sound method plays that look's effect instead (audio/looks/moments.ts).
+    const self = this as unknown as Record<string, (...args: unknown[]) => void>;
+    for (const name of MOMENT_NAMES) {
+      const first = self[name].bind(this);
+      const answer = MOMENTS[name] as (...args: unknown[]) => Moment | Moment[] | null;
+      self[name] = (...args) => {
+        if (!this.look) return first(...args);
+        const gap = SHARED_GAP[name];
+        if (gap && !this.canPlayDedup(name === 'flip' ? `flip:${args[0]}` : name, gap)) return;
+        if (name === 'teslaEnter' || name === 'teslaExit') this.setTeslaCurrent(name === 'teslaEnter');
+        for (const m of [answer(...args) ?? []].flat()) this.playMoment(name, m.e, { ...m, gain: (m.gain ?? 1) * (gap ? this.mpGainTrim() : 1) });
+      };
+    }
+  }
+
+  /** Plays an effect of the look being worn, brought to the level its moment has in the first sound of the game. */
+  private playMoment(name: string, effect: EffectName, o: EffectOptions = {}): void {
+    if (!this.look || !this.ctx || this.muted) return;
+    const trim = TRIMS[name]?.[LOOK_ORDER.indexOf(this.look.style)] ?? 0;
+    try {
+      this.look.effect(effect, { ...o, gain: (o.gain ?? 1) * 10 ** (trim / 20) });
+    } catch {
+      // Ignore node creation failures (context closing).
+    }
+  }
+
+  private makeLook(style: DrawnStyle, prepare = true): LookSound | null {
+    if (!this.ctx || !this.musicBus || !this.lookSfxBus || !this.voiceBus) return null;
+    this.bank ??= new SoundBank(this.ctx);
+    return new LookSound(this.ctx, this.bank, style, { music: this.musicBus, sfx: this.lookSfxBus, voice: this.voiceBus }, prepare);
+  }
+
+  /**
+   * The game puts on a look: from now on its music and its effects are that look's. Called at every frame with the
+   * look on screen, so anything that changes it (chapter, title, play test, editor) is followed. `passage`: the
+   * change is shown as one of the two passages of the story, which have their own sound.
+   */
+  public setStyle(style: GameStyle, passage: 'fall' | 'tear' | null = null): void {
+    if (style === this.style) return;
+    const from = this.style;
+    this.style = style;
+    if (!this.ready || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const story = passage ? PASSAGE_SOUNDS[passage] : null;
+    const fade = story?.fade ?? 0.8;
+    const dream = this.dreamHum !== null || this.look?.holds('dream');
+    this.stopHeld();
+    if (this.look) {
+      if (story && !this.muted) this.look.play(story.before, { gain: PASSAGE_LEVEL });
+      this.look.music.stop(fade);
+      this.oldLooks.push({ look: this.look, until: now + (story ? 4 : 1.6) });
+      this.look = null;
+    }
+    const drawn = style !== 'neon';
+    // The first sound of the game keeps its own way through the music buses: only opened and closed here.
+    for (const bus of [this.musicDryBus, this.musicEchoSend]) {
+      bus?.gain.cancelScheduledValues(now);
+      bus?.gain.setTargetAtTime(drawn ? 0 : 1, now, fade / 4);
+    }
+    if (drawn) this.look = this.makeLook(style);
+    if (this.fileBus) this.fileBus.gain.setTargetAtTime(this.fileMusicGain(), now, fade / 4);
+    this.startSequencer(from === 'neon' || !story ? fade * 0.6 : 0, story?.enter ?? 0);
+    if (story && !this.muted) this.look?.play(story.after, { gain: PASSAGE_LEVEL });
+    if (dream) this.setDreamHum(true);
+  }
+
+  /** The look being worn. */
+  public get currentStyle(): GameStyle {
+    return this.style;
+  }
+
+  /** A second or two of a look, for the one who chooses it in the editor (where the music is silent). */
+  public previewStyle(style: GameStyle): void {
+    this.init();
+    if (!this.ctx || !this.sfxBus || this.muted) return;
+    this.preview?.hush(0.06);
+    this.preview = null;
+    if (style === 'neon') {
+      // Nova's motif on the first instruments of the game.
+      const now = this.ctx.currentTime + 0.03;
+      [62, 67, 69, 71].forEach((m, i) => playInstrumentNote(this.ctx!, this.sfxBus!, this.noiseBuffer, 'glassHarmonica', this.midiHz(m + 5), i === 3 ? 0.9 : 0.24, 0.16, now + i * 0.17));
+      playInstrumentNote(this.ctx, this.sfxBus, this.noiseBuffer, 'orbitalChoir', this.midiHz(55), 1.3, 0.12, now + 0.17);
+      return;
+    }
+    this.preview = this.makeLook(style, false);
+    if (this.preview) this.oldLooks.push({ look: this.preview, until: this.ctx.currentTime + 4 });
+    const trim = TRIMS.signature?.[LOOK_ORDER.indexOf(style)] ?? 0;
+    this.preview?.play(SIGNATURES[style], { gain: 10 ** (trim / 20) });
+    this.runLooks();
+  }
+
+  /** The held voices start again in the sound of the new look when the game next asks for them. */
+  private stopHeld(): void {
+    this.setDreamHum(false, true);
+    this.setTeslaCurrent(false, true);
+    this.setThrusterHum(false);
+    this.setWindAmbience(0, false);
+    this.look?.silenceLoops();
+  }
+
+  /** The clock of the drawn looks: a few times a second it gives the coming notes to the audio thread. */
+  private runLooks(): void {
+    if (this.lookTimer !== null || typeof window === 'undefined') return;
+    this.lookTimer = window.setInterval(() => {
+      if (!this.ctx || this.ctx.state !== 'running') return;
+      const now = this.ctx.currentTime;
+      const hidden = typeof document !== 'undefined' && document.hidden;
+      const silent = this.muted || this.musicPaused || this.musicVolume <= 0.005;
+      const intensity = this.bossMode ? 1 : this.musicIntensity;
+      this.oldLooks = this.oldLooks.filter(({ look, until }) => {
+        look.music.tick(intensity, hidden);
+        if (until > now) return true;
+        look.free();
+        if (this.preview === look) this.preview = null;
+        return false;
+      });
+      if (this.look) {
+        this.look.music.pause(silent);
+        this.look.music.setSpeed((this.slowTimeActive ? 0.8 : 1) * (this.bossMode && this.bossOverdrive ? 1.12 : 1));
+        this.look.music.tick(intensity, hidden);
+      }
+      this.bank?.work(4);
+      if (!this.look && !this.oldLooks.length && this.lookTimer !== null) {
+        window.clearInterval(this.lookTimer);
+        this.lookTimer = null;
+      }
+    }, 45);
+  }
 
   public setPlayerCountHint(count: number): void {
     this.playerCountHint = Math.max(1, Math.min(4, Math.round(count)));
@@ -1336,6 +1492,10 @@ export class GravityAudioEngine {
       this.sfxOut.connect(this.sfxLimiter);
       this.sfxLimiter.connect(this.master);
       this.applySfxBoost(true);
+      // The drawn looks bring their own room: they skip the metal corridor below.
+      this.lookSfxBus = this.ctx.createGain();
+      this.lookSfxBus.gain.value = this.sfxBus.gain.value;
+      this.lookSfxBus.connect(this.sfxComp);
 
       // Tight metallic corridor reverb + short slap reflection on SFX for crisp real-world depth.
       const sfxReverb = this.ctx.createConvolver();
@@ -1436,6 +1596,11 @@ export class GravityAudioEngine {
       flutterLfo.start();
 
       this.ready = true;
+      if (this.style !== 'neon') {
+        this.musicDryBus.gain.value = 0;
+        this.musicEchoSend.gain.value = 0;
+        this.look = this.makeLook(this.style);
+      }
       this.startSequencer();
       if (this.wantedCue) void this.applyMusicCue();
     } catch {
@@ -1483,6 +1648,7 @@ export class GravityAudioEngine {
     this.persistVolumes();
     if (this.sfxBus && this.ctx) {
       this.sfxBus.gain.setTargetAtTime(0.62 * Math.min(1, this.sfxVolume), this.ctx.currentTime, 0.03);
+      this.lookSfxBus?.gain.setTargetAtTime(0.62 * Math.min(1, this.sfxVolume), this.ctx.currentTime, 0.03);
       this.applySfxBoost(false);
     }
   }
@@ -1537,9 +1703,16 @@ export class GravityAudioEngine {
     if (!active) {
       this.dreamHum?.stop(fast);
       this.dreamHum = null;
+      this.look?.loop('dream', 0, { tau: fast ? 0.01 : 0.03 });
       return;
     }
     if (this.dreamHum || !this.ctx || !this.sfxBus || this.muted || this.musicPaused) return;
+    if (this.look) {
+      if (this.look.holds('dream')) return;
+      // Faster and faster, as in the first sound of the game.
+      this.look.loop('dream', LOOK_LOOPS.dream, { from: 0.8, rate: 1.8, glide: 0.8, tau: 0.03 });
+      return;
+    }
     try {
       this.dreamHum = startDreamHum(this.ctx, this.sfxBus, this.noiseBuffer);
     } catch {
@@ -1555,9 +1728,14 @@ export class GravityAudioEngine {
     if (!active) {
       this.teslaCurrent?.stop(fast);
       this.teslaCurrent = null;
+      this.look?.loop('current', 0, { tau: fast ? 0.01 : 0.04 });
       return;
     }
     if (this.teslaCurrent || !this.ctx || !this.sfxBus || this.muted || this.musicPaused) return;
+    if (this.look) {
+      this.look.loop('current', LOOK_LOOPS.current, { tau: 0.03 });
+      return;
+    }
     try {
       this.teslaCurrent = startTeslaCurrent(this.ctx, this.sfxBus, this.noiseBuffer);
     } catch {
@@ -1569,13 +1747,27 @@ export class GravityAudioEngine {
     if (!this.ctx || !this.thrusterGain || !this.thrusterFilter) return;
     const now = this.ctx.currentTime;
     const on = active && !this.muted && !this.musicPaused;
+    if (this.look) {
+      if (on !== this.look.holds('thruster')) this.look.loop('thruster', on ? LOOK_LOOPS.thruster : 0, { tau: 0.05 });
+      return;
+    }
     this.thrusterGain.gain.setTargetAtTime(on ? 0.14 : 0, now, 0.05);
     this.thrusterFilter.frequency.setTargetAtTime(on ? 540 : 320, now, 0.06);
   }
 
-  private startSequencer(): void {
+  /** `fadeIn`, `delay`: for a change of look (s). */
+  private startSequencer(fadeIn = 0, delay = 0): void {
     if (this.timer !== null) window.clearInterval(this.timer);
     this.step = 0;
+    if (this.look && this.ctx) {
+      this.timer = null;
+      const t = this.ctx.currentTime;
+      this.musicBrightness?.frequency.setTargetAtTime(14000, t, 0.25);
+      if (this.musicWarmth) this.musicWarmth.curve = makeWarmthCurve(0.06);
+      this.look.music.play(this.look.pieceOf(this.bossMode ? 'boss' : this.musicScene), this.bossMode ? 0.35 : 0.9, fadeIn, delay);
+      this.runLooks();
+      return;
+    }
     const prof = getSceneMusicProfile(this.musicScene, this.bossMode, this.bossOverdrive);
     const timbre = getSceneTimbre(this.musicScene, this.bossMode);
     const root = prof.midiRoot;
@@ -2972,6 +3164,14 @@ export class GravityAudioEngine {
     const moodPitch = mood === 'alert' ? 1.12 : mood === 'corrupted' ? 0.94 : 1;
     const semis = (n: number) => 2 ** (n / 12);
 
+    if (this.look) {
+      const voice = LOOK_VOICES[speaker] ?? 'voiceNova';
+      // The parasite voice never finds its note.
+      const wander = speaker === 'perigee' ? [0, 5, -4, 7, -6, 2, 9, -3][Math.floor(Math.random() * 8)] : contour * (speaker === 'ai' || speaker === 'echo' ? 0.5 : 1);
+      this.playMoment(voice, voice, { voice: true, pitch: moodPitch * semis(wander) * (isVowel ? 1.03 : 1), gain: speaker === 'system' && charIndex % 6 === 0 ? 1.2 : 1 });
+      return;
+    }
+
     switch (speaker) {
       case 'ai': {
         const f = 300 * moodPitch * semis(contour * 0.5) * (isVowel ? 1.03 : 1);
@@ -3412,6 +3612,10 @@ export class GravityAudioEngine {
     if (Math.abs(level - this.windLevel.near) < 0.01 && inside === this.windLevel.inStream) return;
     this.windLevel = { near: level, inStream: inside };
     const t = this.ctx.currentTime;
+    if (this.look) {
+      this.look.loop('wind', (level + (inside ? 0.6 * level : 0)) * LOOK_LOOPS.wind, { tau: 0.3, rate: 0.75 + 0.35 * level + (inside ? 0.25 : 0) });
+      return;
+    }
     // `near` already falls off with distance (audio/windFalloff.ts). The top level is kept moderate,
     // and entering the stream only adds a little rush, faded in, never a jump.
     this.windGain.gain.setTargetAtTime((level * 0.018 + (inside ? 0.011 * level : 0)) / 3, t, 0.3);
@@ -3433,7 +3637,14 @@ export class GravityAudioEngine {
     if (active) this.setZone(zone);
     if (!this.world) {
       try {
-        this.world = new WorldAmbience({ ctx: this.ctx, sfx: this.sfxBus, music: this.musicBus, noise: this.noiseBuffer });
+        this.world = new WorldAmbience({
+          ctx: this.ctx,
+          sfx: this.sfxBus,
+          music: this.musicBus,
+          noise: this.noiseBuffer,
+          look: () => this.look,
+          moment: (name, o) => this.playMoment(name, name, o),
+        });
       } catch {
         return;
       }
@@ -3471,7 +3682,8 @@ export class GravityAudioEngine {
   }
 
   private fileMusicGain(): number {
-    return this.musicPaused ? 0 : 0.9 * this.musicVolume;
+    // Recordings were made for the first look.
+    return this.musicPaused || this.style !== 'neon' ? 0 : 0.9 * this.musicVolume;
   }
 
   /** fetch, with an XHR fallback for file:// pages (the desktop build). */

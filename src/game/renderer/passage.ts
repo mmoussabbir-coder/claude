@@ -5,6 +5,7 @@
 // The game waits meanwhile (App does not step it). Any other change of style is a short dissolve that stops nothing.
 
 import type { GameStyle } from '../style';
+import { FLATS, flatGoes, RIP, stringsSnap } from './passageTimes';
 
 type Ctx = CanvasRenderingContext2D;
 type Kind = 'fall' | 'tear' | 'dissolve';
@@ -27,6 +28,11 @@ export class Passage {
   /** True while the game must wait. */
   get holds(): boolean {
     return this.t0 >= 0 && this.kind !== 'dissolve';
+  }
+
+  /** The passage being shown, for the sound that goes with it. */
+  get moment(): 'fall' | 'tear' | null {
+    return this.t0 >= 0 && this.kind !== 'dissolve' ? this.kind : null;
   }
 
   arm(screen: HTMLCanvasElement): void {
@@ -84,18 +90,16 @@ export class Passage {
   }
 
   private fall(ctx: Ctx, w: number, h: number, t: number): void {
-    const flats = 7;
+    const flats = FLATS;
     const u = h / 720;
     let x = 0;
     const edges = [0];
     for (let i = 1; i < flats; i++) edges.push((x += (w / flats) * (0.78 + noise(i) * 0.44)));
     edges.push(w);
-    // The flats go in no order, the one she stands in front of last.
-    const order = [2, 5, 0, 4, 6, 1, 3];
     for (let i = 0; i < flats; i++) {
       const a = edges[i];
       const b = edges[i + 1];
-      const go = 0.62 + order.indexOf(i) * 0.17;
+      const go = flatGoes(i);
       const s = Math.max(0, t - go);
       const tremble = t < go ? Math.sin(t * 46 + i * 2) * 1.6 * u * clamp01((t - 0.15) * 3) : 0;
       const drop = 2100 * u * s * s;
@@ -113,7 +117,7 @@ export class Passage {
         ctx.restore();
       }
       // Its two strings: taut, then cut from above, then gone with it.
-      const cut = go - 0.34 + noise(i + 40) * 0.12;
+      const cut = stringsSnap(i);
       ctx.strokeStyle = '#fbf4e2';
       ctx.lineWidth = 2.4 * u;
       ctx.lineCap = 'round';
@@ -146,9 +150,9 @@ export class Passage {
   }
 
   private tear(ctx: Ctx, w: number, h: number, t: number): void {
-    const run = clamp01((t - 0.18) / 0.62);
+    const run = clamp01((t - RIP.from) / RIP.sec);
     const reach = run * run * (3 - 2 * run);
-    const away = Math.max(0, t - 0.78);
+    const away = Math.max(0, t - RIP.away);
     const pull = (0.02 * reach + 1.1 * away * away) * w;
     const steps = 90;
     for (const side of [-1, 1]) {

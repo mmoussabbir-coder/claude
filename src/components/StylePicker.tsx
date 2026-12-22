@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { GravityRenderer } from '../game/renderer';
 import { GameSimulation } from '../game/simulation';
 import { cloneLevel } from '../game/levelSchema';
+import { audioEngine } from '../game/audio';
 import { GAME_STYLES, styleOfRoom, withStyle, type GameStyle } from '../game/style';
 import type { LevelData } from '../game/types';
 
@@ -74,7 +75,10 @@ export const StylePicker: React.FC<StylePickerProps> = ({ level, onChange, onApp
             key={style}
             type="button"
             aria-pressed={worn === style}
-            onClick={() => worn !== style && onChange({ ...withStyle(level, style), updatedAt: Date.now() })}
+            onClick={() => {
+              audioEngine.previewStyle(style);
+              if (worn !== style) onChange({ ...withStyle(level, style), updatedAt: Date.now() });
+            }}
             className={`rounded-lg border-2 overflow-hidden text-left cursor-pointer bg-[#0f1633] ${
               worn === style ? 'border-[#8affc8]' : 'border-[#26356b] hover:border-[#4b59a5]'
             }`}

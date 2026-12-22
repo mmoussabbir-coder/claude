@@ -936,6 +936,10 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
     });
   }, [level, onUpdateWorkingLevel]);
 
+  // The workshop sounds like the room being built.
+  const wornStyle = styleOfRoom(level);
+  useEffect(() => audioEngine.setStyle(wornStyle), [wornStyle]);
+
   useEffect(() => {
     workingWorldRef.current = workingWorld;
     if (workingWorld) {
