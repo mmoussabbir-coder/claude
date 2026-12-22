@@ -3,6 +3,7 @@
 import React from 'react';
 import { padKeyCap } from '../../../game/controls';
 import { t } from '../../../game/i18n';
+import { PlayerToken } from '../../PlayerToken';
 import type { SoloHudProps } from '../types';
 import { StarMark } from './parts';
 
@@ -63,17 +64,22 @@ const PlumbBob: React.FC<{ up: boolean }> = ({ up }) => (
 );
 
 
-export const StageHud: React.FC<SoloHudProps> = ({ hud, padInfo, dashRatio, freezeRatio, slowRatio, hackRatio, slowKey, score, time, scorePop, shardPop, keyPop, healedIdx }) => (
+export const StageHud: React.FC<SoloHudProps> = ({ hud, padInfo, dashRatio, freezeRatio, slowRatio, hackRatio, slowKey, score, time, scorePop, shardPop, keyPop, healedIdx, me }) => (
           <>
             <div className="flex items-start gap-3">
+              {me && (
+                <div className="th-hung" style={{ ['--s' as string]: '14px', ['--a' as string]: '-1.4deg' }}>
+                  <div className="th-tag"><PlayerToken look="theatre" mark={me} size={42} className="-my-1.5" label={t('hud.meAria', { n: me.n })} /></div>
+                </div>
+              )}
               {hud.precision ? (
                 <>
                   {/* Precision worlds: no hull and no score, only which Nova this is, and the time */}
-                  <div className="th-hung" style={{ ['--s' as string]: '14px', ['--a' as string]: '-1.4deg' }} aria-label={t('hud.deathsAria', { n: hud.deaths })} title={t('hud.deathsAria', { n: hud.deaths })}>
+                  {!me && <div className="th-hung" style={{ ['--s' as string]: '14px', ['--a' as string]: '-1.4deg' }} aria-label={t('hud.deathsAria', { n: hud.deaths })} title={t('hud.deathsAria', { n: hud.deaths })}>
                     <div className="th-tag">
                       <span className="text-[19px]">Nova</span> <span className="text-[34px]">{t('look.numero')} {hud.deaths + 1}</span>
                     </div>
-                  </div>
+                  </div>}
                   <div className="th-hung" style={{ ['--s' as string]: '6px', ['--a' as string]: '0.9deg' }} aria-label={t('hud.timeAria')}>
                     <div className="th-tag tabular-nums text-[34px]">{time}</div>
                   </div>

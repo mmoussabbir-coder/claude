@@ -4,6 +4,7 @@ import type { GameSimulation } from '../../simulation';
 import { t as tr } from '../../i18n';
 import { clamp } from '../helpers';
 import type { Ctx } from './bake';
+import { markOf } from '../players';
 import { INK } from './gels';
 
 export function drawNameCard(c: Ctx, sim: GameSimulation, viewW: number, viewH: number): void {
@@ -65,7 +66,7 @@ export function drawNameCard(c: Ctx, sim: GameSimulation, viewW: number, viewH: 
     c.save();
     c.translate(0, 292);
     c.rotate(-0.02);
-    c.fillText(`${room} — Nova ${tr('look.numero')} ${sim.deaths + 1}`, 0, 0);
+    c.fillText(markOf(sim.player) ? room : `${room} — Nova ${tr('look.numero')} ${sim.deaths + 1}`, 0, 0);
     c.restore();
   }
   c.restore();

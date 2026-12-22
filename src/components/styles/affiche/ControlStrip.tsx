@@ -5,6 +5,8 @@ import React from 'react';
 import type { HudSnapshot } from '../../../game/types';
 import { padKeyCap, type GamepadScheme, type PadFamily } from '../../../game/controls';
 import { t } from '../../../game/i18n';
+import type { PlayerMark } from '../../../game/renderer/players';
+import { PlayerToken } from '../../PlayerToken';
 
 const BLUE = '#1b35ff';
 const PAPER = '#fffdf6';
@@ -48,15 +50,20 @@ export const ControlStrip: React.FC<{
   slowKey: string;
   score: number;
   time: string;
-}> = ({ hud, padInfo, dashRatio, freezeRatio, slowRatio, hackRatio, slowKey, score, time }) => {
+  me?: PlayerMark | null;
+}> = ({ hud, padInfo, dashRatio, freezeRatio, slowRatio, hackRatio, slowKey, score, time, me }) => {
   const cap = (a: Parameters<typeof padKeyCap>[2], key: string) => (padInfo ? padKeyCap(padInfo.family, padInfo.scheme, a) : key);
   const ab = hud.abilities;
   const copy = String(hud.deaths + 1);
   return (
     <div className="flex items-stretch h-10" style={{ color: KEY }}>
       <div className="flex items-center gap-1.5 pl-3 pr-3" style={{ background: PAPER }} aria-label={t('hud.deathsAria', { n: hud.deaths })}>
-        <span className="text-[13px] font-bold leading-none self-start mt-[9px]">N°</span>
-        <span key={copy} className="gp-head text-[27px] leading-none animate-gp-stamp" style={{ lineHeight: 1 }}>{copy}</span>
+        {me ? <PlayerToken look="affiche" mark={me} size={56} className="-m-2.5" label={t('hud.meAria', { n: me.n })} /> : (
+          <>
+            <span className="text-[13px] font-bold leading-none self-start mt-[9px]">N°</span>
+            <span key={copy} className="gp-head text-[27px] leading-none animate-gp-stamp" style={{ lineHeight: 1 }}>{copy}</span>
+          </>
+        )}
       </div>
       <div className="flex flex-col justify-center gap-[5px] pl-1 pr-3" style={{ background: PAPER }}>
         <span className="text-[13px] font-bold tabular-nums leading-none" aria-label={t('hud.timeAria')}>{time}</span>

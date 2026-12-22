@@ -261,25 +261,30 @@ export function drawNeuralHackWorldFX(this: GravityRenderer, c: CanvasRenderingC
     c.arc(0, 0, 31, t * 2.4, t * 2.4 + Math.PI * 2);
     c.stroke();
     c.setLineDash([]);
-    c.globalAlpha = 0.22;
-    c.fillStyle = danger ? '#ff3e7f' : accent;
-    c.beginPath();
-    c.arc(0, 0, 26, 0, Math.PI * 2);
-    c.fill();
+    // The printed looks have no light to put round her, and more on her head.
+    const printed = this.look !== 'neon';
+    if (!printed) {
+      c.globalAlpha = 0.22;
+      c.fillStyle = danger ? '#ff3e7f' : accent;
+      c.beginPath();
+      c.arc(0, 0, 26, 0, Math.PI * 2);
+      c.fill();
+    }
+    const tagY = printed ? -68 : -49;
     // Clear body tag above player
     c.globalAlpha = 0.95;
     const bTagText = danger ? '! DANGER !' : isMulti ? `P${pi + 1} BODY` : 'BODY';
     const bTagW = danger ? 72 : isMulti ? 62 : 52;
     c.fillStyle = danger ? 'rgba(48, 8, 22, 0.94)' : 'rgba(8, 16, 34, 0.9)';
-    c.fillRect(-bTagW * 0.5, -49, bTagW, 15);
+    c.fillRect(-bTagW * 0.5, tagY, bTagW, 15);
     c.strokeStyle = danger ? '#ff3e7f' : accent;
     c.lineWidth = 1.3;
-    c.strokeRect(-bTagW * 0.5, -49, bTagW, 15);
-    c.fillStyle = danger ? '#ffd4e4' : '#8affc8';
+    c.strokeRect(-bTagW * 0.5, tagY, bTagW, 15);
+    c.fillStyle = printed ? '#ffffff' : danger ? '#ffd4e4' : '#8affc8';
     c.font = noteFont(this.look, 9);
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    c.fillText(bTagText, 0, -41.5);
+    c.fillText(bTagText, 0, tagY + 7.5);
     c.restore();
 
     // 3a-extra. Live cyan aim sightline for hacked Turret T-03, Drone D-02, Coil W-15, Magnet M-11 vortex & Lens L-14 2-bounce preview

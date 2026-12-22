@@ -1,3 +1,4 @@
+import type { PlayerMark } from '../../game/renderer/players';
 import type { HudSnapshot } from '../../game/types';
 import type { GamepadScheme, KeyboardLayout, PadFamily } from '../../game/controls';
 
@@ -16,6 +17,8 @@ export interface SoloHudProps {
   shardPop: boolean;
   keyPop: boolean;
   healedIdx: number | null;
+  /** Online: who she is among the others. It takes the place of the number of her copy, which would be read as hers. */
+  me: PlayerMark | null;
 }
 
 export interface TitleScreenProps {

@@ -2571,6 +2571,7 @@ export default function App() {
               setSoloInputMode(next);
             }}
             connectedPadIndices={connectedPadIndices}
+            roster={onlineRoom?.status === 'playing' ? rosterOf(onlineRoom, onlineSelfId) : null}
             mpSlots={
               simRef.current && simRef.current.players.length > 1
                 ? liveMpSlots.length > 1

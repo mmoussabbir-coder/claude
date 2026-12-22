@@ -4,6 +4,7 @@ import React from 'react';
 import { LANGUAGES, setLang, t, useLang } from '../../../game/i18n';
 import { formatDuration, type ChapterClearInfo } from '../../../game/chapterStats';
 import type { SoloHudProps } from '../types';
+import { PlayerToken } from '../../PlayerToken';
 import { Brush, DraftCount, InkButton, StarGlyph } from './ink';
 
 export const LanguageSwitch: React.FC = () => {
@@ -20,10 +21,10 @@ export const LanguageSwitch: React.FC = () => {
 };
 
 /** The HUD: one brush stroke. Nova wears her own state (white dungarees = dash ready, white hair = gravity held). */
-export const InkHud: React.FC<SoloHudProps> = ({ hud, time, score, shardPop, scorePop }) => (
+export const InkHud: React.FC<SoloHudProps> = ({ hud, time, score, shardPop, scorePop, me }) => (
   <Brush className="-ml-7 -mt-6" seed={0}>
     <div className="flex items-end gap-7 pl-9 pr-9 pt-5 pb-3 text-[22px] leading-none">
-      <DraftCount deaths={hud.deaths} />
+      {me ? <PlayerToken look="encre" mark={me} size={48} className="-my-2" label={t('hud.meAria', { n: me.n })} /> : <DraftCount deaths={hud.deaths} />}
       <span className="pb-1" aria-label={t('hud.timeAria')}>{time}</span>
       {!hud.precision && (
         <>

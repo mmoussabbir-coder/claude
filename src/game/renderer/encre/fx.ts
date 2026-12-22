@@ -4,6 +4,8 @@ import type { GameSimulation } from '../../simulation';
 import type { GravityRenderer } from '../../renderer';
 import { getLang } from '../../i18n';
 import { arcPts, HAND, INK, noise1, pageOf, PRINT, Rng, stroke, strokePath, WHITE, write, type Ctx, type Page, type Pt } from './ink';
+import { worldAnswers } from '../powers';
+import { ENCRE_POWERS } from './powers';
 import type { View } from './index';
 
 const easeOut = (v: number) => 1 - (1 - v) ** 3;
@@ -95,7 +97,8 @@ export function drawEffects(rd: GravityRenderer, c: Ctx, sim: GameSimulation, p:
     }
     c.fill();
     c.fillStyle = INK;
-    for (const b of sim.crackBreakAnims) {
+    // Pieces of walls and of creatures: chips of ink.
+    for (const b of [...sim.crackBreakAnims, ...sim.enemyDebris.map((d) => ({ ...d, size: Math.max(d.w, d.h) }))]) {
       c.save();
       c.translate(b.x, b.y);
       c.rotate(b.rot);
@@ -109,6 +112,7 @@ export function drawEffects(rd: GravityRenderer, c: Ctx, sim: GameSimulation, p:
       c.restore();
     }
   }
+  worldAnswers(ENCRE_POWERS, c, sim);
   for (const pl of sim.players) {
     if (pl.flipDeniedTimer > 0) {
       const r = new Rng(3);

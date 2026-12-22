@@ -12,6 +12,8 @@ import { drawNotes } from './notes';
 import { drawObjects } from './objects';
 import { dropSprites } from './sprites';
 import { drawPeople } from './people';
+import { screenPowers } from '../powers';
+import { usePage } from './powers';
 import { drawBanner, drawEffects, drawRespawnWipe, flipWipe } from './fx';
 
 /** Extra width baked round the scenery, for a slight slide behind the walls. */
@@ -255,6 +257,7 @@ export function renderNotebook(rd: GravityRenderer, ctx: Ctx, sim: GameSimulatio
   ctx.save();
   if (z !== 1) ctx.scale(z, z);
   ctx.translate(-view.x, -view.y);
+  usePage(page);
   drawObjects(rd, ctx, sim, page, view);
   drawPeople(rd, ctx, sim, page, view);
   drawEffects(rd, ctx, sim, page, view);
@@ -262,6 +265,7 @@ export function renderNotebook(rd: GravityRenderer, ctx: Ctx, sim: GameSimulatio
   if (sim.outcome === 'none') rd.drawNeuralHackScreenHUD(ctx, sim, view.x, view.y, view.w, view.h);
   ctx.restore();
 
+  screenPowers(rd, ctx, sim, screenW, screenH);
   drawBanner(ctx, sim, screenW, screenH);
   drawRespawnWipe(ctx, sim, screenW, screenH);
 }

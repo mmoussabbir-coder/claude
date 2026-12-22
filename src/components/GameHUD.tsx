@@ -22,7 +22,7 @@ import { StageHud } from './styles/theatre/Hud';
 import { CrewHud } from './styles/CrewHud';
 import { useStyle } from './styles/look';
 import { PlayerToken } from './PlayerToken';
-import { castOf } from '../game/renderer/players';
+import { castOf, type Roster } from '../game/renderer/players';
 import type { GameStyle } from '../game/style';
 
 const SOLO_HUD = { affiche: ControlStrip, encre: InkHud, neon: NeonHud, theatre: StageHud };
@@ -103,6 +103,8 @@ interface GameHUDProps {
   onChangeSoloInputMode?: (next: SoloInputMode) => void;
   connectedPadIndices?: number[];
   mpSlots?: PlayerSlotConfig[];
+  /** The online room, when there is one: who plays in it and which of them is here. */
+  roster?: Roster | null;
   onAssignPlayerDevice?: (slotIdx: number, target: InputDeviceChoice) => void;
   onSwapPlayerDevices?: (idxA: number, idxB: number) => void;
 }
@@ -143,11 +145,13 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onChangeSoloInputMode,
   connectedPadIndices = [],
   mpSlots = [],
+  roster = null,
   onAssignPlayerDevice,
   onSwapPlayerDevices,
 }) => {
   const lang = useLang();
   const style = useStyle();
+  const me = roster && roster.players.length > 1 ? castOf(style, roster.players).get(roster.self) ?? null : null;
   const SoloHud = SOLO_HUD[style];
   const place = PLACE[style];
   const isVictory = mode === 'gameover' && hud.outcome === 'victory';
@@ -261,7 +265,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       {!cutsceneActive && (
       <div className={`gp-hud-play fixed ${place.left} flex flex-col items-start gap-2 pointer-events-none`}>
         {hud.playerCount === 1 ? (
-          <SoloHud hud={hud} padInfo={padInfo} dashRatio={dashRatio} freezeRatio={freezeRatio} slowRatio={slowRatio} hackRatio={hackBarRatio} slowKey={slowKey} score={displayScore} time={formatPlayTime(hud.elapsedTime)} scorePop={scorePop} shardPop={shardPop} keyPop={keyPop} healedIdx={healedIdx} />
+          <SoloHud hud={hud} padInfo={padInfo} dashRatio={dashRatio} freezeRatio={freezeRatio} slowRatio={slowRatio} hackRatio={hackBarRatio} slowKey={slowKey} score={displayScore} time={formatPlayTime(hud.elapsedTime)} scorePop={scorePop} shardPop={shardPop} keyPop={keyPop} healedIdx={healedIdx} me={me} />
         ) : style !== 'neon' ? (
           <CrewHud look={style} hud={hud} score={displayScore} time={formatPlayTime(hud.elapsedTime)} shardPop={shardPop} />
         ) : (

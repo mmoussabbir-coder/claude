@@ -47,3 +47,7 @@ Nova is a unit among units (N-0 left, N-7 wakes). A print run says it without a 
 - Nova is small against very loud sheets. Her white trap and reserved blue carry it, but this must be played by someone who has never seen it.
 - The new copy covers the screen for about a third of a second at every death. Good the first time; perhaps too much the fiftieth. It may have to become a strip rather than a sheet in hard rooms.
 - It is cheerful before it is lonely. The quiet of the story has to come from emptier sheets and from music.
+
+## Powers and devices
+
+Magnet, slow time, anchors, plates, waves, hurt: `src/game/renderer/affiche/powers.ts`. The list shared by the three printed looks, and when each is drawn, is in `src/game/renderer/powers.ts`.

@@ -59,6 +59,14 @@ function silhouette(c: Ctx, pose: Pose, color: string, alpha: number, scale: num
   c.drawImage(cv, -GHOST / 2, -GHOST / 2, GHOST, GHOST);
 }
 
+/** Her cut-out at rest, centred. */
+export const standIn = (c: Ctx, color: string, size: number): void => {
+  c.save();
+  c.scale(size, size);
+  silhouette(c, REST, color, 1, 1);
+  c.restore();
+};
+
 export class Stagehand {
   up = 1;
   bulb = 1;
@@ -305,7 +313,7 @@ export class Stagehand {
     c.rotate(tilt);
     const fil = p.dashTimer > 0 ? 0 : p.state === 'fall' ? -0.7 : p.hitFlash > 0 ? -1 : 0.7;
     const key = !p.airDashUsed || p.grounded;
-    paintPuppet(c, a.pose, enamelled(SKIN(this.glow, sim.level.abilities.dash && (key || p.dashTimer > 0)), who), this.glow, { spin: a.spin, filament: fil, mark: String((who ? p.deaths : sim.deaths) + 1), straight: [facing < 0 ? -1 : 1, vFlip < 0 ? -1 : 1] });
+    paintPuppet(c, a.pose, enamelled(SKIN(this.glow, sim.level.abilities.dash && (key || p.dashTimer > 0)), who), this.glow, { spin: a.spin, filament: fil, mark: who?.n ?? String(sim.deaths + 1), straight: [facing < 0 ? -1 : 1, vFlip < 0 ? -1 : 1] });
     c.restore();
   }
 
@@ -355,7 +363,7 @@ export class Stagehand {
     c.translate(x, yy);
     c.scale(facing, flip);
     c.rotate(Math.sin(sim.worldTime * 9) * 0.1 * (1 - e));
-    paintPuppet(c, q, enamelled(SKIN(this.glow, true), who), this.glow, { filament: -0.4, mark: String((who ? p.deaths : sim.deaths) + 1), straight: [facing < 0 ? -1 : 1, flip < 0 ? -1 : 1] });
+    paintPuppet(c, q, enamelled(SKIN(this.glow, true), who), this.glow, { filament: -0.4, mark: who?.n ?? String(sim.deaths + 1), straight: [facing < 0 ? -1 : 1, flip < 0 ? -1 : 1] });
     c.restore();
     this.actor(sim, p).pose = q;
   }

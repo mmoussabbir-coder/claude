@@ -56,3 +56,7 @@ The Heart replays the same descent with one Nova after another: that is a rehear
 - Six set motifs serve twelve chapters. 5 to 11 have their gels but still borrow their scenery.
 - The title and the chapter card are stronger than an average room: rooms should be composed one by one, not by seed.
 - Still in the old neon look: portals, tesla nodes and wiring, electro wall, laser and energy gates, cryo piston, kinetic blocks, light bridges, key doors, pressure plates, enemies and boss, exit door; pause, options, full map, chapter select, saves, multiplayer and editor screens.
+
+## Powers and devices
+
+Magnet, slow time, anchors, plates, waves, hurt: `src/game/renderer/theatre/powers.ts`. The list shared by the three printed looks, and when each is drawn, is in `src/game/renderer/powers.ts`.

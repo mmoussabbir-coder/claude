@@ -145,6 +145,9 @@ const SHADES: readonly ShadeShape[] = [
 ];
 export const shadeOf = (who: PlayerMark | null | undefined): ShadeShape => SHADES[(who?.slot ?? 0) % SHADES.length];
 
+/** How far a number may lean on its shade and still be read at a glance (radians). */
+const MAX_LEAN = 0.3;
+
 /** `straight`: how the drawing is mirrored, so that the number can be painted the right way round. */
 export function paintShade(c: Ctx, k: Skin, bulb: number, filament = 0, straight: readonly [number, number] = [1, 1]): void {
   const S = shadeOf(k.who);
@@ -200,6 +203,10 @@ export function paintShade(c: Ctx, k: Skin, bulb: number, filament = 0, straight
       const mid = S.y - S.size * 0.36;
       c.translate(0, mid);
       c.scale(straight[0], straight[1]);
+      // In a dash she flies head first: the number leans with her a little, never lies down.
+      const m = c.getTransform();
+      const lean = Math.atan2(m.b, m.a);
+      if (Math.abs(lean) > MAX_LEAN) c.rotate(Math.sign(lean) * MAX_LEAN - lean);
       c.font = `${S.size}px "League Gothic", sans-serif`;
       c.textAlign = 'center';
       c.textBaseline = 'alphabetic';
