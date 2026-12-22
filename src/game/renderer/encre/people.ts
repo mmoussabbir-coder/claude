@@ -7,6 +7,8 @@ import { fallenOf, markOf, markOfTrail, type PlayerMark } from '../players';
 import { blot, INK, mix, RED, Rng, stroke, strokePath, WHITE, write, type Ctx, type Page } from './ink';
 import { drawNova, NOVA_HEAD, poseOf, stepBody, type Pose } from './nova';
 import { drawRopeTo, ring } from './objects';
+import { playerPowers, untouchable } from '../powers';
+import { ENCRE_POWERS } from './powers';
 import { sprite } from './sprites';
 import type { View } from './index';
 
@@ -152,6 +154,7 @@ export function drawPeople(rd: GravityRenderer, c: Ctx, sim: GameSimulation, p: 
       ring(c, pl.x, pl.y, 51, mark ? 9 : 4, p.ink, 6 + (Math.floor(now * 4) % 3));
       if (mark) ring(c, pl.x, pl.y, 51, 5, mark.ink, 6 + (Math.floor(now * 4) % 3));
   };
+  playerPowers(ENCRE_POWERS, c, sim);
   for (const peer of rd.remotePeers) {
     const g = guestOf(sim, peer);
     if (peer.inBubble) waiting(g);
@@ -163,7 +166,7 @@ export function drawPeople(rd: GravityRenderer, c: Ctx, sim: GameSimulation, p: 
     const body = stepBody(pl, now);
     const mark: PlayerMark | null = markOf(pl);
     const pose: Pose = { ...poseOf(sim, pl), mark };
-    if (pl.grappleActive) drawRopeTo(c, pl.x, pl.y, pl.grappleActive.x, pl.grappleActive.y, p.paper);
+    if (pl.grappleActive && sim.level.precision) drawRopeTo(c, pl.x, pl.y, pl.grappleActive.x, pl.grappleActive.y, p.paper);
     if (pl.dashTimer > 0 && !pl.grappleActive) speed(c, pl.x, pl.y, pl.dashDirX, pl.dashDirY, Math.floor(now * 30));
     if (sim.victoryAscension) {
       const u = Math.min(1, sim.victoryAscension.timer / Math.max(0.01, sim.victoryAscension.dur));
@@ -175,13 +178,13 @@ export function drawPeople(rd: GravityRenderer, c: Ctx, sim: GameSimulation, p: 
       continue;
     }
     if (pl.teslaSurf) {
-      // Carried by the current: she is only a line of ink.
-      const s = pl.teslaSurf;
-      stroke(c, [[pl.x - s.dirX * 60, pl.y - s.dirY * 60], [pl.x, pl.y]], 16, WHITE, new Rng(Math.floor(now * 20) % 4), { taper: 0.6, taperEnd: 0.05, wob: 4 });
-      stroke(c, [[pl.x - s.dirX * 52, pl.y - s.dirY * 52], [pl.x, pl.y]], 8, INK, new Rng(Math.floor(now * 20) % 4), { taper: 0.6, taperEnd: 0.05, wob: 4 });
+      ENCRE_POWERS.current(c, pl, now);
       continue;
     }
+    // Hurt a moment ago, she cannot be hurt again yet: every other instant she is only a sketch.
+    if (untouchable(sim, pl)) pose.line = p.ink;
     drawNova(c, pl.x, pl.y, pose, p.paper, body);
+    delete pose.line;
     last.set(pl, pose);
   }
   drawCompany(rd, c, sim, v);

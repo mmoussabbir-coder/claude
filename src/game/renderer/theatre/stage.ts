@@ -10,6 +10,8 @@ import { getPortalSeams, type PortalSeamLike } from './seams';
 import { drawCompany, guestOf } from '../company';
 import { clamp } from '../helpers';
 import { drawPortalGuides } from '../portalGuides';
+import { playerPowers, screenPowers, shotPowers } from '../powers';
+import { THEATRE_POWERS } from './powers';
 import { getDensity, hash, setDensity, type Ctx } from './bake';
 import { GELS, INK, mix, rgba, type Gel } from './gels';
 import { clearLight, lightCloth, lightPool, throwOf, type Lamp } from './light';
@@ -255,6 +257,9 @@ export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, v
   ctx.translate(-camX, -camY);
   drawCurtains(ctx, sim, camX, camY, vw, vh);
   drawPortalGuides(ctx, sim, camX, camY, vw, vh);
+  // After the light, like her: what acts must be seen wherever it is.
+  shotPowers(THEATRE_POWERS, ctx, sim);
+  if (!r.hidePlayer) playerPowers(THEATRE_POWERS, ctx, sim);
   r.drawPlayerLayer(ctx, sim, ZONES[sim.level.zone]);
   drawCompany(r, ctx, sim, { x: camX, y: camY, w: vw, h: vh });
   ctx.restore();
@@ -262,6 +267,7 @@ export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, v
 
   if (sim.players.some((pl) => pl.hackedEnemyId !== null) && sim.outcome === 'none') r.drawNeuralHackScreenHUD(ctx, sim, camX, camY, vw, vh);
 
+  screenPowers(r, ctx, sim, viewW, viewH);
   if (sim.sectorBanner) drawNameCard(ctx, sim, viewW, viewH);
   if (sim.portalJump) drawCurtainJump(ctx, sim, viewW, viewH);
 }

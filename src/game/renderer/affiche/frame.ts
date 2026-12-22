@@ -14,6 +14,8 @@ import { drawMovers } from './moving';
 import { drawNova, drawTag, poseOf, STAND, type Pose } from './nova';
 import { drawGravChargeCue, windStrips } from './things';
 import { drawCompany, drawSpark, guestOf } from '../company';
+import { playerPowers, screenPowers, shotPowers, untouchable } from '../powers';
+import { AFFICHE_POWERS } from './powers';
 import { fallenOf, markOf, markOfTrail } from '../players';
 import { layOutside, layPart, spoil, spoiledOf, titleOf, visibleSheets, type Sheet, type View } from './sheets';
 import { drawChapterCard, stepChapterCard } from './cards';
@@ -93,6 +95,8 @@ export function renderPoster(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, 
   r.drawWorldPass3(ctx, sim, theme, camX, w, camY, h);
   r.deferPlayer = false;
   drawSeams(ctx, sim, v);
+  shotPowers(AFFICHE_POWERS, ctx, sim);
+  if (!r.hidePlayer) playerPowers(AFFICHE_POWERS, ctx, sim);
   r.drawPlayerLayer(ctx, sim, theme);
   drawCompany(r, ctx, sim, { x: camX, y: camY, w, h });
   ctx.restore();
@@ -105,6 +109,7 @@ export function renderPoster(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, 
   }
 
   // 3. What passes in front.
+  screenPowers(r, ctx, sim, viewW, viewH);
   if (sim.portalJump) drawPortalSheet(ctx, sim, camX, camY, z, viewW, viewH);
   if (sim.celesteRespawn) drawNewCopy(ctx, sim, viewW, viewH);
   stepChapterCard(sim);
@@ -249,7 +254,6 @@ export function drawNovaLayer(this: GravityRenderer, c: Ctx, sim: GameSimulation
     drawNova(c, { ...STAND, gx: 0.8 }, g.x, g.y, g.facing, g.gravDir, { flat: k.b });
   }
   const cr = sim.celesteRespawn;
-  const mp = sim.players.length > 1;
   if (cr) {
     const p = fallenOf(sim.players, cr.deathX, cr.deathY);
     if (press.deadAt !== sim.deaths) {
@@ -293,6 +297,7 @@ export function drawNovaLayer(this: GravityRenderer, c: Ctx, sim: GameSimulation
       return;
     }
     if (pl.teslaSurf && mark) return drawSpark(c, 'affiche', pl, mark, t);
+    if (pl.teslaSurf) return AFFICHE_POWERS.current(c, pl, t);
     if (pl.freezeTimer > 0) {
       c.strokeStyle = WHITE;
       c.lineWidth = 5;
@@ -302,24 +307,34 @@ export function drawNovaLayer(this: GravityRenderer, c: Ctx, sim: GameSimulation
     }
     // The first quarter second after a return, the last plate is still settling.
     const fresh = pl.invuln > 0.5 && sim.deaths > 0 ? (pl.invuln - 0.5) / 0.4 : 0;
-    drawTag(c, sim, pl, o, number, mark?.ink);
+    drawTag(c, sim, pl, o, mark ? Number(mark.n) : number, mark?.ink);
     if (pl.dashTimer > 0) {
       const dx = pl.dashDirX || pl.facing;
       const dy = pl.dashDirY;
       drawNova(c, o, pl.x - dx * 17, pl.y - dy * 17, pl.facing, pl.visualFlip, { flat: mark?.ink ?? k.ab, trap: false, mark });
       drawNova(c, o, pl.x - dx * 9, pl.y - dy * 9, pl.facing, pl.visualFlip, { flat: WHITE, trap: false, mark });
     }
+    // Out through the exit: a smaller and smaller print.
+    if (sim.victoryAscension) {
+      const s = 1 - 0.82 * clamp01(sim.victoryAscension.timer / Math.max(0.01, sim.victoryAscension.dur));
+      c.save();
+      c.translate(pl.x, pl.y);
+      c.scale(s, s);
+      drawNova(c, o, 0, 0, pl.facing, pl.visualFlip, { mark });
+      c.restore();
+      return;
+    }
     const flip = Math.abs(pl.visualFlip) < 0.12 ? 0.12 * Math.sign(pl.visualFlip || 1) : pl.visualFlip;
     if (fresh > 0) {
       const s = fresh * 5;
       drawNova(c, o, pl.x + s, pl.y - s * 0.6, pl.facing, flip, { plates: { blue: true, black: false }, mark });
       drawNova(c, o, pl.x, pl.y, pl.facing, flip, { plates: { blue: false, black: true }, trap: false, mark });
-    } else drawNova(c, o, pl.x, pl.y, pl.facing, flip, { mark });
+    } else drawNova(c, o, pl.x, pl.y, pl.facing, flip, untouchable(sim, pl) ? { mark, flat: WHITE } : { mark });
     drawGravChargeCue(c, sim, pl.x, pl.y, flip, pl);
   };
   for (const peer of this.remotePeers) one(guestOf(sim, peer), peer.inBubble, peer.deaths + 1);
-  // With several, the tag at her hip counts her own copies.
-  for (const pl of sim.players) one(pl, !!pl.bubbleRespawn, mp ? pl.deaths + 1 : copyNumber(sim));
+  // The tag at her hip: which copy she is when she is alone, which player with others.
+  for (const pl of sim.players) one(pl, !!pl.bubbleRespawn, copyNumber(sim));
 }
 const DASH: Pose = { ...STAND, gx: 1, gy: 0, open: 0.8, headX: 9, headY: -11, hbx: -22, hby: 5, hfx: 2, hfy: 13, f1x: -20, f1y: 14, f2x: -12, f2y: 19 };
 
@@ -358,7 +373,9 @@ function drawNewCopy(c: Ctx, sim: GameSimulation, w: number, h: number): void {
   c.fillRect(-8, 0, w + 16, h);
   c.fillStyle = k.stock;
   c.fillRect(24, 24, w - 48, h - 48);
-  const text = String(copyNumber(sim));
+  // With several, it is the number of the one who fell, in her ink: nobody else would know what a copy is.
+  const mark = markOf(fallenOf(sim.players, cr.phase === 'burst' ? cr.deathX : cr.targetX, cr.phase === 'burst' ? cr.deathY : cr.targetY));
+  const text = mark?.n ?? String(copyNumber(sim));
   c.font = typeFont(100, 0);
   const natural = c.measureText(text).width;
   const size = Math.min(((h - 48) * 0.78) / 75, ((w - 48) * 0.86) / natural) * 100;
@@ -368,7 +385,7 @@ function drawNewCopy(c: Ctx, sim: GameSimulation, w: number, h: number): void {
   const y = h / 2 + size * 0.375;
   c.fillStyle = k.a;
   c.fillText(text, w / 2 + size * 0.028, y - size * 0.022);
-  c.fillStyle = BLUE;
+  c.fillStyle = mark?.ink ?? BLUE;
   c.fillText(text, w / 2, y);
   c.restore();
 }

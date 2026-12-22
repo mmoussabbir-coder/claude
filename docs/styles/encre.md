@@ -83,3 +83,7 @@ chapter's one motif placed automatically: each still needs an eye, and notes of 
 
 Code: `src/game/renderer/look/` (canvas), `src/components/ink.tsx` and `src/ink.css` (interface). The former renderer is kept, uncalled,
 as `renderFormer` in `src/game/renderer.ts`.
+
+## Powers and devices
+
+Magnet, slow time, anchors, plates, waves, hurt: `src/game/renderer/encre/powers.ts`. The list shared by the three printed looks, and when each is drawn, is in `src/game/renderer/powers.ts`.
