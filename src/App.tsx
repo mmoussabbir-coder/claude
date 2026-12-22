@@ -15,6 +15,8 @@ import {
   pollAllBrowserGamepads,
   pollBrowserGamepad,
   resolveKeyboardAction,
+  shoulderLabel,
+  faceButtonLabel,
   resolveSplitKeyboardAction,
   rumbleForHaptics,
   saveKeyboardLayout,
@@ -1130,6 +1132,8 @@ export default function App() {
         rendererRef.current!.setRemotePeers([]);
       }
 
+      const padNow = padInfoRef.current;
+      rendererRef.current!.grappleKey = !padNow ? 'C' : padNow.scheme === 'precision' ? shoulderLabel(padNow.family, 'rb') : faceButtonLabel(padNow.family, 'right');
       rendererRef.current!.renderSimulation(ctx, sim, viewW, viewH, pipelineRef.current);
 
       // Audio: recorded-music cue (campaign and title), intensity layer while moving, world ambience.

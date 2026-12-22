@@ -93,6 +93,7 @@ Ordre proposé pour les prochains chapitres :
 | 9 — Labo Cryo | gel (eau, laser) | Piston cryo | glace, turbines, gravité |
 | 10 — La Cathédrale | Portails (canaux) | Verre, mémoire cinétique | cristal de gravité, pics |
 | 11 — L'Observatoire | Étoile (bloc nouveau) | Étoile mourante | sélecteurs, portails, rêve, rythme, Tesla, mémoire, gravité |
+| 12 — Les Amarres | Grappin : crochet et balancier | Rail (chariot) | mur électrique, plateformes traversables, fissures, sélecteurs, portails, rêve, rythme, étoile mourante, gravité |
 
 ## 6. Fiche du chapitre 7 — La Centrale (difficulté 6/10)
 
@@ -188,3 +189,23 @@ Les chapitres 1, 4, 5, 6, 7 et 8 sont passés à 15 salles (24 salles ajoutées,
 de la salle dont elles prolongent l'idée). Leurs numéros suivent ceux d'avant : l'ordre de jeu est celui de la
 liste, pas celui des numéros. Les salles ajoutées aux chapitres 1 et 4 ont aussi un trajet enregistré
 (`scripts/solve-rooms.ts fall` et `zero`).
+
+## 11. Fiche du chapitre 12 — Les Amarres (visée : 8,5/10)
+
+Zone 10. Principale : **le grappin** (`src/game/simulation/grapple.ts`). L'ancre existait dans l'éditeur, mais la
+campagne ne s'en servait pas, et elle ne savait que tirer. Un seul bouton (C, ou RB à la manette), deux ancres :
+
+- **Le crochet** (jaune, rotation 0) tire Nova jusqu'à lui, puis la **lance dans l'axe de la corde**. L'endroit d'où
+  elle tire décide où elle part : à plat, loin ; d'en dessous, vers le haut ; d'au-dessus, vers le bas. SAUT
+  pendant la traction lâche tout de suite, dans le même axe.
+- **Le balancier** (bleu, rotation 1) la garde au bout de la corde. La corde garde la **longueur** du départ. Gauche et
+  droite poussent, SAUT lâche dans le sens de la flèche. Assez vite, il casse les murs fissurés.
+
+Pour les deux : tirer rend le dash, un dash lâche la corde, un mur entre Nova et l'ancre empêche de tirer (ou coupe la
+corde), et une ancre ne sert **qu'une fois par vol**. Avec `moveDist`, l'ancre roule sur un rail (aller-retour en 4 s).
+
+**Construire avec.** Portée : 4,5 blocs. Un crochet tiré à plat fait retomber Nova environ 4 blocs après l'ancre, à la
+même hauteur ; tiré à la verticale, il la monte de 2,7 blocs au-dessus de l'ancre. Un balancier lâché en montant la
+porte 5 à 8 blocs après l'ancre. Chaque salle est vérifiée deux fois : faisable, et infaisable sans ses ancres.
+
+L'idée de chaque salle est écrite en tête de `src/game/worlds/mooringsWorld.ts`. Le jeu finit maintenant là.

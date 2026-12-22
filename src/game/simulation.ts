@@ -62,6 +62,8 @@ import * as tubesMethods from './simulation/tubes';
 import * as worldMechanicsMethods from './simulation/worldMechanics';
 import * as orbitMethods from './simulation/orbit';
 import type { OrbitState } from './simulation/orbit';
+import * as grappleMethods from './simulation/grapple';
+import type { GrappleState } from './simulation/grapple';
 import * as collisionMethods from './simulation/collision';
 import * as enemiesMethods from './simulation/enemies';
 import * as precisionMethods from './simulation/precision';
@@ -279,6 +281,12 @@ export interface GrappleNodeEntity {
   y: number;
   activeFlash: number;
   phase: number;
+  /** 0 = hook, 1 = swing anchor; +2 = starts from the other end of its rail (simulation/grapple.ts). */
+  rotation: Rotation;
+  /** On a rail: centre, half its length in pixels (0 = fixed), and speed. */
+  baseX: number;
+  amp: number;
+  speed: number;
 }
 
 export interface GlassBlock {
@@ -456,7 +464,12 @@ export interface PlayerState {
   glueJump: boolean;
   /** Last stood on Mag-Grip (kept in the air, for a jump right off its edge). */
   glueGround: boolean;
-  grappleActive: { nodeId: string; x: number; y: number; timer: number; dirX: number; dirY: number } | null;
+  grappleActive: GrappleState | null;
+  /** Anchors used since she last stood on the ground, and seconds C pressed too early is still remembered. */
+  grappleSpent: string[];
+  grappleBuf: number;
+  /** X was held at the last step (X fires the grapple once per press). */
+  grappleKeyHeld: boolean;
   chronoAnchor: ChronoAnchorState | null;
   kineticWave: KineticWaveState | null;
   /** Circling a star; orbitCd and lastStar: the one she has just left does not catch her at once. */
@@ -1212,10 +1225,10 @@ export class GameSimulation {
   public dashCrystals: DashCrystalEntity[] = [];
   public zipTracks: ZipTrackEntity[] = [];
   public grappleNodes: GrappleNodeEntity[] = [];
-  public get grappleActive(): { nodeId: string; x: number; y: number; timer: number; dirX: number; dirY: number } | null {
+  public get grappleActive(): GrappleState | null {
     return this.player.grappleActive;
   }
-  public set grappleActive(v: { nodeId: string; x: number; y: number; timer: number; dirX: number; dirY: number } | null) {
+  public set grappleActive(v: GrappleState | null) {
     this.player.grappleActive = v;
   }
   public beatPhaseOn = true;
@@ -1657,6 +1670,7 @@ export class GameSimulation {
               pl.portalCd = 0;
               pl.kineticWave = null;
               this.resetStars(pl);
+              this.resetGrapple(pl);
             }
             if (cr.restoreFullHp) {
               pl.hp = pl.maxHp;
@@ -2308,6 +2322,8 @@ export class GameSimulation {
       }
     } else if (this.stepOrbit(p, playerDt)) {
       // Circling a star, or just let go: orbit.ts set her speed.
+    } else if (this.stepGrapple(p, playerDt, ix)) {
+      // On the rope, or just thrown: grapple.ts set her speed.
     } else if (this.grappleActive) {
       const g = this.grappleActive;
       g.timer -= dt;
@@ -2741,6 +2757,7 @@ export class GameSimulation {
       this.tryPortalTeleport(p, true);
     }
     this.settleOrbit(p, hitInfo.bounceLaunchX !== 0 || hitInfo.bounceLaunchY !== 0);
+    this.settleGrapple(p, hitInfo.bounceLaunchX !== 0 || hitInfo.bounceLaunchY !== 0);
     this.tryStarCatch(p, playerDt);
 
     // Wall-Slide & Wall-Coyote detection (climbable solid walls excluding ELECTRO_WALL / hazards)
@@ -4428,8 +4445,9 @@ export interface GameSimulation
     MethodsOf<typeof tubesMethods>,
     MethodsOf<typeof worldMechanicsMethods>,
     MethodsOf<typeof orbitMethods>,
+    MethodsOf<typeof grappleMethods>,
     MethodsOf<typeof collisionMethods>,
     MethodsOf<typeof enemiesMethods>,
     MethodsOf<typeof precisionMethods>,
     MethodsOf<typeof multiplayerMethods> {}
-attachMethods(GameSimulation, [levelLoadingMethods, effectsMethods, playerActionsMethods, hackMethods, tubesMethods, worldMechanicsMethods, orbitMethods, collisionMethods, enemiesMethods, precisionMethods, multiplayerMethods]);
+attachMethods(GameSimulation, [levelLoadingMethods, effectsMethods, playerActionsMethods, hackMethods, tubesMethods, worldMechanicsMethods, orbitMethods, grappleMethods, collisionMethods, enemiesMethods, precisionMethods, multiplayerMethods]);

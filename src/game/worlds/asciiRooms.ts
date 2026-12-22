@@ -1,6 +1,7 @@
 // ASCII room format used by the Protocol campaign.
 // A room is a list of equal-length strings; each character is a tile (TILE_LEGEND), an entity on an
-// empty cell (ENTITY_LEGEND), a Tesla wire (WIRE_LEGEND), or a digit 1–9 naming an ability pickup declared in`n// `abilities`.
+// empty cell (ENTITY_LEGEND), a Tesla wire (WIRE_LEGEND), or a digit 1–9 naming an ability pickup declared in
+// `abilities`.
 
 import { createEmptyLevel } from '../levelSchema';
 import {
@@ -103,6 +104,7 @@ export const TILE_LEGEND: Record<string, { t: TileType; rot?: number }> = {
   '`': { t: TileType.E_GATE, rot: 1 },
   '_': { t: TileType.BRIDGE },
   $: { t: TileType.TESLA_NODE },
+  e: { t: TileType.ELECTRO_WALL },
 };
 
 /**
@@ -122,7 +124,11 @@ export const ENTITY_LEGEND: Record<string, { kind: EntityKind; rotation?: 0 | 1 
   E: { kind: 'exit' },
   '*': { kind: 'dash_crystal' },
   '&': { kind: 'gravity_crystal' },
+  // The hook, the swing anchor, and the same two on a rail (3 cells each way; `extra` for other rails).
   '+': { kind: 'grapple_node' },
+  g: { kind: 'grapple_node', rotation: 1 },
+  r: { kind: 'grapple_node', rotation: 0 },
+  n: { kind: 'grapple_node', rotation: 1 },
   s: { kind: 'sentinel' },
   d: { kind: 'drone' },
   t: { kind: 'turret', rotation: 0 },
@@ -209,6 +215,7 @@ export function compileAsciiRoom(room: AsciiRoom, zone: ZoneId): WorldRoom {
           placed.moveDist = 3;
           placed.moveSpeed = 1.6;
         }
+        if (ch === 'r' || ch === 'n') placed.moveDist = 3;
         level.entities.push(placed);
       } else if (/[1-9]/.test(ch)) {
         const ability = room.abilities?.[Number(ch) as 1];

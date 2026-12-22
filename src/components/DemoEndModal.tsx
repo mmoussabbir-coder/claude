@@ -77,7 +77,13 @@ export const DemoEndModal: React.FC<DemoEndModalProps> = ({
           </dl>
         </div>
 
-        <h2 className="mt-5 pt-4 border-t border-[#24315e] font-display text-lg font-bold text-white">{t('demo.next')}</h2>
+        <div className="mt-5 pt-4 border-t border-[#24315e] flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+          <h2 className="font-display text-lg font-bold text-white">{t('demo.next')}</h2>
+          <p className="flex items-baseline gap-2 text-sm text-[#c4d4f7]">
+            <span className="font-display text-3xl font-bold leading-none text-[#8affc8]">+{moreRooms}</span>
+            {t('demo.nextCount', { chapters: FULL_GAME_CHAPTERS.length })}
+          </p>
+        </div>
 
         <ul className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-3">
           {FULL_GAME_CHAPTERS.map((c) => (
@@ -99,10 +105,6 @@ export const DemoEndModal: React.FC<DemoEndModalProps> = ({
               </div>
             </li>
           ))}
-          <li className="flex flex-col justify-center px-4 py-3">
-            <span className="font-display text-5xl font-bold leading-none text-[#8affc8]">+{moreRooms}</span>
-            <span className="mt-2 text-sm text-[#c4d4f7] leading-snug">{t('demo.nextCount', { chapters: FULL_GAME_CHAPTERS.length })}</span>
-          </li>
         </ul>
 
         <div className="mt-5 flex flex-wrap items-center gap-3">

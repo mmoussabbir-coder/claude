@@ -1,6 +1,7 @@
 // Lighting passes: light collection, lightmap, bloom, emissive, shadows, foreground.
 // Methods of GravityRenderer, attached to its prototype in ../renderer.ts.
 
+import { anchorColor } from './grapple';
 import { ABILITY_LABELS, GameSimulation } from '../simulation';
 import { PORTAL_CHANNELS, readPortal } from '../portals';
 import { Rotation, TILE_SIZE, TileType, WireType, ZONES, ZoneTheme } from '../types';
@@ -437,7 +438,7 @@ export function collectSimLights(this: GravityRenderer,
   }
   for (const gn of sim.grappleNodes) {
     if (gn.x < vx0 || gn.x > vx1 || gn.y < vy0 || gn.y > vy1) continue;
-    this.pushLight(gn.x, gn.y, 135, '#ffd166', 0.48);
+    this.pushLight(gn.x, gn.y, 150, sim.level.precision ? anchorColor((gn.rotation & 1) === 1) : '#ffd166', 0.5);
   }
 
   for (const e of sim.enemies) {

@@ -116,6 +116,8 @@ export function computeRoomPreviewSignature(level: LevelData): string {
 export class GravityRenderer {
   /** Enemy calls and hums for the world ambience (needs the camera, so it lives here). */
   readonly audioFrames = new AudioFrameCollector();
+  /** What the key cap on the anchor in reach says (App sets it: C, or the controller's button). */
+  grappleKey = 'C';
   zoneBuilt: ZoneId | null = null;
   zoneBackdrops = new Map<ZoneId, { far: HTMLCanvasElement; mid: HTMLCanvasElement; near: HTMLCanvasElement }>();
   farCanvas = document.createElement('canvas');

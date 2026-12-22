@@ -1,6 +1,7 @@
 // Entity drawing: player robot, enemies, crates, plates, platforms, pickups, checkpoints, doors.
 // Methods of GravityRenderer, attached to its prototype in ../renderer.ts.
 
+import { drawAnchor, drawAnchorRail } from './grapple';
 import { ABILITY_LABELS, EnemyEntity, GameSimulation, PlayerState } from '../simulation';
 import { drawAlarmA10, drawBlinkerB07, drawCoilW15, drawCutterC13, drawDroneD02, drawJumperJ04, drawLensL14, drawMagnetM11, drawMantaH12, drawParasiteP06, drawSentinelPrimeBoss, drawSentinelS04, drawShieldSH05, drawTurretT03 } from '../enemyRenderer';
 import { drawHorizonZ22, drawLatticeF21, drawTetherX16 } from '../enemyRendererNew';
@@ -2192,7 +2193,11 @@ export function drawStaticEntitiesRange(this: GravityRenderer,
     } else if (e.kind === 'dash_crystal' || e.kind === 'gravity_crystal') {
       this.drawDashCrystalVisual(ctx, cx, cy, true, 1, timeSec, e.kind === 'gravity_crystal' ? 'gravity' : 'dash');
     } else if (e.kind === 'grapple_node') {
-      this.drawGrappleNodeVisual(ctx, cx, cy, timeSec, false, false);
+      if (level.precision) {
+        const amp = Number(e.moveDist ?? 0) * TILE_SIZE;
+        drawAnchorRail(ctx, cx, cy, amp, (rot & 1) === 1);
+        drawAnchor(ctx, cx, cy, (rot & 1) === 1, 'ready', timeSec, amp > 0);
+      } else this.drawGrappleNodeVisual(ctx, cx, cy, timeSec, false, false);
     } else if (e.kind === 'zip_track') {
       const distPx = clamp(Number(e.moveDist ?? 5), 1, 14) * TILE_SIZE;
       const dx = rot === 0 ? distPx : rot === 2 ? -distPx : 0;

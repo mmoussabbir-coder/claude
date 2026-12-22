@@ -12,6 +12,8 @@ import { portalGroupKey } from '../portals';
 import type { GravityRenderer } from '../renderer';
 import { clamp } from './helpers';
 import { drawFxEventsWorld } from './precisionOverlays';
+import { drawAim, drawAnchor, drawAnchorCable, drawAnchorRail, drawRope } from './grapple';
+import { isSwingAnchor } from '../simulation/grapple';
 import { tileReach } from '../reach';
 import { windStreamCells } from './precisionFx';
 import { drawPlayerAura, drawWorldAmbientLightning } from './atmosphere';
@@ -612,7 +614,27 @@ export function drawWorldPass3(this: GravityRenderer,
     this.drawDashCrystalVisual(c, dc.x, dc.y, dc.active, prog, sim.worldTime, dc.kind ?? 'dash');
   }
   this.drawPrecisionScenery(c, sim, vx0, vx1, vy0, vy1);
-  for (const gn of sim.grappleNodes) {
+  if (sim.level.precision) {
+    const p = sim.player;
+    const aimed = p.grappleActive || sim.celesteRespawn || p.orbit ? null : sim.grappleTarget(p);
+    const visible = sim.grappleNodes.filter((gn) => gn.baseX + gn.amp > vx0 && gn.baseX - gn.amp < vx1 && gn.y > vy0 && gn.y < vy1);
+    for (const gn of visible) {
+      // Hung from the first wall above (a rail: by both ends).
+      for (const x of gn.amp > 0 ? [gn.baseX - gn.amp, gn.baseX + gn.amp] : [gn.x]) {
+        const col = Math.floor(x / TILE_SIZE);
+        let row = Math.floor(gn.y / TILE_SIZE) - 1;
+        while (row > 0 && sim.tiles[row]?.[col] === TileType.AIR) row--;
+        if (sim.tiles[row]?.[col] === TileType.SOLID) drawAnchorCable(c, x, gn.y, (row + 1) * TILE_SIZE);
+      }
+      drawAnchorRail(c, gn.baseX, gn.y, gn.amp, isSwingAnchor(gn));
+    }
+    if (aimed) drawAim(c, p, aimed, isSwingAnchor(aimed), sim.worldTime, this.grappleKey);
+    for (const gn of visible) {
+      const held = sim.players.some((pl) => pl.grappleActive?.nodeId === gn.id);
+      const look = held ? 'held' : p.grappleSpent.includes(gn.id) ? 'spent' : aimed === gn ? 'aimed' : 'ready';
+      drawAnchor(c, gn.x, gn.y, isSwingAnchor(gn), look, sim.worldTime, gn.amp > 0);
+    }
+  } else for (const gn of sim.grappleNodes) {
     if (gn.x < vx0 || gn.x > vx1 || gn.y < vy0 || gn.y > vy1) continue;
     const isAct = sim.players.some((pl) => pl.grappleActive?.nodeId === gn.id);
     const inRange = sim.players.some((pl) => !pl.bubbleRespawn && Math.hypot(pl.x - gn.x, pl.y - gn.y) <= 290);
@@ -1183,7 +1205,8 @@ export function drawWorldPass3(this: GravityRenderer,
       c.restore();
     }
     // Live Grapple Magnetic Tether Beam
-    if (p.grappleActive) {
+    if (p.grappleActive && sim.level.precision) drawRope(c, p, p.grappleActive);
+    else if (p.grappleActive) {
       const gx = p.grappleActive.x;
       const gy = p.grappleActive.y;
       c.save();

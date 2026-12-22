@@ -27,6 +27,8 @@ export interface SolverMove {
   holdFrames?: number;
   /** Press Cryo Freeze [E] at the start of the move. */
   freeze?: boolean;
+  /** Press the grapple [C] at the start of the move. */
+  grab?: boolean;
 }
 
 export interface SolveResult {
@@ -161,6 +163,18 @@ function orbitMoves(canFlip: boolean): SolverMove[] {
   return list;
 }
 
+/** On a rope: push the swing or wait, let go by jumping, or by a dash. */
+function ropeMoves(canFlip: boolean, swing: boolean): SolverMove[] {
+  const rest = { dy: 0, jump: 'none', dash: false, flip: false } as const;
+  const list: SolverMove[] = swing ? [{ ...rest, dx: 0, frames: 4 }, { ...rest, dx: 1, frames: 5 }, { ...rest, dx: -1, frames: 5 }, { ...rest, dx: 1, frames: 16 }, { ...rest, dx: -1, frames: 16 }] : [{ ...rest, dx: 0, frames: 3 }, { ...rest, dx: 1, frames: 12 }];
+  for (const dx of [1, 0, -1] as const) {
+    list.push({ ...rest, dx, jump: 'press', frames: 8 });
+    for (const dy of [-1, 0, 1] as const) if (dx || dy) list.push({ ...rest, dx, dy, dash: true, frames: 11 });
+  }
+  if (canFlip) list.push({ ...rest, dx: 0, flip: true, frames: 4 });
+  return list;
+}
+
 function applyMove(sim: GameSimulation, move: SolverMove, frameRef: { f: number }): boolean {
   const deaths = sim.deaths;
   const input: InputState = {
@@ -181,6 +195,7 @@ function applyMove(sim: GameSimulation, move: SolverMove, frameRef: { f: number 
       if (move.dash) sim.triggerDash({ ...input, dashHeld: true });
       if (move.flip) sim.triggerFlip();
       if (move.freeze) sim.triggerFreeze();
+      if (move.grab) sim.triggerInteract();
     }
     sim.step(1 / 60, input);
     if (sim.deaths !== deaths || sim.celesteRespawn) return false;
@@ -263,6 +278,8 @@ function stateKey(sim: GameSimulation, timePhase: boolean, coarse = false): stri
     // Portals still recharging, the movement in memory, and broken glass.
     p.portalCd > 0 ? Object.entries(p.portalBusy ?? {}).filter(([, t]) => t > sim.worldTime).map(([k, t]) => `${k}${Math.ceil((t - sim.worldTime) * 4)}`).sort().join('/') : '',
     p.orbit ? `o${p.orbit.spin}${Math.round(p.orbit.speed / 60)}.${Math.floor(p.orbit.time * 1.5)}` : p.orbitCd > 0 ? 'oc' : '',
+    p.grappleActive ? `g${p.grappleActive.nodeId}${p.grappleActive.swing ? Math.round(p.grappleActive.swing.speed / 70) : ''}` : '',
+    p.grappleSpent.length ? p.grappleSpent.join('/') : '',
     sim.starDark.size ? [...sim.starDark].filter(([, t]) => t > sim.worldTime).map(([k, t]) => `${k}:${Math.ceil(t - sim.worldTime)}`).join('/') : '',
     p.kineticWave ? `k${Math.round(p.kineticWave.vx / 50)}.${Math.round(p.kineticWave.vy / 50)}.${Math.ceil(p.kineticWave.timer * 2)}` : '',
     // Only the glass within reach: every pattern of panes broken far behind her would be a new state.
@@ -301,6 +318,8 @@ export class DistanceFields {
     const tesla = level.tiles.some((row) => row.some((t) => t === TileType.TESLA_NODE));
     const stars: [number, number][] = [];
     level.tiles.forEach((row, r) => row.forEach((t, c) => t === TileType.STAR && stars.push([c, r])));
+    // Anchors too: the rope reaches 4.5 cells, and throws a little further.
+    for (const e of level.entities) if (e.kind === 'grapple_node') for (let k = -Math.ceil(e.moveDist ?? 0); k <= Math.ceil(e.moveDist ?? 0); k++) if (e.col + k >= 0 && e.col + k < level.cols) stars.push([e.col + k, e.row]);
     this.upCost = tesla || stars.length ? 5 : 1;
     // Portals: from a cell beside an exit portal, the way back leads to the portals that send there.
     const net = levelPortalNetwork(level);
@@ -476,7 +495,7 @@ export function solveRoom(room: WorldRoom, opts: SolveOptions): SolveResult {
   const maxNodes = opts.maxNodes ?? 60000;
   const level = room.level;
   const goalX = (level.cols - 0.7) * TILE_SIZE;
-  const timePhase = level.tiles.some((row) => row.some((t) => t === 27 || t === 28)) || level.entities.some((e) => /plat_|turret|drone|pendulum/.test(e.kind));
+  const timePhase = level.tiles.some((row) => row.some((t) => t === 27 || t === 28)) || level.entities.some((e) => /plat_|turret|drone|pendulum/.test(e.kind) || (e.kind === 'grapple_node' && !!e.moveDist));
   const realRandom = Math.random;
   Math.random = deterministicRandom;
   try {
@@ -484,6 +503,9 @@ export function solveRoom(room: WorldRoom, opts: SolveOptions): SolveResult {
     const hasTesla = level.tiles.some((row) => row.some((t) => t === TileType.TESLA_NODE));
     const moves = movesFor(frames, !!opts.abilities.gravityFlip, hasTesla, !!opts.abilities.freeze);
     const onStar = orbitMoves(!!opts.abilities.gravityFlip);
+    const onHook = ropeMoves(!!opts.abilities.gravityFlip, false);
+    const onSwing = ropeMoves(!!opts.abilities.gravityFlip, true);
+    const grabs = ([1, 0, -1] as const).map((dx): SolverMove => ({ dx, dy: 0, jump: 'none', dash: false, flip: false, frames: 5, grab: true }));
     interface Node { sim: GameSimulation; path: SolverMove[]; frame: number; score: number }
     const open: Node[] = [];
     const push = (n: Node) => {
@@ -537,7 +559,9 @@ export function solveRoom(room: WorldRoom, opts: SolveOptions): SolveResult {
       (sim.player.gravCharge + path.filter((m) => m.flip).length) * 6 -
       (sim.teslaSurf ? 12 : sim.teslaExitCd > 0 ? 8 : 0) -
       // A movement held in memory is worth a detour: it is what the next memory block plays back.
-      (sim.player.kineticWave ? 6 : 0);
+      (sim.player.kineticWave ? 6 : 0) -
+      // On a rope, the way on is often to swing back first.
+      (sim.player.grappleActive ? 6 : 0);
     const seen = new Set<string>([stateKey(start, timePhase, opts.coarse)]);
     push({ sim: start, path: [], frame: 0, score: score(start, []) });
     let explored = 0;
@@ -546,7 +570,9 @@ export function solveRoom(room: WorldRoom, opts: SolveOptions): SolveResult {
     while (open.length && explored < maxNodes) {
       const node = pop();
       explored++;
-      for (const move of node.sim.player.orbit ? onStar : moves) {
+      const pl = node.sim.player;
+      const choice = pl.orbit ? onStar : pl.grappleActive ? (pl.grappleActive.swing ? onSwing : onHook) : node.sim.grappleTarget(pl) ? [...moves, ...grabs] : moves;
+      for (const move of choice) {
         const p = node.sim.player;
         if (move.dash && (p.airDashUsed || p.dashCd > 0) && !p.grounded) continue;
         if (move.flip && p.gravCharge < 1) continue;
@@ -592,6 +618,8 @@ export interface SolutionTrace {
   teslaRides: number;
   /** Frames standing on Mag-Grip. */
   glueFrames: number;
+  /** Times the grapple caught an anchor. */
+  ropes: number;
   /** Cracked-wall cells broken along the path. */
   cracks: number;
   /** Frame of the first selector toggle, and of the first cracked cell broken (-1: never). */
@@ -613,7 +641,7 @@ export function traceSolution(room: WorldRoom, opts: SolveOptions, moves: Solver
   Math.random = deterministicRandom;
   try {
     const sim = makeRoomSim(room, opts);
-    const trace: SolutionTrace = { reached: false, switchToggles: 0, beltFrames: 0, platformFrames: 0, dashes: 0, flips: 0, crystals: 0, springs: 0, dreams: 0, arrows: 0, teslaRides: 0, glueFrames: 0, cracks: 0, firstSwitchFrame: -1, firstCrackFrame: -1 };
+    const trace: SolutionTrace = { reached: false, switchToggles: 0, beltFrames: 0, platformFrames: 0, dashes: 0, flips: 0, crystals: 0, springs: 0, dreams: 0, arrows: 0, teslaRides: 0, glueFrames: 0, ropes: 0, cracks: 0, firstSwitchFrame: -1, firstCrackFrame: -1 };
     let f = 0;
     for (const move of moves) {
       const input: InputState = { ...IDLE, left: move.dx < 0, right: move.dx > 0, up: move.dy < 0, down: move.dy > 0 };
@@ -623,12 +651,13 @@ export function traceSolution(room: WorldRoom, opts: SolveOptions, moves: Solver
         rngCall = 0;
         input.jumpHeld = i < holdFrames;
         const p = sim.player;
-        const before = { sw: sim.switchBlockOn, cracks: sim.brokenCrackCells.size, grav: p.gravDir, dash: p.dashTimer, vy: p.vy, dream: p.inDreamBlock, bumperCd: p.bumperCd, tesla: !!sim.teslaSurf, crystals: sim.dashCrystals.filter((d) => d.active).length };
+        const before = { sw: sim.switchBlockOn, cracks: sim.brokenCrackCells.size, grav: p.gravDir, dash: p.dashTimer, vy: p.vy, dream: p.inDreamBlock, bumperCd: p.bumperCd, tesla: !!sim.teslaSurf, rope: p.grappleActive?.nodeId ?? '', crystals: sim.dashCrystals.filter((d) => d.active).length };
         if (i === 0) {
           if (move.jump === 'press') sim.triggerJump(input);
           if (move.dash) sim.triggerDash({ ...input, dashHeld: true });
           if (move.flip) sim.triggerFlip();
           if (move.freeze) sim.triggerFreeze();
+          if (move.grab) sim.triggerInteract();
         }
         sim.step(1 / 60, input);
         if (sim.switchBlockOn !== before.sw) {
@@ -646,6 +675,7 @@ export function traceSolution(room: WorldRoom, opts: SolveOptions, moves: Solver
         if (!before.dream && p.inDreamBlock) trace.dreams++;
         if (before.bumperCd <= 0 && p.bumperCd > 0) trace.arrows++;
         if (!before.tesla && sim.teslaSurf) trace.teslaRides++;
+        if (p.grappleActive && p.grappleActive.nodeId !== before.rope) trace.ropes++;
         if (p.grounded && p.onSurface === 'sticky') trace.glueFrames++;
         if (p.grounded && p.underfootMaterial === 'conveyor') trace.beltFrames++;
         if (p.grounded && p.underfootMaterial === 'hover') trace.platformFrames++;

@@ -26,6 +26,7 @@ import { CH8_ROOMS } from '../src/game/worlds/archivesRooms';
 import { CH9_ROOMS } from '../src/game/worlds/cryoLabWorld';
 import { CH10_ROOMS } from '../src/game/worlds/glassCathedralWorld';
 import { CH11_ROOMS } from '../src/game/worlds/observatoryWorld';
+import { CH12_ROOMS } from '../src/game/worlds/mooringsWorld';
 import { CH1_ROOMS, CH4_ROOMS } from '../src/game/worlds/protocolRooms';
 import type { ChainedRoom } from '../src/game/worlds/asciiRooms';
 import { compileWorldToContinuousPlayfield } from '../src/game/worldSchema';
@@ -44,6 +45,7 @@ const CHAPTERS: Record<string, { rooms: ChainedRoom[]; file: string; freeze?: bo
   cryo: { rooms: CH9_ROOMS, file: 'cryoChapterSolutions.json', freeze: true, lowExit: true },
   cathedral: { rooms: CH10_ROOMS, file: 'cathedralSolutions.json', coarse: true, lowExit: true },
   observatory: { rooms: CH11_ROOMS, file: 'observatorySolutions.json', coarse: true, lowExit: true },
+  moorings: { rooms: CH12_ROOMS, file: 'mooringsSolutions.json', coarse: true, lowExit: true },
 };
 
 const args = process.argv.slice(2);
@@ -82,7 +84,7 @@ for (const def of chapter.rooms) {
     coarse: (chapter.coarse || args.includes('--coarse')) && !args.includes('--fine'),
     worldCol0: region.localCol0,
     worldRow0: region.localRow0,
-    // Chapters 9 to 11 give the lowest open row of an exit, the other chapters the highest.
+    // Chapters 9 to 12 give the lowest open row of an exit, the other chapters the highest.
     exitRow: room.level.entities.some((e) => e.kind === 'exit') ? undefined : chapter.lowExit ? def.exit : def.exit + 1,
   };
   if (toleranceOnly) {

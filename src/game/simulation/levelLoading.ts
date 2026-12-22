@@ -8,6 +8,7 @@ import type { GameSimulation, PlayerState, Checkpoint, WorldLoadOptions } from '
 import { MAX_PARTICLES } from '../simulation';
 import { clamp } from './helpers';
 import { tileReach } from '../reach';
+import { ANCHOR_RAIL_SPEED } from './grapple';
 
 export function createInitialPlayer(this: GameSimulation, playerIndex = 0, colorHex = '#8affc8'): PlayerState {
   return {
@@ -119,6 +120,9 @@ export function createInitialPlayer(this: GameSimulation, playerIndex = 0, color
     glueJump: false,
     glueGround: false,
     grappleActive: null,
+    grappleSpent: [],
+    grappleBuf: 0,
+    grappleKeyHeld: false,
     chronoAnchor: null,
     kineticWave: null,
     orbit: null,
@@ -611,6 +615,10 @@ export function loadLevel(this: GameSimulation, level: LevelData, fullReset = tr
           y: cy,
           activeFlash: 0,
           phase: e.col * 0.7 + e.row * 0.5,
+          rotation: ((e.rotation ?? 0) & 3) as Rotation,
+          baseX: cx,
+          amp: clamp(Number(e.moveDist ?? 0), 0, 12) * TILE_SIZE,
+          speed: clamp(Number(e.moveSpeed ?? ANCHOR_RAIL_SPEED), 0.1, 6),
         });
         break;
       case 'shard':
@@ -1577,6 +1585,7 @@ export function smartRespawn(this: GameSimulation): void {
       pl.chronoAnchor = null;
       pl.kineticWave = null;
       this.resetStars(pl);
+      this.resetGrapple(pl);
       pl.slingshotTimer = 0;
       pl.slingshotTargetId = null;
       pl.slingshotTrail = [];

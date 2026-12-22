@@ -398,7 +398,7 @@ export function triggerInteract(this: GameSimulation, playerIndex?: number): voi
   }
 
   // Priority 3: Snap to nearest Grapple Anchor within 290px
-  if (this.hackedEnemyId === null && this.tryGrappleSnap()) {
+  if (this.hackedEnemyId === null && (this.level.precision ? this.triggerGrapple(this.player) : this.tryGrappleSnap())) {
     return;
   }
 

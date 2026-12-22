@@ -15,7 +15,7 @@ export const STEAM_PAGE_URL = '';
 
 /** The chapters only the full game has, shown at the end of the demo. demo.test.ts checks them against the campaign. */
 export const FULL_GAME_CHAPTERS: ReadonlyArray<{
-  index: 5 | 6 | 7 | 8 | 9 | 10 | 11;
+  index: 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
   zone: ZoneId;
   title: readonly [string, string];
   rooms: number;
@@ -27,4 +27,5 @@ export const FULL_GAME_CHAPTERS: ReadonlyArray<{
   { index: 9, zone: 2, title: ['Labo Cryo', 'Cryo Lab'], rooms: 16 },
   { index: 10, zone: 8, title: ['La Cathédrale de Verre', 'The Glass Cathedral'], rooms: 16 },
   { index: 11, zone: 11, title: ['L’Observatoire', 'The Observatory'], rooms: 20 },
+  { index: 12, zone: 10, title: ['Les Amarres', 'The Moorings'], rooms: 20 },
 ];

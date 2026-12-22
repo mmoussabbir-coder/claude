@@ -459,6 +459,7 @@ export function runStepMulti(
             pl.portalCd = 0;
             pl.kineticWave = null;
             this.resetStars(pl);
+            this.resetGrapple(pl);
           }
           if (cr.restoreFullHp) {
             pl.hp = pl.maxHp;
@@ -1076,6 +1077,8 @@ export function runStepMulti(
         }
       } else if (this.stepOrbit(p, playerDt)) {
         // Circling a star, or just let go: orbit.ts set her speed.
+      } else if (this.stepGrapple(p, playerDt, ix)) {
+        // On the rope, or just thrown: grapple.ts set her speed.
       } else if (p.grappleActive) {
         const g = p.grappleActive;
         g.timer -= dt;
@@ -1414,6 +1417,7 @@ export function runStepMulti(
         this.tryPortalTeleport(p, true);
       }
       this.settleOrbit(p, hitInfo.bounceLaunchX !== 0 || hitInfo.bounceLaunchY !== 0);
+      this.settleGrapple(p, hitInfo.bounceLaunchX !== 0 || hitInfo.bounceLaunchY !== 0);
       this.tryStarCatch(p, playerDt);
 
       // Wall slide & wall coyote

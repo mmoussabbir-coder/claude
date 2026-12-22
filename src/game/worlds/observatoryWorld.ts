@@ -20,7 +20,7 @@
 //   17 the arc: thrown by the wire to the star, by the star to the ledge,
 //   18 echo of the sky: a memory block keeps the star's throw and plays it back,
 //   19 the alignment: star, dying star, dream, star, portal, dying star, in one crossing,
-//   20 dawn: the last trail of dying stars, and the end of the game.
+//   20 dawn: the last trail of dying stars, and the way out.
 // Checked with the real engine (scripts/solve-rooms.ts observatory); observatory.test.ts replays the paths and
 // checks that they fail without the stars.
 
@@ -580,7 +580,13 @@ const ROOMS: ChainedRoom[] = [
 
 /* ------------------------------------------------- chapter 11 of the game */
 
-export const CH11_ROOMS: ChainedRoom[] = ROOMS.map((room) => ({ ...room, id: room.id.replace(/^obs_/, 'pw_m') }));
+export const CH11_ROOMS: ChainedRoom[] = ROOMS.map((room, i) => {
+  const id = room.id.replace(/^obs_/, 'pw_m');
+  if (i < ROOMS.length - 1) return { ...room, id };
+  // The template ends here; in the game, the last room opens on Les Amarres.
+  const map = room.map.map((line, r) => (r >= room.exit - 2 && r <= room.exit ? `${line.slice(0, -1).replace('E', '.')}.` : line));
+  return { ...room, id, map };
+});
 
 export const CH11_LABEL = { fr: 'L’OBSERVATOIRE', en: 'THE OBSERVATORY' };
 
@@ -643,7 +649,7 @@ export const CH11_STORY: StoryDef[] = [
     beats: [
       { fx: 'shockwave', color: '#ffd9a0' },
       { say: 'perigee', text: ['Tu as traversé tout son ciel.', 'You crossed her whole sky.'], mood: 'corrupted' },
-      { card: ['FIN DU PROTOTYPE', 'END OF THE PROTOTYPE'], title: ['À SUIVRE', 'TO BE CONTINUED'], sub: ['Merci d’avoir joué.', 'Thank you for playing.'], zone: ZONE },
+      { say: 'nova', text: ['Il y a une porte derrière. Je sens de l’air.', 'There is a door behind it. I can feel air.'] },
     ] satisfies StoryBeatDef[],
   },
 ];

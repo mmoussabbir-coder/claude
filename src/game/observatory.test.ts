@@ -37,7 +37,7 @@ test('L’Observatoire: the template is a world of its own, valid, with one exit
   assert.equal(draftFromTemplate('observatory', 5000)!.rooms.length, 20);
 });
 
-test('Chapter 11 — L’Observatoire: after La Cathédrale, in zone 11, and the game ends there', () => {
+test('Chapter 11 — L’Observatoire: after La Cathédrale, in zone 11, and its last room opens on Les Amarres', () => {
   const rooms = game.rooms.filter((r) => r.level.id.startsWith('pw_m'));
   assert.deepEqual(rooms.map((r) => r.level.id), CH11_ROOMS.map((r) => r.id));
   const before = roomOf('pw_l16_examen');
@@ -46,11 +46,11 @@ test('Chapter 11 — L’Observatoire: after La Cathédrale, in zone 11, and the
     assert.ok(room.worldCol > before.worldCol);
     assert.ok(roomSpawnPoint(room.level).x < 3 * TILE_SIZE, `${room.level.id}: Nova comes in at the left opening`);
   }
-  const last = chaptersOf(game).at(-1)!;
+  const last = chaptersOf(game)[10];
   assert.deepEqual([last.index, last.firstRoomId], [11, 'pw_m1_premiere']);
   assert.equal(protocolRoomLabel('pw_m20_finale', 'fr')?.name, 'L’OBSERVATOIRE — L’Aube');
   assert.equal(protocolRoomLabel('pw_m20_finale', 'en')?.name, 'THE OBSERVATORY — Dawn');
-  assert.ok(game.cutscenes.some((c) => c.id === 'st_c11_finale'), 'the end card plays at the end of chapter 11');
+  assert.ok(!roomOf('pw_m20_finale').level.entities.some((e) => e.kind === 'exit'), 'the exit is at the end of chapter 12 now');
   assert.ok(!game.cutscenes.some((c) => c.id === 'st_c10_finale'), 'and no longer at the end of chapter 10');
 });
 

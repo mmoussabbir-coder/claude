@@ -947,8 +947,10 @@ export function updatePlayerPlatformingBlocks(
     this.hackedEnemyId === null &&
     input.magnetAttract
   ) {
-    this.tryGrappleSnap();
+    if (!this.level.precision) this.tryGrappleSnap();
+    else if (!p.grappleKeyHeld) this.triggerGrapple(p);
   }
+  p.grappleKeyHeld = !!input.magnetAttract;
 
   // 6. Dream Blocks (phase through while dashing -> exit boost + Dash & Double Jump reset!)
   const pCol = clamp(Math.floor(p.x / TILE_SIZE), 0, this.level.cols - 1);
@@ -1423,6 +1425,7 @@ export function pickNextTeslaCell(this: GameSimulation,
 }
 
 export function updatePlatforms(this: GameSimulation, dt: number): void {
+  this.moveAnchors();
   for (const mp of this.platforms) {
     mp.prevX = mp.x;
     mp.prevY = mp.y;

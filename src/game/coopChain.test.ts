@@ -74,11 +74,11 @@ function stepAll(sim: GameSimulation, inputs: InputState[], frames: number): voi
   }
 }
 
-test('campaign has 11 chapters and 184 rooms, from La Chute to L’Observatoire', () => {
+test('campaign has 12 chapters and 204 rooms, from La Chute to Les Amarres', () => {
   const world = createProtocolWorld();
   const chapters = chaptersOf(world);
-  assert.equal(chapters.length, 11);
-  assert.equal(world.rooms.length, 184);
+  assert.equal(chapters.length, 12);
+  assert.equal(world.rooms.length, 204);
   assert.equal(
     world.rooms.filter((r) => r.level.id.startsWith('pw_j')).length,
     15

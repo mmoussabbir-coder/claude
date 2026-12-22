@@ -462,7 +462,8 @@ export function evaluateGamepadSnapshot(
         jump: btnEdge('jump', justPressed(0)), // A / ✕
         dash: btnEdge('dash', justPressed(2) || justPressed(7)), // X / □, RT / R2
         flip: btnEdge('flip', justPressed(1) || justPressed(6)), // B / ○, LT / L2
-        interact: btnEdge('interact', justPressed(3)), // Y / △
+        interact: btnEdge('interact', justPressed(3) || justPressed(5)), // Y / △, RB / R1 (the grapple)
+        freeze: justPressed(4), // LB / L1
         respawn: btnEdge('respawn', justPressed(10)), // L3
         map: btnEdge('map', justPressed(8)), // View / Select / Share
         pause: btnEdge('pause', justPressed(9)), // Menu / Start / Options

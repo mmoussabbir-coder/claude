@@ -1,7 +1,8 @@
 // Gravity Protocol — the campaign world of the Windows demo (chapters 1–4, precision rules)
-// Chapters 5 (La Fonderie), 6 (L’Abîme), 7 (La Centrale), 8 (Les Archives), 9 (Labo Cryo), 10 (La Cathédrale) and
-// 11 (L’Observatoire) are ours, after the demo: see foundryRooms.ts, abyssRooms.ts, centralRooms.ts, archivesRooms.ts,
-// cryoLabWorld.ts, glassCathedralWorld.ts, observatoryWorld.ts.
+// Chapters 5 (La Fonderie), 6 (L’Abîme), 7 (La Centrale), 8 (Les Archives), 9 (Labo Cryo), 10 (La Cathédrale),
+// 11 (L’Observatoire) and 12 (Les Amarres) are ours, after the demo: see foundryRooms.ts, abyssRooms.ts, centralRooms.ts, archivesRooms.ts,
+// cryoLabWorld.ts, glassCathedralWorld.ts, observatoryWorld.ts,
+// mooringsWorld.ts.
 //
 // The free demo is this same world cut after chapter 4, with its own ending (see demoRooms and ../demo.ts).
 //
@@ -22,6 +23,7 @@ import { CH8_ROOMS } from './archivesRooms';
 import { CH9_ROOMS } from './cryoLabWorld';
 import { CH10_ROOMS } from './glassCathedralWorld';
 import { CH11_ROOMS } from './observatoryWorld';
+import { CH12_ROOMS } from './mooringsWorld';
 
 /** The demo has its own id, so its save never mixes with a save of the full game. */
 export const PROTOCOL_WORLD_ID = IS_DEMO ? 'world_protocol_demo' : 'world_protocol_c1';
@@ -63,6 +65,10 @@ function layoutRooms(): Array<{ room: AsciiRoom; zone: ZoneId }> {
   const ch10End = lastOf(ch10);
   // Chapter 11: its entrance lines up with the way out of the Rose Window's last chamber (row 17).
   const ch11 = chainRooms(CH11_ROOMS, rightEdge(ch10End) + CHAPTER_GAP, ch10End.y + 17);
+  const ch11End = lastOf(ch11);
+  // Chapter 12 climbs about fifty rows: like chapter 9, it starts lower than the room before, so that it never
+  // rises above the highest room of the world.
+  const ch12 = chainRooms(CH12_ROOMS, rightEdge(ch11End) + CHAPTER_GAP, ch11End.y + 52);
   return [
     ...CH1_ROOMS.map((room) => ({ room, zone: 0 as ZoneId })),
     ...ch2.map((room) => ({ room, zone: 1 as ZoneId })),
@@ -75,6 +81,7 @@ function layoutRooms(): Array<{ room: AsciiRoom; zone: ZoneId }> {
     ...ch9.map((room) => ({ room, zone: 2 as ZoneId })),
     ...ch10.map((room) => ({ room, zone: 8 as ZoneId })),
     ...ch11.map((room) => ({ room, zone: 11 as ZoneId })),
+    ...ch12.map((room) => ({ room, zone: 10 as ZoneId })),
   ];
 }
 
@@ -122,7 +129,7 @@ function storyOf(world: WorldData, demo: boolean): StoryDef[] {
 
 /** French title (after the "—") and hint of every campaign room, from the room definitions. */
 const FR_LABELS = new Map<string, { title: string; hint: string }>(
-  [...CH1_ROOMS, ...CH2_ROOMS, ...CH3_ROOMS, ...CH4_ROOMS, ...CH5_ROOMS, ...CH6_ROOMS, ...CH7_ROOMS, ...CH8_ROOMS, ...CH9_ROOMS, ...CH10_ROOMS, ...CH11_ROOMS].map((r) => [
+  [...CH1_ROOMS, ...CH2_ROOMS, ...CH3_ROOMS, ...CH4_ROOMS, ...CH5_ROOMS, ...CH6_ROOMS, ...CH7_ROOMS, ...CH8_ROOMS, ...CH9_ROOMS, ...CH10_ROOMS, ...CH11_ROOMS, ...CH12_ROOMS].map((r) => [
     r.id,
     { title: r.name.includes('—') ? r.name.split('—').slice(1).join('—').trim() : r.name, hint: r.hint ?? '' },
   ])

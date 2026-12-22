@@ -3431,6 +3431,51 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
                   </div>
                 )}
 
+                {ent?.kind === 'grapple_node' && (
+                  <div className="space-y-2.5 pt-2 border-t border-[#222e5c]">
+                    <div>
+                      <div className="flex items-center justify-between text-[11px] font-mono-tabular text-[#c9d8f8] mb-1">
+                        <span>Rail (chaque côté)</span>
+                        <span className="text-[#ffc247] font-bold">{ent.moveDist ? `${ent.moveDist} cases` : 'fixe'}</span>
+                      </div>
+                      <input
+                        type="range"
+                        aria-label="Longueur du rail de l’ancre"
+                        min={0}
+                        max={12}
+                        step={0.5}
+                        value={ent.moveDist ?? 0}
+                        onPointerDown={beginSliderEdit}
+                        onChange={(e) => previewEntityPatch(ent.id, { moveDist: Number(e.target.value) })}
+                        onPointerUp={commitSliderEdit}
+                        onBlur={commitSliderEdit}
+                        className="w-full accent-[#ffc247] cursor-pointer"
+                      />
+                    </div>
+                    {!!ent.moveDist && (
+                    <div>
+                      <div className="flex items-center justify-between text-[11px] font-mono-tabular text-[#c9d8f8] mb-1">
+                        <span>Vitesse du rail</span>
+                        <span className="text-[#57d2ff] font-bold">{(ent.moveSpeed ?? 1.57).toFixed(2)}×</span>
+                      </div>
+                      <input
+                        type="range"
+                        aria-label="Vitesse de l’ancre"
+                        min={0.4}
+                        max={3.2}
+                        step={0.1}
+                        value={ent.moveSpeed ?? 1.57}
+                        onPointerDown={beginSliderEdit}
+                        onChange={(e) => previewEntityPatch(ent.id, { moveSpeed: Number(e.target.value) })}
+                        onPointerUp={commitSliderEdit}
+                        onBlur={commitSliderEdit}
+                        className="w-full accent-[#57d2ff] cursor-pointer"
+                      />
+                    </div>
+                    )}
+                  </div>
+                )}
+
                 {isZipTrack && ent && (
                   <div className="space-y-2.5 pt-2 border-t border-[#222e5c]">
                     <div>

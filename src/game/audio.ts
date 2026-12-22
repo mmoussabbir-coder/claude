@@ -3144,6 +3144,12 @@ export class GravityAudioEngine {
     this.play(SFX.grappleSnap, { gain: 1.3 });
   }
 
+  /** The rope lets go: a short whip of air. */
+  public grappleRelease(): void {
+    this.fmTone(392, 784, 0.14, 2.0, 0.24, 0.075, 0);
+    this.sweptNoise(0.13, 0.06, 700, 3000, 'bandpass', 1.6);
+  }
+
   public turboBumper(): void {
     this.fmTone(360, 1318.5, 0.18, 2.756, 0.42, 0.12, 0);
     this.fmTone(720, 1975.5, 0.18, 3.0, 0.24, 0.085, 0.02);
