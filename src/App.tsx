@@ -4,7 +4,7 @@ import { GameHUD } from './components/GameHUD';
 import { LevelEditor } from './components/LevelEditor';
 import { SectorBrowserModal } from './components/SectorBrowserModal';
 import { TitleScreen } from './components/TitleScreen';
-import { drawLiveMinimap, WorldMapModal } from './components/WorldMapModal';
+import { drawLiveMinimap, WorldMapModal, type MapPlayers } from './components/WorldMapModal';
 import { audioEngine } from './game/audio';
 import { musicCueFor } from './game/audio/musicCues';
 import {
@@ -79,6 +79,7 @@ import {
 } from './components/MultiplayerJoinModal';
 import { RaceSummaryModal } from './components/RaceSummaryModal';
 import { OnlineLobbyModal } from './components/OnlineLobbyModal';
+import { OnlineChip } from './components/OnlineChip';
 import { ShareLevelModal } from './components/ShareLevelModal';
 import { onlineClient } from './game/onlineClient';
 import type { OnlineRoomSnapshot } from './game/onlineProtocol';
@@ -178,6 +179,20 @@ function abilitiesBeforeRoom(world: WorldData, roomId: string) {
     }
   }
   return abilities;
+}
+
+/** Who is who online: this screen's player and all the others, seen or not. */
+const rosterOf = (room: OnlineRoomSnapshot, selfId: string | null) => ({
+  self: room.players.find((p) => p.id === selfId)?.slotIndex ?? 0,
+  players: room.players.map((p) => ({ slot: p.slotIndex, colorHex: p.colorHex })),
+});
+
+/** Everybody's place on the map; nothing when she plays alone. */
+function mapPlayersOf(sim: GameSimulation, rd: GravityRenderer): MapPlayers | undefined {
+  const at = (x: number, y: number) => ({ col: sim.worldCol + x / 64, row: sim.worldRow + y / 64 });
+  if (sim.players.length > 1) return sim.players.map((p) => ({ ...at(p.x, p.y), slot: p.playerIndex, colorHex: p.colorHex }));
+  if (!rd.roster || rd.remotePeers.length === 0) return undefined;
+  return [{ ...at(sim.player.x, sim.player.y), slot: rd.roster.self, colorHex: sim.player.colorHex }, ...rd.remotePeers.map((p) => ({ ...at(p.x, p.y), slot: p.slotIndex, colorHex: p.colorHex }))];
 }
 
 function makeFreshWorldSave(world: WorldData, overrideRoomId?: string): MetroidvaniaSaveState {
@@ -1166,8 +1181,10 @@ export default function App() {
           lastSentOutcomeRef.current = 'none';
         }
         rendererRef.current!.setRemotePeers(onlineClient.getInterpolatedPeers(localRoomId));
+        rendererRef.current!.roster = rosterOf(curOnline, onlineClient.selfId);
       } else {
         rendererRef.current!.setRemotePeers([]);
+        rendererRef.current!.roster = null;
       }
 
       const padNow = padInfoRef.current;
@@ -1228,7 +1245,8 @@ export default function App() {
           activeWorldRef.current,
           worldSaveRef.current,
           sim.worldCol + sim.player.x / 64,
-          sim.worldRow + sim.player.y / 64
+          sim.worldRow + sim.player.y / 64,
+          mapPlayersOf(sim, rendererRef.current!)
         );
       }
 
@@ -2554,6 +2572,7 @@ export default function App() {
               setSoloInputMode(next);
             }}
             connectedPadIndices={connectedPadIndices}
+            roster={onlineRoom?.status === 'playing' ? rosterOf(onlineRoom, onlineSelfId) : null}
             mpSlots={
               simRef.current && simRef.current.players.length > 1
                 ? liveMpSlots.length > 1
@@ -2745,6 +2764,7 @@ export default function App() {
                 }
               : undefined
           }
+          players={simRef.current && rendererRef.current ? mapPlayersOf(simRef.current, rendererRef.current) : undefined}
           onTeleportCheckpoint={handleFastTravelCheckpoint}
           onClose={() => setWorldMapOpen(false)}
         />
@@ -2810,51 +2830,17 @@ export default function App() {
           onDeleteCustomLevel={handleDeleteCustomLevel}
         />
       )}
-      {mode === 'playing' && onlineRoom?.status === 'playing' && (
-        <div
-          data-testid="online-room-chip"
-          className="fixed bottom-4 left-4 z-40 flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#091128]/90 border border-[#57d2ff]/60 shadow-[0_8px_24px_rgba(2,5,16,0.75)] backdrop-blur-sm pointer-events-auto"
-        >
-          <span className="text-[11px] font-mono-tabular font-bold tracking-widest text-[#57d2ff]">
-            {onlineRoom.code}
-          </span>
-          <span className="text-[10px] font-mono-tabular text-[#c2d2f4]">
-            {onlineRoom.players.filter((p) => p.connected).length}/8
-          </span>
-          <div className="flex items-center gap-1 pl-1 border-l border-[#25305c]">
-            {(['👋', '⚡', '🎉'] as const).map((emote) => (
-              <button
-                key={emote}
-                type="button"
-                onClick={() => onlineClient.sendGameEvent({ kind: 'emote', emote })}
-                aria-label={`Emote ${emote}`}
-                className="w-6 h-6 rounded hover:bg-[#1a2752] text-xs leading-none flex items-center justify-center cursor-pointer"
-              >
-                {emote}
-              </button>
-            ))}
-          </div>
-          {onlineRoom.players.find((p) => p.id === onlineSelfId)?.isHost ? (
-            <button
-              type="button"
-              onClick={() => onlineClient.returnToLobby()}
-              className="ml-1 px-2 py-0.5 rounded bg-[#141e40] border border-[#3e4c8a] text-[10px] font-mono-tabular text-[#8affc8] hover:border-[#8affc8] cursor-pointer"
-            >
-              {lang === 'fr' ? 'Salon' : 'Lobby'}
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => {
-                onlineClient.leaveRoom();
-                handleReturnTitle();
-              }}
-              className="ml-1 px-2 py-0.5 rounded bg-[#231426] border border-[#5c2b44] text-[10px] font-mono-tabular text-[#f472b6] hover:border-[#ff4b6e] cursor-pointer"
-            >
-              {lang === 'fr' ? 'Quitter' : 'Leave'}
-            </button>
-          )}
-        </div>
+      {mode === 'playing' && onlineRoom?.status === 'playing' && !passing && !activeCutscene && (
+        <OnlineChip
+          room={onlineRoom}
+          selfId={onlineSelfId}
+          onEmote={(emote) => onlineClient.sendGameEvent({ kind: 'emote', emote })}
+          onLobby={() => onlineClient.returnToLobby()}
+          onLeave={() => {
+            onlineClient.leaveRoom();
+            handleReturnTitle();
+          }}
+        />
       )}
       {unlockedAchievement && (
         <div

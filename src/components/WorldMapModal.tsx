@@ -7,6 +7,7 @@ import { getRoomEdgeNeighbors } from '../game/worldSchema';
 import { BLACK, BLUE, RED, WHITE, inksOf, letterOf } from '../game/renderer/affiche/ink';
 import { mix, pageOf } from '../game/renderer/encre/ink';
 import { NOVA_HEAD } from '../game/renderer/encre/nova';
+import { castOf, noteFont, spreadLabels } from '../game/renderer/players';
 import { useStyle, wornStyle } from './styles/look';
 import type { GameStyle } from '../game/style';
 import type { LevelData } from '../game/types';
@@ -292,13 +293,41 @@ function getOrBakeCartography(
   return entry;
 }
 
+/** Everybody on the map, when several play: where she is, and who. */
+export type MapPlayers = ReadonlyArray<{ col: number; row: number; slot: number; colorHex: string }>;
+
+/** A dot in her ink with her number. Dots that would cover one another stand side by side. */
+function drawMapPlayers(ctx: CanvasRenderingContext2D, players: MapPlayers, at: (col: number, row: number) => [number, number], r: number): void {
+  const look = wornStyle();
+  const cast = castOf(look, players);
+  const where = players.map((p) => at(p.col, p.row));
+  const spread = spreadLabels(where.map(([x, y]) => ({ x, y, w: r * 2, up: -1 })), 1, r * 2);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineWidth = 1.5;
+  ctx.font = noteFont(look, r * 1.35);
+  players.forEach((p, i) => {
+    const mark = cast.get(p.slot)!;
+    const [x, y] = [spread[i].x, where[i][1]];
+    ctx.fillStyle = mark.ink;
+    ctx.strokeStyle = mark.on;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = mark.on;
+    ctx.fillText(mark.n, x, y + r * 0.08);
+  });
+}
+
 /** Smooth 60 FPS zero-allocation minimap blit centered on Nova's continuous global coordinate */
 export function drawLiveMinimap(
   canvas: HTMLCanvasElement,
   world: WorldData,
   save: MetroidvaniaSaveState,
   globalCol: number,
-  globalRow: number
+  globalRow: number,
+  players?: MapPlayers
 ): void {
   const widthPx = 176;
   const heightPx = 92;
@@ -352,6 +381,11 @@ export function drawLiveMinimap(
     baked.canvas.height / baked.dpr
   );
 
+  if (players && players.length > 1) {
+    drawMapPlayers(ctx, players, (col, row) => [(col - baked.minCol) * baked.tilePx + dx, (row - baked.minRow) * baked.tilePx + dy], 6.5);
+    if (style === 'encre') ctx.restore();
+    return;
+  }
   if (style === 'encre') {
     // Her head.
     const her = new Path2D(NOVA_HEAD);
@@ -416,9 +450,10 @@ export const WorldMapModal: React.FC<{
   world: WorldData;
   save: MetroidvaniaSaveState;
   playerPos?: { globalCol: number; globalRow: number };
+  players?: MapPlayers;
   onTeleportCheckpoint?: (cp: WorldCheckpointPin) => void;
   onClose: () => void;
-}> = ({ world, save, playerPos, onTeleportCheckpoint, onClose }) => {
+}> = ({ world, save, playerPos, players, onTeleportCheckpoint, onClose }) => {
   const style = useStyle();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const visitedSet = new Set(save.visitedRoomIds);
@@ -555,6 +590,10 @@ export const WorldMapModal: React.FC<{
     screenPinsRef.current = nextScreenPins;
 
     // Crisp player marker aligned cleanly at current zoom & pan
+    if (players && players.length > 1) {
+      drawMapPlayers(ctx, players, (col, row) => [originX + (col - baked.minCol) * baked.tilePx * effScale, originY + (row - baked.minRow) * baked.tilePx * effScale], 9);
+      return;
+    }
     const px = originX + (resolvedPos.globalCol - baked.minCol) * baked.tilePx * effScale;
     const py = originY + (resolvedPos.globalRow - baked.minRow) * baked.tilePx * effScale;
     ctx.fillStyle = inks.nova;
@@ -564,7 +603,7 @@ export const WorldMapModal: React.FC<{
     ctx.arc(px, py, 4.6, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-  }, [style, world, save, resolvedPos.globalCol, resolvedPos.globalRow, mapZoomMul, mapPan.x, mapPan.y, checkpointPins, hoveredPinId]);
+  }, [style, world, save, players, resolvedPos.globalCol, resolvedPos.globalRow, mapZoomMul, mapPan.x, mapPan.y, checkpointPins, hoveredPinId]);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-ui-veil p-4 pointer-events-auto animate-gp-backdrop-in">

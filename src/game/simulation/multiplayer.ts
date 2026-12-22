@@ -1102,7 +1102,7 @@ export function runStepMulti(
         p.vx = 0;
         p.vy = 1040 * p.gravDir;
         if (Math.random() < 0.85) {
-          this.afterimages.push({ x: p.x, y: p.y, facing: p.facing, flip: p.visualFlip, tilt: p.tiltAngle, alpha: 0.55, tint: '#ff8a5c' });
+          this.afterimages.push({ x: p.x, y: p.y, facing: p.facing, flip: p.visualFlip, tilt: p.tiltAngle, alpha: 0.55, tint: '#ff8a5c', player: p.playerIndex });
         }
       } else if (p.dashTimer > 0) {
         if (
@@ -1140,6 +1140,7 @@ export function runStepMulti(
           if (Math.random() < 0.8) {
             this.afterimages.push({
               x: p.x,
+              player: p.playerIndex,
               y: p.y,
               facing: p.facing,
               flip: p.visualFlip,

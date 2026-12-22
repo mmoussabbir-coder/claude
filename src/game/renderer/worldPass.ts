@@ -17,7 +17,8 @@ import * as posterRopes from './affiche/things';
 import * as stageRopes from './theatre/rigging';
 import { handOfSim } from './theatre/stage';
 import { drawChips, drawWords } from './affiche/frame';
-import { drawBullet, drawCold, drawSlam, drawWarpKey } from './affiche/tiles';
+import { drawCold, drawWarpKey } from './affiche/tiles';
+import { enemyPowers, keyPowers, platePowers, powersOf, threadPowers, trackPowers, worldAnswers } from './powers';
 import { isSwingAnchor } from '../simulation/grapple';
 import { tileReach } from '../reach';
 import { windStreamCells } from './precisionFx';
@@ -25,6 +26,8 @@ import { drawContour } from './outline';
 import { SCENERY_ZONES } from './scenery';
 import { drawPlayerAura, drawWorldAmbientLightning } from './atmosphere';
 import { drawFreezeField, drawThawBadge } from './freezeField';
+import { drawSpark, guestOf } from './company';
+import { markOf, tintOf } from './players';
 
 export function drawWorldPass3(this: GravityRenderer, 
   c: CanvasRenderingContext2D,
@@ -35,6 +38,8 @@ export function drawWorldPass3(this: GravityRenderer,
   camY = 0,
   viewH = sim.level.rows * TILE_SIZE
 ): void {
+  // The printed looks draw rings, beams and waves in their own hand (powers.ts); the blocks marked !own are neon's.
+  const own = powersOf(this.look);
   const ropes = this.look === 'affiche' ? posterRopes : this.look === 'theatre' ? stageRopes : neonRopes;
   const { cols, rows } = sim.level;
   const minC = Math.max(0, Math.floor(camX / TILE_SIZE) - 1);
@@ -304,6 +309,7 @@ export function drawWorldPass3(this: GravityRenderer,
     if (px < vx0 || px > vx1 || py < vy0 || py > vy1) continue;
     const depAmt = sim.plateDepressMap.get(pl.id) ?? (pl.pressed || pl.latchedByCrate ? 1 : 0);
     this.drawPlateVisual(c, px, py, pl.rotation, depAmt, theme, sim.worldTime);
+    if (own) continue;
     if (pl.echoTimer > 0 && (pl.soloHoldSec ?? 0) > 0 && !pl.latchedByCrate) {
       const ratio = Math.max(0, Math.min(1, pl.echoTimer / pl.soloHoldSec!));
       const warn = pl.echoTimer < 2.5;
@@ -373,8 +379,9 @@ export function drawWorldPass3(this: GravityRenderer,
     }
     list.push(pl);
   }
+  if (own) platePowers(own, c, sim);
   for (const [groupId, list] of syncGroups) {
-    if (list.length < 2) continue;
+    if (own || list.length < 2) continue;
     const latched = sim.coopSyncLatched.has(groupId);
     c.save();
     c.strokeStyle = latched ? '#8affc8' : '#ffd166';
@@ -416,6 +423,11 @@ export function drawWorldPass3(this: GravityRenderer,
     const living = sim.livingPlayers();
     if (sim.chainedPlayers) {
       const MAX_LEN = 260;
+      // Brass on the stage, black offcuts on the posters. Never red there: a tie holds, it does not kill.
+      const [slack, tight, taut, other, inside] =
+        this.look === 'theatre' ? ['#c79a4b', '#e9c57c', '#fff3d2', '#f6dc9c', '#17151a']
+        : this.look === 'affiche' ? ['#15100f', '#15100f', '#15100f', '#15100f', '#ffffff']
+        : ['#8affc8', '#facc15', '#ff4d5a', '#dbeafe', 'rgba(11, 16, 36, 0.7)'];
       for (let i = 0; i < living.length - 1; i++) {
         const a = living[i];
         const b = living[i + 1];
@@ -427,7 +439,7 @@ export function drawWorldPass3(this: GravityRenderer,
         const sag = Math.max(0, 1 - tension) * 34;
         const mx = (a.x + b.x) * 0.5;
         const my = (a.y + b.y) * 0.5 + sag;
-        const chainColor = tension > 0.92 ? '#ff4d5a' : tension > 0.72 ? '#facc15' : '#8affc8';
+        const chainColor = tension > 0.92 ? taut : tension > 0.72 ? tight : slack;
         const linkCount = Math.max(5, Math.min(20, Math.round(dist / 16)));
         c.save();
         // Subtle glow backing line when taut
@@ -453,9 +465,9 @@ export function drawWorldPass3(this: GravityRenderer,
           c.save();
           c.translate(lx, ly);
           c.rotate(ang);
-          c.strokeStyle = k % 2 === 0 ? chainColor : '#dbeafe';
+          c.strokeStyle = k % 2 === 0 ? chainColor : other;
           c.lineWidth = 2.4;
-          c.fillStyle = 'rgba(11, 16, 36, 0.7)';
+          c.fillStyle = inside;
           c.beginPath();
           c.ellipse(0, 0, 7.5, k % 2 === 0 ? 3.8 : 2.1, 0, 0, Math.PI * 2);
           c.fill();
@@ -480,8 +492,8 @@ export function drawWorldPass3(this: GravityRenderer,
           if (dist > 230 || dist < 12) continue;
           const alpha = Math.max(0, 1 - dist / 230) * 0.58;
           const grad = c.createLinearGradient(a.x, a.y, b.x, b.y);
-          grad.addColorStop(0, a.colorHex || '#57d2ff');
-          grad.addColorStop(1, b.colorHex || '#8affc8');
+          grad.addColorStop(0, tintOf(a) || '#57d2ff');
+          grad.addColorStop(1, tintOf(b) || '#8affc8');
           const mx = (a.x + b.x) * 0.5;
           const my = (a.y + b.y) * 0.5 + Math.sin(sim.worldTime * 7 + i + j) * 8;
           c.save();
@@ -499,7 +511,7 @@ export function drawWorldPass3(this: GravityRenderer,
   }
 
   // 4d. Solo Holographic Echo Twin ([C] place / [Up+C] swap)
-  if (sim.coopEchoTwin && sim.players.length === 1) {
+  if (!own && sim.coopEchoTwin && sim.players.length === 1) {
     const tw = sim.coopEchoTwin;
     const pulse = 0.6 + 0.25 * Math.sin(tw.pulse);
     c.save();
@@ -543,8 +555,9 @@ export function drawWorldPass3(this: GravityRenderer,
   }
 
   // 5. Moving Platforms (viewport-culled)
+  if (own) trackPowers(own, c, sim);
   for (const mp of sim.platforms) {
-    if (mp.axis === 'arc') {
+    if (!own && mp.axis === 'arc') {
       const r = mp.arcRadiusPx ?? 140;
       const cAng = mp.arcCenterAngle ?? Math.PI * 0.5;
       const halfRad = mp.arcHalfRad ?? Math.PI * 0.4;
@@ -663,7 +676,7 @@ export function drawWorldPass3(this: GravityRenderer,
     c.save();
     c.globalAlpha = alpha;
     this.drawEnemyEntity(c, e, sim.worldTime, false, alpha);
-    if (e.alive && !sim.players.some((pl) => pl.hackedEnemyId === e.id)) {
+    if (!own && e.alive && !sim.players.some((pl) => pl.hackedEnemyId === e.id)) {
       // Cryo Frost crystal rim on units inside a freeze circle (they are slowed and hackable)
       if (freezeOn && sim.isFrozenAt(e.x, e.y)) {
         c.strokeStyle = '#7ff0ff';
@@ -707,7 +720,8 @@ export function drawWorldPass3(this: GravityRenderer,
   }
 
   // 7b. Live Tactical Telemetry Overlays: Alarm A-10 Radar Relay Beams, Alerted Unit Reticles & Magnet M-11 Pull Arcs
-  for (const e of sim.enemies) {
+  if (own) enemyPowers(own, c, sim);
+  else for (const e of sim.enemies) {
     if (!e.alive) continue;
     if (e.x < vx0 - 260 || e.x > vx1 + 260 || e.y < vy0 - 260 || e.y > vy1 + 260) continue;
 
@@ -828,14 +842,14 @@ export function drawWorldPass3(this: GravityRenderer,
   }
 
   // Hyper-Fronde Balistique Bézier Ribbon (when launched through Z-22 Slingshot Gate)
-  for (const pl of sim.players) {
+  if (!own) for (const pl of sim.players) {
     if (pl.slingshotTrail.length >= 2) {
       const pts = pl.slingshotTrail;
       c.save();
       c.lineCap = 'round';
       for (let i = 0; i < pts.length - 1; i++) {
         const frac = 1 - i / (pts.length - 1);
-        c.strokeStyle = sim.players.length > 1 ? pl.colorHex : '#38f9d7';
+        c.strokeStyle = sim.players.length > 1 ? tintOf(pl) : '#38f9d7';
         c.globalAlpha = 0.72 * frac;
         c.lineWidth = Math.max(1.5, 13 * frac);
         c.beginPath();
@@ -852,11 +866,7 @@ export function drawWorldPass3(this: GravityRenderer,
   }
 
   // 8. Projectiles, Friendly Hack Bolts & Enemy Acoustic / Magnetic / Boss Gravity Waves
-  for (const pr of sim.projectiles) {
-    if (this.look === 'affiche') {
-      drawBullet(c, pr.x, pr.y, pr.vx, pr.vy, pr.radius);
-      continue;
-    }
+  if (!own) for (const pr of sim.projectiles) {
     const spd = Math.hypot(pr.vx, pr.vy);
     if (spd > 20) {
       const nx = pr.vx / spd;
@@ -885,7 +895,7 @@ export function drawWorldPass3(this: GravityRenderer,
     c.fill();
   }
 
-  for (const hb of sim.hackBolts) {
+  if (!own) for (const hb of sim.hackBolts) {
     c.save();
     if (hb.trail.length >= 2) {
       c.lineCap = 'round';
@@ -915,7 +925,7 @@ export function drawWorldPass3(this: GravityRenderer,
     c.restore();
   }
 
-  for (const w of sim.enemyWaves) {
+  if (!own) for (const w of sim.enemyWaves) {
     c.save();
     c.globalAlpha = clamp(w.alpha, 0, 1);
     if (w.floorOnly) {
@@ -986,6 +996,7 @@ export function drawWorldPass3(this: GravityRenderer,
     }
   }
 
+  if (own) threadPowers(own, c, sim);
   for (const col of sim.collectibles) {
     if (col.collected) continue;
     if (col.x < vx0 || col.x > vx1 || col.y < vy0 || col.y > vy1) continue;
@@ -997,7 +1008,9 @@ export function drawWorldPass3(this: GravityRenderer,
         : col.y + Math.sin(sim.worldTime * 3.8 + col.phase) * 5;
 
     // Choice B: Glowing cyan transport tether & delivery arc
-    if (isCarried) {
+    if (own) {
+      // its thread is already there
+    } else if (isCarried) {
       const carrier = sim.enemies.find((en) => en.id === col.carriedByEnemyId && en.alive);
       if (carrier) {
         c.save();
@@ -1057,7 +1070,8 @@ export function drawWorldPass3(this: GravityRenderer,
   }
 
   // 9b. Continuous Interaction FX: 3-Phase Key Unlock (Fly -> Insert into Keyhole -> Turn Lock) + Pickup Swoops
-  for (const kf of sim.keyFlights) {
+  if (own) keyPowers(own, c, sim, () => this.drawShardOrKeyVisual(c, 0, 0, 'key', sim.worldTime * 2, 0, theme));
+  else for (const kf of sim.keyFlights) {
     const u = clamp(kf.t / kf.dur, 0, 1);
     c.save();
     if (u < 0.38) {
@@ -1185,6 +1199,7 @@ export function drawWorldPass3(this: GravityRenderer,
       drawCold(c, p.freezeX, p.freezeY, FREEZE_RADIUS, p.freezeTimer);
       continue;
     }
+    if (own) continue;
     drawFreezeField(c, p.freezeX, p.freezeY, p.freezeFlash, sim.worldTime);
     drawThawBadge(c, p.x, p.y, p.gravDir === 1 ? -1 : 1, p.freezeTimer);
   }
@@ -1207,7 +1222,7 @@ export function drawWorldPass3(this: GravityRenderer,
       const ringA = (1 - p.shadowBlend) * 0.6;
       c.save();
       c.translate(p.x, p.y + 18);
-      c.strokeStyle = isMp ? p.colorHex : theme.accent;
+      c.strokeStyle = isMp ? tintOf(p) : theme.accent;
       c.globalAlpha = ringA;
       c.lineWidth = 1.8;
       c.beginPath();
@@ -1227,7 +1242,7 @@ export function drawWorldPass3(this: GravityRenderer,
       c.setLineDash([]);
       c.restore();
     }
-    if (p.slowTimer > 0) {
+    if (!own && p.slowTimer > 0) {
       c.save();
       c.strokeStyle = '#a78bfa';
       c.globalAlpha = 0.52;
@@ -1241,7 +1256,7 @@ export function drawWorldPass3(this: GravityRenderer,
     }
     // Live Grapple Magnetic Tether Beam
     if (p.grappleActive && sim.level.precision) ropes.drawRope(c, p, p.grappleActive);
-    else if (p.grappleActive) {
+    else if (!own && p.grappleActive) {
       const gx = p.grappleActive.x;
       const gy = p.grappleActive.y;
       c.save();
@@ -1272,7 +1287,7 @@ export function drawWorldPass3(this: GravityRenderer,
       c.restore();
     }
     // Live Chrono-Snap Holographic Anchor & Tether [T]
-    if (p.chronoAnchor) {
+    if (!own && p.chronoAnchor) {
       const ca = p.chronoAnchor;
       const frac = clamp(ca.timer / Math.max(0.1, ca.maxTimer), 0, 1);
       c.save();
@@ -1313,7 +1328,7 @@ export function drawWorldPass3(this: GravityRenderer,
       c.restore();
     }
     // Cryo Laser Grind frost spark arc beneath Nova's boots
-    if (p.laserGrindTimer > 0) {
+    if (!own && p.laserGrindTimer > 0) {
       c.save();
       c.strokeStyle = '#7dd3fc';
       c.lineWidth = 4;
@@ -1328,13 +1343,13 @@ export function drawWorldPass3(this: GravityRenderer,
       c.restore();
     }
     // Pogo downward crescent blade arc
-    if (p.pogoAnimTimer > 0) {
+    if (!own && p.pogoAnimTimer > 0) {
       const prog = clamp(1 - p.pogoAnimTimer / 0.22, 0, 1);
       const alpha = 1 - prog;
       c.save();
       c.translate(p.x, p.y + p.gravDir * (p.h * 0.55 + prog * 8));
       if (p.gravDir === -1) c.scale(1, -1);
-      c.strokeStyle = isMp ? p.colorHex : '#38f9d7';
+      c.strokeStyle = isMp ? tintOf(p) : '#38f9d7';
       c.globalAlpha = alpha * 0.92;
       c.lineWidth = 6 * (1 - prog * 0.5);
       c.lineCap = 'round';
@@ -1349,8 +1364,7 @@ export function drawWorldPass3(this: GravityRenderer,
       c.restore();
     }
     // Plongée / Slam high-energy downward impact cone
-    if (p.slamming && this.look === 'affiche') drawSlam(c, p.x, p.y, p.gravDir);
-    else if (p.slamming) {
+    if (!own && p.slamming) {
       c.save();
       c.translate(p.x, p.y + p.gravDir * 10);
       if (p.gravDir === -1) c.scale(1, -1);
@@ -1368,10 +1382,10 @@ export function drawWorldPass3(this: GravityRenderer,
       c.restore();
     }
     // Wall-Slide contact friction glow
-    if (this.look !== 'affiche' && p.wallSlideDir !== 0) {
+    if (!own && p.wallSlideDir !== 0) {
       c.save();
       const wx = p.x + p.wallSlideDir * (p.w * 0.5 + 1);
-      c.strokeStyle = isMp ? p.colorHex : this.look === 'theatre' ? 'rgba(255,248,230,0.8)' : '#8affc8';
+      c.strokeStyle = isMp ? tintOf(p) : '#8affc8';
       c.globalAlpha = 0.72;
       c.lineWidth = 2.4;
       c.beginPath();
@@ -1380,7 +1394,7 @@ export function drawWorldPass3(this: GravityRenderer,
       c.stroke();
       c.restore();
     }
-    if (p.magnetMode !== 'off') {
+    if (!own && p.magnetMode !== 'off') {
       const attract = p.magnetMode === 'attract';
       const magCol = attract ? '#57d2ff' : '#f472b6';
       c.save();
@@ -1457,7 +1471,7 @@ export function drawWorldPass3(this: GravityRenderer,
   if (!this.deferPlayer) this.drawPlayerLayer(c, sim, theme);
 
   // BotW Fast-Travel Arrival Cyan/Gold Sheikah Pillar
-  if (sim.botwWarpTimer > 0) {
+  if (!own && sim.botwWarpTimer > 0) {
     const p = sim.player;
     const wf = clamp(sim.botwWarpTimer / 0.65, 0, 1);
     c.save();
@@ -1479,6 +1493,8 @@ export function drawWorldPass3(this: GravityRenderer,
   // 10c. Neural Hack [H] World Overlays (Cyan Windows, [H] HACK Target Lock, Tether, Battery Arc, Stun Sparks)
   this.drawNeuralHackWorldFX(c, sim);
 
+  if (own) worldAnswers(own, c, sim);
+
   // The printed look has its own chips and words, and no rings.
   if (this.look === 'affiche') {
     drawChips(c, sim);
@@ -1499,7 +1515,7 @@ export function drawWorldPass3(this: GravityRenderer,
     c.restore();
   }
   for (const ws of sim.waterSplashes) {
-    if (ws.r <= 0 || ws.alpha <= 0) continue;
+    if (own || ws.r <= 0 || ws.alpha <= 0) continue;
     const rx = Math.max(0.5, ws.r);
     c.save();
     c.globalAlpha = ws.alpha;
@@ -1510,7 +1526,7 @@ export function drawWorldPass3(this: GravityRenderer,
     c.stroke();
     c.restore();
   }
-  for (const lp of sim.switchLinkPulses) {
+  if (!own) for (const lp of sim.switchLinkPulses) {
     const u = clamp(lp.t / Math.max(0.01, lp.dur), 0, 1);
     const fade = 1 - u;
     const lx = lp.x0 + (lp.x1 - lp.x0) * u;
@@ -1532,7 +1548,7 @@ export function drawWorldPass3(this: GravityRenderer,
     c.fill();
     c.restore();
   }
-  if (sim.portalWarpAnim) {
+  if (!own && sim.portalWarpAnim) {
     const pw = sim.portalWarpAnim;
     const u = clamp(pw.timer / Math.max(0.01, pw.dur), 0, 1);
     const rad = pw.kind === 'in' ? 34 * (1 - u) : 8 + u * 34;
@@ -1556,7 +1572,7 @@ export function drawWorldPass3(this: GravityRenderer,
     c.globalAlpha = alpha;
     c.translate(db.x, db.y);
     c.rotate(db.rot);
-    c.fillStyle = db.color;
+    c.fillStyle = this.look === 'theatre' ? '#6d4c22' : db.color;
     c.strokeStyle = '#090e1c';
     c.lineWidth = 1.1;
     c.fillRect(-db.w * 0.5, -db.h * 0.5, db.w, db.h);
@@ -1639,7 +1655,7 @@ export function drawWorldPass3(this: GravityRenderer,
     c.globalAlpha = alpha;
     c.translate(cb.x, cb.y);
     c.rotate(cb.rot);
-    c.fillStyle = cb.color;
+    c.fillStyle = this.look === 'theatre' ? '#a98355' : cb.color;
     c.strokeStyle = '#18223d';
     c.lineWidth = 1.2;
     const hs = cb.size * 0.5;
@@ -1673,7 +1689,10 @@ export function drawPlayerLayer(this: GravityRenderer, c: CanvasRenderingContext
   const isMp = sim.players.length > 1;
 
   // Solo Time-Trial Ghost hologram (drawn underneath live Nova)
-  if (!isMp && sim.ghostPose) {
+  if (!isMp && sim.ghostPose && this.look === 'theatre') {
+    const gp = sim.ghostPose;
+    handOfSim(sim).drawNova(c, sim, sim.player, gp.x, gp.y, gp.facing, gp.gravDir, 0, '#f6ecd4', 0.4, false, null);
+  } else if (!isMp && sim.ghostPose) {
     const gp = sim.ghostPose;
     c.save();
     const tint = gp.dashing ? '#57d2ff' : '#a5f3fc';
@@ -1691,7 +1710,8 @@ export function drawPlayerLayer(this: GravityRenderer, c: CanvasRenderingContext
   for (const ai of sim.afterimages) {
     if (this.look === 'theatre') {
       // cut-outs of her, left behind in the air
-      handOfSim(sim).drawNova(c, sim, sim.player, ai.x, ai.y, ai.facing, ai.flip, ai.tilt, '#f6ecd4', ai.alpha * 0.75);
+      const by = sim.players.find((q) => q.playerIndex === ai.player) ?? sim.player;
+      handOfSim(sim).drawNova(c, sim, by, ai.x, ai.y, ai.facing, ai.flip, ai.tilt, markOf(by)?.ink ?? '#f6ecd4', ai.alpha * 0.75);
       continue;
     }
     this.drawRobot7Parts(c, sim, theme, ai.x, ai.y, ai.facing, ai.flip, ai.tilt, true, ai.alpha, ai.tint);
@@ -1700,7 +1720,8 @@ export function drawPlayerLayer(this: GravityRenderer, c: CanvasRenderingContext
   if (sim.celesteRespawn && this.look === 'theatre') {
     // Death: the strings are cut and the parts fall (see Stagehand). Return: a new one is let down.
     const cr = sim.celesteRespawn;
-    if (cr.phase === 'reform') handOfSim(sim).drawLowered(c, sim, cr.targetX, cr.targetY, sim.player.facing, cr.targetGravDir, clamp(cr.timer / Math.max(0.01, cr.duration), 0, 1));
+    const u = clamp(cr.timer / Math.max(0.01, cr.duration), 0, 1);
+    if (cr.phase === 'reform') for (const pl of sim.players) handOfSim(sim).drawLowered(c, sim, isMp ? pl.x : cr.targetX, isMp ? pl.y : cr.targetY, pl.facing, cr.targetGravDir, u, pl);
     return;
   }
   if (sim.celesteRespawn) {
@@ -1749,13 +1770,32 @@ export function drawPlayerLayer(this: GravityRenderer, c: CanvasRenderingContext
   }
 
   for (const p of sim.players) {
+    const mark = this.look === 'theatre' ? markOf(p) : null;
+    if (this.look === 'theatre') {
+      const hand = handOfSim(sim);
+      if (p.bubbleRespawn) hand.drawWaiting(c, sim, p, mark);
+      else if (p.teslaSurf && mark) drawSpark(c, 'theatre', p, mark, sim.worldTime);
+      else if (p.teslaSurf) powersOf('theatre')!.current(c, p, sim.worldTime);
+      else {
+        // Out through the exit: she goes away to the back of the stage.
+        const far = sim.victoryAscension ? 1 - 0.82 * clamp(sim.victoryAscension.timer / Math.max(0.01, sim.victoryAscension.dur), 0, 1) : 1;
+        c.save();
+        c.translate(p.x, p.y);
+        c.scale(far, far);
+        c.translate(-p.x, -p.y);
+        hand.drawNova(c, sim, p, p.x, p.y, p.facing, p.visualFlip, p.tiltAngle, null, 1);
+        c.restore();
+        this.drawGravChargeCue(c, sim, p.x, p.y, p.visualFlip, p);
+      }
+      continue;
+    }
     if (p.bubbleRespawn) {
       const b = p.bubbleRespawn;
       const bob = Math.sin(sim.worldTime * 5 + p.playerIndex) * 3;
       const bx = p.x;
       const by = p.y + bob;
       const pulse = 1 + Math.sin(sim.worldTime * 7) * 0.05;
-      const col = p.colorHex || '#38f9d7';
+      const col = tintOf(p) || '#38f9d7';
 
       // Curled miniature Nova suspended inside the rescue bubble
       c.save();
@@ -1805,7 +1845,7 @@ export function drawPlayerLayer(this: GravityRenderer, c: CanvasRenderingContext
       const px = sim.exitPoint.x;
       const py = sim.exitPoint.y - 52;
       c.save();
-      c.strokeStyle = isMp ? p.colorHex : theme.accent;
+      c.strokeStyle = isMp ? tintOf(p) : theme.accent;
       c.globalAlpha = 0.85 * (1 - u * 0.4);
       c.lineWidth = 2.6;
       c.beginPath();
@@ -1823,7 +1863,7 @@ export function drawPlayerLayer(this: GravityRenderer, c: CanvasRenderingContext
       if (p.teslaSurf) {
         drawTeslaCurrent(c, sim, tesla, p);
       } else {
-        if (this.look !== 'theatre') drawPlayerAura(c, p, theme, sim.worldTime, isMp, p.gravCharge > 0);
+        drawPlayerAura(c, p, theme, sim.worldTime, isMp, p.gravCharge > 0);
         const reform = teslaReformProgress(sim, tesla, p);
         if (reform < 1) {
           drawTeslaReform(c, sim, reform, (alpha, tint) =>
@@ -1831,11 +1871,6 @@ export function drawPlayerLayer(this: GravityRenderer, c: CanvasRenderingContext
             p
           );
         } else {
-          if (this.look === 'theatre') {
-            handOfSim(sim).drawNova(c, sim, p, p.x, p.y, p.facing, p.visualFlip, p.tiltAngle, null, 1);
-            this.drawGravChargeCue(c, sim, p.x, p.y, p.visualFlip, p);
-            continue;
-          }
           const nova = (g: CanvasRenderingContext2D) => this.drawRobot7Parts(g, sim, theme, p.x, p.y, p.facing, p.visualFlip, p.tiltAngle, false, 1, undefined, p);
           if (SCENERY_ZONES.has(theme.id)) drawContour(c, p.x, p.y, '#0a1026', 2.2, nova);
           nova(c);
@@ -1847,7 +1882,7 @@ export function drawPlayerLayer(this: GravityRenderer, c: CanvasRenderingContext
     if (isMp && !sim.victoryAscension) {
       const tagY = p.y - 44;
       const tag = `P${p.playerIndex + 1}`;
-      const col = p.colorHex || '#38f9d7';
+      const col = tintOf(p) || '#38f9d7';
       c.save();
       c.font = '800 10px "JetBrains Mono", monospace';
       c.textAlign = 'center';
@@ -1868,6 +1903,12 @@ export function drawPlayerLayer(this: GravityRenderer, c: CanvasRenderingContext
   // Render live remote online multiplayer peers (WebSocket interpolated snapshots)
   if (this.remotePeers && this.remotePeers.length > 0) {
     for (const peer of this.remotePeers) {
+      if (this.look === 'theatre') {
+        const g = guestOf(sim, peer);
+        if (peer.inBubble) handOfSim(sim).drawWaiting(c, sim, g, markOf(g));
+        else handOfSim(sim).drawNova(c, sim, g, g.x, g.y, g.facing, g.visualFlip, g.tiltAngle, null, 1);
+        continue;
+      }
       const col = peer.colorHex || '#57d2ff';
       c.save();
       if (peer.inBubble) {

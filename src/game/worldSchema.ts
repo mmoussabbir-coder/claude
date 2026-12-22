@@ -917,16 +917,16 @@ export function importLevelIntoWorld(
 export function validateWorld(world: WorldData): WorldValidationIssue[] {
   const issues: WorldValidationIssue[] = [];
   if (world.rooms.length === 0) {
-    issues.push({ severity: 'error', message: 'World must contain at least one room.' });
+    issues.push({ severity: 'error', message: 'Le monde doit avoir au moins une salle.' });
     return issues;
   }
 
   const roomMap = new Map(world.rooms.map((r) => [r.level.id, r]));
   const startRoom = roomMap.get(world.startRoomId);
   if (!startRoom) {
-    issues.push({ severity: 'error', message: 'Start room is missing from the world.' });
+    issues.push({ severity: 'error', message: 'La salle de départ n’existe plus : choisis-en une autre.' });
   } else if (!startRoom.level.entities.some((e) => e.kind === 'spawn')) {
-    issues.push({ severity: 'error', roomId: startRoom.level.id, message: `Start room "${startRoom.level.name}" has no Player Spawn.` });
+    issues.push({ severity: 'error', roomId: startRoom.level.id, message: `La salle de départ « ${startRoom.level.name} » n’a pas de départ du joueur.` });
   }
 
   const placedPickups = new Set<AbilityKey>();
@@ -955,7 +955,7 @@ export function validateWorld(world: WorldData): WorldValidationIssue[] {
         issues.push({
           severity: 'warning',
           roomId: r.level.id,
-          message: `[${r.level.name}] Story Trigger points to missing cutscene "${ent.cutsceneId}".`,
+          message: `[${r.level.name}] Une scène d’histoire n’existe plus ici.`,
         });
       }
     }
@@ -968,22 +968,22 @@ export function validateWorld(world: WorldData): WorldValidationIssue[] {
       const rB = roomMap.get(sp.roomBId);
       issues.push({
         severity: 'warning',
-        message: `Blocked wall seam between "${rA?.level.name}" & "${rB?.level.name}" — open both sides or click Sync Borders.`,
+        message: `Passage bouché entre « ${rA?.level.name} » et « ${rB?.level.name} » : ouvre les deux côtés ou clique sur « Ouvrir les passages ».`,
       });
     }
   }
 
   if (needsDash && !world.startAbilities.dash && !placedPickups.has('dash')) {
-    issues.push({ severity: 'warning', message: 'World has Cracked Walls (CRACK), but Phase Dash module is not placed.' });
+    issues.push({ severity: 'warning', message: 'Il y a des murs fissurés, mais le pouvoir dash n’est nulle part.' });
   }
   if (needsFreeze && !world.startAbilities.freeze && !placedPickups.has('freeze')) {
-    issues.push({ severity: 'warning', message: 'World has Deep Water, but Cryo Freeze module is not placed.' });
+    issues.push({ severity: 'warning', message: 'Il y a de l’eau profonde, mais le pouvoir gel n’est nulle part.' });
   }
   if (saveStationCount === 0) {
-    issues.push({ severity: 'warning', message: 'Tip: Place at least one Checkpoint as a Save Station.' });
+    issues.push({ severity: 'warning', message: 'Conseil : place au moins un point de sauvegarde.' });
   }
   if (bossOrExitCount === 0) {
-    issues.push({ severity: 'warning', message: 'Tip: Place a Boss or Exit Portal in one region as a finale.' });
+    issues.push({ severity: 'warning', message: 'Conseil : place un boss ou une sortie pour finir le monde.' });
   }
 
   return issues;

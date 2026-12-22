@@ -265,30 +265,30 @@ export function validateLevel(level: LevelData, opts: { inWorld?: boolean } = {}
   if (level.cols < MIN_COLS || level.cols > MAX_COLS || level.rows < MIN_ROWS || level.rows > MAX_ROWS) {
     issues.push({
       severity: 'error',
-      message: `Grid dimensions must be ${MIN_COLS}-${MAX_COLS} × ${MIN_ROWS}-${MAX_ROWS}.`,
+      message: `La taille de la salle doit être entre ${MIN_COLS}-${MAX_COLS} × ${MIN_ROWS}-${MAX_ROWS}.`,
     });
   }
 
   const spawns = level.entities.filter((e) => e.kind === 'spawn');
   if (spawns.length === 0) {
-    if (!opts.inWorld) issues.push({ severity: 'error', message: 'Missing Player Spawn point.' });
+    if (!opts.inWorld) issues.push({ severity: 'error', message: 'Il manque le départ du joueur.' });
   } else if (spawns.length > 1) {
-    issues.push({ severity: 'error', message: 'Level must have exactly one Player Spawn.' });
+    issues.push({ severity: 'error', message: 'Il y a plusieurs départs du joueur : gardes-en un seul.' });
   }
 
   const roomDoors = level.entities.filter((e) => e.kind === 'room_door');
   const exits = level.entities.filter((e) => e.kind === 'exit');
   if (exits.length === 0 && roomDoors.length === 0 && !hasOpenBorderPassage(level)) {
-    issues.push({ severity: 'error', message: 'Missing Exit Portal or open border passage.' });
+    issues.push({ severity: 'error', message: 'Il manque une sortie, ou un passage ouvert sur un bord.' });
   } else if (exits.length > 1) {
-    issues.push({ severity: 'error', message: 'Level must have at most one Exit Portal.' });
+    issues.push({ severity: 'error', message: 'Il y a plusieurs sorties : gardes-en une seule.' });
   }
 
   // Check if spawn is trapped inside a solid block
   for (const s of spawns) {
     const t = level.tiles[s.row]?.[s.col];
     if (t === TileType.SOLID || t === TileType.CRACK || t === TileType.PLASMA || t === TileType.SPIKE) {
-      issues.push({ severity: 'error', message: 'Player Spawn is overlapping a solid or lethal tile.' });
+      issues.push({ severity: 'error', message: 'Le départ du joueur est dans un mur ou un danger.' });
     }
   }
 
@@ -297,13 +297,12 @@ export function validateLevel(level: LevelData, opts: { inWorld?: boolean } = {}
   const seenSlots = new Set<number>();
   for (const s of mpSpawns) {
     const t = level.tiles[s.row]?.[s.col];
-    const slotLabel = `P${Math.max(2, Math.min(8, Math.round(Number(s.playerSlot) || 2)))}`;
-    if (t === TileType.SOLID || t === TileType.CRACK || t === TileType.PLASMA || t === TileType.SPIKE) {
-      issues.push({ severity: 'error', message: `Spawn Multi (${slotLabel}) is overlapping a solid or lethal tile.` });
-    }
     const slotNum = Math.max(2, Math.min(8, Math.round(Number(s.playerSlot) || 2)));
+    if (t === TileType.SOLID || t === TileType.CRACK || t === TileType.PLASMA || t === TileType.SPIKE) {
+      issues.push({ severity: 'error', message: `Le départ du joueur ${slotNum} est dans un mur ou un danger.` });
+    }
     if (seenSlots.has(slotNum)) {
-      issues.push({ severity: 'warning', message: `Duplicate Spawn Multi slot (${slotLabel}).` });
+      issues.push({ severity: 'warning', message: `Il y a deux départs pour le joueur ${slotNum}.` });
     } else {
       seenSlots.add(slotNum);
     }
@@ -319,7 +318,7 @@ export function validateLevel(level: LevelData, opts: { inWorld?: boolean } = {}
     if (leftBlocked && rightBlocked) {
       issues.push({
         severity: 'warning',
-        message: 'Tight P1 spawn for 8-player multiplayer — widen corridor or add P2–P8 spawn pads.',
+        message: 'À 8 joueurs, le départ est trop étroit : élargis-le ou place les départs des joueurs 2 à 8.',
       });
     }
   }
@@ -349,16 +348,16 @@ export function validateLevel(level: LevelData, opts: { inWorld?: boolean } = {}
   const hasPlate = level.entities.some((e) => e.kind === 'plate');
 
   if (hasKeyDoor && !hasKey) {
-    issues.push({ severity: 'warning', message: 'Key Door placed without any Security Key in the level.' });
+    issues.push({ severity: 'warning', message: 'Il y a une porte à clé, mais pas de clé.' });
   }
   if (hasEGateOrBridge && !hasPowerSource && !hasPlate) {
-    issues.push({ severity: 'warning', message: 'Electric Gate or Energy Bridge has no Power Source or Plate.' });
+    issues.push({ severity: 'warning', message: 'Une porte ou un pont électrique n’a ni source de courant ni plaque.' });
   }
   if (hasLaser && !hasPlate) {
-    issues.push({ severity: 'warning', message: 'Laser Gate placed without a Pressure Plate to disable it.' });
+    issues.push({ severity: 'warning', message: 'Il y a un laser, mais pas de plaque pour l’éteindre.' });
   }
   if (hasWater && !level.abilities.freeze) {
-    issues.push({ severity: 'warning', message: 'Deep Water placed while Cryo Freeze [E] ability is disabled.' });
+    issues.push({ severity: 'warning', message: 'Il y a de l’eau profonde, mais le joueur n’a pas le gel [E].' });
   }
   // Portals: every room loop needs somewhere to go (world portals link with other rooms, checked there).
   const portals = levelPortalNetwork(level);
@@ -370,13 +369,13 @@ export function validateLevel(level: LevelData, opts: { inWorld?: boolean } = {}
     seenLoops.add(loop);
     const name = PORTAL_CHANNELS[node.settings.channel].name;
     if (loop.length === 1 && portals.destinationOf(node) === null) {
-      issues.push({ severity: 'warning', message: `${name} portal has no partner — add a second ${name} portal to link it.` });
+      issues.push({ severity: 'warning', message: `Le portail ${name} est seul : ajoute un deuxième portail ${name}.` });
     } else if (loop.length >= 2 && loop.every((n) => n.settings.exitOnly)) {
-      issues.push({ severity: 'warning', message: `${name} portals are all exit-only — no portal of that channel can be entered.` });
+      issues.push({ severity: 'warning', message: `Les portails ${name} sont tous des sorties : on ne peut entrer dans aucun.` });
     }
   }
   if (hasSwitchBlocks && !hasSwitchTrig) {
-    issues.push({ severity: 'warning', message: 'Switch Blocks placed without an ON/OFF Switch trigger.' });
+    issues.push({ severity: 'warning', message: 'Il y a des blocs A ou B, mais pas d’interrupteur A / B.' });
   }
 
   return issues;

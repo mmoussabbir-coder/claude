@@ -4,6 +4,7 @@
 // Plain helpers, called from drawPlayerLayer (worldPass.ts); not attached to the renderer.
 
 import type { GameSimulation, PlayerState } from '../simulation';
+import { tintOf } from './players';
 
 /** How long Nova takes to reform after leaving a wire (s). */
 export const TESLA_REFORM_TIME = 0.26;
@@ -85,7 +86,7 @@ export function drawTeslaCurrent(c: CanvasRenderingContext2D, sim: GameSimulatio
   const time = sim.worldTime;
   const tick = Math.floor(time * 30);
   const isMp = (sim.players?.length ?? 1) > 1;
-  const mpTint = isMp ? p.colorHex : ARC;
+  const mpTint = isMp ? tintOf(p) : ARC;
 
   c.save();
   c.lineCap = 'round';
@@ -109,7 +110,7 @@ export function drawTeslaCurrent(c: CanvasRenderingContext2D, sim: GameSimulatio
   const trail = ts.trail;
   if (trail.length >= 2) {
     c.globalAlpha = sim.players.length > 1 ? 0.35 : 1;
-    c.strokeStyle = sim.players.length > 1 ? p.colorHex : `rgba(${GLOW}, 0.28)`;
+    c.strokeStyle = sim.players.length > 1 ? tintOf(p) : `rgba(${GLOW}, 0.28)`;
     c.lineWidth = 14;
     c.beginPath();
     c.moveTo(trail[0].x, trail[0].y);
@@ -140,7 +141,7 @@ export function drawTeslaCurrent(c: CanvasRenderingContext2D, sim: GameSimulatio
   c.scale(1.45, 0.85);
   const glow = c.createRadialGradient(0, 0, 1, 0, 0, 30);
   glow.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
-  glow.addColorStop(0.35, sim.players.length > 1 ? p.colorHex : `rgba(${GLOW}, 0.75)`);
+  glow.addColorStop(0.35, sim.players.length > 1 ? tintOf(p) : `rgba(${GLOW}, 0.75)`);
   glow.addColorStop(1, 'rgba(56, 249, 215, 0)');
   c.fillStyle = glow;
   c.beginPath();
@@ -179,7 +180,7 @@ export function drawTeslaReform(
 ): void {
   const tick = Math.floor(sim.worldTime * 30);
   const ease = k * k * (3 - 2 * k);
-  const arcCol = sim.players.length > 1 ? p.colorHex : ARC;
+  const arcCol = sim.players.length > 1 ? tintOf(p) : ARC;
   drawBody(ease);
   // The electric silhouette, flickering out.
   const flicker = tick % 2 === 0 ? 1 : 0.65;

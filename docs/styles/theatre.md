@@ -23,6 +23,12 @@
 | 4 Point Zero | `#3d4a68` | `#384152` | `#0a0c16` | `#04050c` |
 | 12 Moorings | `#ffcaa4` | `#8a6382` | `#251f3e` | `#120e26` |
 
+## Several players
+
+Player 1 alone is the usual marionette. In company each player wears her own enamelled lampshade: eight shapes, her colour, her number painted on it. Each has her own spotlight, strings and fallen puppets. Waiting to come back, she hangs in a hoop.
+
+Who is who is decided in one place, `src/game/renderer/players.ts` (shape and number by slot, ink by chosen colour), for the game, the HUD, the lobbies, the results and the map. Numbers rise above the heads only when players hide each other, and wait at the edge of the screen for those out of view. `players.test.ts` checks that the inks stay apart, also for the colour-blind.
+
 ## Why it fits the story
 
 The Heart replays the same descent with one Nova after another: that is a rehearsal. The spot is its attention, the pencil its voice, the strings its hand. The earlier Novas hang in the wings. N-0's false sky is a painted cloth with lamps behind the holes, and the stars she collects are tin ones that fell from it.
@@ -50,3 +56,7 @@ The Heart replays the same descent with one Nova after another: that is a rehear
 - Six set motifs serve twelve chapters. 5 to 11 have their gels but still borrow their scenery.
 - The title and the chapter card are stronger than an average room: rooms should be composed one by one, not by seed.
 - Still in the old neon look: portals, tesla nodes and wiring, electro wall, laser and energy gates, cryo piston, kinetic blocks, light bridges, key doors, pressure plates, enemies and boss, exit door; pause, options, full map, chapter select, saves, multiplayer and editor screens.
+
+## Powers and devices
+
+Magnet, slow time, anchors, plates, waves, hurt: `src/game/renderer/theatre/powers.ts`. The list shared by the three printed looks, and when each is drawn, is in `src/game/renderer/powers.ts`.

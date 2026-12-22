@@ -34,6 +34,12 @@ Never a hood, a point on top of the head, or a robe.
 **Death and return** (0.5 s, timing unchanged): red stroke, blot, a smaller blot falls at the last safe place, contour stroke by stroke, ink. The
 struck draft stays where she fell (the last 14).
 
+## Several players
+
+Player 1 alone is the usual Nova. In company each player has her own haircut, a scarf and dungarees washed in her colour, and her number on a dab of the same ink above her head.
+
+Who is who is decided in one place, `src/game/renderer/players.ts` (shape and number by slot, ink by chosen colour), for the game, the HUD, the lobbies, the results and the map. Numbers rise above the heads only when players hide each other, and wait at the edge of the screen for those out of view. `players.test.ts` checks that the inks stay apart, also for the colour-blind.
+
 ## Why it fits the story
 
 Dying and coming back is the story, so the page keeps it. The Heart does not kill in anger, it corrects: red ink is care that became a
@@ -77,3 +83,7 @@ chapter's one motif placed automatically: each still needs an eye, and notes of 
 
 Code: `src/game/renderer/look/` (canvas), `src/components/ink.tsx` and `src/ink.css` (interface). The former renderer is kept, uncalled,
 as `renderFormer` in `src/game/renderer.ts`.
+
+## Powers and devices
+
+Magnet, slow time, anchors, plates, waves, hurt: `src/game/renderer/encre/powers.ts`. The list shared by the three printed looks, and when each is drawn, is in `src/game/renderer/powers.ts`.

@@ -4,6 +4,14 @@
 import { LevelData, TILE_SIZE, ZONES } from '../types';
 import type { GravityRenderer } from '../renderer';
 import { computeRoomPreviewSignature } from '../renderer';
+import { styleOfRoom } from '../style';
+import { paintRoomWhole } from './studio/board';
+
+/** The rooms of a map wear different looks: their pictures are made by a renderer of their own, so that the one on screen keeps its sheets. */
+let painter: GravityRenderer | null = null;
+export function pictureRenderer(this: GravityRenderer): GravityRenderer {
+  return (painter ??= new (this.constructor as new () => GravityRenderer)());
+}
 
 export function computeEffectivePreviewTilePx(this: GravityRenderer, level: LevelData, requestedTilePx = 24): number {
   const maxDim = Math.max(1, level.cols, level.rows);
@@ -47,7 +55,7 @@ export function renderRoomPreviewToCanvas(this: GravityRenderer,
       off.height = outH;
     }
     const octx = off.getContext('2d');
-    if (octx) {
+    if (octx && !paintInLook(this, octx, level, effTilePx / TILE_SIZE)) {
       const grad = octx.createLinearGradient(0, 0, 0, outH);
       grad.addColorStop(0, theme.voidDeep);
       grad.addColorStop(1, theme.tint);
@@ -108,4 +116,22 @@ export function renderRoomPreviewToCanvas(this: GravityRenderer,
 
   ctx.clearRect(0, 0, outW, outH);
   ctx.drawImage(cached.canvas, 0, 0, outW, outH);
+}
+
+/** The room in its own look. False for the first look, and for a half-built room that cannot be shown yet. */
+function paintInLook(r: GravityRenderer, ctx: CanvasRenderingContext2D, level: LevelData, scale: number): boolean {
+  const look = styleOfRoom(level);
+  if (look === 'neon') {
+    r.wear('neon');
+    return false;
+  }
+  try {
+    const rd = r.pictureRenderer();
+    rd.wear(look);
+    paintRoomWhole(rd, ctx, level, scale);
+    return true;
+  } catch {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    return false;
+  }
 }

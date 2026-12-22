@@ -2,6 +2,7 @@
 // She has no face. She acts with the tilt of the shade, the light under it, and the weight of her limbs.
 
 import type { PlayerState } from '../../simulation';
+import { lumOf, type PlayerMark } from '../players';
 import type { Ctx } from './bake';
 import { BRASS, BRASS_DARK, BRASS_LIGHT, BULB, INK, WOOD, WOOD_DARK, YELLOW, YELLOW_DARK, YELLOW_LIGHT, mix, rgba } from './gels';
 
@@ -78,6 +79,14 @@ export interface Skin {
   inside: string;
   bulb: string;
   key: boolean;
+  /** Who she is, when several play: her own lampshade, her number on it. */
+  who?: PlayerMark | null;
+}
+/** The enamel of a player's shade. The palest and the darkest still show their light and their hollow. */
+export function enamelled(k: Skin, who: PlayerMark | null): Skin {
+  if (!who) return k;
+  const l = lumOf(who.ink);
+  return { ...k, who, shade: who.ink, shadeDark: mix(who.ink, l > 0.7 ? '#8a7f74' : INK, l > 0.7 ? 0.42 : 0.4), shadeLight: mix(who.ink, '#ffffff', l < 0.12 ? 0.42 : 0.6) };
 }
 export const SKIN = (bulb: number, key: boolean): Skin => ({
   shade: YELLOW,
@@ -90,7 +99,7 @@ export const SKIN = (bulb: number, key: boolean): Skin => ({
   bulb: mix('#6f6a5c', BULB, bulb),
   key,
 });
-export const FLATSKIN = (color: string): Skin => ({ shade: color, shadeDark: color, shadeLight: color, wood: color, woodDark: color, ink: null, inside: color, bulb: color, key: false });
+export const FLATSKIN = (color: string, who: PlayerMark | null = null): Skin => ({ who, shade: color, shadeDark: color, shadeLight: color, wood: color, woodDark: color, ink: null, inside: color, bulb: color, key: false });
 
 /** The shade alone, its rim at y = 0. */
 export function shadePath(c: Ctx): void {
@@ -105,10 +114,48 @@ export function shadePath(c: Ctx): void {
   c.closePath();
 }
 
-export function paintShade(c: Ctx, k: Skin, bulb: number, filament = 0): void {
+/* When several play, each has another lampshade: a dome, a cone, a drum, a beehive, a pagoda, a tulip, a bell, a wide tray.
+   Rims stay at y = 0 and leave the bulb where it is, so that they all act the same way. */
+interface ShadeShape {
+  /** Half width of the rim. */
+  rim: number;
+  /** Top of the shade: where its string is tied. */
+  top: number;
+  path: (c: Ctx) => void;
+  /** Where the number is painted, and how tall. */
+  y: number;
+  size: number;
+}
+const SHADES: readonly ShadeShape[] = [
+  { rim: 18.5, top: 22.5, path: shadePath, y: -5.6, size: 18 },
+  // cone
+  { rim: 22, top: 29, path: (c) => { c.moveTo(-22.5, 0); c.lineTo(-21.5, -2.6); c.lineTo(-5, -29); c.lineTo(5, -29); c.lineTo(21.5, -2.6); c.lineTo(22.5, 0); c.closePath(); }, y: -6, size: 19 },
+  // drum
+  { rim: 16.5, top: 26, path: (c) => { c.moveTo(-17, 0); c.lineTo(-15.5, -26); c.lineTo(15.5, -26); c.lineTo(17, 0); c.closePath(); }, y: -6.6, size: 23 },
+  // beehive: three rolls
+  { rim: 17.5, top: 28, path: (c) => { c.moveTo(-17, 0); c.bezierCurveTo(-22, 0, -22, -10, -14, -10); c.bezierCurveTo(-18.5, -10, -18.5, -19.5, -9.5, -19.5); c.bezierCurveTo(-13, -19.5, -13, -28, -6, -28); c.lineTo(6, -28); c.bezierCurveTo(13, -28, 13, -19.5, 9.5, -19.5); c.bezierCurveTo(18.5, -19.5, 18.5, -10, 14, -10); c.bezierCurveTo(22, -10, 22, 0, 17, 0); c.closePath(); }, y: -6.8, size: 22 },
+  // pagoda: the eaves turn up
+  { rim: 19, top: 27, path: (c) => { c.moveTo(-18, 0.6); c.quadraticCurveTo(-24, -3, -27.5, -10); c.quadraticCurveTo(-15.5, -9, -10, -27); c.lineTo(10, -27); c.quadraticCurveTo(15.5, -9, 27.5, -10); c.quadraticCurveTo(24, -3, 18, 0.6); c.closePath(); }, y: -6.4, size: 21 },
+  // tulip: open at the top, three petals
+  { rim: 15, top: 26, path: (c) => { c.moveTo(-15, 0); c.bezierCurveTo(-22, -7, -21, -18, -18.5, -28); c.quadraticCurveTo(-10, -28, -7, -21); c.quadraticCurveTo(-4, -28, 0, -30); c.quadraticCurveTo(4, -28, 7, -21); c.quadraticCurveTo(10, -28, 18.5, -28); c.bezierCurveTo(21, -18, 22, -7, 15, 0); c.closePath(); }, y: -5.6, size: 19 },
+  // bell: tall, with a flared lip
+  { rim: 20, top: 31, path: (c) => { c.moveTo(-21, 0); c.lineTo(-20, -2.8); c.bezierCurveTo(-11, -5, -12.5, -15, -11.5, -21); c.bezierCurveTo(-10.8, -28.5, -6, -31, 0, -31); c.bezierCurveTo(6, -31, 10.8, -28.5, 11.5, -21); c.bezierCurveTo(12.5, -15, 11, -5, 20, -2.8); c.lineTo(21, 0); c.closePath(); }, y: -8, size: 23 },
+  // tray: flat and wide, on a collar
+  { rim: 25, top: 24, path: (c) => { c.moveTo(-27.5, 0); c.lineTo(-26.5, -5.4); c.lineTo(-10.5, -9); c.lineTo(-10, -24); c.lineTo(10, -24); c.lineTo(10.5, -9); c.lineTo(26.5, -5.4); c.lineTo(27.5, 0); c.closePath(); }, y: -7.4, size: 19 },
+];
+export const shadeOf = (who: PlayerMark | null | undefined): ShadeShape => SHADES[(who?.slot ?? 0) % SHADES.length];
+
+/** How far a number may lean on its shade and still be read at a glance (radians). */
+const MAX_LEAN = 0.3;
+
+/** `straight`: how the drawing is mirrored, so that the number can be painted the right way round. */
+export function paintShade(c: Ctx, k: Skin, bulb: number, filament = 0, straight: readonly [number, number] = [1, 1]): void {
+  const S = shadeOf(k.who);
+  const shadePath = S.path;
+  const up = S.top - 22.5;
   const mouth = () => {
     c.beginPath();
-    c.ellipse(0, 0.4, 18.5, 6.2, 0, 0, 7);
+    c.ellipse(0, 0.4, S.rim, k.who ? S.rim * 0.25 : 6.2, 0, 0, 7);
   };
   if (k.ink) {
     c.strokeStyle = k.ink;
@@ -139,14 +186,37 @@ export function paintShade(c: Ctx, k: Skin, bulb: number, filament = 0): void {
     f.addColorStop(0.74, k.shadeDark);
     f.addColorStop(1, mix(k.shadeDark, k.shade, 0.5));
     c.fillStyle = f;
-    c.fillRect(-20, -24, 40, 27);
+    c.fillRect(-28, -30, 56, 33);
     c.fillStyle = k.shadeLight;
     c.beginPath();
-    c.ellipse(-9.6, -9, 2.3, 5.4, 0.62, 0, 7);
+    c.ellipse(-9.6 - (S.rim - 18.5) * 0.7, -9, 2.3, 5.4, 0.62, 0, 7);
     c.fill();
-    c.fillStyle = 'rgba(40,20,8,0.55)';
-    c.fillRect(-6, -17.6, 12, 1.5);
+    if (!k.who) {
+      c.fillStyle = 'rgba(40,20,8,0.55)';
+      c.fillRect(-6, -17.6, 12, 1.5);
+    }
     c.restore();
+    if (k.who) {
+      // Her number, painted on the front by the one who made her.
+      c.save();
+      // Turned about its own middle, so that it stays on the enamel when she hangs upside down.
+      const mid = S.y - S.size * 0.36;
+      c.translate(0, mid);
+      c.scale(straight[0], straight[1]);
+      // In a dash she flies head first: the number leans with her a little, never lies down.
+      const m = c.getTransform();
+      const lean = Math.atan2(m.b, m.a);
+      if (Math.abs(lean) > MAX_LEAN) c.rotate(Math.sign(lean) * MAX_LEAN - lean);
+      c.font = `${S.size}px "League Gothic", sans-serif`;
+      c.textAlign = 'center';
+      c.textBaseline = 'alphabetic';
+      c.fillStyle = k.who.on;
+      c.strokeStyle = k.who.on;
+      c.lineWidth = 0.9;
+      c.fillText(k.who.n, 0, S.size * 0.36);
+      c.strokeText(k.who.n, 0, S.size * 0.36);
+      c.restore();
+    }
   }
   c.fillStyle = k.inside;
   mouth();
@@ -174,9 +244,9 @@ export function paintShade(c: Ctx, k: Skin, bulb: number, filament = 0): void {
     c.quadraticCurveTo(1.5, 4 + sag * 2, 4.6, 4);
     c.stroke();
     c.fillStyle = k.ink;
-    c.fillRect(-3.4, -26.6, 6.8, 4.8);
+    c.fillRect(-3.4, -26.6 - up, 6.8, 4.8);
     c.fillStyle = BRASS;
-    c.fillRect(-2, -25.6, 4, 3.6);
+    c.fillRect(-2, -25.6 - up, 4, 3.6);
   }
 }
 
@@ -242,7 +312,7 @@ const SH_B: [number, number] = [-4.4, -4];
 const SH_F: [number, number] = [4.4, -4];
 
 /** The whole puppet around (0, 0), looking right, feet at y = 23. */
-export function paintPuppet(c: Ctx, q: Pose, k: Skin, bulb: number, o: { spin?: number; filament?: number; mark?: string } = {}): void {
+export function paintPuppet(c: Ctx, q: Pose, k: Skin, bulb: number, o: { spin?: number; filament?: number; mark?: string; straight?: readonly [number, number] } = {}): void {
   c.save();
   c.rotate(q.lean);
   c.translate(0, q.bob);
@@ -340,17 +410,18 @@ export function paintPuppet(c: Ctx, q: Pose, k: Skin, bulb: number, o: { spin?: 
   c.save();
   c.translate(0.5, -13.5 - q.lift);
   c.rotate(q.head);
-  paintShade(c, k, bulb, o.filament ?? 0.6);
+  paintShade(c, k, bulb, o.filament ?? 0.6, o.straight);
   c.restore();
   c.restore();
 }
 
 /** Points of the strings in the puppet's space: knob, back hand, front hand. */
-export function stringPoints(q: Pose): Array<[number, number]> {
+export function stringPoints(q: Pose, who: PlayerMark | null = null): Array<[number, number]> {
+  const knob = shadeOf(who).top + 3.5;
   const co = Math.cos(q.lean);
   const si = Math.sin(q.lean);
   const turn = (p: [number, number]): [number, number] => [p[0] * co - (p[1] + q.bob) * si, p[0] * si + (p[1] + q.bob) * co];
-  return [turn([0.5 + Math.sin(q.head) * 26, -13.5 - q.lift - Math.cos(q.head) * 26]), turn(handOf(SH_B[0], SH_B[1], q.ab)), turn(handOf(SH_F[0], SH_F[1], q.af))];
+  return [turn([0.5 + Math.sin(q.head) * knob, -13.5 - q.lift - Math.cos(q.head) * knob]), turn(handOf(SH_B[0], SH_B[1], q.ab)), turn(handOf(SH_F[0], SH_F[1], q.af))];
 }
 
 /** One of the earlier units, hung in the wings: a flat picture for the painted set. */

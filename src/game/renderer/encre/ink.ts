@@ -73,11 +73,19 @@ export const pageOf = (roomId: string | null | undefined, zone: ZoneId): Page =>
 
 export class Rng {
   private s: number;
+  private readonly from: number;
   constructor(seed: number | string) {
     let h = 2166136261;
     const str = String(seed);
     for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619);
     this.s = h >>> 0 || 1;
+    this.from = this.s;
+  }
+  /** Starts again from a number that belongs to a place: what is drawn there no longer depends on what was drawn before. */
+  pin(a: number, b: number, kind: number): void {
+    let h = Math.imul(this.from ^ Math.imul(a + 7, 374761393), 16777619);
+    h = Math.imul(h ^ Math.imul(b + 13, 668265263), 1274126177);
+    this.s = (h ^ (h >>> 15) ^ Math.imul(kind + 1, 1442695041)) >>> 0 || 1;
   }
   next(): number {
     this.s = (this.s + 0x6d2b79f5) >>> 0;

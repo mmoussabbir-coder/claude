@@ -31,12 +31,13 @@ import * as previewMethods from './renderer/preview';
 import * as precisionFxMethods from './renderer/precisionFx';
 import { drawAirlockSeams, drawFxEventsScreen, drawPortalJump } from './renderer/precisionOverlays';
 import { drawPortalGuides } from './renderer/portalGuides';
-import type { GameStyle } from './style';
+import { styleOfRoom, type GameStyle } from './style';
 import { POSTER_METHODS, renderPoster } from './renderer/affiche';
 import { renderStage } from './renderer/theatre/stage';
 import * as stageProps from './renderer/theatre/props';
 import * as stageProps2 from './renderer/theatre/props2';
 import { dye, SHARED_DRAWINGS } from './renderer/dye';
+import { setCast, type Roster } from './renderer/players';
 import { renderNotebook } from './renderer/encre';
 
 type Methods = Record<string, unknown>;
@@ -74,6 +75,12 @@ export interface EditorRenderOverlay {
   edgeNeighbors?: EdgeNeighborRoom[];
   /** World portals of the room: "col,row" → the room they lead to ('' = nowhere). */
   portalTargets?: Map<string, string>;
+  /** The rooms around, whole, for their pictures (looks other than the first). */
+  neighborLevels?: Map<string, LevelData>;
+  /** Place of the room in its world, from 1. */
+  roomNumber?: number;
+  /** The room in plain blocks, whatever its look. */
+  plain?: boolean;
   /** True when the tile cursor is actively driven by a gamepad (draws crisp pulsing reticle). */
   padCursorActive?: boolean;
 }
@@ -123,7 +130,9 @@ export function computeRoomPreviewSignature(level: LevelData): string {
       for (let j = 0; j < e.targetRoomId.length; j++) mix(e.targetRoomId.charCodeAt(j) + 521);
     }
   }
-  return `${level.id}|${level.zone}|${level.cols}x${level.rows}|${level.entities.length}|${h1.toString(36)}-${h2.toString(36)}`;
+  const look = styleOfRoom(level);
+  // A poster is printed with the name of its room.
+  return `${level.id}|${look}${look === 'affiche' ? level.name : ''}|${level.zone}|${level.cols}x${level.rows}|${level.entities.length}|${h1.toString(36)}-${h2.toString(36)}`;
 }
 
 export class GravityRenderer {
@@ -179,6 +188,8 @@ export class GravityRenderer {
   editorTilePopMap = new Map<number, number>();
   prevEditorSnap = new Uint8Array(0);
   prevEditorSnapMeta = '';
+  /** True while the room on the editor's table still has a sheet to finish: draw the next frame soon. */
+  editorBusy = false;
 
   /** Darkening laid over the backdrop in precision worlds so the playfield reads first. */
   backdropRecess = 0.14;
@@ -190,6 +201,8 @@ export class GravityRenderer {
   setRemotePeers(peers: RenderableOnlinePeer[]): void {
     this.remotePeers = peers;
   }
+  /** Everybody in the online room (null when not online): who is who must not depend on who is in view. */
+  roster: Roster | null = null;
   hidePlayer = false;
   /** Current distant storm lightning flash intensity (0..1) for lightmap ambient pulse. */
   stormFlashAlpha = 0;
@@ -254,6 +267,7 @@ export class GravityRenderer {
     viewH: number,
     flags: RenderPipelineFlags
   ): void {
+    setCast(this.look, sim.players, this.roster);
     if (this.look === 'affiche') return renderPoster(this, ctx, sim, viewW, viewH, flags);
     if (this.look === 'theatre') return renderStage(this, ctx, sim, viewW, viewH, flags);
     if (this.look === 'encre') return renderNotebook(this, ctx, sim, this.frameView(sim, viewW, viewH, flags), viewW, viewH);

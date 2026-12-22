@@ -5,19 +5,32 @@ import { Rng } from './ink';
 const kept = new Map<string, HTMLCanvasElement>();
 let keptScale = 0;
 let inkOf = '';
+let held = 0;
+/**
+ * Every drawing asked for from now on uses pictures of this size, whatever the zoom (0: the size of the screen again).
+ * The editor zooms freely and draws small pictures of rooms beside the big one: without this each would throw the
+ * others' drawings away.
+ */
+export function holdScale(k: number): void {
+  held = k;
+}
+export const scaleNow = (): number => keptScale || 1;
 /** The black of a page is not quite the black of the next one. */
 export function useInk(ink: string): void {
   inkOf = ink;
 }
+
+/** Words drawn before their type had arrived are drawn again. */
+export const dropSprites = (): void => kept.clear();
 
 /**
  * Draws the picture `key` with its origin at (x, y). The picture covers (-ox, -oy, w, h) around that origin.
  * `draw` runs once per key.
  */
 export function sprite(ctx: Ctx, key: string, x: number, y: number, ox: number, oy: number, w: number, h: number, draw: (c: Ctx, r: Rng) => void): void {
-  const k = Math.max(0.5, Math.abs(ctx.getTransform().a) || Math.abs(ctx.getTransform().b));
+  const k = held || Math.max(0.5, Math.abs(ctx.getTransform().a) || Math.abs(ctx.getTransform().b));
   const scale = Math.round(k * 100) / 100;
-  if (Math.abs(scale - keptScale) > 0.02 && !isTurned(ctx)) {
+  if (Math.abs(scale - keptScale) > 0.02 && (held || !isTurned(ctx))) {
     kept.clear();
     keptScale = scale;
   }

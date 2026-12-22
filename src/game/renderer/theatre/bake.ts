@@ -101,12 +101,17 @@ export function fibreOver(g: Ctx, x: number, y: number, w: number, h: number, al
 /* ------------------------------------------------------------- sprites */
 
 let density = 1;
-const sprites = new Map<string, HTMLCanvasElement>();
+let sprites = new Map<string, HTMLCanvasElement>();
+/** The last sizes used: the editor draws its room, small pictures of others and block icons in turn. */
+const shelf = new Map<number, Map<string, HTMLCanvasElement>>([[1, sprites]]);
 /** Pixels per world unit of the play canvas. Everything baked is baked at this size, so it is copied 1:1. */
 export function setDensity(k: number): boolean {
   if (Math.abs(k - density) < 1e-4) return false;
   density = k;
-  sprites.clear();
+  sprites = shelf.get(k) ?? new Map();
+  shelf.delete(k);
+  shelf.set(k, sprites);
+  if (shelf.size > 4) shelf.delete(shelf.keys().next().value!);
   return true;
 }
 export const getDensity = (): number => density;

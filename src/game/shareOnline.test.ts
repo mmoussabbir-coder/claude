@@ -172,7 +172,7 @@ test('editor spawn_slot auto-assigns P2-P8, survives JSON and cloud share codes,
   const bad = structuredClone(lvl);
   bad.tiles[9][6] = TileType.SOLID;
   const errs = validateLevel(bad).filter((i) => i.severity === 'error');
-  assert.ok(errs.some((e) => e.message.includes('P2')));
+  assert.ok(errs.some((e) => e.message.includes('joueur 2')));
 
   // Simulation spawns P2/P3/P4 directly at their custom pads
   const sim = new GameSimulation(lvl);

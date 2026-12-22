@@ -15,6 +15,8 @@ import { windStreamCells } from '../precisionFx';
 import { tracePortalSymbol } from '../portalSymbols';
 import { arcPts, blot, box, curvePts, hatch, INK as BLACK, line, mix, noise1, pageOf, PRINT, RED, RED_DEEP, Rng, shape, stroke, strokePath, WHITE, write, type Ctx, type Page, type Pt } from './ink';
 import { drawNova, type Pose } from './nova';
+import { enemyPowers, keyPowers, platePowers, shotPowers, threadPowers, trackPowers } from '../powers';
+import { ENCRE_POWERS } from './powers';
 import { sprite, take, useInk } from './sprites';
 import type { View } from './index';
 
@@ -167,11 +169,18 @@ export function drawObjects(rd: GravityRenderer, c: Ctx, sim: GameSimulation, p:
   // A hidden mechanism of the older worlds: switched wires, plates, crates, enemies keep their old look.
   legacy(rd, c, sim, v);
 
+  platePowers(ENCRE_POWERS, c, sim);
+  trackPowers(ENCRE_POWERS, c, sim);
   for (const mp of sim.platforms) if (seen(mp.x, mp.y)) platform(c, p, mp.x, mp.y, mp.w, mp.h, mp.axis === 'h' ? [mp.baseX - mp.ampX, mp.baseY, mp.baseX + mp.ampX, mp.baseY] : mp.axis === 'v' ? [mp.baseX, mp.baseY - mp.ampY, mp.baseX, mp.baseY + mp.ampY] : null);
   for (const dc of sim.dashCrystals) if (seen(dc.x, dc.y)) crystal(c, p, dc.x, dc.y, dc.kind, dc.active, time, dc.phase);
   for (const st of sim.storyTriggers) if (st.prop && seen(st.x, st.y)) prop(c, p, st.prop, st.x + 56, st.y + 32, st.triggered, st.id === sim.readableStoryId, time, st.cutsceneId);
-  for (const cp of sim.checkpoints) if (seen(cp.x, cp.y)) lantern(c, p, cp.x, cp.y, cp.active, time);
+  for (const cp of sim.checkpoints) if (seen(cp.x, cp.y)) {
+    lantern(c, p, cp.x, cp.y, cp.active, time);
+    // The map opens from here.
+    if (cp.active && sim.worldMode && sim.players.some((pl) => !pl.bubbleRespawn && Math.hypot(pl.x - cp.x, pl.y - (cp.y - 30)) < 85)) keycap(c, cp.x, cp.y - 158, 'Tab');
+  }
   grapples(rd, c, sim, p, seen);
+  threadPowers(ENCRE_POWERS, c, sim);
   for (const s of sim.collectibles) if (!s.collected && s.kind === 'key' && seen(s.x, s.y)) doorKey(c, s.x, s.y + Math.sin(time * 2.2 + s.phase) * 4);
   for (const s of sim.collectibles) if (!s.collected && s.kind !== 'key' && seen(s.x, s.y)) shard(c, p, s.x, s.y + (s.carriedByEnemyId ? 0 : Math.sin(time * 2.2 + s.phase) * 4), time, s.phase, s.kind === 'mega_shard' ? 2 : 1);
   for (const ap of sim.abilityPickups) if (!ap.collected && seen(ap.x, ap.y)) gift(c, p, ap.x, ap.y + Math.sin(time * 2 + ap.phase) * 4, time);
@@ -182,11 +191,9 @@ export function drawObjects(rd: GravityRenderer, c: Ctx, sim: GameSimulation, p:
     if (e.kind === 'turret') turret(c, p, sim, e, time);
     else rd.drawEnemyEntity(c, e, time, false, e.alive ? 1 : clamp01(e.koTimer / 0.36));
   }
-  // Shots kill: red, with the stroke that threw them.
-  for (const pr of sim.projectiles) {
-    const s = Math.hypot(pr.vx, pr.vy) || 1;
-    stroke(c, [[pr.x + (pr.vx / s) * pr.radius, pr.y + (pr.vy / s) * pr.radius], [pr.x - (pr.vx / s) * 40, pr.y - (pr.vy / s) * 40]], pr.radius * 2.2, RED, new Rng(3), { taper: 0.05, taperEnd: 0.8, wob: 0 });
-  }
+  enemyPowers(ENCRE_POWERS, c, sim);
+  shotPowers(ENCRE_POWERS, c, sim);
+  keyPowers(ENCRE_POWERS, c, sim, () => doorKey(c, -4, 0));
 }
 
 /** An eye on a bracket. The barrel is red because the shot is; before it fires, it draws where. */

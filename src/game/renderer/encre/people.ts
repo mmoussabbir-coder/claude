@@ -1,10 +1,14 @@
 // Nova in the page: her trail, the ones struck out before her, how she is lost and drawn again.
 
-import type { GameSimulation } from '../../simulation';
+import type { GameSimulation, PlayerState } from '../../simulation';
 import type { GravityRenderer } from '../../renderer';
-import { blot, INK, mix, RED, Rng, stroke, strokePath, WHITE, write, PRINT, type Ctx, type Page } from './ink';
+import { drawCompany, drawSpark, guestOf } from '../company';
+import { fallenOf, markOf, markOfTrail, type PlayerMark } from '../players';
+import { blot, INK, mix, RED, Rng, stroke, strokePath, WHITE, write, type Ctx, type Page } from './ink';
 import { drawNova, NOVA_HEAD, poseOf, stepBody, type Pose } from './nova';
 import { drawRopeTo, ring } from './objects';
+import { playerPowers, untouchable } from '../powers';
+import { ENCRE_POWERS } from './powers';
 import { sprite } from './sprites';
 import type { View } from './index';
 
@@ -20,7 +24,10 @@ interface Struck {
 /** The drafts crossed out so far. Kept in memory only: a new visit starts on clean paper. */
 let struck: Struck[] = [];
 let lastDeaths = -1;
-let last: Pose | null = null;
+const last = new WeakMap<PlayerState, Pose>();
+
+/** Where each was last on her feet, and how many times she had fallen then. */
+const where = new WeakMap<PlayerState, { x: number; y: number; deaths: number }>();
 
 const MAX_STRUCK = 14;
 
@@ -32,8 +39,24 @@ function remember(sim: GameSimulation): void {
   }
   if (sim.deaths > lastDeaths && cr) {
     lastDeaths = sim.deaths;
-    struck.push({ x: cr.deathX, y: cr.deathY, n: sim.deaths, pose: { ...(last ?? poseOf(sim, sim.player)), sx: 1, sy: 1, take: 0 }, room: sim.currentRegionId ?? '', t: sim.worldTime });
+    const who = fallenOf(sim.players, cr.deathX, cr.deathY);
+    struck.push({ x: cr.deathX, y: cr.deathY, n: sim.deaths, pose: { ...(last.get(who) ?? poseOf(sim, who)), sx: 1, sy: 1, take: 0 }, room: sim.currentRegionId ?? '', t: sim.worldTime });
     if (struck.length > MAX_STRUCK) struck.shift();
+  } else if (sim.deaths > lastDeaths && sim.players.length > 1) {
+    // One of several falls alone: she is struck out where she was, and waits in her ring.
+    lastDeaths = sim.deaths;
+    for (const pl of sim.players) {
+      const at = where.get(pl);
+      const pose = last.get(pl);
+      if (!at || !pose || pl.deaths <= at.deaths) continue;
+      struck.push({ x: at.x, y: at.y, n: sim.deaths, pose: { ...pose, sx: 1, sy: 1, take: 0 }, room: sim.currentRegionId ?? '', t: sim.worldTime });
+      if (struck.length > MAX_STRUCK) struck.shift();
+    }
+  }
+  if (sim.players.length > 1) for (const pl of sim.players) {
+    const at = where.get(pl);
+    if (!pl.bubbleRespawn || !at) where.set(pl, { x: pl.x, y: pl.y, deaths: pl.deaths });
+    else at.deaths = pl.deaths;
   }
 }
 
@@ -43,7 +66,7 @@ function drawStruck(c: Ctx, p: Page, s: Struck, now: number): void {
   const k = Math.min(1, (age - 0.5) / 0.35);
   c.save();
   c.globalAlpha = k;
-  sprite(c, `st${s.n}|${Math.round(s.x)}|${p.paper}`, s.x, s.y, 80, 70, 160, 140, (g, r) => {
+  sprite(c, `st${s.pose.mark?.ink ?? ''}${s.n}|${Math.round(s.x)}|${p.paper}`, s.x, s.y, 80, 70, 160, 140, (g, r) => {
     drawNova(g, 0, 0, { ...s.pose, line: mix(p.far, p.ink, 0.25) }, p.paper);
     // Struck out in one gesture, by the one who corrects.
     const red = mix(RED, p.paper, 0.1);
@@ -73,7 +96,9 @@ export function drawPeople(rd: GravityRenderer, c: Ctx, sim: GameSimulation, p: 
   }
   const cr = sim.celesteRespawn;
   if (cr) {
-    if (cr.phase === 'reform') redraw(c, sim, p, Math.max(0, Math.min(1, cr.timer / Math.max(0.01, cr.duration))));
+    const k = Math.max(0, Math.min(1, cr.timer / Math.max(0.01, cr.duration)));
+    if (cr.phase === 'reform') redraw(c, sim, p, k);
+    if (cr.phase === 'reform' && k > 0.5) drawCompany(rd, c, sim, v);
     return;
   }
 
@@ -82,8 +107,30 @@ export function drawPeople(rd: GravityRenderer, c: Ctx, sim: GameSimulation, p: 
     if (i % 2) continue;
     c.save();
     c.globalAlpha = Math.min(1, ai.alpha * 1.3);
-    drawNova(c, ai.x, ai.y, { ...poseOf(sim, sim.player), facing: ai.facing, flip: ai.flip, tilt: ai.tilt, state: 'dash', sx: 1, sy: 1, take: i % 3, line: p.far }, p.paper);
+    const mark = markOfTrail(ai);
+    drawNova(c, ai.x, ai.y, { ...poseOf(sim, sim.player), mark, facing: ai.facing, flip: ai.flip, tilt: ai.tilt, state: 'dash', sx: 1, sy: 1, take: i % 3, line: mark?.ink ?? p.far, lw: mark ? 1.35 : 1 }, p.paper);
     c.restore();
+  }
+
+  if (!sim.chainedPlayers && sim.players.length > 1) {
+    // Close enough to help each other: a loose dotted line between them.
+    const near = sim.livingPlayers();
+    for (let i = 0; i < near.length; i++) for (let j = i + 1; j < near.length; j++) {
+      const [a, b] = [near[i], near[j]];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (d > 230 || d < 60) continue;
+      c.save();
+      c.globalAlpha = Math.min(1, (1 - d / 230) * 2) * 0.8;
+      c.strokeStyle = p.ink;
+      c.lineWidth = 2.6;
+      c.lineCap = 'round';
+      c.setLineDash([1, 9]);
+      c.beginPath();
+      c.moveTo(a.x, a.y);
+      c.quadraticCurveTo((a.x + b.x) / 2, (a.y + b.y) / 2 + 12, b.x, b.y);
+      c.stroke();
+      c.restore();
+    }
   }
 
   if (sim.chainedPlayers && sim.players.length > 1) {
@@ -98,38 +145,49 @@ export function drawPeople(rd: GravityRenderer, c: Ctx, sim: GameSimulation, p: 
     }
   }
 
-  for (const pl of sim.players) {
-    if (pl.bubbleRespawn) {
-      // Waiting to be fetched: held in a ring of white.
+  const waiting = (pl: PlayerState): void => {
+    const mark = markOf(pl);
+    // Waiting to be fetched: held in a ring of white, and one of her own colour.
       c.globalAlpha = 0.55;
       ring(c, pl.x, pl.y, 44, 12, WHITE, 5);
       c.globalAlpha = 1;
-      ring(c, pl.x, pl.y, 51, 4, p.ink, 6 + (Math.floor(now * 4) % 3));
-    }
+      ring(c, pl.x, pl.y, 51, mark ? 9 : 4, p.ink, 6 + (Math.floor(now * 4) % 3));
+      if (mark) ring(c, pl.x, pl.y, 51, 5, mark.ink, 6 + (Math.floor(now * 4) % 3));
+  };
+  playerPowers(ENCRE_POWERS, c, sim);
+  for (const peer of rd.remotePeers) {
+    const g = guestOf(sim, peer);
+    if (peer.inBubble) waiting(g);
+    if (g.dashTimer > 0) speed(c, g.x, g.y, g.dashDirX, g.dashDirY, Math.floor(now * 30));
+    drawNova(c, g.x, g.y, { ...poseOf(sim, g), mark: markOf(g) }, p.paper, stepBody(g, now));
+  }
+  for (const pl of sim.players) {
+    if (pl.bubbleRespawn) waiting(pl);
     const body = stepBody(pl, now);
-    const pose = poseOf(sim, pl);
-    if (pl.grappleActive) drawRopeTo(c, pl.x, pl.y, pl.grappleActive.x, pl.grappleActive.y, p.paper);
+    const mark: PlayerMark | null = markOf(pl);
+    const pose: Pose = { ...poseOf(sim, pl), mark };
+    if (pl.grappleActive && sim.level.precision) drawRopeTo(c, pl.x, pl.y, pl.grappleActive.x, pl.grappleActive.y, p.paper);
     if (pl.dashTimer > 0 && !pl.grappleActive) speed(c, pl.x, pl.y, pl.dashDirX, pl.dashDirY, Math.floor(now * 30));
     if (sim.victoryAscension) {
       const u = Math.min(1, sim.victoryAscension.timer / Math.max(0.01, sim.victoryAscension.dur));
       pose.sx *= 1 - u * 0.8;
       pose.sy *= 1 - u * 0.8;
     }
-    if (pl.teslaSurf) {
-      // Carried by the current: she is only a line of ink.
-      const s = pl.teslaSurf;
-      stroke(c, [[pl.x - s.dirX * 60, pl.y - s.dirY * 60], [pl.x, pl.y]], 16, WHITE, new Rng(Math.floor(now * 20) % 4), { taper: 0.6, taperEnd: 0.05, wob: 4 });
-      stroke(c, [[pl.x - s.dirX * 52, pl.y - s.dirY * 52], [pl.x, pl.y]], 8, INK, new Rng(Math.floor(now * 20) % 4), { taper: 0.6, taperEnd: 0.05, wob: 4 });
+    if (pl.teslaSurf && mark) {
+      drawSpark(c, 'encre', pl, mark, now);
       continue;
     }
+    if (pl.teslaSurf) {
+      ENCRE_POWERS.current(c, pl, now);
+      continue;
+    }
+    // Hurt a moment ago, she cannot be hurt again yet: every other instant she is only a sketch.
+    if (untouchable(sim, pl)) pose.line = p.ink;
     drawNova(c, pl.x, pl.y, pose, p.paper, body);
-    if (pl === sim.player) last = pose;
-    if (sim.players.length > 1) write(c, `P${pl.playerIndex + 1}`, pl.x, pl.y - 52 * pl.gravDir + (pl.gravDir < 0 ? 20 : 0), 22, INK, { font: PRINT, align: 'center' });
+    delete pose.line;
+    last.set(pl, pose);
   }
-  for (const peer of rd.remotePeers) {
-    drawNova(c, peer.x, peer.y, { facing: peer.facing, flip: peer.visualFlip || 1, tilt: peer.tiltAngle || 0, state: peer.dashActive ? 'dash' : peer.state, run: peer.runCycle ?? 0, vx: 0, vy: 0, sx: 1, sy: 1, dash: false, charge: false, time: now, take: 0 }, p.paper);
-    write(c, (peer.name || '').slice(0, 14), peer.x, peer.y - 50, 22, INK, { font: PRINT, align: 'center' });
-  }
+  drawCompany(rd, c, sim, v);
 }
 
 /** Speed lines of a dash: four strokes left behind, heavy at her back. */
@@ -189,7 +247,7 @@ function redraw(c: Ctx, sim: GameSimulation, p: Page, k: number): void {
   const cr = sim.celesteRespawn!;
   for (const pl of sim.players) {
     const g = cr.targetGravDir;
-    const pose: Pose = { ...poseOf(sim, pl), state: 'idle', flip: g, tilt: 0, sx: 1, sy: 1, vx: 0, vy: 0, dash: true, take: Math.floor(k * 9) % 3 };
+    const pose: Pose = { ...poseOf(sim, pl), mark: markOf(pl), state: 'idle', flip: g, tilt: 0, sx: 1, sy: 1, vx: 0, vy: 0, dash: true, take: Math.floor(k * 9) % 3 };
     if (k < 0.24) {
       const u = k / 0.24;
       const y = pl.y - g * 190 * (1 - u * u);

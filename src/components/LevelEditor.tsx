@@ -12,6 +12,7 @@ import {
   Save,
   Grid3X3,
   Zap,
+  Shapes,
   Sun,
   ZoomIn,
   ZoomOut,
@@ -38,7 +39,8 @@ import {
 } from 'lucide-react';
 import { ShareLevelModal } from './ShareLevelModal';
 import { EditorQuickHub } from './EditorQuickHub';
-import { STYLE_NAMES, StylePicker } from './StylePicker';
+import { STYLE_NAMES, StylePicker, StyleSwitch } from './StylePicker';
+import { BlockIcon } from './BlockIcon';
 import { styleOfRoom, withStyle, type GameStyle } from '../game/style';
 import { MultiplayerJoinModal, MP_COLOR_PALETTE, type MultiplayerLaunchConfig } from './MultiplayerJoinModal';
 import type { KeyboardLayout, PadFamily } from '../game/controls';
@@ -171,13 +173,21 @@ interface LevelEditorProps {
 const worldPrint = worldContentPrint;
 /** Quiet time after the last change before the world is saved. */
 const AUTOSAVE_DELAY_MS = 700;
+const PLAIN_VIEW_KEY = 'gp_editor_plain_view';
+const readPlainView = (): boolean => {
+  try {
+    return localStorage.getItem(PLAIN_VIEW_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
 
 const CATEGORIES: Array<{ id: PaletteCategory; label: string }> = [
   { id: 'terrain', label: 'Terrain' },
-  { id: 'hazards', label: 'Hazards' },
-  { id: 'wiring', label: 'Wiring' },
-  { id: 'objects', label: 'Objects' },
-  { id: 'enemies', label: 'Enemies' },
+  { id: 'hazards', label: 'Dangers' },
+  { id: 'wiring', label: 'Courant' },
+  { id: 'objects', label: 'Objets' },
+  { id: 'enemies', label: 'Ennemis' },
 ];
 
 const PaletteIcon: React.FC<{ item: PaletteItem }> = ({ item }) => {
@@ -736,6 +746,8 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
   // Where each world portal of this room leads ("col,row" → room name, '' = nowhere), for the map overlay.
   const portalTargetsRef = useRef<Map<string, string>>(new Map());
   const [showGrid, setShowGrid] = useState(true);
+  // "Vue simple": the room in plain blocks, whatever its look. Remembered from one visit to the next.
+  const [plainView, setPlainView] = useState(readPlainView);
   const [showWiring, setShowWiring] = useState(true);
   const [showLighting, setShowLighting] = useState(false);
   const [showMpPreview, setShowMpPreview] = useState(false);
@@ -783,6 +795,9 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
   const hoverRef = useRef<{ col: number; row: number }>({ col: -1, row: -1 });
   const hoverCoordElRef = useRef<HTMLSpanElement | null>(null);
   const showGridRef = useRef(showGrid);
+  const plainViewRef = useRef(plainView);
+  const neighborLevelsRef = useRef<Map<string, LevelData>>(new Map());
+  const roomNumberRef = useRef(1);
   const showWiringRef = useRef(showWiring);
   const showLightingRef = useRef(showLighting);
   const showMpPreviewRef = useRef(showMpPreview);
@@ -946,10 +961,15 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
       const curRoom = workingWorld.rooms.find((r) => r.level.id === level.id);
       worldOriginRef.current = curRoom ? { worldCol: curRoom.worldCol, worldRow: curRoom.worldRow } : null;
       worldNeighborsRef.current = getRoomEdgeNeighbors(workingWorld, level.id);
+      const touching = new Set(worldNeighborsRef.current.map((n) => n.roomId));
+      neighborLevelsRef.current = new Map(workingWorld.rooms.filter((r) => touching.has(r.level.id)).map((r) => [r.level.id, r.level]));
+      roomNumberRef.current = Math.max(0, workingWorld.rooms.findIndex((r) => r.level.id === level.id)) + 1;
       onUpdateWorkingWorld?.(workingWorld);
     } else {
       worldOriginRef.current = null;
       worldNeighborsRef.current = [];
+      neighborLevelsRef.current = new Map();
+      roomNumberRef.current = 1;
     }
   }, [workingWorld, level.id, onUpdateWorkingWorld]);
 
@@ -1045,12 +1065,20 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
     if (cell.col === hoverRef.current.col && cell.row === hoverRef.current.row) return;
     hoverRef.current = cell;
     if (hoverCoordElRef.current) {
-      hoverCoordElRef.current.textContent = cell.col >= 0 ? `Cell: ${cell.col}, ${cell.row}` : 'Cell: --, --';
+      hoverCoordElRef.current.textContent = cell.col >= 0 ? `Case : ${cell.col}, ${cell.row}` : 'Case : --, --';
     }
   };
 
   useEffect(() => { zoomRef.current = zoom; }, [zoom]);
   useEffect(() => { showGridRef.current = showGrid; }, [showGrid]);
+  useEffect(() => {
+    plainViewRef.current = plainView;
+    try {
+      localStorage.setItem(PLAIN_VIEW_KEY, plainView ? '1' : '0');
+    } catch {
+      // Storage closed: the choice lasts until the editor is left.
+    }
+  }, [plainView]);
   useEffect(() => { showWiringRef.current = showWiring; }, [showWiring]);
   useEffect(() => { showLightingRef.current = showLighting; }, [showLighting]);
   useEffect(() => { showMpPreviewRef.current = showMpPreview; }, [showMpPreview]);
@@ -1213,6 +1241,8 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
     let viewH = vp.clientHeight;
     let dpr = Math.min(window.devicePixelRatio || 1, 2);
 
+    // Opened on the Atlas, the room has no size yet: it is framed the first time it shows.
+    let framed = viewW > 0;
     const handleResize = () => {
       dpr = Math.min(window.devicePixelRatio || 1, 2);
       viewW = Math.max(1, vp.clientWidth);
@@ -1220,6 +1250,10 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
       canvas.width = Math.floor(viewW * dpr);
       canvas.height = Math.floor(viewH * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (!framed && vp.clientWidth > 0) {
+        framed = true;
+        fitView();
+      }
     };
     handleResize();
     const ro = new ResizeObserver(handleResize);
@@ -1241,6 +1275,8 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
     let disposed = false;
     let queuedAt = performance.now();
     let emaCost = 16;
+    let seen = '';
+    let awakeUntil = 0;
 
     const scheduleNext = (delayMs: number) => {
       if (disposed) return;
@@ -1258,6 +1294,11 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
 
     const loop = (now: number) => {
       if (disposed) return;
+      if (studioViewRef.current === 'atlas') {
+        // The Atlas covers the room.
+        scheduleNext(80);
+        return;
+      }
       const compositorWait = performance.now() - queuedAt;
       const t0 = performance.now();
       const renderLevel = dragStateRef.current.workingLevel ?? levelRef.current;
@@ -1285,6 +1326,9 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
           worldRow: worldOriginRef.current?.worldRow,
           edgeNeighbors: worldNeighborsRef.current,
           portalTargets: portalTargetsRef.current,
+          neighborLevels: neighborLevelsRef.current,
+          roomNumber: roomNumberRef.current,
+          plain: plainViewRef.current,
           padCursorActive: padCursorActiveRef.current && padModeRef.current === 'canvas' && studioViewRef.current === 'room',
         },
         viewW,
@@ -1294,7 +1338,12 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
       const jsElapsed = performance.now() - t0;
       emaCost = emaCost * 0.7 + jsElapsed * 0.3;
       const slowSoftware = emaCost > 10 || compositorWait > 26;
-      const delay = dragStateRef.current.active ? (slowSoftware ? 32 : 0) : slowSoftware ? 110 : 32;
+      // While something moves or a sheet is still being drawn, frames follow each other without a pause.
+      const sight = `${camRef.current.x}|${camRef.current.y}|${zoomRef.current}|${hoverRef.current.col}|${hoverRef.current.row}|${cacheVersionRef.current}`;
+      if (sight !== seen) awakeUntil = performance.now() + 250;
+      seen = sight;
+      const awake = rendererRef.current!.editorBusy || performance.now() < awakeUntil;
+      const delay = dragStateRef.current.active || awake ? (slowSoftware && !rendererRef.current!.editorBusy ? 32 : 0) : slowSoftware ? 110 : 32;
       scheduleNext(delay);
     };
     scheduleNext(0);
@@ -1439,9 +1488,9 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
         commitLevel(res.level);
         cacheVersionRef.current += 1;
         audioEngine.tubeRotate();
-        flashNotice(`Rotated ${res.label}`);
+        flashNotice(`Pivoté : ${res.label}`);
       } else {
-        flashNotice('Select a rotatable tile, electric tube, or entity');
+        flashNotice('Rien à tourner ici');
       }
       return;
     }
@@ -1641,7 +1690,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
       const savedW = onSaveWorld(workingWorld);
       setWorkingWorld(savedW);
       savedPrintRef.current = worldPrint(savedW);
-      flashNotice(campaignMode ? 'Salle enregistrée dans la campagne' : `Saved World "${savedW.name}"`);
+      flashNotice(campaignMode ? 'Salle enregistrée dans la campagne' : `Monde « ${savedW.name} » enregistré`);
       return;
     }
     const saved = onSaveLevel(level);
@@ -2018,6 +2067,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
         if (
           studioViewRef.current === 'atlas' &&
           !padModalOpenRef.current &&
+          !document.querySelector('[data-atlas-layer]') &&
           (pad.prevItemEdge || pad.nextItemEdge || pad.undoEdge || pad.redoEdge)
         ) {
           const dir = pad.nextItemEdge || pad.redoEdge ? 'next' : 'prev';
@@ -2036,7 +2086,9 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
           return;
         }
         // In Atlas view with no dialog open, do NOT let B accidentally exit back to Title screen!
-        const safeBack = studioViewRef.current === 'atlas' && !padModalOpenRef.current ? false : pad.eraseEdge;
+        // (B still closes a menu or a window of the Atlas: those listen to Escape.)
+        const atlasLayer = document.querySelector('[data-atlas-layer]') !== null;
+        const safeBack = studioViewRef.current === 'atlas' && !padModalOpenRef.current ? pad.eraseEdge && atlasLayer : pad.eraseEdge;
         nav.update(
           {
             up: pad.dpadUp || pad.ly < -0.45,
@@ -2335,9 +2387,9 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
   const handleCopyJson = async () => {
     try {
       await navigator.clipboard.writeText(serializeLevelJson(level));
-      flashNotice('Level JSON copied to clipboard');
+      flashNotice('Code de la salle copié');
     } catch {
-      flashNotice('Select and copy JSON from the text box');
+      flashNotice('Copie impossible : sélectionne le texte à la main');
     }
   };
 
@@ -2348,7 +2400,8 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
 
   return (
     <div className="fixed inset-0 z-30 flex flex-col bg-[#080c1c] text-[#edf6ff]">
-      {/* UNIFIED TOP EDITOR TOOLBAR */}
+      {/* UNIFIED TOP EDITOR TOOLBAR (the Atlas brings its own) */}
+      {studioView === 'room' && (
       <header className="h-13 shrink-0 px-2.5 bg-[#0c1228] border-b border-[#26305c] flex items-center justify-between gap-2 overflow-hidden">
         {/* Left: Back + Name + Undo/Redo */}
         <div className="flex items-center gap-1.5 shrink-0">
@@ -2359,7 +2412,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
             className="inline-flex items-center gap-1 px-2 h-8 rounded-md bg-[#141c3b] border border-[#324078] text-[11px] font-display font-semibold uppercase tracking-wider text-[#c9d8f8] hover:border-[#8affc8] hover:text-white cursor-pointer whitespace-nowrap"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span className="hidden xl:inline">Accueil</span>
+            <span className="hidden min-[2100px]:inline">Accueil</span>
           </button>
 
           <input
@@ -2371,7 +2424,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
               const val = e.target.value;
               setHistory((h) => ({ ...h, present: { ...h.present, name: val } }));
             }}
-            className="w-28 xl:w-44 h-8 px-2 rounded-md bg-[#080c1d] border border-[#2d3869] text-xs font-display font-bold text-white focus:outline-none focus:border-[#8affc8]"
+            className="w-28 min-[2100px]:w-44 h-8 px-2 rounded-md bg-[#080c1d] border border-[#2d3869] text-xs font-display font-bold text-white focus:outline-none focus:border-[#8affc8]"
           />
 
           {studioView === 'room' && (
@@ -2400,8 +2453,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
           )}
         </div>
 
-        {/* Center: 6 Drawing Tools + Brush Rotation + Overlays (Room mode only) */}
-        {studioView === 'room' ? (
+        {/* Center: 6 Drawing Tools + Brush Rotation + Overlays */}
         <div className="flex items-center gap-1 shrink-0">
           <div className="flex items-center p-0.5 rounded-md bg-[#080c1d] border border-[#2a3463]">
             {(
@@ -2428,12 +2480,8 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />
-                <span className="hidden 2xl:inline">
-                  {tId === 'select'
-                    ? 'Sélect.'
-                    : tId === 'eyedropper'
-                    ? 'Pipette'
-                    : tId[0].toUpperCase() + tId.slice(1)}
+                <span className="hidden min-[1860px]:inline">
+                  {title.split(/ [/[]/)[0]}
                 </span>
               </button>
             ))}
@@ -2472,6 +2520,32 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
             >
               <Grid3X3 className="w-3.5 h-3.5" />
             </button>
+            {styleOfRoom(level) === 'neon' ? (
+              <button
+                type="button"
+                aria-label="Éclairage 2D"
+                title="Aperçu lumières 2D"
+                onClick={() => setShowLighting((v) => !v)}
+                className={`h-8 px-1.5 flex items-center justify-center rounded-md border text-xs cursor-pointer ${
+                  showLighting ? 'bg-[#172840] border-[#8affc8]/70 text-[#8affc8]' : 'bg-[#121936] border-[#2c3769] text-[#8d9ec9]'
+                }`}
+              >
+                <Sun className="w-3.5 h-3.5" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                aria-label="Vue simple"
+                aria-pressed={plainView}
+                title="Vue simple : la salle en blocs unis, sans son décor"
+                onClick={() => setPlainView((v) => !v)}
+                className={`h-8 px-1.5 flex items-center justify-center rounded-md border text-xs cursor-pointer ${
+                  plainView ? 'bg-[#172840] border-[#8affc8]/70 text-[#8affc8]' : 'bg-[#121936] border-[#2c3769] text-[#8d9ec9]'
+                }`}
+              >
+                <Shapes className="w-3.5 h-3.5" />
+              </button>
+            )}
             <button
               type="button"
               aria-label="Câblage électrique"
@@ -2485,17 +2559,6 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
             </button>
             <button
               type="button"
-              aria-label="Éclairage 2D"
-              title="Aperçu lumières 2D"
-              onClick={() => setShowLighting((v) => !v)}
-              className={`h-8 px-1.5 flex items-center justify-center rounded-md border text-xs cursor-pointer ${
-                showLighting ? 'bg-[#172840] border-[#8affc8]/70 text-[#8affc8]' : 'bg-[#121936] border-[#2c3769] text-[#8d9ec9]'
-              }`}
-            >
-              <Sun className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
               aria-label="Aperçu Multijoueur"
               title="Aperçu des spawns P1–P8 (multijoueur)"
               onClick={() => setShowMpPreview((v) => !v)}
@@ -2506,6 +2569,8 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
               <Users className="w-3.5 h-3.5" />
             </button>
           </div>
+
+          <StyleSwitch level={level} onChange={commitLevel} />
 
           <div className="hidden 2xl:flex items-center gap-1">
             <button
@@ -2538,31 +2603,26 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
             </button>
           </div>
         </div>
-        ) : (
-          <div className="text-xs font-mono-tabular text-[#8d9ec9] truncate">
-            Atelier Monde — Atlas &amp; Cinématiques
-          </div>
-        )}
 
         {/* Right: World Atlas toggle, Save, JSON, Play */}
         <div className="flex items-center gap-1 shrink-0">
           {workingWorld && (
             <button
               type="button"
-              data-start={studioView === 'atlas' ? 'true' : undefined}
-              onClick={() => setStudioView((v) => (v === 'atlas' ? 'room' : 'atlas'))}
-              className={`inline-flex items-center gap-1 px-2 h-8 rounded-md border text-[11px] font-display font-bold uppercase tracking-wider cursor-pointer whitespace-nowrap ${
-                studioView === 'atlas'
-                  ? 'bg-[#8affc8] border-[#8affc8] text-[#07131e]'
-                  : 'bg-[#132245] border-[#38f9d7]/70 text-[#38f9d7] hover:bg-[#193060]'
-              }`}
+              onClick={() => setStudioView('atlas')}
+              className="inline-flex items-center gap-1 px-2 h-8 rounded-md border text-[11px] font-display font-bold uppercase tracking-wider cursor-pointer whitespace-nowrap bg-[#132245] border-[#38f9d7]/70 text-[#38f9d7] hover:bg-[#193060]"
             >
               <Compass className="w-3.5 h-3.5" />
-              {studioView === 'atlas' ? 'Éditer Salle' : 'Atlas'}
+              Atlas
             </button>
           )}
 
-          {studioView === 'room' && onAutosaveWorld && workingWorld && <AutosaveChip state={autosaveState} isGameWorld={campaignMode} />}
+          {studioView === 'room' && onAutosaveWorld && workingWorld && (
+            // On a narrow screen only a problem is worth the room it takes.
+            <span className={autosaveState === 'error' ? 'inline-flex' : 'hidden min-[1400px]:inline-flex'}>
+              <AutosaveChip state={autosaveState} isGameWorld={campaignMode} />
+            </span>
+          )}
 
           {studioView === 'room' && (
             <>
@@ -2573,7 +2633,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
                 className="inline-flex items-center gap-1 px-2 h-8 rounded-md bg-[#141c3b] border border-[#324078] text-[11px] font-display font-semibold uppercase tracking-wider text-[#c9d8f8] hover:border-[#8affc8] hover:text-white cursor-pointer whitespace-nowrap"
               >
                 <FileJson className="w-3.5 h-3.5" />
-                <span className="hidden xl:inline">JSON</span>
+                <span className="hidden min-[2100px]:inline">JSON</span>
               </button>
 
               <button
@@ -2583,7 +2643,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
                 className="inline-flex items-center gap-1 px-2 h-8 rounded-md bg-[#241c3d] border border-[#facc15]/70 text-[11px] font-display font-semibold uppercase tracking-wider text-[#ffe784] hover:border-[#facc15] hover:text-white cursor-pointer whitespace-nowrap"
               >
                 <Share2 className="w-3.5 h-3.5" />
-                <span className="hidden xl:inline">Partager</span>
+                <span className="hidden min-[2100px]:inline">Partager</span>
               </button>
 
               <button
@@ -2593,7 +2653,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
                 className="inline-flex items-center gap-1 px-2 h-8 rounded-md bg-[#172447] border border-[#4b59a5] text-[11px] font-display font-semibold uppercase tracking-wider text-white hover:border-[#8affc8] hover:text-[#8affc8] cursor-pointer whitespace-nowrap"
               >
                 <Save className="w-3.5 h-3.5" />
-                <span className="hidden lg:inline">Sauver</span>
+                <span className="hidden min-[2100px]:inline">Sauver</span>
               </button>
 
               {campaignMode && onRestoreRoom && (
@@ -2604,32 +2664,15 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
                   className="inline-flex items-center gap-1 px-2 h-8 rounded-md bg-[#141c3b] border border-[#324078] text-[11px] font-display font-semibold uppercase tracking-wider text-[#c9d8f8] hover:border-[#ffd166] hover:text-[#ffd166] cursor-pointer whitespace-nowrap"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  <span className="hidden lg:inline">Original</span>
+                  <span className="hidden min-[2100px]:inline">Original</span>
                 </button>
               )}
             </>
           )}
 
-          {studioView === 'atlas' && workingWorld && (
-            <button
-              type="button"
-              onClick={() => openShareFor('world')}
-              title="Partager ce monde dans la communauté (GW-XXXXXX)"
-              className="inline-flex items-center gap-1 px-2 h-8 rounded-md bg-[#241c3d] border border-[#facc15]/70 text-[11px] font-display font-semibold uppercase tracking-wider text-[#ffe784] hover:border-[#facc15] hover:text-white cursor-pointer whitespace-nowrap"
-            >
-              <Share2 className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Partager</span>
-            </button>
-          )}
-
           <button
             type="button"
-            onClick={() =>
-              openMpLobby(
-                studioView === 'atlas' && workingWorld ? 'world' : 'room',
-                studioView === 'atlas' && workingWorld ? workingWorld.startRoomId : level.id
-              )
-            }
+            onClick={() => openMpLobby('room', level.id)}
             title="Configurer les joueurs (couleurs & manettes/clavier) et tester en multijoueur"
             className={`inline-flex items-center gap-1 px-2 h-8 rounded-md border text-[11px] font-display font-bold uppercase tracking-wider cursor-pointer whitespace-nowrap ${
               mpLobbyOpen
@@ -2638,7 +2681,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
             }`}
           >
             <Users className="w-3.5 h-3.5" />
-            Multi
+            <span className="hidden xl:inline">Multi</span>
           </button>
 
           {workingWorld && onPlayWorldFromRoom && studioView === 'room' && (
@@ -2673,6 +2716,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
           )}
         </div>
       </header>
+      )}
 
       {/* WORLD ATLAS STUDIO VIEW */}
       {workingWorld && studioView === 'atlas' && (
@@ -2681,7 +2725,8 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
           currentRoomId={level.id}
           customLevels={customLevels}
           onChangeWorld={handleApplyWorldChange}
-          onSelectRoom={(roomId, openRoom) => loadRoomIntoEditor(workingWorld, roomId, Boolean(openRoom))}
+          onBack={handleExitClick}
+          onSelectRoom={(roomId, openRoom, from) => loadRoomIntoEditor(from ?? workingWorld, roomId, Boolean(openRoom))}
           onSaveWorld={handleSave}
           onPlayWorldFrom={(roomId) => {
             saveWorldNow(true);
@@ -2773,7 +2818,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
                           : 'bg-[#101630] border-[#232d59] text-[#c7d6f7] hover:border-[#4b59a5]'
                       }`}
                     >
-                      <PaletteIcon item={item} />
+                      <BlockIcon item={item} level={level} fallback={<PaletteIcon item={item} />} />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-1">
                           <span className="text-xs font-semibold truncate">{item.label}</span>
@@ -2801,7 +2846,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
               {/* Zone Theme Picker */}
               <div>
                 <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-[#90a3d1] mb-2">
-                  Zone Theme
+                  Ambiance de la salle
                 </div>
                 <div className="grid grid-cols-1 gap-1.5">
                   {ZONE_LIST.map((z) => {
@@ -2831,11 +2876,11 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
               {/* Grid Dimensions */}
               <div className="pt-3 border-t border-[#222c56]">
                 <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-[#90a3d1] mb-2">
-                  Grid Dimensions
+                  Taille de la salle
                 </div>
                 <div className="grid grid-cols-2 gap-2 mb-2">
                   <label className="text-[11px] text-[#9bb0dc] flex flex-col gap-1">
-                    Width ({MIN_COLS}-{MAX_COLS})
+                    Largeur ({MIN_COLS}-{MAX_COLS})
                     <input
                       type="number"
                       min={MIN_COLS}
@@ -2846,7 +2891,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
                     />
                   </label>
                   <label className="text-[11px] text-[#9bb0dc] flex flex-col gap-1">
-                    Height ({MIN_ROWS}-{MAX_ROWS})
+                    Hauteur ({MIN_ROWS}-{MAX_ROWS})
                     <input
                       type="number"
                       min={MIN_ROWS}
@@ -2863,7 +2908,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
                   onClick={() => setResizeAsk({ x: 'right', y: 'bottom' })}
                   className="w-full py-1.5 rounded-md bg-[#18234a] border border-[#3f4e8c] text-xs font-display font-semibold uppercase tracking-wider text-white hover:border-[#8affc8] cursor-pointer"
                 >
-                  Apply Resize
+                  Changer la taille
                 </button>
                 {resizeAsk && (() => {
                   const cols = Math.max(MIN_COLS, Math.min(MAX_COLS, Math.round(resizeCols)));
@@ -2969,18 +3014,18 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
               {/* Abilities */}
               <div className="pt-3 border-t border-[#222c56]">
                 <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-[#90a3d1] mb-2">
-                  Enabled Abilities
+                  Pouvoirs du joueur
                 </div>
                 <div className="space-y-1.5 text-xs">
                   {(
                     [
-                      ['gravityFlip', 'Gravity Flip [F]'],
-                      ['dash', 'Dash [Shift]'],
-                      ['freeze', 'Cryo Freeze [E]'],
-                      ['slowTime', 'Slow Time [Q]'],
-                      ['magnet', 'Magnet Beam [X / V]'],
-                      ['doubleJump', 'Air Boost [Space]'],
-                      ['hacking', 'Neural Hack [H]'],
+                      ['gravityFlip', 'Inversion de gravité [F]'],
+                      ['dash', 'Dash [Maj]'],
+                      ['freeze', 'Gel [E]'],
+                      ['slowTime', 'Ralenti [Q]'],
+                      ['magnet', 'Aimant [X / V]'],
+                      ['doubleJump', 'Double saut [Espace]'],
+                      ['hacking', 'Piratage [H]'],
                     ] as const
                   ).map(([key, label]) => (
                     <label key={key} className="flex items-center gap-2 cursor-pointer text-[#d2dffb]">
@@ -3068,7 +3113,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
               {/* Level Hint */}
               <div className="pt-3 border-t border-[#222c56]">
                 <label className="block text-[11px] font-mono-tabular uppercase tracking-wider text-[#90a3d1] mb-1.5">
-                  Player Hint
+                  Conseil au joueur
                   <textarea
                     rows={2}
                     value={level.hint}
@@ -3107,7 +3152,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
                       remix.name = `${cl.name.split('—')[1]?.trim() || cl.name} Remix`;
                       remix.isBuiltIn = false;
                       commitLevel(remix);
-                      flashNotice(`Loaded template: ${cl.name}`);
+                      flashNotice(`Modèle chargé : ${cl.name}`);
                     }}
                     className="w-full py-1.5 px-3 rounded-md bg-[#121936] border border-[#26305c] text-xs text-left text-[#a9bce6] hover:border-[#8affc8] hover:text-white cursor-pointer truncate"
                   >
@@ -3117,7 +3162,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
                 {customLevels.length > 0 && (
                   <div className="pt-2 space-y-1.5">
                     <div className="text-[10px] font-mono-tabular uppercase text-[#57d2ff]">
-                      Saved Custom Levels
+                      Mes salles enregistrées
                     </div>
                     {customLevels.map((cl) => (
                       <button
@@ -3125,11 +3170,11 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
                         type="button"
                         onClick={() => {
                           commitLevel(cloneLevel(cl));
-                          flashNotice(`Loaded "${cl.name}"`);
+                          flashNotice(`« ${cl.name} » chargé`);
                         }}
                         className="w-full py-1.5 px-3 rounded-md bg-[#13203b] border border-[#2f4575] text-xs text-left text-[#d7ebff] hover:border-[#57d2ff] cursor-pointer truncate"
                       >
-                        Load: {cl.name}
+                        Charger : {cl.name}
                       </button>
                     ))}
                   </div>
@@ -4103,12 +4148,12 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
                             type="button"
                             onClick={() => {
                               handleApplyWorldChange(autoAlignNeighborBorders(workingWorld, level.id));
-                              flashNotice('Synchronized open walls with neighbors!');
+                              flashNotice('Passages ouverts vers les salles voisines');
                             }}
                             className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#112936] border border-[#38f9d7]/60 text-[10px] font-mono-tabular text-[#38f9d7] hover:bg-[#193b4d] cursor-pointer"
                           >
                             <Sparkles className="w-3 h-3" />
-                            Sync Borders
+                            Ouvrir les passages
                           </button>
                         )}
                         {nav.others.map((nb) => (
@@ -4129,7 +4174,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
                                   : 'bg-[#1c1336] border-[#c08bff]/60 text-[#e7d1ff]'
                               }`}
                             >
-                              Story ({ent.col},{ent.row})
+                              Scène ({ent.col},{ent.row})
                             </button>
                           );
                         })}
@@ -4179,7 +4224,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
           {/* BOTTOM STATUS & VALIDATION BAR */}
           <div className="absolute bottom-0 inset-x-0 h-8 px-3 bg-[#0b1024]/95 border-t border-[#26305c] flex items-center justify-between gap-3 text-[11px] font-mono-tabular text-[#95a8d4]">
             <div className="flex items-center gap-2.5 min-w-0 truncate">
-              <span ref={hoverCoordElRef} className="shrink-0">Cell: --, --</span>
+              <span ref={hoverCoordElRef} className="shrink-0">Case : --, --</span>
               <span aria-hidden="true" className="shrink-0">·</span>
               <span className="shrink-0">
                 {level.cols}×{level.rows}
@@ -4258,10 +4303,10 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
             className="w-full max-w-2xl rounded-xl bg-[#0e142d] border border-[#4b59a5] p-5 shadow-2xl"
           >
             <div className="flex items-center justify-between mb-3">
-              <h2 className="font-display text-lg font-bold text-white">Level JSON Export &amp; Import</h2>
+              <h2 className="font-display text-lg font-bold text-white">Code de la salle : copier ou importer</h2>
               <button
                 type="button"
-                aria-label="Close JSON modal"
+                aria-label="Fermer"
                 onClick={() => setJsonModalOpen(false)}
                 className="w-8 h-8 flex items-center justify-center rounded-md bg-[#161e40] border border-[#34427a] text-[#c5d4f5] hover:text-white cursor-pointer"
               >
@@ -4270,11 +4315,11 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
             </div>
 
             <p className="text-xs text-[#9bb0dc] mb-3">
-              Copy or download this sector JSON to share it, or paste a sector JSON below and click Import.
+              Copie ou télécharge ce code pour garder ou partager la salle. Pour en importer une, colle son code ici puis clique sur « Importer ».
             </p>
 
             <textarea
-              aria-label="Level JSON payload"
+              aria-label="Code de la salle"
               value={jsonText}
               onChange={(e) => {
                 setJsonText(e.target.value);
@@ -4286,7 +4331,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
 
             {jsonError && (
               <div className="mt-2 text-xs text-[#ff6a98] font-mono-tabular">
-                Import error: {jsonError}
+                Import impossible : {jsonError}
               </div>
             )}
 
@@ -4298,7 +4343,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-[#162044] border border-[#3d4c8a] text-xs font-display font-semibold uppercase text-white hover:border-[#8affc8] cursor-pointer"
                 >
                   <Copy className="w-3.5 h-3.5" />
-                  Copy JSON
+                  Copier
                 </button>
                 <button
                   type="button"
@@ -4306,7 +4351,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-[#162044] border border-[#3d4c8a] text-xs font-display font-semibold uppercase text-white hover:border-[#8affc8] cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  Download .json
+                  Télécharger
                 </button>
               </div>
               <button
@@ -4315,7 +4360,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#8affc8] text-[#07131e] text-xs font-display font-bold uppercase hover:bg-[#a6ffd6] cursor-pointer"
               >
                 <Upload className="w-3.5 h-3.5" />
-                Import JSON
+                Importer
               </button>
             </div>
           </div>
@@ -4328,6 +4373,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
           initialConfig={{ ...mpDraftConfig, mode: mpTestMode, solidPlayers: mpTestSolid, chainedPlayers: mpTestChained }}
           keyboardLayout={keyboardLayout}
           hideChapterPick
+          look={styleOfRoom(level)}
           targetLabel={mpLobbyScope === 'world' && workingWorld ? workingWorld.name : level.name}
           scopeToggle={
             workingWorld && onPlayWorldFromRoom
@@ -4369,7 +4415,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
           onChangeCategory={setCategory}
           selectedId={selectedId}
           recentIds={recentItemIds}
-          renderPaletteIcon={(item) => <PaletteIcon item={item} />}
+          renderPaletteIcon={(item) => <BlockIcon item={item} level={level} fallback={<PaletteIcon item={item} />} />}
           onPickItem={(item) => {
             selectPaletteItem(item);
             setCategory(item.category);
@@ -4419,10 +4465,12 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
           showGrid={showGrid}
           showWiring={showWiring}
           showLighting={showLighting}
+          plainView={styleOfRoom(level) === 'neon' ? undefined : plainView}
           showMpPreview={showMpPreview}
           onToggleGrid={() => setShowGrid((v) => !v)}
           onToggleWiring={() => setShowWiring((v) => !v)}
           onToggleLighting={() => setShowLighting((v) => !v)}
+          onTogglePlainView={() => setPlainView((v) => !v)}
           onToggleMpPreview={() => setShowMpPreview((v) => !v)}
           stylePicker={<StylePicker level={level} onChange={commitLevel} onApplyToAll={workingWorld && !campaignMode ? styleEveryRoom : undefined} />}
           onSetZone={(z) => commitLevel({ ...level, zone: z })}

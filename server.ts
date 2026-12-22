@@ -220,8 +220,9 @@ function sanitizeMotionState(raw: unknown): OnlinePeerMotionState | null {
   };
   const validStates = new Set(['idle', 'run', 'jump', 'fall', 'dash', 'zerog']);
   return {
-    x: num(s.x, -4000, 32000),
-    y: num(s.y, -4000, 16000),
+    // The story is one world, some hundred thousand pixels wide: a tighter limit pins everybody to its start.
+    x: num(s.x, -4000, 4e6),
+    y: num(s.y, -4000, 4e6),
     vx: num(s.vx, -2000, 2000),
     vy: num(s.vy, -2000, 2000),
     facing: s.facing === -1 ? -1 : 1,

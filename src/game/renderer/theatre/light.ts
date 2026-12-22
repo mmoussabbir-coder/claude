@@ -107,6 +107,8 @@ export interface LightState {
   house: number;
   /** The follow spot: somebody aims it by hand, a little late. World position, radius and strength. */
   spot: { x: number; y: number; r: number; on: number };
+  /** One more for each player who stands away from the first. */
+  more?: ReadonlyArray<{ x: number; y: number; r: number; on: number }>;
 }
 
 const [clothCv, cloth] = typeof document === 'undefined' ? ([null, null] as unknown as [HTMLCanvasElement, Ctx]) : canvas(4, 4);
@@ -191,16 +193,21 @@ export function lightCloth(
   // The follow spot: a disc with an edge. It lands on the cloth behind her, shifted like every shadow.
   if (st.spot.on > 0.02) {
     layer();
-    const sx = (st.spot.x + dx - camX) * k;
-    const sy = (st.spot.y + dy - camY) * k;
-    const R = st.spot.r * k;
-    const rg = b.createRadialGradient(sx, sy, 0, sx, sy, R);
-    rg.addColorStop(0, `rgba(255,238,204,${(0.62 * st.spot.on).toFixed(3)})`);
-    rg.addColorStop(0.9, `rgba(255,226,180,${(0.5 * st.spot.on).toFixed(3)})`);
-    rg.addColorStop(0.965, `rgba(255,232,206,${(0.6 * st.spot.on).toFixed(3)})`);
-    rg.addColorStop(1, 'rgba(255,226,200,0)');
-    b.fillStyle = rg;
-    b.fillRect(0, 0, cw, ch);
+    // Where two discs overlap the brighter one counts: light through one gel, not a hole in the scene.
+    b.globalCompositeOperation = 'lighten';
+    for (const spot of [st.spot, ...(st.more ?? [])]) {
+      const sx = (spot.x + dx - camX) * k;
+      const sy = (spot.y + dy - camY) * k;
+      const R = spot.r * k;
+      if (sx + R < 0 || sy + R < 0 || sx - R > cw || sy - R > ch) continue;
+      const rg = b.createRadialGradient(sx, sy, 0, sx, sy, R);
+      rg.addColorStop(0, `rgba(255,238,204,${(0.62 * spot.on).toFixed(3)})`);
+      rg.addColorStop(0.9, `rgba(255,226,180,${(0.5 * spot.on).toFixed(3)})`);
+      rg.addColorStop(0.965, `rgba(255,232,206,${(0.6 * spot.on).toFixed(3)})`);
+      rg.addColorStop(1, 'rgba(255,226,200,0)');
+      b.fillStyle = rg;
+      b.fillRect(sx - R, sy - R, R * 2, R * 2);
+    }
     b.globalCompositeOperation = 'destination-out';
     b.fillStyle = '#000';
     b.globalAlpha = 0.86;
@@ -287,11 +294,12 @@ export function lightPool(ctx: Ctx, sim: GameSimulation, gel: Gel, st: LightStat
     const b = spotCtx;
     b.globalCompositeOperation = 'source-over';
     b.clearRect(0, 0, cw, ch);
-    const x = (st.spot.x - camX) * k;
-    const y = (st.spot.y - camY) * k;
     b.fillStyle = `rgba(255,232,196,${(0.42 * st.spot.on).toFixed(3)})`;
     b.beginPath();
-    b.arc(x, y, st.spot.r * 0.94 * k, 0, 7);
+    for (const spot of [st.spot, ...(st.more ?? [])]) {
+      b.moveTo((spot.x + spot.r * 0.94 - camX) * k, (spot.y - camY) * k);
+      b.arc((spot.x - camX) * k, (spot.y - camY) * k, spot.r * 0.94 * k, 0, 7);
+    }
     b.fill();
     b.globalCompositeOperation = 'destination-in';
     b.drawImage(w.mask, (w.c0 * T - camX) * k, (w.r0 * T - camY) * k, w.cols * T * k, w.rows * T * k);

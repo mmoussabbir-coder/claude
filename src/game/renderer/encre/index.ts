@@ -10,7 +10,10 @@ import { bakeShade, bakeWalls, type Area, type Grid } from './walls';
 import { bakeScene, type Mover } from './scene';
 import { drawNotes } from './notes';
 import { drawObjects } from './objects';
+import { dropSprites } from './sprites';
 import { drawPeople } from './people';
+import { screenPowers } from '../powers';
+import { usePage } from './powers';
 import { drawBanner, drawEffects, drawRespawnWipe, flipWipe } from './fx';
 
 /** Extra width baked round the scenery, for a slight slide behind the walls. */
@@ -39,8 +42,15 @@ function loadHands(): void {
   if (hands || performance.now() - asked < 400) return;
   asked = performance.now();
   void Promise.all([document.fonts.load('30px "La Belle Aurore"'), document.fonts.load('30px "Mansalva"')]).then((l) => {
-    if (l.every((f) => f.length > 0)) hands = 1;
+    if (hands || !l.every((f) => f.length > 0)) return;
+    hands = 1;
+    dropSprites();
   });
+}
+/** 1 once the notes can be written. */
+export function handsReady(): number {
+  loadHands();
+  return hands;
 }
 let frameNo = 0;
 
@@ -247,11 +257,15 @@ export function renderNotebook(rd: GravityRenderer, ctx: Ctx, sim: GameSimulatio
   ctx.save();
   if (z !== 1) ctx.scale(z, z);
   ctx.translate(-view.x, -view.y);
+  usePage(page);
   drawObjects(rd, ctx, sim, page, view);
   drawPeople(rd, ctx, sim, page, view);
   drawEffects(rd, ctx, sim, page, view);
+  rd.drawNeuralHackWorldFX(ctx, sim);
+  if (sim.outcome === 'none') rd.drawNeuralHackScreenHUD(ctx, sim, view.x, view.y, view.w, view.h);
   ctx.restore();
 
+  screenPowers(rd, ctx, sim, screenW, screenH);
   drawBanner(ctx, sim, screenW, screenH);
   drawRespawnWipe(ctx, sim, screenW, screenH);
 }

@@ -7,8 +7,11 @@ import type { GameSimulation } from '../../simulation';
 import { MAX_PARTICLES } from '../../simulation';
 import { TILE_SIZE, ZONES, type RenderPipelineFlags, type Rotation, type ZoneId } from '../../types';
 import { getPortalSeams, type PortalSeamLike } from './seams';
+import { drawCompany, guestOf } from '../company';
 import { clamp } from '../helpers';
 import { drawPortalGuides } from '../portalGuides';
+import { playerPowers, screenPowers, shotPowers } from '../powers';
+import { THEATRE_POWERS } from './powers';
 import { getDensity, hash, setDensity, type Ctx } from './bake';
 import { GELS, INK, mix, rgba, type Gel } from './gels';
 import { clearLight, lightCloth, lightPool, throwOf, type Lamp } from './light';
@@ -169,7 +172,7 @@ export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, v
   const cr = sim.celesteRespawn;
   const lx = cr ? (cr.phase === 'burst' ? cr.deathX : cr.targetX) : lampX;
   const ly = cr ? (cr.phase === 'burst' ? cr.deathY : cr.targetY) : lampY;
-  const state = { up: hand.up, bulb: hand.glow, house: hand.house, spot: hand.spot };
+  const state = { up: hand.up, bulb: hand.glow, house: hand.house, spot: hand.spot, more: hand.extraSpots() };
   const solids: Array<[number, number, number, number]> = [];
   const c0 = Math.max(0, Math.floor(camX / T));
   const c1 = Math.min(sim.level.cols - 1, Math.floor((camX + vw) / T));
@@ -190,7 +193,10 @@ export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, v
 
   ctx.save();
   ctx.translate(-camX, -camY);
-  if (!cr && !p.bubbleRespawn && !r.hidePlayer) for (const pl of sim.players) hand.drawCast(ctx, sim, pl, gel.shade);
+  if (!cr && !r.hidePlayer) {
+    for (const pl of sim.players) if (!pl.bubbleRespawn && !pl.teslaSurf) hand.drawCast(ctx, sim, pl, gel.shade);
+    for (const peer of r.remotePeers) hand.drawCast(ctx, sim, guestOf(sim, peer), gel.shade);
+  }
 
   // 3. the set itself: the depth of the boxes, then their front faces
   const cc0 = Math.max(0, Math.floor(camX / (CHUNK * T)));
@@ -229,6 +235,8 @@ export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, v
 
   // 5. light on everything
   const lamps: Lamp[] = [{ x: lx, y: ly, r: 460, color: '#ffe6bd', power: 0.62 * state.bulb }];
+  // Everybody carries a bulb: nobody plays in the dark because somebody else is first.
+  if (!cr) for (const q of [...sim.players.slice(1), ...r.remotePeers]) lamps.push({ x: q.x, y: q.y - 14 * q.gravDir, r: 300, color: '#ffe6bd', power: 0.4 });
   // when she falls the spot closes on what is left of her
   if (cr) lamps.push({ x: hand.spot.x, y: hand.spot.y, r: hand.spot.r * 1.7, color: '#fff0d6', power: cr.phase === 'burst' ? 1 : 0.6 });
   for (const cp of sim.checkpoints) if (cp.active) lamps.push({ x: cp.x + 16, y: cp.y - 98, r: 360, color: '#ffd9a0', power: 0.6 });
@@ -249,12 +257,17 @@ export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, v
   ctx.translate(-camX, -camY);
   drawCurtains(ctx, sim, camX, camY, vw, vh);
   drawPortalGuides(ctx, sim, camX, camY, vw, vh);
+  // After the light, like her: what acts must be seen wherever it is.
+  shotPowers(THEATRE_POWERS, ctx, sim);
+  if (!r.hidePlayer) playerPowers(THEATRE_POWERS, ctx, sim);
   r.drawPlayerLayer(ctx, sim, ZONES[sim.level.zone]);
+  drawCompany(r, ctx, sim, { x: camX, y: camY, w: vw, h: vh });
   ctx.restore();
   ctx.restore();
 
   if (sim.players.some((pl) => pl.hackedEnemyId !== null) && sim.outcome === 'none') r.drawNeuralHackScreenHUD(ctx, sim, camX, camY, vw, vh);
 
+  screenPowers(r, ctx, sim, viewW, viewH);
   if (sim.sectorBanner) drawNameCard(ctx, sim, viewW, viewH);
   if (sim.portalJump) drawCurtainJump(ctx, sim, viewW, viewH);
 }

@@ -19,7 +19,10 @@ import { ControlStrip } from './styles/affiche/ControlStrip';
 import { InkButtons, InkHud } from './styles/encre/parts';
 import { NeonHud } from './styles/neon/Hud';
 import { StageHud } from './styles/theatre/Hud';
+import { CrewHud } from './styles/CrewHud';
 import { useStyle } from './styles/look';
+import { PlayerToken } from './PlayerToken';
+import { castOf, type Roster } from '../game/renderer/players';
 import type { GameStyle } from '../game/style';
 
 const SOLO_HUD = { affiche: ControlStrip, encre: InkHud, neon: NeonHud, theatre: StageHud };
@@ -100,6 +103,8 @@ interface GameHUDProps {
   onChangeSoloInputMode?: (next: SoloInputMode) => void;
   connectedPadIndices?: number[];
   mpSlots?: PlayerSlotConfig[];
+  /** The online room, when there is one: who plays in it and which of them is here. */
+  roster?: Roster | null;
   onAssignPlayerDevice?: (slotIdx: number, target: InputDeviceChoice) => void;
   onSwapPlayerDevices?: (idxA: number, idxB: number) => void;
 }
@@ -140,11 +145,13 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onChangeSoloInputMode,
   connectedPadIndices = [],
   mpSlots = [],
+  roster = null,
   onAssignPlayerDevice,
   onSwapPlayerDevices,
 }) => {
   const lang = useLang();
   const style = useStyle();
+  const me = roster && roster.players.length > 1 ? castOf(style, roster.players).get(roster.self) ?? null : null;
   const SoloHud = SOLO_HUD[style];
   const place = PLACE[style];
   const isVictory = mode === 'gameover' && hud.outcome === 'victory';
@@ -258,7 +265,9 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       {!cutsceneActive && (
       <div className={`gp-hud-play fixed ${place.left} flex flex-col items-start gap-2 pointer-events-none`}>
         {hud.playerCount === 1 ? (
-          <SoloHud hud={hud} padInfo={padInfo} dashRatio={dashRatio} freezeRatio={freezeRatio} slowRatio={slowRatio} hackRatio={hackBarRatio} slowKey={slowKey} score={displayScore} time={formatPlayTime(hud.elapsedTime)} scorePop={scorePop} shardPop={shardPop} keyPop={keyPop} healedIdx={healedIdx} />
+          <SoloHud hud={hud} padInfo={padInfo} dashRatio={dashRatio} freezeRatio={freezeRatio} slowRatio={slowRatio} hackRatio={hackBarRatio} slowKey={slowKey} score={displayScore} time={formatPlayTime(hud.elapsedTime)} scorePop={scorePop} shardPop={shardPop} keyPop={keyPop} healedIdx={healedIdx} me={me} />
+        ) : style !== 'neon' ? (
+          <CrewHud look={style} hud={hud} score={displayScore} time={formatPlayTime(hud.elapsedTime)} shardPop={shardPop} />
         ) : (
           <>
             {/* Balanced Multiplayer Top Bar: shared room metrics only (never P1-biased) */}
@@ -617,12 +626,12 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             hud.boss ? 'top-[92px]' : 'top-[76px]'
           } left-1/2 px-6 py-3 rounded-ui bg-ui-card border-2 max-w-md text-center animate-gp-unlock-slide`}
           style={{
-            borderColor: unlockMeta.color,
+            borderColor: style === 'neon' ? unlockMeta.color : 'var(--color-ui-ink)',
           }}
         >
           <div
             className="text-[10px] font-mono-tabular uppercase tracking-normal font-bold mb-0.5"
-            style={{ color: unlockMeta.color }}
+            style={{ color: style === 'neon' ? unlockMeta.color : 'var(--color-ui-ink)' }}
           >
             {t('hud.moduleUnlocked')}
           </div>
@@ -642,8 +651,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           className={`fixed ${
             unlockMeta
               ? hud.boss
-                ? 'top-[176px]'
-                : 'top-[160px]'
+                ? 'top-[202px]'
+                : 'top-[186px]'
               : hud.boss
               ? 'top-[92px]'
               : 'top-[76px]'
@@ -932,17 +941,14 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                               : c.kind === 'kbd_p2'
                                 ? (lang === 'fr' ? 'Flèches' : 'Arrows')
                                 : `Pad ${c.padIndex + 1}`;
+                          const crew = castOf(style, mpSlots.map((q, i) => ({ slot: i, colorHex: q.colorHex })));
                           return mpSlots.map((slot, idx) => {
                             const pDeaths = hud.playersHud.find((p) => p.index === idx)?.deaths ?? 0;
+                            const mark = crew.get(idx)!;
                             const activeKey = deviceKey(slot);
                             return (
                               <div key={idx} className="flex items-center gap-2">
-                                <span
-                                  className="w-8 py-0.5 text-center rounded-ui text-[11px] font-mono-tabular font-bold text-ui-on shrink-0"
-                                  style={{ backgroundColor: slot.colorHex }}
-                                >
-                                  P{idx + 1}
-                                </span>
+                                <PlayerToken look={style} mark={mark} size={34} />
                                 <div className="flex flex-wrap items-center gap-1 flex-1 min-w-0">
                                   {choices.map((c) => {
                                     const k = deviceKey(c);
@@ -965,10 +971,10 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                                         }
                                         className={`px-2 py-1 rounded-ui text-[10.5px] font-mono-tabular font-bold border inline-flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap ${
                                           selected
-                                            ? 'text-ui-on border-transparent'
+                                            ? 'border-transparent'
                                             : 'bg-ui-panel border-ui-line text-ui-dim hover:border-ui-accent hover:text-ui-accent'
                                         }`}
-                                        style={selected ? { backgroundColor: slot.colorHex } : undefined}
+                                        style={selected ? { backgroundColor: mark.ink, color: mark.on } : undefined}
                                       >
                                         {c.kind === 'pad' ? (
                                           <Gamepad2 className="w-3 h-3" />
