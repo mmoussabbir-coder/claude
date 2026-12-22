@@ -31,6 +31,17 @@ import * as previewMethods from './renderer/preview';
 import * as precisionFxMethods from './renderer/precisionFx';
 import { drawAirlockSeams, drawFxEventsScreen, drawPortalJump } from './renderer/precisionOverlays';
 import { drawPortalGuides } from './renderer/portalGuides';
+import type { GameStyle } from './style';
+import { POSTER_METHODS, renderPoster } from './renderer/affiche';
+import { renderStage } from './renderer/theatre/stage';
+import * as stageProps from './renderer/theatre/props';
+import * as stageProps2 from './renderer/theatre/props2';
+import { dye, SHARED_DRAWINGS } from './renderer/dye';
+import { renderNotebook } from './renderer/encre';
+
+type Methods = Record<string, unknown>;
+/** The drawing methods a look brings: they stand in front of the renderer's own while the look is worn. */
+const LOOK_METHODS: Record<GameStyle, Methods> = { neon: {}, encre: {}, affiche: POSTER_METHODS, theatre: { ...stageProps, ...stageProps2 } };
 
 export interface LightPoint {
   x: number;
@@ -120,6 +131,8 @@ export class GravityRenderer {
   readonly audioFrames = new AudioFrameCollector();
   /** What the key cap on the anchor in reach says (App sets it: C, or the controller's button). */
   grappleKey = 'C';
+  /** The look worn now; change it with wear(). */
+  look: GameStyle = 'neon';
   zoneBuilt: ZoneId | null = null;
   zoneBackdrops = new Map<ZoneId, { far: HTMLCanvasElement; mid: HTMLCanvasElement; near: HTMLCanvasElement }>();
   farCanvas = document.createElement('canvas');
@@ -205,6 +218,32 @@ export class GravityRenderer {
     return this.audioFrames.collect(sim);
   }
 
+  /** Changes the look of the game. The former look's methods go away with it. */
+  public wear(look: GameStyle): void {
+    if (look === this.look) return;
+    const own = this as unknown as Methods;
+    const base = GravityRenderer.prototype as unknown as Methods;
+    for (const name of [...Object.keys(LOOK_METHODS[this.look]), ...SHARED_DRAWINGS]) if (name in base) delete own[name];
+    if (look !== 'neon') for (const name of SHARED_DRAWINGS) own[name] = dye(base[name] as (...a: unknown[]) => unknown, look);
+    for (const [name, fn] of Object.entries(LOOK_METHODS[look])) if (typeof fn === 'function' && name in GravityRenderer.prototype) own[name] = fn;
+    this.look = look;
+    this.invalidateWorldCaches();
+  }
+
+  /** What the camera shows, in world pixels, shake included; also tells the ambience where the ears are. */
+  private frameView(sim: GameSimulation, viewW: number, viewH: number, flags: RenderPipelineFlags): { x: number; y: number; w: number; h: number; z: number } {
+    const amp = flags.screenShake === false ? 0 : sim.trauma * sim.trauma * 10;
+    const shake = () => (amp > 0.1 ? (Math.random() - 0.5) * 2 * amp : 0);
+    const z = clamp(sim.cameraZoom || 1, 0.65, 2.0);
+    const w = viewW / z;
+    const h = viewH / z;
+    const x = Math.round(sim.camera.x + shake()) + (viewW - w) * 0.5;
+    const y = Math.round(sim.camera.y + shake()) + (viewH - h) * 0.5;
+    this.audioFrames.camCX = x + w * 0.5;
+    this.audioFrames.halfW = Math.max(200, w * 0.5);
+    return { x, y, w, h, z };
+  }
+
   /* =========================================================================
      GAMEPLAY RENDER ENTRYPOINT (ALL 6 PASSES)
      ========================================================================= */
@@ -215,6 +254,9 @@ export class GravityRenderer {
     viewH: number,
     flags: RenderPipelineFlags
   ): void {
+    if (this.look === 'affiche') return renderPoster(this, ctx, sim, viewW, viewH, flags);
+    if (this.look === 'theatre') return renderStage(this, ctx, sim, viewW, viewH, flags);
+    if (this.look === 'encre') return renderNotebook(this, ctx, sim, this.frameView(sim, viewW, viewH, flags), viewW, viewH);
     const theme = ZONES[sim.level.zone];
     const shakeAmp = flags.screenShake === false ? 0 : sim.trauma * sim.trauma * 10;
     const sx = shakeAmp > 0.1 ? (Math.random() - 0.5) * 2 * shakeAmp : 0;

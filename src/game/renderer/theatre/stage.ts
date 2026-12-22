@@ -1,0 +1,406 @@
+// One frame of the model theatre, from the back cloth to the curtain. Drawing only: nothing here changes the game.
+
+import { eachSticky } from '../sticky';
+import { drawFelt } from './props2';
+import type { GravityRenderer } from '../../renderer';
+import type { GameSimulation } from '../../simulation';
+import { MAX_PARTICLES } from '../../simulation';
+import { TILE_SIZE, ZONES, type RenderPipelineFlags, type Rotation, type ZoneId } from '../../types';
+import { getPortalSeams, type PortalSeamLike } from './seams';
+import { clamp } from '../helpers';
+import { drawPortalGuides } from '../portalGuides';
+import { getDensity, hash, setDensity, type Ctx } from './bake';
+import { GELS, INK, mix, rgba, type Gel } from './gels';
+import { clearLight, lightCloth, lightPool, throwOf, type Lamp } from './light';
+import { now } from './props';
+import { BACK_S, NEAR_S, bakeSet, type SetPicture } from './set';
+import { Stagehand } from './actor';
+import { CHUNK, clearWalls, drawDepth, getChunk, type Chunk } from './walls';
+import { drawNameCard } from './card';
+
+const T = TILE_SIZE;
+
+interface Region { id: string; zone: ZoneId; localCol0: number; localRow0: number; cols: number; rows: number }
+
+const sets = new Map<string, SetPicture>();
+const hands = new WeakMap<object, Stagehand>();
+export function handOfSim(sim: GameSimulation): Stagehand {
+  let h = hands.get(sim);
+  if (!h) {
+    h = new Stagehand();
+    hands.set(sim, h);
+  }
+  return h;
+}
+
+let turn = false;
+let lastTiles: unknown = null;
+let lastKey = '';
+
+function regionsOf(sim: GameSimulation): Region[] {
+  if (sim.continuousRegions.length > 0) return sim.continuousRegions as unknown as Region[];
+  return [{ id: sim.level.id, zone: sim.level.zone, localCol0: 0, localRow0: 0, cols: sim.level.cols, rows: sim.level.rows }];
+}
+
+interface Job { key: string; gen: Generator<void, SetPicture> }
+const jobs = new Map<string, Job>();
+const keyOf = (reg: Region, viewW: number, viewH: number) => `${reg.id}|${Math.round(viewW)}x${Math.round(viewH)}`;
+
+function keep(key: string, s: SetPicture): SetPicture {
+  sets.delete(key);
+  sets.set(key, s);
+  if (sets.size > 5) sets.delete(sets.keys().next().value!);
+  return s;
+}
+function jobFor(reg: Region, viewW: number, viewH: number): Job {
+  const key = keyOf(reg, viewW, viewH);
+  let j = jobs.get(key);
+  if (!j) {
+    j = { key, gen: bakeSet(reg.id, GELS[reg.zone], reg.cols * T, reg.rows * T, viewW, viewH) };
+    jobs.set(key, j);
+    if (jobs.size > 4) jobs.delete(jobs.keys().next().value!);
+  }
+  return j;
+}
+/** The picture of a room in view: normally ready; finished on the spot otherwise. */
+function setFor(reg: Region, viewW: number, viewH: number): SetPicture {
+  const key = keyOf(reg, viewW, viewH);
+  const had = sets.get(key);
+  if (had) return keep(key, had);
+  const j = jobFor(reg, viewW, viewH);
+  for (;;) {
+    const r = j.gen.next();
+    if (r.done) {
+      jobs.delete(key);
+      return keep(key, r.value);
+    }
+  }
+}
+/** Works a few milliseconds on the room the camera is getting close to. */
+function prepare(reg: Region, viewW: number, viewH: number, ms: number): void {
+  const key = keyOf(reg, viewW, viewH);
+  if (sets.has(key)) return;
+  const j = jobFor(reg, viewW, viewH);
+  const t0 = performance.now();
+  do {
+    const r = j.gen.next();
+    if (r.done) {
+      jobs.delete(key);
+      keep(key, r.value);
+      return;
+    }
+  } while (performance.now() - t0 < ms);
+}
+
+export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, viewW: number, viewH: number, flags: RenderPipelineFlags): void {
+  const m = ctx.getTransform();
+  if (setDensity(m.a)) {
+    clearWalls();
+    sets.clear();
+    jobs.clear();
+  }
+  const levelKey = `${sim.level.id}|${sim.level.updatedAt ?? 0}`;
+  if (sim.autoTileDirty || lastTiles !== sim.tiles || lastKey !== levelKey) {
+    clearWalls();
+    clearLight();
+    lastTiles = sim.tiles;
+    lastKey = levelKey;
+    sim.autoTileDirty = false;
+  }
+  now.sim = sim;
+  const hand = handOfSim(sim);
+  hand.update(sim);
+
+  const shake = flags.screenShake === false ? 0 : sim.trauma * sim.trauma * 8;
+  const z = clamp(sim.cameraZoom || 1, 0.65, 2);
+  const vw = viewW / z;
+  const vh = viewH / z;
+  const camX = Math.round(sim.camera.x + (Math.random() - 0.5) * 2 * shake) + (viewW - vw) / 2;
+  const camY = Math.round(sim.camera.y + (Math.random() - 0.5) * 2 * shake) + (viewH - vh) / 2;
+  r.audioFrames.camCX = camX + vw / 2;
+  r.audioFrames.halfW = Math.max(200, vw / 2);
+  const gel = GELS[sim.level.zone];
+  const vpx = camX + vw / 2;
+  const vpy = camY + vh / 2 - 30;
+  const p = sim.player;
+
+  ctx.save();
+  if (z !== 1) ctx.scale(z, z);
+  ctx.fillStyle = gel.skyDark;
+  ctx.fillRect(0, 0, vw, vh);
+
+  // 1. the painted flats of each room in view, clipped to its walls
+  const regs = regionsOf(sim).filter((g) => g.localCol0 * T < camX + vw && (g.localCol0 + g.cols) * T > camX && g.localRow0 * T < camY + vh && (g.localRow0 + g.rows) * T > camY);
+  for (const g of regs) {
+    const x0 = g.localCol0 * T - camX;
+    const y0 = g.localRow0 * T - camY;
+    const w = g.cols * T;
+    const h = g.rows * T;
+    const s = setFor(g, viewW, viewH);
+    const dx = x0 + w / 2 - vw / 2;
+    const dy = y0 + h / 2 - vh / 2;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x0, y0, w, h);
+    ctx.clip();
+    layer(ctx, s.back, vw / 2 + dx * BACK_S - s.bw / 2, vh / 2 + dy * BACK_S - s.bh / 2, z);
+    if (g.zone === sim.level.zone && hasBeat(sim, g)) drawMetronome(ctx, sim, GELS[g.zone], vw / 2 + dx * 0.65 - w * 0.04, vh / 2 + dy * 0.65 + 330, hand.up);
+    layer(ctx, s.near, vw / 2 + dx * NEAR_S - s.nw / 2, vh / 2 + dy * NEAR_S - s.nh / 2, z);
+    ctx.restore();
+  }
+
+  // the nearest room out of view is painted meanwhile, one board at a time
+  let next: Region | null = null;
+  let best = vw * 1.6;
+  for (const g of regionsOf(sim)) {
+    const gx = Math.max(g.localCol0 * T - (camX + vw), camX - (g.localCol0 + g.cols) * T, 0);
+    const gy = Math.max(g.localRow0 * T - (camY + vh), camY - (g.localRow0 + g.rows) * T, 0);
+    const d = Math.max(gx, gy);
+    if (d <= 0 || d >= best || sets.has(keyOf(g, viewW, viewH))) continue;
+    best = d;
+    next = g;
+  }
+  turn = !turn;
+  if (next && turn) prepare(next, viewW, viewH, 1.5);
+
+  // 2. light on them, with the shadow of everything that stands in front
+  const lampX = p.x + p.facing * 8;
+  const lampY = p.y - 14 * p.gravDir;
+  const cr = sim.celesteRespawn;
+  const lx = cr ? (cr.phase === 'burst' ? cr.deathX : cr.targetX) : lampX;
+  const ly = cr ? (cr.phase === 'burst' ? cr.deathY : cr.targetY) : lampY;
+  const state = { up: hand.up, bulb: hand.glow, house: hand.house, spot: hand.spot };
+  const solids: Array<[number, number, number, number]> = [];
+  const c0 = Math.max(0, Math.floor(camX / T));
+  const c1 = Math.min(sim.level.cols - 1, Math.floor((camX + vw) / T));
+  const r0 = Math.max(0, Math.floor(camY / T));
+  const r1 = Math.min(sim.level.rows - 1, Math.floor((camY + vh) / T));
+  for (let row = r0; row <= r1; row++) {
+    const line = sim.tiles[row];
+    for (let c = c0; c <= c1; c++) {
+      const t = line[c];
+      if (t === 9) {
+        const st = sim.crumbles.find((b) => b.col === c && b.row === row);
+        if (!st || st.state !== 'fallen') solids.push([c * T, row * T, T, 16]);
+      } else if (t === 27 ? sim.beatPhaseOn : t === 28 ? !sim.beatPhaseOn : t === 22 ? sim.switchBlockOn : t === 23 ? !sim.switchBlockOn : false) solids.push([c * T, row * T, T, T]);
+    }
+  }
+  for (const mp of sim.platforms) solids.push([mp.x - mp.w / 2, mp.y - mp.h / 2, mp.w, mp.h]);
+  lightCloth(ctx, sim, gel, state, camX, camY, vw, vh, lx, ly, solids);
+
+  ctx.save();
+  ctx.translate(-camX, -camY);
+  if (!cr && !p.bubbleRespawn && !r.hidePlayer) for (const pl of sim.players) hand.drawCast(ctx, sim, pl, gel.shade);
+
+  // 3. the set itself: the depth of the boxes, then their front faces
+  const cc0 = Math.max(0, Math.floor(camX / (CHUNK * T)));
+  const cc1 = Math.min(Math.ceil(sim.level.cols / CHUNK) - 1, Math.floor((camX + vw) / (CHUNK * T)));
+  const cr0 = Math.max(0, Math.floor(camY / (CHUNK * T)));
+  const cr1 = Math.min(Math.ceil(sim.level.rows / CHUNK) - 1, Math.floor((camY + vh) / (CHUNK * T)));
+  const list: Chunk[] = [];
+  for (let a = cr0; a <= cr1; a++) for (let b = cc0; b <= cc1; b++) list.push(getChunk(sim, b, a));
+  drawDepth(ctx, list, gel, vpx, vpy, hand.up * gel.key, [camX, camY, camX + vw, camY + vh]);
+  let i = 0;
+  for (let a = cr0; a <= cr1; a++) {
+    for (let b = cc0; b <= cc1; b++) {
+      const f = list[i++].face;
+      if (f) layerWorld(ctx, f, b * CHUNK * T, a * CHUNK * T, camX, camY, z);
+    }
+  }
+  // the next chunk is prepared one per frame, ahead of Nova
+  if (!turn || !next) ahead: for (let a = Math.max(0, cr0 - 1); a <= cr1 + 1; a++) {
+    for (let b = Math.max(0, cc0 - 1); b <= cc1 + 1; b++) {
+      if (a * CHUNK >= sim.level.rows || b * CHUNK >= sim.level.cols) continue;
+      const before = performance.now();
+      getChunk(sim, b, a);
+      if (performance.now() - before > 0.6) break ahead;
+    }
+  }
+
+  // 4. props, dangers, enemies
+  hand.drawHeaps(ctx, sim, camX, camY, vw, vh);
+  r.deferPlayer = true;
+  eachSticky(sim, camX, camY, vw, vh, (x, y, open) => drawFelt(ctx, x, y, open));
+  r.drawWorldPass3(ctx, sim, ZONES[sim.level.zone], camX, vw, camY, vh);
+  r.deferPlayer = false;
+  r.drawZeroGFieldsUnlit(ctx, sim, camX, camY, vw, vh);
+  drawScraps(ctx, sim, gel);
+  ctx.restore();
+
+  // 5. light on everything
+  const lamps: Lamp[] = [{ x: lx, y: ly, r: 460, color: '#ffe6bd', power: 0.62 * state.bulb }];
+  // when she falls the spot closes on what is left of her
+  if (cr) lamps.push({ x: hand.spot.x, y: hand.spot.y, r: hand.spot.r * 1.7, color: '#fff0d6', power: cr.phase === 'burst' ? 1 : 0.6 });
+  for (const cp of sim.checkpoints) if (cp.active) lamps.push({ x: cp.x + 16, y: cp.y - 98, r: 360, color: '#ffd9a0', power: 0.6 });
+  for (const co of sim.collectibles) if (!co.collected) lamps.push({ x: co.x, y: co.y, r: 230, color: '#ffe2ac', power: 0.6 });
+  for (const dc of sim.dashCrystals) if (dc.active) lamps.push({ x: dc.x, y: dc.y, r: 170, color: '#ffe0b0', power: 0.62 });
+  for (const gn of sim.grappleNodes) lamps.push({ x: gn.x, y: gn.y, r: 200, color: '#ffe0b0', power: 0.6 });
+  lightPool(ctx, sim, gel, state, camX, camY, vw, vh, lamps);
+
+  // the lacquer keeps its red in the dark: what kills is never lost in a shadow
+  ctx.save();
+  ctx.translate(-camX, -camY);
+  ctx.globalAlpha = 0.62 * hand.house;
+  for (let row = r0; row <= r1; row++) for (let c = c0; c <= c1; c++) if (sim.tiles[row][c] === 11) r.drawSpikeTile(ctx, c * T, row * T, ((sim.rotations[row]?.[c] ?? 0) & 3) as Rotation, ZONES[sim.level.zone], 0);
+  ctx.restore();
+
+  // 6. curtains between chapters, portals, Nova
+  ctx.save();
+  ctx.translate(-camX, -camY);
+  drawCurtains(ctx, sim, camX, camY, vw, vh);
+  drawPortalGuides(ctx, sim, camX, camY, vw, vh);
+  r.drawPlayerLayer(ctx, sim, ZONES[sim.level.zone]);
+  ctx.restore();
+  ctx.restore();
+
+  if (sim.players.some((pl) => pl.hackedEnemyId !== null) && sim.outcome === 'none') r.drawNeuralHackScreenHUD(ctx, sim, camX, camY, vw, vh);
+
+  if (sim.sectorBanner) drawNameCard(ctx, sim, viewW, viewH);
+  if (sim.portalJump) drawCurtainJump(ctx, sim, viewW, viewH);
+}
+
+/** Copies a baked picture at whole pixels: 1:1, no resampling. */
+function layer(ctx: Ctx, cv: HTMLCanvasElement, x: number, y: number, z: number): void {
+  const k = getDensity();
+  if (z !== 1) {
+    ctx.drawImage(cv, x, y, cv.width / k, cv.height / k);
+    return;
+  }
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(cv, Math.round(x * k), Math.round(y * k));
+  ctx.restore();
+}
+
+function layerWorld(ctx: Ctx, cv: HTMLCanvasElement, wx: number, wy: number, camX: number, camY: number, z: number): void {
+  const k = getDensity();
+  if (z !== 1) {
+    ctx.drawImage(cv, wx, wy, CHUNK * T, (cv.height / k));
+    return;
+  }
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(cv, Math.round((wx - camX) * k), Math.round((wy - camY) * k));
+  ctx.restore();
+}
+
+/** Dust and bits of card: what the sparks of the game look like here. */
+function drawScraps(c: Ctx, sim: GameSimulation, gel: Gel): void {
+  if (sim.celesteRespawn) return;
+  const light = mix(gel.card, '#ffffff', 0.4);
+  let n = 0;
+  for (let i = 0; i < MAX_PARTICLES; i++) {
+    const q = sim.particles[i];
+    if (!q.active) continue;
+    if (++n % 2) continue;
+    const u = clamp(q.life / q.maxLife, 0, 1);
+    const a = hash(i, 3) * 6.28 + sim.worldTime * (hash(i, 4) - 0.5) * 16;
+    const s = 2.6 + hash(i, 5) * 3.4;
+    c.fillStyle = rgba(hash(i, 6) < 0.22 ? '#c79a4b' : light, 0.85 * Math.min(1, u * 1.8));
+    const x = Math.cos(a) * s;
+    const y = Math.sin(a) * s;
+    c.beginPath();
+    c.moveTo(q.x + x, q.y + y);
+    c.lineTo(q.x - y * 0.6, q.y + x * 0.6);
+    c.lineTo(q.x - x, q.y - y);
+    c.lineTo(q.x + y * 0.3, q.y - x * 0.3);
+    c.fill();
+  }
+}
+
+/** A chapter ends at a curtain, in the colour of the next lamp. */
+function drawCurtains(c: Ctx, sim: GameSimulation, camX: number, camY: number, vw: number, vh: number): void {
+  if (sim.continuousRegions.length === 0 || !sim.level.precision) return;
+  for (const pair of getPortalSeams(sim)) {
+    for (const [side, other] of [[pair.a, pair.b], [pair.b, pair.a]] as Array<[PortalSeamLike, PortalSeamLike]>) {
+      if (side.x < camX - 140 || side.x > camX + vw + 140 || side.y1 < camY - 140 || side.y0 > camY + vh + 140) continue;
+      const g = GELS[other.zone];
+      drape(c, side.x - 58, side.y0 - 6, 116, side.y1 - side.y0 + 6, g, sim.worldTime, 0.2);
+      c.fillStyle = INK;
+      c.fillRect(side.x - 70, side.y0 - 18, 140, 14);
+      c.fillStyle = '#c79a4b';
+      c.fillRect(side.x - 68, side.y0 - 16, 136, 8);
+      c.fillStyle = '#f6dc9c';
+      c.fillRect(side.x - 68, side.y0 - 16, 136, 2.5);
+    }
+  }
+}
+
+/** Heavy cloth: vertical folds, a hem that never hangs quite still. */
+function drape(c: Ctx, x: number, y: number, w: number, h: number, g: Gel, t: number, sway: number): void {
+  const n = Math.max(4, Math.round(w / 26));
+  const a = mix(g.flats[1], g.skyGlow, 0.28);
+  for (let i = 0; i < n; i++) {
+    const x0 = x + (i * w) / n;
+    const x1 = x + ((i + 1) * w) / n;
+    const d = Math.sin(t * 1.3 + i * 0.9) * 8 * sway;
+    const f = c.createLinearGradient(x0, 0, x1, 0);
+    f.addColorStop(0, mix(a, g.shade, 0.75));
+    f.addColorStop(0.45, mix(a, '#ffffff', 0.12));
+    f.addColorStop(1, mix(a, g.shade, 0.6));
+    c.fillStyle = f;
+    c.beginPath();
+    c.moveTo(x0, y);
+    c.lineTo(x1 + 0.6, y);
+    c.lineTo(x1 + 0.6 + d, y + h);
+    c.lineTo(x0 + d, y + h);
+    c.fill();
+  }
+}
+
+/** Between two chapters the house curtain closes on one and opens on the other. */
+function drawCurtainJump(c: Ctx, sim: GameSimulation, viewW: number, viewH: number): void {
+  const pj = sim.portalJump!;
+  const k = pj.t / pj.half;
+  const shut = k < 1 ? k * k * (3 - 2 * k) : Math.max(0, 1 - (k - 1) * (k - 1) * (3 - 2 * (k - 1)));
+  if (shut <= 0.002) return;
+  const g = GELS[(k < 1 ? pj.to : pj.to).zone as ZoneId];
+  const w = (viewW / 2 + 30) * shut;
+  drape(c, -20, -10, w + 20, viewH + 20, g, sim.worldTime * 3, 2.5 * (1 - shut));
+  drape(c, viewW - w, -10, w + 20, viewH + 20, g, sim.worldTime * 3 + 2, 2.5 * (1 - shut));
+}
+
+const beats = new Map<string, boolean>();
+function hasBeat(sim: GameSimulation, g: Region): boolean {
+  const key = `${sim.level.id}|${g.id}`;
+  let v = beats.get(key);
+  if (v === undefined) {
+    v = false;
+    for (let r = g.localRow0; r < g.localRow0 + g.rows && !v; r++) for (let c = g.localCol0; c < g.localCol0 + g.cols; c++) if (sim.tiles[r]?.[c] === 27 || sim.tiles[r]?.[c] === 28) { v = true; break; }
+    beats.set(key, v);
+  }
+  return v;
+}
+
+/** The rod of a metronome taller than the set. It leans left while the I boxes are there, right for the II boxes. */
+function drawMetronome(c: Ctx, sim: GameSimulation, gel: Gel, x: number, y: number, up: number): void {
+  const u = clamp(sim.beatTimer / sim.beatPeriod, 0, 1);
+  const side = sim.beatPhaseOn ? -1 : 1;
+  // it knocks at each end, exactly when the boxes change
+  const a = -side * Math.cos(u * Math.PI) * 0.62;
+  const L = 700;
+  const rod = (fill: string, light: string) => {
+    c.fillStyle = fill;
+    c.fillRect(-9, -L, 18, L);
+    c.fillStyle = light;
+    c.fillRect(-9, -L, 4, L);
+    c.fillStyle = fill;
+    c.beginPath();
+    c.moveTo(-58, -L * 0.74);
+    c.lineTo(58, -L * 0.74);
+    c.lineTo(40, -L * 0.6);
+    c.lineTo(-40, -L * 0.6);
+    c.fill();
+    c.fillStyle = light;
+    c.fillRect(-58, -L * 0.74, 116, 5);
+  };
+  const [dx, dy] = throwOf(up);
+  for (const [ox, oy, f, l, al] of [[dx * 0.8, dy * 0.6, gel.shade, gel.shade, 0.42], [0, 0, mix(gel.flats[1], gel.shade, 0.5), gel.flats[0], 1]] as const) {
+    c.save();
+    c.globalAlpha = al;
+    c.translate(x + ox, y + oy);
+    c.rotate(a);
+    rod(f, l);
+    c.restore();
+  }
+}

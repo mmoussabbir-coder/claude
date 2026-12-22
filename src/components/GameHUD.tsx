@@ -15,6 +15,21 @@ import { AppMode, HudSnapshot, MetroidvaniaSaveState, PlayerSlotConfig, RenderPi
 import type { SpeedrunTimerMode } from '../game/settings';
 import { t, useLang } from '../game/i18n';
 import { abilityLabel } from '../game/abilityLabels';
+import { ControlStrip } from './styles/affiche/ControlStrip';
+import { InkButtons, InkHud } from './styles/encre/parts';
+import { NeonHud } from './styles/neon/Hud';
+import { StageHud } from './styles/theatre/Hud';
+import { useStyle } from './styles/look';
+import type { GameStyle } from '../game/style';
+
+const SOLO_HUD = { affiche: ControlStrip, encre: InkHud, neon: NeonHud, theatre: StageHud };
+/** Where the HUD, the buttons and the map sit, and what a button is made of. */
+const PLACE: Record<GameStyle, { left: string; right: string; map: string; button: string }> = {
+  affiche: { left: 'top-0 left-0', right: 'top-0 right-0 items-stretch', map: 'top-10 right-0', button: 'w-10 h-10 flex items-center justify-center bg-ui-solid text-ui-on hover:bg-ui-accent cursor-pointer' },
+  theatre: { left: 'top-0 left-5', right: 'top-0 right-5 items-start gap-2.5', map: 'top-[66px] right-5', button: 'th-btn' },
+  encre: { left: 'top-4 left-4', right: 'top-4 right-4 items-center gap-2', map: 'top-[74px] right-0', button: '' },
+  neon: { left: 'top-4 left-4', right: 'top-4 right-4 items-center gap-2', map: 'top-16 right-4', button: 'w-10 h-10 flex items-center justify-center rounded-lg bg-[#0b1024]/92 border border-[#3a4780] text-[#d6e4ff] hover:border-[#8affc8] hover:text-[#8affc8] transition-colors cursor-pointer' },
+};
 
 /** Play time as m:ss, or h:mm:ss past an hour. */
 function formatPlayTime(seconds: number): string {
@@ -89,89 +104,6 @@ interface GameHUDProps {
   onSwapPlayerDevices?: (idxA: number, idxB: number) => void;
 }
 
-/** Code-authored inline SVG vitality socket with full & hollow states */
-const VitalitySocket: React.FC<{ filled: boolean; dangerPulse?: boolean; healPop?: boolean }> = ({
-  filled,
-  dangerPulse = false,
-  healPop = false,
-}) => (
-  <svg
-    viewBox="0 0 24 24"
-    className={`w-5 h-5 transition-transform duration-150 ${
-      healPop ? 'animate-gp-heart-heal' : dangerPulse ? 'animate-gp-heart-danger' : ''
-    }`}
-    aria-hidden="true"
-  >
-    <polygon
-      points="12,2 21,7 21,17 12,22 3,17 3,7"
-      fill={filled ? '#ff3e7f' : '#12172f'}
-      stroke={filled ? '#ffd1e2' : '#434f82'}
-      strokeWidth="1.8"
-    />
-    {filled && <polygon points="12,5 17,8 17,12 12,15 7,12 7,8" fill="#ff8db5" opacity="0.55" />}
-  </svg>
-);
-
-/** One power in the HUD: icon, key cap, and a fill that rises with the charge. */
-const AbilityChip: React.FC<{
-  label: string;
-  keyCap: string;
-  ready: boolean;
-  active?: boolean;
-  ratio: number;
-  accent: string;
-  icon: React.ReactNode;
-}> = ({ label, keyCap, ready, active = false, ratio, accent, icon }) => {
-  const fill = Math.max(0, Math.min(1, ratio));
-  return (
-    <div
-      className="relative flex items-center justify-center w-9 h-9 rounded-lg transition-transform duration-150"
-      title={label}
-      aria-label={label}
-      style={{
-        backgroundColor: active ? '#16204a' : '#0b1024',
-        border: `1.5px solid ${active ? accent : ready ? `${accent}aa` : '#2a3463'}`,
-        boxShadow: active
-          ? `0 0 14px ${accent}66, inset 0 0 8px ${accent}33`
-          : ready
-          ? '0 4px 12px rgba(3, 6, 18, 0.72)'
-          : 'inset 0 2px 6px rgba(0, 0, 0, 0.55)',
-      }}
-    >
-      <span className="absolute inset-[2px] rounded-md overflow-hidden pointer-events-none" aria-hidden="true">
-        <span
-          className="block w-full h-full origin-bottom transition-transform duration-75"
-          style={{ transform: `scaleY(${fill})`, backgroundColor: active ? `${accent}44` : ready ? `${accent}1f` : `${accent}24` }}
-        />
-      </span>
-      <span className="relative z-10 flex items-center justify-center" style={{ color: active ? '#ffffff' : ready ? accent : '#5a6894' }}>
-        {icon}
-      </span>
-      <span
-        className="absolute -bottom-1.5 -right-1 px-1 py-[1px] rounded text-[9px] font-mono-tabular font-bold leading-none border"
-        style={{
-          backgroundColor: '#090d1f',
-          borderColor: ready || active ? '#8affc888' : '#2a3463',
-          color: ready || active ? '#effff8' : '#6b78a3',
-        }}
-      >
-        {keyCap}
-      </span>
-    </div>
-  );
-};
-const MiniCooldownBar: React.FC<{ ratio: number; color: string }> = ({ ratio, color }) => (
-  <span className="block w-full h-[2px] bg-[#162044] rounded-full overflow-hidden mt-0.5">
-    <span
-      className="block w-full h-full origin-left transition-transform duration-75"
-      style={{
-        transform: `scaleX(${Math.max(0, Math.min(1, ratio))})`,
-        backgroundColor: color,
-      }}
-    />
-  </span>
-);
-
 export const GameHUD: React.FC<GameHUDProps> = ({
   mode,
   hud,
@@ -212,6 +144,9 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onSwapPlayerDevices,
 }) => {
   const lang = useLang();
+  const style = useStyle();
+  const SoloHud = SOLO_HUD[style];
+  const place = PLACE[style];
   const isVictory = mode === 'gameover' && hud.outcome === 'victory';
   const isDefeat = mode === 'gameover' && hud.outcome === 'defeat';
 
@@ -318,238 +253,47 @@ export const GameHUD: React.FC<GameHUDProps> = ({
     : 1;
 
   return (
-    <div className="fixed inset-0 z-20 pointer-events-none">
+    <div className="gp-hud fixed inset-0 z-20 pointer-events-none">
       {/* TOP-LEFT PERIMETER CLUSTER: Vitality, Score, Shards & Abilities */}
       {!cutsceneActive && (
-      <div className="fixed top-4 left-4 flex flex-col items-start gap-2 pointer-events-none">
+      <div className={`gp-hud-play fixed ${place.left} flex flex-col items-start gap-2 pointer-events-none`}>
         {hud.playerCount === 1 ? (
-          <>
-            <div className="flex items-center gap-5 px-4 py-2.5 rounded-lg bg-[#0b1024]/92 border border-[#3a4780] shadow-[0_8px_24px_rgba(3,5,14,0.72)]">
-              {hud.precision ? (
-                <>
-                  {/* Precision worlds: no hull and no score, only deaths and time */}
-                  <div className="flex flex-col" aria-label={t('hud.deathsAria', { n: hud.deaths })}>
-                    <span className="text-[10px] font-mono-tabular uppercase tracking-widest text-[#8d9ec9]">{t('hud.deaths')}</span>
-                    <span className="inline-block text-xl font-bold font-mono-tabular text-white leading-none hud-text-stroke">{hud.deaths}</span>
-                  </div>
-                  <div className="w-px h-8 bg-[#2a3463]" />
-                  <div className="flex flex-col" aria-label={t('hud.timeAria')}>
-                    <span className="text-[10px] font-mono-tabular uppercase tracking-widest text-[#8d9ec9]">{t('hud.time')}</span>
-                    <span className="inline-block text-xl font-bold font-mono-tabular text-white leading-none hud-text-stroke">{formatPlayTime(hud.elapsedTime)}</span>
-                  </div>
-                </>
-              ) : (
-                <>
-                  {/* Vitality sockets */}
-                  <div className="flex flex-col gap-0.5" aria-label={t('hud.hullAria', { hp: hud.hp, max: hud.maxHp })}>
-                    <span className="text-[10px] font-mono-tabular uppercase tracking-widest text-[#8d9ec9]">{t('hud.hull')}</span>
-                    <div className="flex items-center gap-1">
-                      {Array.from({ length: hud.maxHp }).map((_, i) => (
-                        <VitalitySocket
-                          key={i}
-                          filled={i < hud.hp}
-                          dangerPulse={hud.hp === 1 && i === 0}
-                          healPop={healedIdx === i}
-                        />
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="w-px h-8 bg-[#2a3463]" />
-
-                  {/* Score hero numeral */}
-                  <div className="flex flex-col">
-                    <span className="text-[10px] font-mono-tabular uppercase tracking-widest text-[#8d9ec9]">{t('hud.score')}</span>
-                    <span
-                      className={`inline-block text-xl font-bold font-mono-tabular text-white leading-none hud-text-stroke ${
-                        scorePop ? 'animate-gp-pop-bump text-[#8affc8]' : ''
-                      }`}
-                    >
-                      {String(displayScore).padStart(6, '0')}
-                    </span>
-                  </div>
-                </>
-              )}
-
-              <div className="w-px h-8 bg-[#2a3463]" />
-
-              {/* Shards & Keys */}
-              <div className="flex items-center gap-4">
-                <div className="flex flex-col">
-                  <span className="text-[10px] font-mono-tabular uppercase tracking-widest text-[#8d9ec9]">{t('hud.shards')}</span>
-                  <span
-                    className={`inline-block text-base font-bold font-mono-tabular text-[#8affc8] leading-none ${
-                      shardPop ? 'animate-gp-pop-bump' : ''
-                    }`}
-                  >
-                    {hud.shardsCollected}/{hud.shardsTotal}
-                  </span>
-                </div>
-                {hud.keys > 0 && (
-                  <div className="flex flex-col">
-                    <span className="text-[10px] font-mono-tabular uppercase tracking-widest text-[#ffd166]">{t('hud.keys')}</span>
-                    <span
-                      className={`inline-block text-base font-bold font-mono-tabular text-[#ffd166] leading-none ${
-                        keyPop ? 'animate-gp-pop-bump' : ''
-                      }`}
-                    >
-                      {hud.keys}
-                    </span>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Active powers: one chip per ability, filled from the bottom by its charge */}
-            <div className="flex items-center gap-2.5 pl-1" role="group" aria-label={t('hud.powersAria')}>
-              <AbilityChip
-                label={hud.inZeroG ? t('hud.zeroG') : t('hud.gravity', { dir: hud.gravDir === 1 ? t('hud.gravityDown') : t('hud.gravityUp') })}
-                keyCap={padInfo ? padKeyCap(padInfo.family, padInfo.scheme, 'flip') : 'F'}
-                ready={hud.abilities.gravityFlip || hud.inZeroG}
-                active={hud.inZeroG || hud.gravDir === -1}
-                ratio={1}
-                accent={hud.inZeroG ? '#8affc8' : '#57d2ff'}
-                icon={
-                  <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
-                    {hud.inZeroG ? (
-                      <>
-                        <circle cx="10" cy="10" r="3.2" fill="currentColor" />
-                        <circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="3 2" />
-                      </>
-                    ) : hud.gravDir === 1 ? (
-                      <path d="M10 3v12m0 0l-4-4m4 4l4-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                    ) : (
-                      <path d="M10 17V5m0 0l-4 4m4-4l4 4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                    )}
-                  </svg>
-                }
-              />
-              {hud.abilities.dash && (
-                <AbilityChip
-                  label={t('hud.dash', { state: hud.dashReady ? t('common.ready') : `${hud.dashCooldown.toFixed(1)}s` })}
-                  keyCap={padInfo ? padKeyCap(padInfo.family, padInfo.scheme, 'dash') : 'SH'}
-                  ready={hud.dashReady}
-                  ratio={dashRatio}
-                  accent="#38f9d7"
-                  icon={
-                    <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
-                      <path d="M3 10h10m0 0l-3.5-3.5M13 10l-3.5 3.5M16 6v8" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
-                  }
-                />
-              )}
-              {hud.abilities.freeze && (
-                <AbilityChip
-                  label={`Cryo [E] ${hud.freezeActive > 0 ? `${hud.freezeActive.toFixed(1)}s` : hud.freezeReady ? t('common.ready') : `${hud.freezeCooldown.toFixed(1)}s`}`}
-                  keyCap={padInfo ? padKeyCap(padInfo.family, padInfo.scheme, 'freeze') : 'E'}
-                  ready={hud.freezeReady}
-                  active={hud.freezeActive > 0}
-                  ratio={freezeRatio}
-                  accent="#8deaff"
-                  icon={
-                    <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
-                      <path d="M10 2v16M3 6l14 8M17 6L3 14" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-                    </svg>
-                  }
-                />
-              )}
-              {hud.abilities.slowTime && (
-                <AbilityChip
-                  label={`Slow [${slowKey}] ${hud.slowActive > 0 ? `${hud.slowActive.toFixed(1)}s` : hud.slowReady ? t('common.ready') : `${hud.slowCooldown.toFixed(1)}s`}`}
-                  keyCap={padInfo ? padKeyCap(padInfo.family, padInfo.scheme, 'slowTime') : slowKey}
-                  ready={hud.slowReady}
-                  active={hud.slowActive > 0}
-                  ratio={slowRatio}
-                  accent="#d8b4fe"
-                  icon={
-                    <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
-                      <path d="M5 3h10M5 17h10M6 3c0 4 4 5 4 7s-4 3-4 7M14 3c0 4-4 5-4 7s4 3 4 7" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-                    </svg>
-                  }
-                />
-              )}
-              {hud.abilities.magnet && (
-                <AbilityChip
-                  label={`Magnet [X/V] ${hud.magnetMode === 'attract' ? '+' : hud.magnetMode === 'repel' ? '−' : t('common.ready')}`}
-                  keyCap="X"
-                  ready
-                  active={hud.magnetMode !== 'off'}
-                  ratio={1}
-                  accent={hud.magnetMode === 'repel' ? '#f472b6' : '#8deaff'}
-                  icon={
-                    <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
-                      <path d="M5 5v5a5 5 0 0 0 10 0V5M4 5h3M13 5h3" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-                    </svg>
-                  }
-                />
-              )}
-              {hud.abilities.doubleJump && (
-                <AbilityChip
-                  label={`2x ${hud.airJumpReady ? t('common.ready') : '—'}`}
-                  keyCap="2x"
-                  ready={hud.airJumpReady}
-                  ratio={hud.airJumpReady ? 1 : 0.15}
-                  accent="#a8f5d6"
-                  icon={
-                    <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
-                      <path d="M5 14l5-5 5 5M5 9l5-5 5 5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
-                  }
-                />
-              )}
-              {hud.abilities.hacking && (
-                <AbilityChip
-                  label={`${t('hud.hack.link')} [H] ${hud.hackingActive ? `${hud.hackingBattery.toFixed(1)}s` : hud.hackingCooldown > 0 ? `${hud.hackingCooldown.toFixed(1)}s` : t('common.ready')}`}
-                  keyCap={padInfo ? padKeyCap(padInfo.family, padInfo.scheme, 'hack') : 'H'}
-                  ready={hud.hackingCooldown <= 0}
-                  active={hud.hackingActive || hud.hackingReady}
-                  ratio={hackBarRatio}
-                  accent="#38f9d7"
-                  icon={
-                    <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
-                      <path d="M2.5 10s3-5 7.5-5 7.5 5 7.5 5-3 5-7.5 5-7.5-5-7.5-5z" fill="none" stroke="currentColor" strokeWidth="1.6" />
-                      <circle cx="10" cy="10" r="2.2" fill="currentColor" />
-                    </svg>
-                  }
-                />
-              )}
-            </div>
-          </>
+          <SoloHud hud={hud} padInfo={padInfo} dashRatio={dashRatio} freezeRatio={freezeRatio} slowRatio={slowRatio} hackRatio={hackBarRatio} slowKey={slowKey} score={displayScore} time={formatPlayTime(hud.elapsedTime)} scorePop={scorePop} shardPop={shardPop} keyPop={keyPop} healedIdx={healedIdx} />
         ) : (
           <>
             {/* Balanced Multiplayer Top Bar: shared room metrics only (never P1-biased) */}
             <div
-              className="flex flex-wrap items-center gap-3.5 px-3.5 py-2 rounded-lg bg-[#0b1024]/92 border border-[#3a4780] shadow-[0_8px_24px_rgba(3,5,14,0.72)]"
+              className="flex flex-wrap items-center gap-3.5 px-3.5 py-2 rounded-ui bg-ui-card border border-ui-line"
               data-testid="mp-shared-bar"
             >
               {hud.mpMode === 'race' && (
-                <span className="px-2 py-0.5 rounded bg-[#2a1a42] border border-[#facc15]/80 text-[10px] font-mono-tabular font-bold uppercase tracking-wider text-[#facc15]">
+                <span className="px-2 py-0.5 rounded-ui bg-ui-panel border border-ui-line text-[10px] font-mono-tabular font-bold uppercase tracking-normal text-ui-ink">
                   {t('mp.hudRoom', { n: hud.raceRoomNumber })}
                 </span>
               )}
               {hud.precision ? (
                 <div className="flex items-center gap-1.5" aria-label={t('hud.deathsAria', { n: hud.deaths })}>
-                  <Skull className="w-3.5 h-3.5 text-[#ff8db5]/90" aria-hidden="true" />
-                  <span className="text-[10px] font-mono-tabular uppercase tracking-wider text-[#8d9ec9]">{t('hud.deaths')}</span>
-                  <span className="text-sm font-bold font-mono-tabular text-white leading-none">{hud.deaths}</span>
+                  <Skull className="w-3.5 h-3.5 text-ui-red" aria-hidden="true" />
+                  <span className="text-[10px] font-mono-tabular uppercase tracking-normal text-ui-dim">{t('hud.deaths')}</span>
+                  <span className="text-sm font-bold font-mono-tabular text-ui-ink leading-none">{hud.deaths}</span>
                 </div>
               ) : (
                 <div className="flex items-center gap-1.5">
-                  <span className="text-[10px] font-mono-tabular uppercase tracking-wider text-[#8d9ec9]">{t('hud.score')}</span>
+                  <span className="text-[10px] font-mono-tabular uppercase tracking-normal text-ui-dim">{t('hud.score')}</span>
                   <span
-                    className={`text-sm font-bold font-mono-tabular text-white leading-none ${
-                      scorePop ? 'animate-gp-pop-bump text-[#8affc8]' : ''
+                    className={`text-sm font-bold font-mono-tabular text-ui-ink leading-none ${
+                      scorePop ? 'animate-gp-pop-bump text-ui-accent' : ''
                     }`}
                   >
                     {String(displayScore).padStart(6, '0')}
                   </span>
                 </div>
               )}
-              <div className="w-px h-4 bg-[#2a3463]" />
+              <div className="w-px h-4 bg-ui-panel" />
               <div className="flex items-center gap-1.5">
-                <span className="text-[10px] font-mono-tabular uppercase tracking-wider text-[#8d9ec9]">{t('hud.shards')}</span>
+                <span className="text-[10px] font-mono-tabular uppercase tracking-normal text-ui-dim">{t('hud.shards')}</span>
                 <span
-                  className={`text-sm font-bold font-mono-tabular text-[#8affc8] leading-none ${
+                  className={`text-sm font-bold font-mono-tabular text-ui-accent leading-none ${
                     shardPop ? 'animate-gp-pop-bump' : ''
                   }`}
                 >
@@ -558,19 +302,19 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               </div>
               {hud.keys > 0 && (
                 <>
-                  <div className="w-px h-4 bg-[#2a3463]" />
+                  <div className="w-px h-4 bg-ui-panel" />
                   <div className="flex items-center gap-1.5">
-                    <span className="text-[10px] font-mono-tabular uppercase tracking-wider text-[#ffd166]">{t('hud.keys')}</span>
-                    <span className={`text-sm font-bold font-mono-tabular text-[#ffd166] leading-none ${keyPop ? 'animate-gp-pop-bump' : ''}`}>
+                    <span className="text-[10px] font-mono-tabular uppercase tracking-normal text-ui-ink">{t('hud.keys')}</span>
+                    <span className={`text-sm font-bold font-mono-tabular text-ui-ink leading-none ${keyPop ? 'animate-gp-pop-bump' : ''}`}>
                       {hud.keys}
                     </span>
                   </div>
                 </>
               )}
-              <div className="w-px h-4 bg-[#2a3463]" />
+              <div className="w-px h-4 bg-ui-panel" />
               <div className="flex items-center gap-1.5" aria-label={t('hud.timeAria')}>
-                <Timer className="w-3.5 h-3.5 text-[#8ab4e8]" aria-hidden="true" />
-                <span className="text-sm font-bold font-mono-tabular text-white leading-none">{formatPlayTime(hud.elapsedTime)}</span>
+                <Timer className="w-3.5 h-3.5 text-ui-dim" aria-hidden="true" />
+                <span className="text-sm font-bold font-mono-tabular text-ui-ink leading-none">{formatPlayTime(hud.elapsedTime)}</span>
               </div>
             </div>
 
@@ -592,10 +336,10 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   <div
                     key={pl.index}
                     data-testid={`mp-player-card-${pl.index}`}
-                    className={`relative overflow-hidden flex flex-col gap-1 px-2.5 py-1.5 rounded-md bg-[#0b1024]/92 border min-w-[124px] shadow-[0_4px_14px_rgba(3,5,14,0.62)] ${
+                    className={`relative overflow-hidden flex flex-col gap-1 px-2.5 py-1.5 rounded-ui bg-ui-card border min-w-[124px] ${
                       lowHp ? 'animate-pulse' : ''
                     }`}
-                    style={{ borderColor: lowHp ? '#ff3e7f' : `${pl.colorHex}cc` }}
+                    style={{ borderColor: lowHp ? 'var(--ui-red)' : `${pl.colorHex}cc` }}
                   >
                     <div
                       className="absolute inset-x-0 top-0 h-[2px]"
@@ -605,32 +349,32 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5">
                         <span
-                          className="px-1.5 py-[1px] rounded text-[10px] font-mono-tabular font-bold leading-tight text-[#07131e]"
+                          className="px-1.5 py-[1px] rounded-ui text-[10px] font-mono-tabular font-bold leading-tight text-ui-on"
                           style={{ backgroundColor: pl.colorHex }}
                         >
                           P{pl.index + 1}
                         </span>
                         {pl.inBubble ? (
-                          <span className="text-[9px] font-mono-tabular font-bold uppercase text-[#a5f3fc]">
+                          <span className="text-[9px] font-mono-tabular font-bold uppercase text-ui-accent">
                             {t('mp.hudBubble')}
                           </span>
                         ) : pl.isHacked ? (
-                          <span className="text-[9px] font-mono-tabular font-bold uppercase text-[#38f9d7]">
+                          <span className="text-[9px] font-mono-tabular font-bold uppercase text-ui-accent">
                             HACK
                           </span>
                         ) : hud.mpMode === 'race' ? (
-                          <span className="text-[9px] font-mono-tabular font-bold text-[#facc15]">
+                          <span className="text-[9px] font-mono-tabular font-bold text-ui-ink">
                             {t('mp.hudWins', { n: pl.raceRoomWins })}
                           </span>
                         ) : null}
                       </div>
                       <span
-                        className="inline-flex items-center gap-0.5 text-[10px] font-mono-tabular font-bold text-[#9fb2de]"
+                        className="inline-flex items-center gap-0.5 text-[10px] font-mono-tabular font-bold text-ui-dim"
                         data-testid={`mp-player-deaths-${pl.index}`}
                         aria-label={`P${pl.index + 1} ${t('hud.deathsAria', { n: pl.deaths ?? 0 })}`}
                         title={t('hud.deathsAria', { n: pl.deaths ?? 0 })}
                       >
-                        <Skull className="w-2.5 h-2.5 text-[#ff8db5]/85" aria-hidden="true" />
+                        <Skull className="w-2.5 h-2.5 text-ui-red" aria-hidden="true" />
                         {pl.deaths ?? 0}
                       </span>
                     </div>
@@ -638,7 +382,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                     {/* Equal vitality / charge bar + dash readiness */}
                     <div className="flex items-center gap-2">
                       {hud.precision ? (
-                        <span className="text-[10px] font-mono-tabular font-bold text-[#c7d6f7] flex-1">
+                        <span className="text-[10px] font-mono-tabular font-bold text-ui-ink flex-1">
                           {hud.abilities.gravityFlip ? `G${pl.gravCharge}` : '—'}
                         </span>
                       ) : (
@@ -654,9 +398,9 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                                 backgroundColor:
                                   seg < pl.hp
                                     ? lowHp
-                                      ? '#ff3e7f'
+                                      ? 'var(--ui-red)'
                                       : pl.colorHex
-                                    : 'rgba(148, 163, 184, 0.2)',
+                                    : 'var(--ui-off)',
                               }}
                             />
                           ))}
@@ -668,8 +412,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                             pl.dashReady ? 'opacity-100' : 'opacity-25'
                           }`}
                           style={{
-                            backgroundColor: pl.dashReady ? '#38f9d7' : 'transparent',
-                            borderColor: '#38f9d7',
+                            backgroundColor: pl.dashReady ? 'var(--ui-accent)' : 'transparent',
+                            borderColor: 'var(--ui-accent)',
                           }}
                           title="Dash"
                         />
@@ -687,14 +431,14 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           (hud.playerCount === 1 && hud.ghostTimeDiff !== null)) && (
           <div className="flex flex-wrap items-center gap-2 pl-1">
             {assistActive && (
-              <span className="px-2 py-0.5 rounded bg-[#2d2108]/95 border border-[#ffd166]/80 text-[10px] font-mono-tabular font-bold tracking-widest uppercase text-[#ffd166]">
+              <span className="px-2 py-0.5 rounded-ui bg-ui-panel border border-ui-line text-[10px] font-mono-tabular font-bold tracking-normal uppercase text-ui-ink">
                 {t('hud.assist')}
               </span>
             )}
             {speedrunTimer && speedrunTimer.mode !== 'off' && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-[#090f24]/92 border border-[#57d2ff]/60 text-xs font-mono-tabular font-bold text-[#e6f6ff]">
-                <Timer className="w-3 h-3 text-[#57d2ff]" />
-                <span className="text-[10px] text-[#8ab4e8] uppercase">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-ui bg-ui-card border border-ui-accent text-xs font-mono-tabular font-bold text-ui-ink">
+                <Timer className="w-3 h-3 text-ui-dim" />
+                <span className="text-[10px] text-ui-dim uppercase">
                   {speedrunTimer.mode === 'chapter' && speedrunTimer.chapterIndex
                     ? t('hud.speedrunChap', { n: speedrunTimer.chapterIndex })
                     : t('hud.speedrunFull')}
@@ -708,10 +452,10 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             )}
             {hud.playerCount === 1 && hud.ghostTimeDiff !== null && (
               <span
-                className={`px-2 py-0.5 rounded bg-[#090f24]/92 border text-[11px] font-mono-tabular font-bold ${
+                className={`px-2 py-0.5 rounded-ui bg-ui-card border text-[11px] font-mono-tabular font-bold ${
                   hud.ghostTimeDiff <= 0
-                    ? 'border-[#8affc8]/70 text-[#8affc8]'
-                    : 'border-[#ff8a5c]/70 text-[#ff8a5c]'
+                    ? 'border-ui-accent text-ui-accent'
+                    : 'border-ui-red text-ui-red'
                 }`}
               >
                 {t(hud.ghostTimeDiff <= 0 ? 'ghost.ahead' : 'ghost.behind', {
@@ -725,7 +469,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       )}
       {/* TOP-RIGHT COMPACT UTILITY ICON BUTTONS */}
       {!cutsceneActive && (
-      <div className="fixed top-4 right-4 flex items-center gap-2 pointer-events-auto">
+      <div className={`gp-hud-play fixed ${place.right} flex pointer-events-auto`}>
         {isPlaytest && (
           <button
             type="button"
@@ -734,13 +478,17 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               e.currentTarget.blur();
               onReturnEditor();
             }}
-            className="inline-flex items-center gap-2 px-3.5 h-10 rounded-lg bg-[#192347] border border-[#8affc8] text-[#8affc8] text-xs font-display font-bold tracking-wider uppercase hover:bg-[#223060] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 px-3.5 h-10 rounded-ui bg-ui-panel border border-ui-accent text-ui-accent text-xs font-display font-bold tracking-normal uppercase hover:bg-ui-panel transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             <ArrowLeft className="w-4 h-4" />
             {t('hud.backToEditor')}
           </button>
         )}
 
+        {style === 'encre' ? (
+          <InkButtons muted={muted} onToggleMute={onToggleMute} onRestart={onRestart} onPause={onPause} />
+        ) : (
+          <>
         <button
           type="button"
           tabIndex={-1}
@@ -750,7 +498,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             e.currentTarget.blur();
             onToggleMute();
           }}
-          className="w-10 h-10 flex items-center justify-center rounded-lg bg-[#0b1024]/92 border border-[#3a4780] text-[#d6e4ff] hover:border-[#8affc8] hover:text-[#8affc8] transition-colors cursor-pointer"
+          className={place.button}
         >
           {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
         </button>
@@ -764,7 +512,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             e.currentTarget.blur();
             onRestart();
           }}
-          className="w-10 h-10 flex items-center justify-center rounded-lg bg-[#0b1024]/92 border border-[#3a4780] text-[#d6e4ff] hover:border-[#8affc8] hover:text-[#8affc8] transition-colors cursor-pointer"
+          className={place.button}
         >
           <RotateCcw className="w-4 h-4" />
         </button>
@@ -778,16 +526,18 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             e.currentTarget.blur();
             onPause();
           }}
-          className="w-10 h-10 flex items-center justify-center rounded-lg bg-[#0b1024]/92 border border-[#3a4780] text-[#d6e4ff] hover:border-[#8affc8] hover:text-[#8affc8] transition-colors cursor-pointer"
+          className={place.button}
         >
           <Pause className="w-4 h-4" />
         </button>
+          </>
+        )}
       </div>
       )}
 
       {/* METROIDVANIA LIVE MINIMAP (top-right below utility buttons) */}
       {mode === 'playing' && !cutsceneActive && showMinimap && worldMapContext && (
-        <div className="fixed top-16 right-4 pointer-events-none">
+        <div className={`gp-hud-play fixed ${place.map} pointer-events-none`}>
           <WorldMinimap
             world={worldMapContext.world}
             save={worldMapContext.save}
@@ -801,34 +551,34 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       {mode === 'playing' && hud.boss && (
         <div
           data-testid="boss-hud-bar"
-          className={`fixed top-4 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1.5 px-5 py-2.5 rounded-lg bg-[#0b1024]/94 border shadow-[0_10px_28px_rgba(3,5,16,0.82)] min-w-[300px] ${
+          className={`fixed top-4 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1.5 px-5 py-2.5 rounded-ui bg-ui-card border min-w-[300px] ${
             hud.boss.overdrive ? 'animate-gp-boss-overdrive' : ''
           }`}
           style={{
             borderColor: hud.boss.vulnerable
-              ? '#38f9d7'
+              ? 'var(--ui-accent)'
               : hud.boss.overdrive
-              ? '#ff2a78'
-              : '#c084fc',
+              ? 'var(--ui-red)'
+              : 'var(--ui-ink)',
           }}
         >
           <div className="w-full flex items-center justify-between gap-4 font-mono-tabular">
-            <span className="text-[11px] font-bold tracking-widest uppercase text-white">
+            <span className="text-[11px] font-bold tracking-normal uppercase text-ui-ink">
               {hud.boss.name}
             </span>
             <span
-              className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded"
+              className="text-[10px] font-bold uppercase tracking-normal px-2 py-0.5 rounded-ui"
               style={{
                 color: hud.boss.vulnerable
-                  ? '#051a17'
+                  ? 'var(--ui-on)'
                   : hud.boss.overdrive
-                  ? '#fff0f6'
-                  : '#f5d0fe',
+                  ? 'var(--ui-on)'
+                  : 'var(--ui-ink)',
                 backgroundColor: hud.boss.vulnerable
-                  ? '#38f9d7'
+                  ? 'var(--ui-accent)'
                   : hud.boss.overdrive
-                  ? 'rgba(255, 42, 120, 0.35)'
-                  : 'rgba(192, 132, 252, 0.22)',
+                  ? 'var(--ui-red)'
+                  : 'var(--ui-panel)',
               }}
             >
               {hud.boss.vulnerable
@@ -842,15 +592,15 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             {Array.from({ length: hud.boss.maxHp }).map((_, i) => {
               const filled = i < hud.boss!.hp;
               const trailing = !filled && i < bossTrailHp;
-              const segCol = hud.boss!.overdrive ? '#ff2a78' : '#e879f9';
+              const segCol = hud.boss!.overdrive ? 'var(--ui-red)' : 'var(--ui-accent)';
               return (
                 <div
                   key={i}
-                  className="h-2.5 rounded-xs border transition-colors duration-200"
+                  className="h-2.5 rounded-ui border transition-colors duration-200"
                   style={{
-                    backgroundColor: filled ? segCol : trailing ? '#fff3d6' : '#131a33',
-                    borderColor: filled ? '#ffffffaa' : trailing ? '#ffd166' : '#2f3b6e',
-                    boxShadow: filled ? `0 0 8px ${segCol}88` : trailing ? '0 0 8px rgba(255, 224, 130, 0.7)' : 'none',
+                    backgroundColor: filled ? segCol : trailing ? 'var(--ui-sheet)' : 'var(--ui-panel)',
+                    borderColor: filled ? 'var(--ui-ink)' : trailing ? 'var(--ui-red)' : 'var(--ui-ink)',
+                    boxShadow: filled ? 'none' : trailing ? 'none' : 'none',
                   }}
                 />
               );
@@ -865,22 +615,21 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           data-testid="ability-unlock-banner"
           className={`fixed ${
             hud.boss ? 'top-[92px]' : 'top-[76px]'
-          } left-1/2 px-6 py-3 rounded-xl bg-[#091026]/96 border-2 shadow-[0_14px_40px_rgba(3,6,18,0.88)] max-w-md text-center animate-gp-unlock-slide`}
+          } left-1/2 px-6 py-3 rounded-ui bg-ui-card border-2 max-w-md text-center animate-gp-unlock-slide`}
           style={{
             borderColor: unlockMeta.color,
-            boxShadow: `0 12px 36px rgba(3, 6, 18, 0.88), 0 0 22px ${unlockMeta.color}33`,
           }}
         >
           <div
-            className="text-[10px] font-mono-tabular uppercase tracking-[0.26em] font-bold mb-0.5"
+            className="text-[10px] font-mono-tabular uppercase tracking-normal font-bold mb-0.5"
             style={{ color: unlockMeta.color }}
           >
             {t('hud.moduleUnlocked')}
           </div>
-          <div className="font-display text-lg font-bold text-white tracking-wide">
+          <div className="font-display text-lg font-bold text-ui-ink tracking-normal">
             {unlockMeta.title}
           </div>
-          <div className="text-xs text-[#c7d6f7] mt-0.5">
+          <div className="text-xs text-ui-ink mt-0.5">
             {unlockMeta.subtitle}
           </div>
         </div>
@@ -898,7 +647,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               : hud.boss
               ? 'top-[92px]'
               : 'top-[76px]'
-          } left-1/2 px-4 py-2 rounded-lg bg-[#0b1024]/95 border border-[#8affc8]/60 text-xs font-mono-tabular text-[#effff8] shadow-[0_6px_20px_rgba(4,7,18,0.75)] max-w-md text-center animate-gp-toast-in`}
+          } ui-toast left-1/2 px-4 py-2 rounded-ui bg-ui-card border border-ui-accent text-xs font-mono-tabular text-ui-ink max-w-md text-center animate-gp-toast-in`}
         >
           {toast}
         </div>
@@ -908,27 +657,27 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       {mode === 'playing' && hud.carryingTube !== null && !hud.hackingActive && (
         <div
           data-testid="tube-carry-chip"
-          className="fixed bottom-4 left-1/2 px-4 py-1.5 rounded-lg bg-[#0b132b]/94 border border-[#38f9d7]/80 text-[11px] font-mono-tabular text-[#e6fffb] shadow-[0_6px_20px_rgba(3,7,18,0.78)] animate-gp-toast-in"
+          className="fixed bottom-4 left-1/2 px-4 py-1.5 rounded-ui bg-ui-card border border-ui-accent text-[11px] font-mono-tabular text-ui-ink animate-gp-toast-in"
         >
           {hud.carryingTube === WireType.CAPACITOR ? (
             <>
-              <span className="text-[#8affc8] font-bold">
+              <span className="text-ui-accent font-bold">
                 {t('hud.carry.capacitor', { pct: Math.round((hud.carryingTubeCharge ?? 0) * 100) })}
               </span>
-              <span className="text-[#56699e] mx-2">·</span>
+              <span className="text-ui-dim mx-2">·</span>
               <span>{t('hud.carry.place')}</span>
-              <span className="text-[#56699e] mx-2">·</span>
-              <span className="text-[#94b8e8]">{t('hud.carry.drag')}</span>
+              <span className="text-ui-dim mx-2">·</span>
+              <span className="text-ui-dim">{t('hud.carry.drag')}</span>
             </>
           ) : (
             <>
-              <span className="text-[#38f9d7] font-bold">{t('hud.carry.conduit')}</span>
-              <span className="text-[#56699e] mx-2">·</span>
+              <span className="text-ui-accent font-bold">{t('hud.carry.conduit')}</span>
+              <span className="text-ui-dim mx-2">·</span>
               <span>{t('hud.carry.place')}</span>
-              <span className="text-[#56699e] mx-2">·</span>
+              <span className="text-ui-dim mx-2">·</span>
               <span>{t('hud.carry.rotate')}</span>
-              <span className="text-[#56699e] mx-2">·</span>
-              <span className="text-[#94b8e8]">{t('hud.carry.drag')}</span>
+              <span className="text-ui-dim mx-2">·</span>
+              <span className="text-ui-dim">{t('hud.carry.drag')}</span>
             </>
           )}
         </div>
@@ -938,88 +687,89 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       {mode === 'playing' && hud.hackingActive && (
         <div
           data-testid="neural-hack-banner"
-          className={`fixed bottom-4 left-1/2 flex flex-col gap-1.5 min-w-[340px] max-w-[92vw] px-4 py-2.5 rounded-lg bg-[#091229]/95 border shadow-[0_10px_28px_rgba(2,5,14,0.84)] animate-gp-toast-in ${
-            hud.hackingBodyInDanger ? 'border-[#ff3e7f]' : 'border-[#38f9d7]/80'
+          className={`fixed bottom-4 left-1/2 flex flex-col gap-1.5 min-w-[340px] max-w-[92vw] px-4 py-2.5 rounded-ui bg-ui-card border animate-gp-toast-in ${
+            hud.hackingBodyInDanger ? 'border-ui-red' : 'border-ui-accent'
           }`}
         >
           <div className="flex items-center justify-between gap-4 text-xs font-mono-tabular">
             <div className="flex items-center gap-2 whitespace-nowrap">
-              <span className="font-bold text-[#38f9d7]">{t('hud.hack.link')}</span>
-              <span className="text-[#4a588f]" aria-hidden="true">·</span>
-              <span className="font-bold text-white">{hud.hackingUnitName}</span>
+              <span className="font-bold text-ui-accent">{t('hud.hack.link')}</span>
+              <span className="text-ui-dim" aria-hidden="true">·</span>
+              <span className="font-bold text-ui-ink">{hud.hackingUnitName}</span>
             </div>
             <div className="flex items-center gap-2.5 whitespace-nowrap">
               {hud.hackingBodyInDanger && (
-                <span className="font-bold text-[#ff3e7f]">{t('hud.hack.danger')}</span>
+                <span className="font-bold text-ui-red">{t('hud.hack.danger')}</span>
               )}
               <span
                 className={`font-bold tabular-nums ${
                   hud.hackingBattery / Math.max(0.01, hud.hackingMaxBattery) < 0.2
-                    ? 'text-[#ff3e7f]'
+                    ? 'text-ui-red'
                     : hud.hackingBattery / Math.max(0.01, hud.hackingMaxBattery) < 0.35
-                    ? 'text-[#ffb703]'
-                    : 'text-[#8affc8]'
+                    ? 'text-ui-ink'
+                    : 'text-ui-accent'
                 }`}
               >
                 {hud.hackingBattery.toFixed(1)}s
               </span>
-              <span className="text-[#4a588f]" aria-hidden="true">·</span>
-              <span className="text-[#c9d8ff]">{t('hud.hack.eject')}</span>
+              <span className="text-ui-dim" aria-hidden="true">·</span>
+              <span className="text-ui-ink">{t('hud.hack.eject')}</span>
             </div>
           </div>
 
-          <div className="w-full h-1.5 rounded-xs bg-[#121d3b] overflow-hidden">
+          <div className="w-full h-1.5 rounded-ui bg-ui-panel overflow-hidden">
             <div
               className="h-full transition-[width] duration-75"
               style={{
                 width: `${Math.max(0, Math.min(100, (hud.hackingBattery / Math.max(0.01, hud.hackingMaxBattery)) * 100))}%`,
                 backgroundColor:
                   hud.hackingBattery / Math.max(0.01, hud.hackingMaxBattery) < 0.2
-                    ? '#ff3e7f'
+                    ? 'var(--ui-red)'
                     : hud.hackingBattery / Math.max(0.01, hud.hackingMaxBattery) < 0.35
-                    ? '#ffb703'
-                    : '#38f9d7',
+                    ? 'var(--ui-ink)'
+                    : 'var(--ui-accent)',
               }}
             />
           </div>
 
           {hud.hackingUnitHint && (
-            <div className="text-[11px] font-mono-tabular text-[#9db4e2] truncate">
+            <div className="text-[11px] font-mono-tabular text-ui-dim truncate">
               {hud.hackingUnitHint}
             </div>
           )}
         </div>
       )}
 
-      {/* QUIET BOTTOM-LEFT SECTOR LABEL (deduplicated zone prefix) */}
-      {mode === 'playing' && !cutsceneActive && (
-        <div className="fixed bottom-3 left-4 text-xs font-mono-tabular text-[#9db0de] hud-text-stroke">
-          {(hud.levelName.includes('—') ? hud.levelName.split('—').slice(1).join('—').trim() : hud.levelName)} &nbsp;·&nbsp; {hud.zoneName}
+      {/* Where we are, in the corner: only where the style has no other place for it */}
+      {mode === 'playing' && !cutsceneActive && (style === 'theatre' || style === 'neon') && (
+        <div className={style === 'theatre' ? 'fixed bottom-3 left-5 th-pencil text-[30px] leading-none text-[#fff6e2] th-ink-shadow' : 'fixed bottom-3 left-4 text-xs font-mono-tabular text-[#9db0de] hud-text-stroke'}>
+          {hud.levelName.includes('—') ? hud.levelName.split('—').slice(1).join('—').trim() : hud.levelName}
+          {style === 'neon' && <> &nbsp;·&nbsp; {hud.zoneName}</>}
         </div>
       )}
 
       {/* PAUSE MODAL — sleek compact tabbed dialog */}
       {mode === 'paused' && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#060916]/82 p-4 pointer-events-auto animate-gp-backdrop-in">
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-ui-veil p-4 pointer-events-auto animate-gp-backdrop-in">
           <div
             role="dialog"
             aria-modal="true"
             aria-label={t('pause.aria')}
-            className="w-full max-w-md max-h-[92vh] flex flex-col overflow-hidden rounded-xl bg-[#0c1228] border border-[#3e4f96]/85 shadow-[0_24px_64px_rgba(2,4,12,0.88)] animate-gp-modal-in"
+            className="w-full max-w-md max-h-[92vh] flex flex-col overflow-hidden rounded-ui bg-ui-card border border-ui-line animate-gp-modal-in"
           >
             {/* Header */}
-            <div className="px-6 pt-5 pb-3 border-b border-[#1f2952]">
+            <div className="px-6 pt-5 pb-3 border-b border-ui-line">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <div className="text-[10.5px] font-mono-tabular text-[#8affc8] uppercase tracking-[0.16em]">
+                  <div className="text-[10.5px] font-mono-tabular text-ui-accent uppercase tracking-normal">
                     {hud.zoneName}
                   </div>
-                  <h2 className="font-display text-2xl font-bold text-white tracking-wide leading-tight">
+                  <h2 className="font-display text-2xl font-bold text-ui-ink tracking-normal leading-tight">
                     {t('pause.title')}
                   </h2>
                 </div>
                 <div
-                  className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[#080c1d] border border-[#243060] shrink-0"
+                  className="inline-flex items-center gap-0.5 p-0.5 rounded-ui bg-ui-card border border-ui-line shrink-0"
                   role="tablist"
                   aria-label={t('pause.aria')}
                 >
@@ -1028,10 +778,10 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                     role="tab"
                     aria-selected={pauseTab === 'controls'}
                     onClick={() => setPauseTab('controls')}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-display font-bold uppercase tracking-wider cursor-pointer transition-colors ${
+                    className={`px-2.5 py-1 rounded-ui text-[11px] font-display font-bold uppercase tracking-normal cursor-pointer transition-colors ${
                       pauseTab === 'controls'
-                        ? 'bg-[#1a2854] text-[#8affc8]'
-                        : 'text-[#7f93c4] hover:text-white'
+                        ? 'bg-ui-panel text-ui-accent'
+                        : 'text-ui-dim hover:text-ui-accent'
                     }`}
                   >
                     {lang === 'fr' ? 'Contrôles' : 'Controls'}
@@ -1041,10 +791,10 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                     role="tab"
                     aria-selected={pauseTab === 'display'}
                     onClick={() => setPauseTab('display')}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-display font-bold uppercase tracking-wider cursor-pointer transition-colors ${
+                    className={`px-2.5 py-1 rounded-ui text-[11px] font-display font-bold uppercase tracking-normal cursor-pointer transition-colors ${
                       pauseTab === 'display'
-                        ? 'bg-[#1a2854] text-[#8affc8]'
-                        : 'text-[#7f93c4] hover:text-white'
+                        ? 'bg-ui-panel text-ui-accent'
+                        : 'text-ui-dim hover:text-ui-accent'
                     }`}
                   >
                     Audio / FX
@@ -1052,7 +802,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 </div>
               </div>
               {hud.hint && (
-                <p className="text-[11px] text-[#8da3d4] mt-1.5 leading-snug line-clamp-2">{hud.hint}</p>
+                <p className="text-[11px] text-ui-dim mt-1.5 leading-snug line-clamp-2">{hud.hint}</p>
               )}
             </div>
 
@@ -1062,20 +812,20 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 <>
                   {/* Compact Keyboard Layout + Gamepad status */}
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 text-[11px] font-mono-tabular text-[#8da3d4]">
-                      <Gamepad2 className={`w-3.5 h-3.5 ${gamepadName ? 'text-[#38f9d7]' : 'text-[#5c6fa0]'}`} />
-                      <span className={gamepadName ? 'text-[#38f9d7] font-semibold' : 'text-[#7588b8]'}>
+                    <div className="flex items-center gap-2 text-[11px] font-mono-tabular text-ui-dim">
+                      <Gamepad2 className={`w-3.5 h-3.5 ${gamepadName ? 'text-ui-accent' : 'text-ui-dim'}`} />
+                      <span className={gamepadName ? 'text-ui-accent font-semibold' : 'text-ui-dim'}>
                         {gamepadName ? gamepadName.split('(')[0].trim() : t('pause.gamepadOff')}
                       </span>
                     </div>
-                    <div className="flex items-center gap-0.5 bg-[#080c1d] p-0.5 rounded-md border border-[#243060]">
+                    <div className="flex items-center gap-0.5 bg-ui-card p-0.5 rounded-ui border border-ui-line">
                       <button
                         type="button"
                         onClick={() => onChangeKeyboardLayout('azerty')}
-                        className={`px-2 py-0.5 rounded text-[10.5px] font-mono-tabular font-bold cursor-pointer transition-colors ${
+                        className={`px-2 py-0.5 rounded-ui text-[10.5px] font-mono-tabular font-bold cursor-pointer transition-colors ${
                           keyboardLayout === 'azerty'
-                            ? 'bg-[#8affc8] text-[#07131e]'
-                            : 'text-[#8ea1cf] hover:text-white'
+                            ? 'bg-ui-accent text-ui-on'
+                            : 'text-ui-dim hover:text-ui-accent'
                         }`}
                       >
                         AZERTY
@@ -1083,10 +833,10 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                       <button
                         type="button"
                         onClick={() => onChangeKeyboardLayout('qwerty')}
-                        className={`px-2 py-0.5 rounded text-[10.5px] font-mono-tabular font-bold cursor-pointer transition-colors ${
+                        className={`px-2 py-0.5 rounded-ui text-[10.5px] font-mono-tabular font-bold cursor-pointer transition-colors ${
                           keyboardLayout === 'qwerty'
-                            ? 'bg-[#8affc8] text-[#07131e]'
-                            : 'text-[#8ea1cf] hover:text-white'
+                            ? 'bg-ui-accent text-ui-on'
+                            : 'text-ui-dim hover:text-ui-accent'
                         }`}
                       >
                         QWERTY
@@ -1096,8 +846,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
                   {/* Solo live input switcher */}
                   {mpSlots.length <= 1 && onChangeSoloInputMode && (
-                    <div className="p-3 rounded-lg bg-[#080c1d] border border-[#1f2952] space-y-2">
-                      <div className="text-[10.5px] font-mono-tabular uppercase tracking-wider text-[#8fa3d4]">
+                    <div className="p-3 rounded-ui bg-ui-card border border-ui-line space-y-2">
+                      <div className="text-[10.5px] font-mono-tabular uppercase tracking-normal text-ui-dim">
                         {t('pause.inputTitle')}
                       </div>
                       <div className="flex flex-wrap gap-1.5">
@@ -1105,10 +855,10 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                           type="button"
                           data-solo-input="auto"
                           onClick={() => onChangeSoloInputMode({ kind: 'auto' })}
-                          className={`px-2.5 py-1 rounded-md text-[11px] font-mono-tabular font-bold border cursor-pointer transition-colors ${
+                          className={`px-2.5 py-1 rounded-ui text-[11px] font-mono-tabular font-bold border cursor-pointer transition-colors ${
                             soloInputMode.kind === 'auto'
-                              ? 'bg-[#8affc8] border-[#8affc8] text-[#07131e]'
-                              : 'bg-[#101733] border-[#263260] text-[#a9bbe3] hover:border-[#8affc8]'
+                              ? 'bg-ui-accent border-ui-accent text-ui-on'
+                              : 'bg-ui-panel border-ui-line text-ui-dim hover:border-ui-accent'
                           }`}
                         >
                           Auto
@@ -1117,10 +867,10 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                           type="button"
                           data-solo-input="kbd"
                           onClick={() => onChangeSoloInputMode({ kind: 'kbd' })}
-                          className={`px-2.5 py-1 rounded-md text-[11px] font-mono-tabular font-bold border cursor-pointer inline-flex items-center gap-1 transition-colors ${
+                          className={`px-2.5 py-1 rounded-ui text-[11px] font-mono-tabular font-bold border cursor-pointer inline-flex items-center gap-1 transition-colors ${
                             soloInputMode.kind === 'kbd'
-                              ? 'bg-[#57d2ff] border-[#57d2ff] text-[#07131e]'
-                              : 'bg-[#101733] border-[#263260] text-[#a9bbe3] hover:border-[#57d2ff]'
+                              ? 'bg-ui-accent border-ui-accent text-ui-on'
+                              : 'bg-ui-panel border-ui-line text-ui-dim hover:border-ui-accent'
                           }`}
                         >
                           <Keyboard className="w-3 h-3" /> {t('pause.inputKbd')}
@@ -1135,12 +885,12 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                               data-solo-input={`pad:${padIdx}`}
                               disabled={!connected && !active}
                               onClick={() => onChangeSoloInputMode({ kind: 'pad', padIndex: padIdx })}
-                              className={`px-2.5 py-1 rounded-md text-[11px] font-mono-tabular font-bold border inline-flex items-center gap-1 transition-colors ${
+                              className={`px-2.5 py-1 rounded-ui text-[11px] font-mono-tabular font-bold border inline-flex items-center gap-1 transition-colors ${
                                 active
-                                  ? 'bg-[#38f9d7] border-[#38f9d7] text-[#07131e] cursor-pointer'
+                                  ? 'bg-ui-accent border-ui-accent text-ui-on cursor-pointer'
                                   : connected
-                                    ? 'bg-[#101733] border-[#263260] text-[#a9bbe3] hover:border-[#38f9d7] cursor-pointer'
-                                    : 'bg-[#0b1024] border-[#1a2242] text-[#4c5d8d] cursor-not-allowed'
+                                    ? 'bg-ui-panel border-ui-line text-ui-dim hover:border-ui-accent cursor-pointer'
+                                    : 'bg-ui-card border-ui-line text-ui-dim cursor-not-allowed'
                               }`}
                             >
                               <Gamepad2 className="w-3 h-3" /> Pad {padIdx + 1}
@@ -1155,10 +905,10 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   {mpSlots.length > 1 && onAssignPlayerDevice && (
                     <div
                       data-mp-controls="true"
-                      className="p-3 rounded-lg bg-[#080c1d] border border-[#243269] space-y-2.5"
+                      className="p-3 rounded-ui bg-ui-card border border-ui-line space-y-2.5"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[10.5px] font-mono-tabular uppercase tracking-wider text-[#8affc8] font-bold">
+                        <span className="text-[10.5px] font-mono-tabular uppercase tracking-normal text-ui-accent font-bold">
                           {t('pause.mpControlsTitle')}
                         </span>
                         {onSwapPlayerDevices && mpSlots.length === 2 && (
@@ -1166,7 +916,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                             type="button"
                             data-mp-swap="0-1"
                             onClick={() => onSwapPlayerDevices(0, 1)}
-                            className="px-2 py-0.5 rounded bg-[#14224a] border border-[#4f6ac4] text-[10.5px] font-mono-tabular font-bold text-[#9be8ff] hover:border-[#8affc8] hover:text-white inline-flex items-center gap-1 cursor-pointer"
+                            className="px-2 py-0.5 rounded-ui bg-ui-panel border border-ui-line text-[10.5px] font-mono-tabular font-bold text-ui-ink hover:border-ui-accent hover:text-ui-accent inline-flex items-center gap-1 cursor-pointer"
                           >
                             <ArrowLeftRight className="w-3 h-3" /> P1 ↔ P2
                           </button>
@@ -1188,7 +938,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                             return (
                               <div key={idx} className="flex items-center gap-2">
                                 <span
-                                  className="w-8 py-0.5 text-center rounded text-[11px] font-mono-tabular font-bold text-[#07131e] shrink-0"
+                                  className="w-8 py-0.5 text-center rounded-ui text-[11px] font-mono-tabular font-bold text-ui-on shrink-0"
                                   style={{ backgroundColor: slot.colorHex }}
                                 >
                                   P{idx + 1}
@@ -1213,10 +963,10 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                                               ? `${chipLabel(c)} (P${ownerIdx + 1} ↔ P${idx + 1})`
                                               : chipLabel(c)
                                         }
-                                        className={`px-2 py-1 rounded text-[10.5px] font-mono-tabular font-bold border inline-flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap ${
+                                        className={`px-2 py-1 rounded-ui text-[10.5px] font-mono-tabular font-bold border inline-flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap ${
                                           selected
-                                            ? 'text-[#07131e] border-transparent'
-                                            : 'bg-[#101733] border-[#263260] text-[#9cb0dc] hover:border-[#8affc8] hover:text-white'
+                                            ? 'text-ui-on border-transparent'
+                                            : 'bg-ui-panel border-ui-line text-ui-dim hover:border-ui-accent hover:text-ui-accent'
                                         }`}
                                         style={selected ? { backgroundColor: slot.colorHex } : undefined}
                                       >
@@ -1231,10 +981,10 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                                   })}
                                 </div>
                                 <span
-                                  className="inline-flex items-center gap-0.5 text-[10.5px] font-mono-tabular text-[#9fb2de] shrink-0"
+                                  className="inline-flex items-center gap-0.5 text-[10.5px] font-mono-tabular text-ui-dim shrink-0"
                                   title={t('hud.deathsAria', { n: pDeaths })}
                                 >
-                                  <Skull className="w-3 h-3 text-[#ff8db5]/80" aria-hidden="true" />
+                                  <Skull className="w-3 h-3 text-ui-red" aria-hidden="true" />
                                   {pDeaths}
                                 </span>
                               </div>
@@ -1250,19 +1000,19 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                               type="button"
                               data-mp-swap={`${idx}-${idx + 1}`}
                               onClick={() => onSwapPlayerDevices(idx, idx + 1)}
-                              className="px-2 py-0.5 rounded bg-[#14224a] border border-[#384d8f] text-[10px] font-mono-tabular font-bold text-[#a8c5ff] hover:border-[#8affc8] hover:text-white inline-flex items-center gap-1 cursor-pointer"
+                              className="px-2 py-0.5 rounded-ui bg-ui-panel border border-ui-line text-[10px] font-mono-tabular font-bold text-ui-dim hover:border-ui-accent hover:text-ui-accent inline-flex items-center gap-1 cursor-pointer"
                             >
                               <ArrowLeftRight className="w-2.5 h-2.5" /> P{idx + 1}↔P{idx + 2}
                             </button>
                           ))}
                         </div>
                       )}
-                      <div className="text-[10px] text-[#7588b8] leading-snug">{t('pause.mpSwappedHint')}</div>
+                      <div className="text-[10px] text-ui-dim leading-snug">{t('pause.mpSwappedHint')}</div>
                     </div>
                   )}
 
                   {gamepadName && (
-                    <div className="text-[10.5px] font-mono-tabular text-[#7588b8] leading-snug">
+                    <div className="text-[10.5px] font-mono-tabular text-ui-dim leading-snug">
                       {t(padInfo?.scheme === 'classic' ? 'pause.padMapClassic' : 'pause.padMap')}
                     </div>
                   )}
@@ -1270,11 +1020,11 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               ) : (
                 <>
                   {/* Audio sliders */}
-                  <div className="grid grid-cols-2 gap-3 p-3 rounded-lg bg-[#080c1d] border border-[#1f2952] text-[10.5px] font-mono-tabular">
-                    <label className="flex flex-col gap-1.5 text-[#9db0dc]">
+                  <div className="grid grid-cols-2 gap-3 p-3 rounded-ui bg-ui-card border border-ui-line text-[10.5px] font-mono-tabular">
+                    <label className="flex flex-col gap-1.5 text-ui-dim">
                       <div className="flex items-center justify-between">
                         <span>{t('pause.music')}</span>
-                        <span className="text-[#8affc8] font-bold">{Math.round(musicVolume * 100)}%</span>
+                        <span className="text-ui-accent font-bold">{Math.round(musicVolume * 100)}%</span>
                       </div>
                       <input
                         type="range"
@@ -1283,16 +1033,16 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                         value={Math.round(musicVolume * 100)}
                         onChange={(e) => onChangeMusicVolume(Number(e.target.value) / 100)}
                         aria-label={t('pause.musicAria')}
-                        className="w-full accent-[#8affc8] cursor-pointer"
+                        className="w-full accent-ui-accent cursor-pointer"
                       />
                     </label>
-                    <label className="flex flex-col gap-1.5 text-[#9db0dc]">
+                    <label className="flex flex-col gap-1.5 text-ui-dim">
                       <div className="flex items-center justify-between">
                         <span>{t('pause.sfx')}</span>
                         <button
                           type="button"
                           onClick={onTestSfx}
-                          className="text-[#38f9d7] hover:text-white underline cursor-pointer"
+                          className="text-ui-accent hover:text-ui-accent underline cursor-pointer"
                           title={t('pause.testTitle')}
                         >
                           {Math.round(sfxVolume * 100)}% · {t('pause.test')}
@@ -1306,14 +1056,14 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                         value={Math.round(sfxVolume * 100)}
                         onChange={(e) => onChangeSfxVolume(Number(e.target.value) / 100)}
                         aria-label={t('pause.sfxAria')}
-                        className="w-full accent-[#38f9d7] cursor-pointer"
+                        className="w-full accent-ui-accent cursor-pointer"
                       />
                     </label>
                   </div>
 
                   {/* Visual quality toggles */}
                   <div>
-                    <div className="text-[10.5px] font-mono-tabular uppercase tracking-wider text-[#8fa3d4] mb-2">
+                    <div className="text-[10.5px] font-mono-tabular uppercase tracking-normal text-ui-dim mb-2">
                       {t('pause.visualQuality')}
                     </div>
                     <div className="grid grid-cols-2 gap-1.5">
@@ -1331,10 +1081,10 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                           key={k}
                           type="button"
                           onClick={() => onTogglePipeline(k)}
-                          className={`px-2.5 py-1.5 rounded-md text-[10.5px] font-mono-tabular text-left border transition-colors cursor-pointer whitespace-nowrap truncate ${
+                          className={`px-2.5 py-1.5 rounded-ui text-[10.5px] font-mono-tabular text-left border transition-colors cursor-pointer whitespace-nowrap truncate ${
                             pipeline[k]
-                              ? 'bg-[#13243b] border-[#8affc8]/65 text-[#effff8]'
-                              : 'bg-[#0b1024] border-[#1f2952] text-[#6d80ad]'
+                              ? 'bg-ui-panel border-ui-accent text-ui-ink'
+                              : 'bg-ui-card border-ui-line text-ui-dim'
                           }`}
                         >
                           {pipeline[k] ? 'ON' : 'OFF'} · {label}
@@ -1347,12 +1097,12 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             </div>
 
             {/* Pinned footer actions */}
-            <div className="px-6 py-4 bg-[#080c1d] border-t border-[#1f2952] space-y-2">
+            <div className="px-6 py-4 bg-ui-card border-t border-ui-line space-y-2">
               <button
                 type="button"
                 data-start="true"
                 onClick={onResume}
-                className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-lg bg-[#8affc8] text-[#07131e] font-display font-bold text-sm uppercase tracking-wider hover:bg-[#a6ffd6] cursor-pointer transition-colors"
+                className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-ui bg-ui-accent text-ui-on font-display font-bold text-sm uppercase tracking-normal hover:bg-ui-accent cursor-pointer transition-colors"
               >
                 <Play className="w-4 h-4 fill-current" />
                 {t('pause.resume')}
@@ -1361,7 +1111,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 <button
                   type="button"
                   onClick={onRestart}
-                  className="inline-flex items-center justify-center gap-1.5 py-2 rounded-lg bg-[#131b3a] border border-[#2d3b72] text-white text-xs font-display font-semibold uppercase tracking-wider hover:border-[#8affc8] cursor-pointer transition-colors"
+                  className="inline-flex items-center justify-center gap-1.5 py-2 rounded-ui bg-ui-panel border border-ui-line text-ui-ink text-xs font-display font-semibold uppercase tracking-normal hover:border-ui-accent cursor-pointer transition-colors"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   {t('pause.restart')}
@@ -1369,20 +1119,20 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 <button
                   type="button"
                   onClick={isPlaytest ? onReturnEditor : onReturnTitle}
-                  className="inline-flex items-center justify-center gap-1.5 py-2 rounded-lg bg-[#101630] border border-[#263260] text-[#b8c9ee] text-xs font-display font-semibold uppercase tracking-wider hover:border-[#798ce0] hover:text-white cursor-pointer transition-colors"
+                  className="inline-flex items-center justify-center gap-1.5 py-2 rounded-ui bg-ui-panel border border-ui-line text-ui-dim text-xs font-display font-semibold uppercase tracking-normal hover:border-ui-accent hover:text-ui-accent cursor-pointer transition-colors"
                 >
                   {isPlaytest ? <Wrench className="w-3.5 h-3.5" /> : <ArrowLeft className="w-3.5 h-3.5" />}
                   {isPlaytest ? t('pause.editor') : t('pause.titleMenu')}
                 </button>
               </div>
-              <div className="flex items-center justify-between gap-2 pt-1 text-[11px] font-display font-semibold uppercase tracking-wider">
+              <div className="flex items-center justify-between gap-2 pt-1 text-[11px] font-display font-semibold uppercase tracking-normal">
                 {onOpenOptions ? (
                   <button
                     type="button"
                     onClick={onOpenOptions}
-                    className="inline-flex items-center gap-1.5 text-[#8ea1cf] hover:text-white cursor-pointer transition-colors"
+                    className="inline-flex items-center gap-1.5 text-ui-dim hover:text-ui-accent cursor-pointer transition-colors"
                   >
-                    <SlidersHorizontal className="w-3.5 h-3.5 text-[#8affc8]" />
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-ui-accent" />
                     {t('pause.options')}
                   </button>
                 ) : (
@@ -1392,7 +1142,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   <button
                     type="button"
                     onClick={onEditSector}
-                    className="inline-flex items-center gap-1.5 text-[#8affc8]/85 hover:text-[#8affc8] cursor-pointer transition-colors"
+                    className="inline-flex items-center gap-1.5 text-ui-accent hover:text-ui-accent cursor-pointer transition-colors"
                   >
                     <Wrench className="w-3.5 h-3.5" />
                     {t('pause.editSector')}
@@ -1406,24 +1156,24 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
       {/* VICTORY / GAME OVER MODAL */}
       {(isVictory || isDefeat) && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#060916]/84 p-4 pointer-events-auto animate-gp-backdrop-in">
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-ui-veil p-4 pointer-events-auto animate-gp-backdrop-in">
           <div
             role="dialog"
             aria-modal="true"
             aria-label={isVictory ? t('end.victory') : t('end.defeat')}
-            className="w-full max-w-md rounded-xl bg-[#0e142d] border p-7 shadow-[0_24px_64px_rgba(2,4,12,0.88)] text-center animate-gp-modal-in"
-            style={{ borderColor: isVictory ? '#8affc8' : '#ff3e7f' }}
+            className="w-full max-w-md rounded-ui bg-ui-panel border p-7 text-center animate-gp-modal-in"
+            style={{ borderColor: isVictory ? 'var(--ui-accent)' : 'var(--ui-red)' }}
           >
             <div
-              className="text-xs font-mono-tabular uppercase tracking-widest mb-1.5"
-              style={{ color: isVictory ? '#8affc8' : '#ff3e7f' }}
+              className="text-xs font-mono-tabular uppercase tracking-normal mb-1.5"
+              style={{ color: isVictory ? 'var(--ui-accent)' : 'var(--ui-red)' }}
             >
               {isVictory ? t('end.victory') : t('end.defeat')}
             </div>
-            <h2 className="font-display text-3xl font-bold text-white tracking-wide mb-2">
+            <h2 className="font-display text-3xl font-bold text-ui-ink tracking-normal mb-2">
               {isVictory ? hud.levelName : t('end.damaged')}
             </h2>
-            <p className="text-xs text-[#9eb1dc] mb-6">
+            <p className="text-xs text-ui-dim mb-6">
               {isVictory
                 ? t('end.victoryText')
                 : t('end.defeatText')}
@@ -1431,19 +1181,19 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
             {/* 3 Tabular Stat Tiles */}
             <div className="grid grid-cols-3 gap-2.5 mb-6 font-mono-tabular">
-              <div className="p-3 rounded-lg bg-[#090d1f] border border-[#2a3463]">
-                <div className="text-[10px] text-[#8d9ec9] uppercase">{t('hud.score')}</div>
-                <div className="text-lg font-bold text-[#8affc8] mt-1">{hud.score}</div>
+              <div className="p-3 rounded-ui bg-ui-card border border-ui-line">
+                <div className="text-[10px] text-ui-dim uppercase">{t('hud.score')}</div>
+                <div className="text-lg font-bold text-ui-accent mt-1">{hud.score}</div>
               </div>
-              <div className="p-3 rounded-lg bg-[#090d1f] border border-[#2a3463]">
-                <div className="text-[10px] text-[#8d9ec9] uppercase">{t('hud.shards')}</div>
-                <div className="text-lg font-bold text-white mt-1">
+              <div className="p-3 rounded-ui bg-ui-card border border-ui-line">
+                <div className="text-[10px] text-ui-dim uppercase">{t('hud.shards')}</div>
+                <div className="text-lg font-bold text-ui-ink mt-1">
                   {hud.shardsCollected}/{hud.shardsTotal}
                 </div>
               </div>
-              <div className="p-3 rounded-lg bg-[#090d1f] border border-[#2a3463]">
-                <div className="text-[10px] text-[#8d9ec9] uppercase">{t('hud.time')}</div>
-                <div className="text-lg font-bold text-white mt-1">{Math.round(hud.elapsedTime)}s</div>
+              <div className="p-3 rounded-ui bg-ui-card border border-ui-line">
+                <div className="text-[10px] text-ui-dim uppercase">{t('hud.time')}</div>
+                <div className="text-lg font-bold text-ui-ink mt-1">{Math.round(hud.elapsedTime)}s</div>
               </div>
             </div>
 
@@ -1453,7 +1203,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   type="button"
                   data-start="true"
                   onClick={onNextLevel}
-                  className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-lg bg-[#8affc8] text-[#07131e] font-display font-bold text-sm uppercase tracking-wider hover:bg-[#a6ffd6] cursor-pointer"
+                  className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-ui bg-ui-accent text-ui-on font-display font-bold text-sm uppercase tracking-normal hover:bg-ui-accent cursor-pointer"
                 >
                   <SkipForward className="w-4 h-4" />
                   {t('end.next')}
@@ -1464,10 +1214,10 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 type="button"
                 data-start={!isVictory || !hasNextLevel || isPlaytest ? 'true' : undefined}
                 onClick={onRestart}
-                className={`w-full inline-flex items-center justify-center gap-2 py-3 rounded-lg font-display font-bold text-sm uppercase tracking-wider cursor-pointer ${
+                className={`w-full inline-flex items-center justify-center gap-2 py-3 rounded-ui font-display font-bold text-sm uppercase tracking-normal cursor-pointer ${
                   isVictory && hasNextLevel && !isPlaytest
-                    ? 'bg-[#172044] border border-[#3e4c8a] text-white hover:border-[#8affc8]'
-                    : 'bg-[#8affc8] text-[#07131e] hover:bg-[#a6ffd6]'
+                    ? 'bg-ui-panel border border-ui-line text-ui-ink hover:border-ui-accent'
+                    : 'bg-ui-accent text-ui-on hover:bg-ui-accent'
                 }`}
               >
                 <RotateCcw className="w-4 h-4" />
@@ -1477,7 +1227,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               <button
                 type="button"
                 onClick={isPlaytest ? onReturnEditor : onReturnTitle}
-                className="w-full py-2.5 rounded-lg bg-[#111730] border border-[#2c3769] text-[#c2d2f4] font-display font-semibold text-xs uppercase tracking-wider hover:text-white cursor-pointer"
+                className="w-full py-2.5 rounded-ui bg-ui-panel border border-ui-line text-ui-ink font-display font-semibold text-xs uppercase tracking-normal hover:text-ui-accent cursor-pointer"
               >
                 {isPlaytest ? t('end.backToEditor') : t('end.titleMenu')}
               </button>

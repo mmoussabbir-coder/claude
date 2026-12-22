@@ -1,0 +1,228 @@
+/* The three styles of the story, one per part, on top of index.css:
+     theatre (chapters 1-4)  a paper theatre: things hung on strings, tall printed letters, a pencil
+     affiche (chapters 5-8)  screen-printed posters: flat inks, no outline, one blue
+     encre   (chapters 9-12) a notebook: brush and ink on coloured paper
+   What they are made of is written in docs/styles. */
+
+/* The two voices of the model theatre: tall letters cut out of board, and the pencil of the one who built it. */
+@font-face { font-family: "League Gothic"; src: url("./assets/fonts/league-gothic-latin-400-normal.woff2") format("woff2"); font-display: block; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212; }
+@font-face { font-family: "League Gothic"; src: url("./assets/fonts/league-gothic-latin-ext-400-normal.woff2") format("woff2"); font-display: block; unicode-range: U+0100-02BA, U+1E00-1E9F, U+20A0-20AB; }
+@font-face { font-family: "Reenie Beanie"; src: url("./assets/fonts/reenie-beanie-latin-400-normal.woff2") format("woff2"); font-display: block; }
+
+
+/* The notebook: N-0's own hand for the notes, a print hand for everything that must be read fast. */
+@font-face { font-family: 'La Belle Aurore'; src: url('./assets/fonts/la-belle-aurore/la-belle-aurore-latin-400-normal.woff2') format('woff2'); font-display: block; }
+@font-face { font-family: 'Mansalva'; src: url('./assets/fonts/mansalva/mansalva-latin-400-normal.woff2') format('woff2'); font-display: block; }
+
+[data-style='theatre'] {
+  --font-display: 'League Gothic', sans-serif;
+  --font-body: 'League Gothic', sans-serif;
+  --font-mono: 'League Gothic', sans-serif;
+  --ui-ink: #17151a;
+  --ui-dim: #5a5245;
+  --ui-line: #a99b80;
+  --ui-panel: #ddd0b4;
+  --ui-card: #f3ead6;
+  --ui-sheet: #e9dec5;
+  --ui-solid: #17151a;
+  --ui-on: #faf3e2;
+  --ui-accent: #8a5508;
+  --ui-red: #b3271c;
+  --ui-veil: rgba(16, 14, 19, 0.74);
+  --ui-off: #b9ad94;
+  --ui-radius: 0;
+}
+[data-style='affiche'] {
+  --font-display: 'B612', sans-serif;
+  --font-body: 'B612', sans-serif;
+  --font-mono: 'B612', sans-serif;
+  --ui-ink: #15100f;
+  --ui-dim: #4b413b;
+  --ui-line: #15100f;
+  --ui-panel: #e6dec9;
+  --ui-card: #f7f2e6;
+  --ui-sheet: #fffdf6;
+  --ui-solid: #15100f;
+  --ui-on: #ffffff;
+  --ui-accent: #1b35ff;
+  --ui-red: #ff3a1d;
+  --ui-veil: rgba(21, 16, 15, 0.7);
+  --ui-off: #cfc6b2;
+  --ui-radius: 0;
+}
+[data-style='encre'] {
+  --gp-print: 'Mansalva', 'Comic Sans MS', cursive;
+  --gp-sheet: color-mix(in srgb, var(--gp-paper) 72%, #fffdf3);
+  --font-display: var(--gp-print);
+  --font-body: var(--gp-print);
+  --font-mono: var(--gp-print);
+  --ui-ink: var(--gp-ink);
+  --ui-dim: color-mix(in srgb, var(--gp-ink) 78%, var(--gp-paper));
+  --ui-line: var(--gp-ink);
+  --ui-panel: color-mix(in srgb, var(--gp-ink) 13%, var(--gp-sheet));
+  --ui-card: var(--gp-sheet);
+  --ui-sheet: var(--gp-sheet);
+  --ui-solid: var(--gp-ink);
+  --ui-on: #fffdf3;
+  --ui-accent: var(--gp-ink);
+  --ui-red: #a3160f;
+  --ui-veil: color-mix(in srgb, var(--gp-ink) 62%, transparent);
+  --ui-off: color-mix(in srgb, var(--gp-ink) 34%, var(--gp-sheet));
+  --ui-radius: 1px;
+}
+/* The colours of the page being drawn: the notebook's renderer sets them. */
+:root { --gp-paper: #e3ab45; --gp-ink: #1a0f0a; }
+
+/* ------------------------------------------------------------------ what the three have in common */
+[data-style='theatre'] .hud-text-stroke, [data-style='affiche'] .hud-text-stroke, [data-style='encre'] .hud-text-stroke { text-shadow: none; }
+:is([data-style='theatre'], [data-style='affiche'], [data-style='encre']) :is(button, [role='button']):hover { filter: none; }
+:is([data-style='theatre'], [data-style='affiche'], [data-style='encre']) .gp-pad-focus {
+  outline: 4px solid var(--ui-accent) !important;
+  outline-offset: 3px;
+  box-shadow: none !important;
+  animation: none;
+}
+:is([data-style='theatre'], [data-style='affiche'], [data-style='encre']) button:focus-visible { outline: 3px solid var(--ui-accent); box-shadow: none; }
+:is([data-style='theatre'], [data-style='encre']) .gp-ripple-ring { display: none; }
+.gp-head { font-family: var(--font-display); }
+
+/* A menu is one sheet with its parts drawn on it. */
+[data-style='theatre'] :is([role='dialog'], [role='alertdialog']) { filter: drop-shadow(8px 12px 0 rgba(8, 8, 14, 0.35)); }
+[data-style='encre'] :is([role='dialog'], [role='alertdialog']) { background-color: var(--gp-sheet); border: 4px solid var(--gp-ink); }
+[data-style='encre'] [role='dialog'].inset-0 { background-color: var(--ui-veil); border: 0; }
+[data-style='encre'] [role='dialog'] button:hover:not(:disabled) { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+[data-style='theatre'] [role='dialog'].inset-0 { filter: none; }
+
+/* Condensed letters and handwriting need more height than the sizes the menus were set in. */
+:is([data-style='theatre'], [data-style='encre']) :is([class*='tracking-']) { letter-spacing: 0; }
+:is([data-style='theatre'], [data-style='encre']) :is(.font-bold, .font-semibold) { font-weight: 400; }
+:is([data-style='theatre'], [data-style='encre']) .uppercase { text-transform: none; }
+[data-style='theatre'] :is([class*='text-[8px]'], [class*='text-[9'], [class*='text-[10'], .text-\[11px\], .text-xs) { font-size: 18px; line-height: 1.2; }
+[data-style='theatre'] .text-sm { font-size: 21px; line-height: 1.2; }
+[data-style='theatre'] .text-base { font-size: 23px; line-height: 1.2; }
+[data-style='theatre'] :is(h2, h3).text-lg { font-size: 27px; line-height: 1.1; }
+[data-style='theatre'] h2.text-xl { font-size: 38px; line-height: 1; }
+[data-style='encre'] :is([class*='text-[8px]'], [class*='text-[9'], [class*='text-[10'], .text-\[11px\], .text-xs) { font-size: 15px; line-height: 1.25; }
+[data-style='encre'] .text-sm { font-size: 17px; line-height: 1.3; }
+
+/* The bars of a cutscene. */
+.ui-bar-name { display: none; }
+:is([data-style='theatre'], [data-style='encre'], [data-style='neon']) .ui-bar:not(.ui-bar-low) { height: 3rem; padding: 0 1.25rem; align-items: center; justify-content: space-between; background: var(--bar); animation: gp-letterbox-top 0.34s cubic-bezier(0.16, 1, 0.3, 1) both; }
+:is([data-style='theatre'], [data-style='encre'], [data-style='neon']) .ui-bar-low { padding: 0.9rem 1rem; background: var(--bar); animation: gp-letterbox-bot 0.34s cubic-bezier(0.16, 1, 0.3, 1) both; }
+:is([data-style='theatre'], [data-style='encre'], [data-style='neon']) .ui-bar-name { display: block; color: var(--bar-text); font-size: 13px; }
+:is([data-style='theatre'], [data-style='encre'], [data-style='neon']) .ui-bar-text { background: none; color: var(--bar-text); }
+:is([data-style='theatre'], [data-style='encre'], [data-style='neon']) button.ui-bar-text:hover { background: none; color: var(--bar-hot); }
+[data-style='theatre'] { --bar: #100e13; --bar-text: #d9ccb0; --bar-hot: #f4b62c; }
+[data-style='encre'] { --bar: var(--gp-ink); --bar-text: var(--gp-paper); --bar-hot: #fffdf3; }
+[data-style='neon'] { --bar: rgba(3, 5, 13, 0.95); --bar-text: #a7b8e2; --bar-hot: #8affc8; }
+:is([data-style='theatre'], [data-style='encre']) .ui-bar-name { font-size: 19px; }
+[data-style='encre'] .ui-bar[data-card='true'] { background: transparent; }
+[data-style='encre'] .ui-bar[data-card='true'] .ui-bar-name { visibility: hidden; }
+[data-style='encre'] .ui-bar[data-card='true'] button { background: var(--gp-ink); }
+
+/* The small map, the short messages, the achievements. */
+[data-style='neon'] .ui-minimap { padding: 6px; border: 1px solid #3a4780; border-radius: 8px; background: rgba(11, 16, 36, 0.92); }
+[data-style='theatre'] .ui-minimap { padding: 6px; background: linear-gradient(165deg, #faf3e2, #d9ccb0); filter: drop-shadow(5px 8px 0 rgba(8, 8, 14, 0.3)); transform: rotate(0.8deg); }
+.ui-minimap-key { color: #fff; }
+:is([data-style='theatre'], [data-style='encre']) .ui-minimap-key { display: none; }
+[data-style='theatre'] .ui-toast { padding: 7px 18px 5px; border: 0; font-size: 23px; background: linear-gradient(165deg, #faf3e2, #d9ccb0); filter: drop-shadow(5px 8px 0 rgba(8, 8, 14, 0.3)); }
+[data-style='encre'] .ui-toast { border-width: 3px; }
+[data-style='affiche'] .ui-achievement { right: 0; bottom: auto; top: 132px; }
+[data-style='theatre'] .ui-achievement { filter: drop-shadow(5px 8px 0 rgba(8, 8, 14, 0.3)); background: radial-gradient(circle at 0 50%, transparent 7px, #ece1c9 7.6px); }
+[data-style='encre'] .ui-achievement { border: 4px solid var(--gp-ink); }
+[data-style='neon'] .ui-achievement { border: 1px solid rgba(138, 255, 200, 0.75); }
+
+/* ------------------------------------------------------------------ poster */
+[data-style='affiche'] :is(.gp-head, h2.font-display) { font-family: 'Tirage 0', sans-serif; font-weight: 400; text-transform: uppercase; line-height: 0.95; }
+[data-style='affiche'] .gp-nav-btn:hover, [data-style='affiche'] .gp-nav-btn.gp-pad-focus { color: #1b35ff; text-shadow: none; }
+[data-style='affiche'] .gp-ripple-ring { width: 30px; height: 30px; border: 7px solid #1b35ff; background: none; }
+/* The next copy's number is stamped on the control strip. */
+@keyframes gp-stamp { from { transform: scale(1.7) rotate(-6deg); } to { transform: none; } }
+.animate-gp-stamp { display: inline-block; animation: gp-stamp 0.14s ease-in; }
+/* While a chapter's poster is up, nothing is laid on it. */
+[data-poster] .gp-hud-play { visibility: hidden; }
+
+/* ------------------------------------------------------------------ the model theatre: things hung in front of the set */
+.th-pencil { font-family: "Reenie Beanie", cursive; }
+.th-ink-shadow { text-shadow: 0 1px 5px rgba(12, 10, 18, 0.9); }
+.th-print { font-family: "League Gothic", sans-serif; letter-spacing: 0.01em; }
+.th-card { background: linear-gradient(165deg, #faf3e2, #d9ccb0); filter: drop-shadow(5px 8px 0 rgba(8, 8, 14, 0.4)); }
+.th-small { font: 18px/1.2 "League Gothic", sans-serif; letter-spacing: 0.02em; }
+/* a thing on two strings; --s is the length of the string, --a a slight tilt */
+.th-hung { position: relative; padding-top: var(--s, 10px); filter: drop-shadow(5px 8px 0 rgba(8, 8, 14, 0.3)); transform: rotate(var(--a, 0deg)); transform-origin: 50% -200px; }
+.th-hung::before { content: ""; position: absolute; left: 50%; top: -30px; width: 1.5px; height: calc(var(--s, 10px) + 40px); background: rgba(250, 242, 222, 0.85); z-index: 1; }
+.th-tag { position: relative; padding: 13px 13px 3px; color: #17151a; font-family: "League Gothic", sans-serif; line-height: 1; white-space: nowrap; background: radial-gradient(circle at 50% 8px, #17151a 0 2.6px, transparent 3.2px), linear-gradient(165deg, #faf3e2, #d9ccb0); clip-path: polygon(9px 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 0 100%, 0 9px); }
+.th-prop { display: flex; flex-direction: column; align-items: center; gap: 2px; color: #f3d48c; }
+.th-prop-on { color: #ffe9b4; }
+.th-prop-out { color: #5b564f; opacity: 0.75; }
+.th-prop-key { font: 17px/1 "League Gothic", sans-serif; color: #fff6e2; text-shadow: 1px 1px 0 #17151a, -1px 0 0 #17151a, 0 -1px 0 #17151a; }
+.th-btn { position: relative; display: flex; align-items: flex-end; justify-content: center; width: 38px; height: 52px; padding-bottom: 9px; color: #17151a; cursor: pointer; background: radial-gradient(circle at 50% 22px, #17151a 0 2.2px, transparent 2.8px), linear-gradient(165deg, #faf3e2, #d9ccb0) 0 14px / 100% 38px no-repeat; filter: drop-shadow(4px 6px 0 rgba(8, 8, 14, 0.3)); transition: transform 0.12s; }
+.th-btn::before { content: ""; position: absolute; left: 50%; top: 0; width: 1.5px; height: 21px; margin-left: -0.75px; background: rgba(250, 242, 222, 0.85); }
+.th-btn:hover { transform: translateY(4px); }
+.th-plan { display: block; padding: 6px; background: linear-gradient(165deg, #faf3e2, #d9ccb0); filter: drop-shadow(5px 8px 0 rgba(8, 8, 14, 0.3)); transform: rotate(0.8deg); }
+.th-slip { padding: 7px 18px 5px; color: #17151a; font: 23px/1.15 "League Gothic", sans-serif; background: linear-gradient(165deg, #faf3e2, #d9ccb0); filter: drop-shadow(5px 8px 0 rgba(8, 8, 14, 0.3)); }
+.th-ticket { display: flex; align-items: center; gap: 14px; padding: 12px 22px 12px 18px; color: #17151a; font-family: "League Gothic", sans-serif; background: radial-gradient(circle at 0 50%, transparent 7px, #ece1c9 7.6px); filter: drop-shadow(5px 8px 0 rgba(8, 8, 14, 0.3)); }
+.th-lowered { animation: th-lower 0.7s cubic-bezier(0.2, 1.3, 0.4, 1) both; --s: 0px; }
+.th-lowered::before { top: -220px; height: 228px; }
+@keyframes th-lower { from { transform: translateY(-260px); } to { transform: none; } }
+/* the menu in the wing */
+.th-start { font: 84px/0.9 "League Gothic", sans-serif; color: #f4b62c; transition: transform 0.12s, color 0.12s; }
+.th-start:hover, .th-start.gp-pad-focus { color: #ffdc78; transform: translateX(8px); }
+.th-nav { font: 33px/1.12 "League Gothic", sans-serif; color: #e9e2d0; transition: transform 0.12s, color 0.12s; }
+.th-nav:hover, .th-nav.gp-pad-focus { color: #ffdc78; transform: translateX(8px); }
+.th-nav, .th-nav:hover, .th-nav.gp-pad-focus { text-shadow: none; }
+
+/* ------------------------------------------------------------------ notebook */
+.gp-title {
+  --u: min(100vw / 1280, 100vh / 720);
+  color: var(--gp-ink);
+}
+.gp-title-menu {
+  position: absolute;
+  left: calc(56 * var(--u));
+  bottom: calc(96 * var(--u));
+  font-size: calc(23 * var(--u));
+}
+.gp-title-play { font-size: calc(62 * var(--u)); margin-left: calc(-2 * var(--u)); }
+.gp-title-save { font-size: calc(18 * var(--u)); display: flex; flex-direction: column; gap: 0.2em; margin-top: 1.1em; }
+.gp-title-nav { display: flex; flex-direction: column; gap: calc(9 * var(--u)); margin-top: calc(17 * var(--u)); }
+.gp-title-foot {
+  position: absolute;
+  inset: auto calc(56 * var(--u)) calc(23 * var(--u)) calc(56 * var(--u));
+  display: flex;
+  justify-content: space-between;
+  gap: 2em;
+  font-size: calc(15 * var(--u));
+  white-space: nowrap;
+  color: var(--gp-paper);
+}
+.gp-pick { opacity: 0.55; }
+.gp-pick[aria-pressed='true'] { opacity: 1; box-shadow: 0 0.13em 0 currentColor; }
+
+/* A word one can choose: the pen underlines it, thick to thin. */
+.gp-ink-line { position: relative; }
+.gp-ink-line::after {
+  content: '';
+  position: absolute;
+  left: -0.15em;
+  right: -0.3em;
+  bottom: -0.22em;
+  height: 0.2em;
+  background: currentColor;
+  clip-path: polygon(0 34%, 22% 8%, 58% 20%, 100% 52%, 62% 66%, 30% 92%, 2% 100%);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  transition: transform 0.16s ease-out;
+}
+.gp-ink-line:hover::after, .gp-ink-line:focus-visible::after, .gp-ink-line.gp-pad-focus::after { transform: scaleX(1); }
+.gp-title-play::after { transform: scaleX(1); }
+
+/* A chapter opens. */
+.gp-chapter { --u: min(100vw / 1280, 100vh / 720); color: var(--gp-paper); }
+.gp-chapter-stroke { position: absolute; left: 0; height: 15.4%; transform-origin: 0 50%; animation: gp-stroke 0.42s cubic-bezier(0.3, 0.7, 0.2, 1) both; }
+@keyframes gp-stroke { from { transform: scaleX(0); } }
+.gp-chapter-words { position: absolute; left: calc(64 * var(--u)); top: 50%; transform: translateY(-50%); width: 52vw; animation: gp-words 0.3s 0.34s ease-out both; }
+@keyframes gp-words { from { opacity: 0; } }
+.gp-chapter-words h2 { font-size: calc(132 * var(--u)); line-height: 0.86; margin: calc(10 * var(--u)) 0 calc(34 * var(--u)) calc(-6 * var(--u)); font-weight: 400; text-wrap: balance; }
+.gp-chapter-kicker { font-size: calc(30 * var(--u)); }
+.gp-chapter-hand { font-family: 'La Belle Aurore', cursive; font-size: calc(45 * var(--u)); line-height: 1; transform: rotate(-2deg); transform-origin: 0 0; }

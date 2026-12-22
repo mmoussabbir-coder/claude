@@ -1,3 +1,5 @@
+import type { GameStyle } from './style';
+
 export const TILE_SIZE = 64;
 /** Reach of Cryo Freeze [E]: what lies within this many pixels of the player is frozen (4.5 tiles, the Neural Hack reach). */
 export const FREEZE_RADIUS = 288;
@@ -459,6 +461,8 @@ export interface LevelData {
    * chapters are joined by airlocks.
    */
   precision?: boolean;
+  /** The look the room wears in play. Absent: the look of its chapter, or the first look of the game. */
+  style?: GameStyle;
 }
 
 export interface ValidationIssue {

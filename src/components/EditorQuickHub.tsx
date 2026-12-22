@@ -115,6 +115,7 @@ interface EditorQuickHubProps {
   onToggleWiring: () => void;
   onToggleLighting: () => void;
   onToggleMpPreview: () => void;
+  stylePicker: React.ReactNode;
   onSetZone: (zone: ZoneId) => void;
   onToggleAbility: (key: AbilityKey) => void;
   world: WorldData | null;
@@ -162,6 +163,7 @@ export const EditorQuickHub: React.FC<EditorQuickHubProps> = ({
   onToggleWiring,
   onToggleLighting,
   onToggleMpPreview,
+  stylePicker,
   onSetZone,
   onToggleAbility,
   world,
@@ -660,6 +662,7 @@ export const EditorQuickHub: React.FC<EditorQuickHubProps> = ({
 
           {tab === 'settings' && (
             <div className="space-y-4">
+              {stylePicker}
               <div>
                 <div className="text-[10px] font-mono-tabular uppercase tracking-widest text-[#7d92c4] mb-2">
                   Affichage &amp; Aperçus

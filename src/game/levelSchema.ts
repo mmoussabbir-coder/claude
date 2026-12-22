@@ -1,3 +1,4 @@
+import { isGameStyle } from './style';
 import { levelPortalNetwork, normalizeRotationValue, PORTAL_CHANNELS, type PortalNode } from './portals';
 import {
   EntityKind,
@@ -388,6 +389,7 @@ export function serializeLevelJson(level: LevelData): string {
       id: level.id,
       name: level.name,
       zone: level.zone,
+      style: level.style,
       cols: level.cols,
       rows: level.rows,
       abilities: level.abilities,
@@ -546,6 +548,7 @@ export function parseLevelJson(raw: string): { ok: true; level: LevelData } | { 
       entities,
       isBuiltIn: false,
       updatedAt: Date.now(),
+      ...(isGameStyle(obj.style) ? { style: obj.style } : {}),
     };
     return { ok: true, level };
   } catch (err) {

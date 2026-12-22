@@ -30,6 +30,14 @@ import { PadMenuNavigator } from './game/padMenu';
 import { installGlobalButtonEffects } from './game/uiEffects';
 import { CAMPAIGN_LEVELS, cloneLevel, createEmptyLevel } from './game/levelSchema';
 import { GravityRenderer } from './game/renderer';
+import { Passage } from './game/renderer/passage';
+import { setCards } from './game/renderer/affiche';
+import { setPageColours } from './game/renderer/encre';
+import { PAGES } from './game/renderer/encre/ink';
+import { renderTitle } from './game/renderer/encre/title';
+import { campaignStyle, styleOfRoom, type GameStyle } from './game/style';
+import { useStyle, wearStyle } from './components/styles/look';
+import { StarMark } from './components/styles/theatre/parts';
 import { GameSimulation, InputState } from './game/simulation';
 import {
   createSaveSlot,
@@ -363,6 +371,9 @@ export default function App() {
   useEffect(() => { activeWorldRef.current = activeWorld; }, [activeWorld]);
   useEffect(() => { worldSaveRef.current = worldSave; }, [worldSave]);
   useEffect(() => { activeCutsceneRef.current = activeCutscene; }, [activeCutscene]);
+  const style = useStyle();
+  /** One part of the story is giving way to the next: the game waits, nothing is laid over the picture. */
+  const [passing, setPassing] = useState(false);
   useEffect(() => { worldMapOpenRef.current = worldMapOpen; }, [worldMapOpen]);
   useEffect(() => { optionsOpenRef.current = optionsOpen; }, [optionsOpen]);
   useEffect(() => { chapterSelectOpenRef.current = chapterSelectOpen; }, [chapterSelectOpen]);
@@ -496,6 +507,27 @@ export default function App() {
 
     let lastStaticKey = '';
 
+    // The style worn follows the room: see game/style.ts. The title wears the one of the saved room.
+    const passage = new Passage();
+    let wornIn: GameSimulation | null = null;
+    let wornRoom = '';
+    let titleStyle: GameStyle = 'theatre';
+    let titleStyleAt = -Infinity;
+    const styleNow = (curMode: AppMode, sim: GameSimulation, now: number): GameStyle => {
+      if (curMode === 'title') {
+        if (now - titleStyleAt > 400) {
+          titleStyleAt = now;
+          const world = activeWorldRef.current;
+          const saved = getActiveSaveSlot(world.id)?.save.currentRoomId;
+          const worn = styleOfRoom(world.rooms.find((r) => r.level.id === saved)?.level);
+          titleStyle = worn === 'neon' ? 'theatre' : worn;
+        }
+        return titleStyle;
+      }
+      const region = sim.currentRegionId;
+      return styleOfRoom((region && activeWorldRef.current.rooms.find((r) => r.level.id === region)?.level) || sim.level);
+    };
+
     const hudKeyOf = (s: HudSnapshot) => {
       const speedrunOn = userSettingsRef.current.speedrunTimer !== 'off';
       const timeKey = Math.floor(s.elapsedTime * (speedrunOn ? 10 : 1));
@@ -523,6 +555,10 @@ export default function App() {
 
       if (curMode === 'editor') {
         lastStaticKey = '';
+        // The editor keeps its own dark workshop, whatever the room wears.
+        wearStyle('neon');
+        passage.stop();
+        wornIn = null;
         scheduleNext(140);
         return;
       }
@@ -632,6 +668,8 @@ export default function App() {
 
       if (curMode === 'title') {
         sim.step(rawDt, inputRef.current, true);
+        sim.haptics.length = 0;
+      } else if (curMode === 'playing' && passage.holds) {
         sim.haptics.length = 0;
       } else if (curMode === 'playing') {
         if (activeCutsceneRef.current) {
@@ -1134,7 +1172,34 @@ export default function App() {
 
       const padNow = padInfoRef.current;
       rendererRef.current!.grappleKey = !padNow ? 'C' : padNow.scheme === 'precision' ? shoulderLabel(padNow.family, 'rb') : faceButtonLabel(padNow.family, 'right');
-      rendererRef.current!.renderSimulation(ctx, sim, viewW, viewH, pipelineRef.current);
+      {
+        const rd = rendererRef.current!;
+        const next = styleNow(curMode, sim, now);
+        if (next !== rd.look) {
+          if (curMode === 'playing' && wornIn === sim) {
+            const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            passage.start(rd.look, next, campaignStyle(wornRoom) === rd.look && campaignStyle(sim.currentRegionId ?? '') === next, canvas, calm);
+            sim.snapCamera();
+          } else passage.stop();
+          rd.wear(next);
+        }
+        // Through the airlock from one part of the story to the next.
+        const beyond = curMode === 'playing' && sim.portalJump && !sim.portalJump.swapped ? campaignStyle(sim.portalJump.to.regionId) : null;
+        if (beyond && beyond !== rd.look && campaignStyle(sim.currentRegionId ?? '') === rd.look) passage.arm(canvas);
+        wornIn = curMode === 'title' ? null : sim;
+        wornRoom = sim.currentRegionId ?? '';
+        wearStyle(next);
+        setPassing(passage.holds);
+        // A poster is laid over each chapter it opens, once the way is clear.
+        setCards(curMode !== 'title' && !passage.holds);
+        // The title of each style is a picture of its own; only the notebook's is drawn here.
+        if (curMode !== 'title') rd.renderSimulation(ctx, sim, viewW, viewH, pipelineRef.current);
+        else if (next === 'encre') {
+          setPageColours(PAGES[3].paper, PAGES[3].ink);
+          renderTitle(ctx, viewW, viewH, now / 1000);
+        }
+        passage.draw(ctx);
+      }
 
       // Audio: recorded-music cue (campaign and title), intensity layer while moving, world ambience.
       {
@@ -2336,6 +2401,7 @@ export default function App() {
             activeWorldName={activeWorld.name}
             activeWorldId={activeWorld.id}
             hasWorldSave={Boolean(persistedSave)}
+            copy={(persistedSave?.deaths ?? 0) + 1}
             activeSaveName={activeSlot?.name ?? null}
             saveCount={allSlots.length}
             customCount={customLevels.length}
@@ -2474,7 +2540,7 @@ export default function App() {
             isPlaytest={isPlaytest}
             hasNextLevel={playKind === 'standalone' && playlistIndex + 1 < activePlaylist.length}
             pipeline={pipeline}
-            cutsceneActive={Boolean(activeCutscene)}
+            cutsceneActive={passing || Boolean(activeCutscene)}
             keyboardLayout={keyboardLayout}
             gamepadName={gamepadName}
             padInfo={padInfo}
@@ -2684,7 +2750,7 @@ export default function App() {
       )}
 
       {/* IN-ENGINE CUTSCENE OVERLAY */}
-      {activeCutscene && mode === 'playing' && (
+      {activeCutscene && mode === 'playing' && !passing && (
         <CutsceneOverlay
           sequence={activeCutscene}
           sim={simRef.current}
@@ -2737,7 +2803,7 @@ export default function App() {
           onEditLevel={handleOpenEditorWith}
           onCreateNewLevel={() => {
             setSectorModalOpen(false);
-            setEditorLevel(createEmptyLevel('Custom Sector', 4, 34, 14));
+            setEditorLevel({ ...createEmptyLevel('Custom Sector', 4, 34, 14), style: 'theatre' });
             setMode('editor');
           }}
           onDeleteCustomLevel={handleDeleteCustomLevel}
@@ -2794,21 +2860,13 @@ export default function App() {
           role="status"
           aria-live="polite"
           data-testid="achievement-toast"
-          className="fixed bottom-5 right-5 z-[60] flex items-center gap-3 px-4 py-3 rounded-xl bg-[#091128]/95 border border-[#8affc8]/75 shadow-[0_12px_36px_rgba(2,5,16,0.9)] pointer-events-none animate-gp-toast-in"
+          className={`ui-achievement fixed right-5 bottom-5 z-[60] flex items-center gap-3 px-4 py-3 rounded-ui bg-ui-sheet text-ui-ink pointer-events-none ${style === 'neon' ? 'animate-gp-toast-in' : 'animate-gp-card-in'}`}
         >
-          <span className="w-8 h-8 rounded-lg bg-[#8affc8]/15 border border-[#8affc8]/60 flex items-center justify-center text-[#8affc8] font-display font-bold text-sm">
-            ★
-          </span>
+          <StarMark className="w-9 h-9 shrink-0 text-ui-accent" />
           <div className="text-left">
-            <div className="text-[10px] font-mono-tabular uppercase tracking-[0.2em] text-[#8affc8]">
-              {lang === 'fr' ? 'Succès débloqué' : 'Achievement Unlocked'}
-            </div>
-            <div className="text-sm font-display font-bold text-white">
-              {unlockedAchievement.title[lang]}
-            </div>
-            <div className="text-[11px] text-[#9eb1dc]">
-              {unlockedAchievement.description[lang]}
-            </div>
+            <div className="text-[11px]">{lang === 'fr' ? 'Succès débloqué' : 'Achievement unlocked'}</div>
+            <div className="text-sm font-display font-bold">{unlockedAchievement.title[lang]}</div>
+            <div className="text-[11px] text-ui-dim">{unlockedAchievement.description[lang]}</div>
           </div>
         </div>
       )}

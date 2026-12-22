@@ -1,0 +1,402 @@
+// Nova: a washer for a head, a cut paper coat, two legs, and the stores tag every spare part carries.
+// She has no face: the hole of the washer sits off centre and slides to where she looks. That is all her acting,
+// with the coat and the tag on its string.
+
+import type { GameSimulation, PlayerState } from '../../simulation';
+import { BLACK, BLUE, WHITE, clamp01, type Ctx } from './ink';
+
+const TAU = Math.PI * 2;
+
+export interface Pose {
+  /** Where the hole of the head is, -1 to 1 on both axes. */
+  gx: number;
+  gy: number;
+  /** 1: open; 0: shut. */
+  open: number;
+  headX: number;
+  headY: number;
+  /** Hem of the coat: back and front ends. */
+  hbx: number;
+  hby: number;
+  hfx: number;
+  hfy: number;
+  /** Feet. */
+  f1x: number;
+  f1y: number;
+  f2x: number;
+  f2y: number;
+  /** Knees bend this much. */
+  bend: number;
+  lean: number;
+  sx: number;
+  sy: number;
+  /** Hand, when one shows. */
+  hand: { x: number; y: number } | null;
+}
+
+export const STAND: Pose = { gx: 0.55, gy: 0.05, open: 1, headX: 1, headY: -17, hbx: -14, hby: 13, hfx: 11, hfy: 14, f1x: -5, f1y: 23, f2x: 5, f2y: 23, bend: 0, lean: 0, sx: 1, sy: 1, hand: null };
+
+export const HEAD_R = 15.5;
+const HOLE_R = 7.2;
+
+/** What she does with her body, from what the simulation says she is doing. */
+export function poseOf(sim: GameSimulation, p: PlayerState, ghost: boolean): Pose {
+  const t = sim.worldTime;
+  const o: Pose = { ...STAND };
+  // Along her own up and down: a positive vy here is always "toward her feet".
+  const vy = p.vy * p.gravDir;
+  if (!ghost) {
+    o.sx = p.sx;
+    o.sy = p.sy;
+    o.lean = p.tiltAngle;
+  }
+  const blink = (t * 0.31 + p.playerIndex * 0.2) % 1;
+  o.open = blink > 0.965 ? 0.12 : 1;
+  if (p.state === 'dash') {
+    o.gx = 1;
+    o.gy = p.dashDirY * p.gravDir * 0.7;
+    o.open = 0.78;
+    o.headX = 9;
+    o.headY = -11;
+    o.hbx = -22;
+    o.hby = 5;
+    o.hfx = 2;
+    o.hfy = 13;
+    o.f1x = -20;
+    o.f1y = 14;
+    o.f2x = -12;
+    o.f2y = 19;
+    return o;
+  }
+  if (p.wallSlideDir !== 0 && !p.grounded) {
+    // Back of the coat rides up; she looks over her shoulder for the next wall.
+    o.gx = -0.75;
+    o.gy = 0.45;
+    o.headX = -2;
+    o.hbx = -13;
+    o.hby = 6;
+    o.f1x = 5;
+    o.f1y = 21;
+    o.f2x = 10;
+    o.f2y = 13;
+    o.bend = 0.6;
+    o.hand = { x: 15, y: -8 };
+    return o;
+  }
+  if (p.state === 'run') {
+    const s = Math.sin(p.runCycle);
+    const c = Math.cos(p.runCycle);
+    o.gx = 0.95;
+    o.gy = 0.1;
+    o.headX = 4;
+    o.headY = -16 + Math.abs(c) * 1.8;
+    o.hbx = -17 - Math.abs(s) * 2;
+    o.hby = 9 + c * 2;
+    o.hfx = 7 + s * 2;
+    o.f1x = s * 13;
+    o.f1y = 23 - Math.max(0, c) * 8;
+    o.f2x = -s * 13;
+    o.f2y = 23 - Math.max(0, -c) * 8;
+    o.bend = 0.5;
+    if (p.skidding) {
+      o.headX = -3;
+      o.gx = 0.4;
+      o.f1x = 12;
+      o.f2x = 5;
+      o.f1y = o.f2y = 23;
+      o.hbx = -8;
+      o.hfx = 14;
+    }
+    if (p.pushingCrate) o.hand = { x: 16, y: -2 };
+    return o;
+  }
+  if (p.state === 'jump' || p.state === 'fall' || p.state === 'zerog') {
+    // -1 rising fast, 1 falling fast: the coat closes on the way up and opens like a bell on the way down.
+    const k = Math.max(-1, Math.min(1, vy / 620));
+    const up = Math.max(0, -k);
+    const down = Math.max(0, k);
+    o.gx = 0.45;
+    o.gy = -0.9 * up + 0.95 * down;
+    o.headY = -17 - up * 2 - down * 1.5;
+    o.hbx = -11 + up * 4 - down * 9;
+    o.hfx = 8 - up * 3 + down * 8;
+    o.hby = 13 + up * 3 - down * 6;
+    o.hfy = 14 + up * 2 - down * 7;
+    o.f1x = -5 - down * 4 + up * 1;
+    o.f1y = 22 + up * 3 - down * 1;
+    o.f2x = 4 + down * 5 + up * 4;
+    o.f2y = 22 - up * 7 - down * 4;
+    o.bend = 0.55 * up + 0.25 * down;
+    if (p.state === 'zerog') {
+      o.f1x += Math.sin(t * 2.1) * 3;
+      o.f2x += Math.cos(t * 1.7) * 3;
+      o.headX += Math.sin(t * 1.3) * 1.5;
+    }
+  } else {
+    // Idle: she breathes, looks around, and after a while turns the hole to her own tag.
+    const breath = Math.sin(t * 2.6);
+    o.headY += breath * 0.9;
+    o.hby += breath * 0.4;
+    const look = (t * 0.17 + 0.2) % 1;
+    if (look > 0.55 && look < 0.7) [o.gx, o.gy] = [-0.7, 0.55];
+    else if (look > 0.78 && look < 0.9) [o.gx, o.gy] = [0.1, -0.8];
+  }
+  if (p.grappleActive) {
+    const d = Math.hypot(p.grappleActive.x - p.x, p.grappleActive.y - p.y) || 1;
+    const hx = ((p.grappleActive.x - p.x) / d) * p.facing;
+    const hy = ((p.grappleActive.y - p.y) / d) * p.gravDir;
+    o.hand = { x: hx * 24, y: hy * 26 - 2 };
+    o.gx = hx * 0.8;
+    o.gy = hy * 0.9;
+  }
+  return o;
+}
+
+/* ------------------------------------------------------------------- the shapes */
+
+function legPath(p: Path2D, hipX: number, hipY: number, x: number, y: number, bend: number): void {
+  const w = 2.7;
+  // A leg is one bent strip; the foot is the same strip folded forward.
+  const mx = (hipX + x) / 2 + bend * 7;
+  const my = (hipY + y) / 2;
+  const seg = (ax: number, ay: number, bx: number, by: number) => {
+    const d = Math.hypot(bx - ax, by - ay) || 1;
+    const nx = (-(by - ay) / d) * w;
+    const ny = ((bx - ax) / d) * w;
+    p.moveTo(ax - nx, ay - ny);
+    p.lineTo(bx - nx, by - ny);
+    p.lineTo(bx + nx, by + ny);
+    p.lineTo(ax + nx, ay + ny);
+    p.closePath();
+  };
+  seg(hipX, hipY, mx, my);
+  seg(mx, my, x, y - 2);
+  p.rect(x - 3, y - 4.6, 9.5, 4.6);
+}
+
+interface Shapes {
+  legs: Path2D;
+  coat: Path2D;
+  arm: Path2D | null;
+  head: Path2D;
+  /** Head without its hole: for the white trap around her. */
+  disc: Path2D;
+}
+
+function shapesOf(o: Pose): Shapes {
+  const legs = new Path2D();
+  legPath(legs, -3, 8, o.f1x, o.f1y, o.bend);
+  legPath(legs, 3, 8, o.f2x, o.f2y, o.bend);
+  const coat = new Path2D();
+  const nx = o.headX * 0.7;
+  const ny = o.headY + 13;
+  coat.moveTo(nx - 6, ny);
+  coat.lineTo(nx + 6, ny);
+  coat.quadraticCurveTo(nx + 7, (ny + o.hfy) / 2, o.hfx, o.hfy);
+  coat.lineTo(o.hbx, o.hby);
+  coat.quadraticCurveTo(nx - 8, (ny + o.hby) / 2, nx - 6, ny);
+  coat.closePath();
+  const disc = new Path2D();
+  disc.arc(o.headX, o.headY, HEAD_R, 0, TAU);
+  const head = new Path2D(disc);
+  const room = HEAD_R - HOLE_R - 3.4;
+  const len = Math.hypot(o.gx, o.gy);
+  const m = len > 1 ? 1 / len : 1;
+  const hx = o.headX + o.gx * m * room;
+  const hy = o.headY + o.gy * m * room;
+  head.moveTo(hx + HOLE_R, hy);
+  head.ellipse(hx, hy, HOLE_R, HOLE_R * o.open, 0, 0, TAU);
+  let arm: Path2D | null = null;
+  if (o.hand) {
+    arm = new Path2D();
+    const ax = nx + 1;
+    const ay = ny + 5;
+    const d = Math.hypot(o.hand.x - ax, o.hand.y - ay) || 1;
+    const px = (-(o.hand.y - ay) / d) * 2.6;
+    const py = ((o.hand.x - ax) / d) * 2.6;
+    arm.moveTo(ax + px, ay + py);
+    arm.lineTo(o.hand.x + px, o.hand.y + py);
+    arm.lineTo(o.hand.x - px, o.hand.y - py);
+    arm.lineTo(ax - px, ay - py);
+    arm.closePath();
+  }
+  return { legs, coat, arm, head, disc };
+}
+
+function place(c: Ctx, o: Pose, x: number, y: number, facing: number, flip: number): void {
+  c.translate(x, y);
+  // Squash from the feet, so that they stay on the ground.
+  c.scale(facing, flip);
+  c.translate(0, 23);
+  c.scale(o.sx, o.sy);
+  c.translate(0, -23);
+  if (o.lean) c.rotate(o.lean);
+}
+
+export interface NovaLook {
+  /** One flat ink: a spoiled copy, an afterimage, a plate on its own. */
+  flat?: string;
+  /** Which plates are down (death and return). Default: all. */
+  plates?: { blue: boolean; black: boolean };
+  /** Sheet white around her. Default true, except when flat. */
+  trap?: boolean;
+  head?: string;
+  coat?: string;
+}
+
+export function drawNova(c: Ctx, o: Pose, x: number, y: number, facing: number, flip: number, look: NovaLook = {}): void {
+  const s = shapesOf(o);
+  c.save();
+  place(c, o, x, y, facing, flip);
+  if (look.flat) {
+    c.fillStyle = look.flat;
+    c.fill(s.legs);
+    c.fill(s.coat);
+    if (s.arm) c.fill(s.arm);
+    c.fill(s.head, 'evenodd');
+    c.restore();
+    return;
+  }
+  if (look.trap !== false) {
+    c.lineJoin = 'round';
+    c.strokeStyle = WHITE;
+    c.lineWidth = 6.4;
+    c.stroke(s.legs);
+    c.stroke(s.coat);
+    if (s.arm) c.stroke(s.arm);
+    c.stroke(s.disc);
+    // No white in the hole: it is a real one, the poster shows through it.
+  }
+  const plates = look.plates ?? { blue: true, black: true };
+  if (plates.black) {
+    c.fillStyle = look.coat ?? BLACK;
+    c.fill(s.legs);
+    if (s.arm) c.fill(s.arm);
+    c.fill(s.coat);
+    // N-0's rope, across her and coiled at the hip: the one thing that is the same in every style.
+    const nx = o.headX * 0.7;
+    const ny = o.headY + 13;
+    const cx = nx + (o.hbx - nx) * 0.62 + 1;
+    const cy = ny + (o.hby - ny) * 0.66;
+    c.strokeStyle = WHITE;
+    c.lineCap = 'round';
+    c.lineWidth = 1.7;
+    c.beginPath();
+    c.moveTo(nx + 5, ny + 1.5);
+    c.lineTo(cx + 2.6, cy - 2.4);
+    c.moveTo(cx + 3.9, cy);
+    c.ellipse(cx, cy, 3.9, 4.6, 0, 0, TAU);
+    c.stroke();
+  }
+  if (plates.blue) {
+    c.fillStyle = look.head ?? BLUE;
+    c.fill(s.head, 'evenodd');
+  }
+  c.restore();
+}
+
+/** Silhouette of a standing unit as one path, feet at 0,0, for the posters. */
+export function standingUnit(o: Partial<Pose> = {}): Path2D {
+  const s = shapesOf({ ...STAND, ...o });
+  const all = new Path2D();
+  const m = new DOMMatrix().translate(0, -23);
+  all.addPath(s.legs, m);
+  all.addPath(s.coat, m);
+  if (s.arm) all.addPath(s.arm, m);
+  return all;
+}
+export function unitHead(o: Partial<Pose> = {}): Path2D {
+  const all = new Path2D();
+  all.addPath(shapesOf({ ...STAND, ...o }).head, new DOMMatrix().translate(0, -23));
+  return all;
+}
+
+/* --------------------------------------------------------------- the stores tag */
+
+interface Knot { x: number; y: number; px: number; py: number }
+const tags = new Map<number, { knots: Knot[]; t: number }>();
+const LINKS = 5;
+const LINK = 6.2;
+
+/** String and tag, tied at her neck: it lags behind, and always hangs toward the floor she has now. */
+export function drawTag(c: Ctx, sim: GameSimulation, p: PlayerState, o: Pose, number: number): void {
+  const ax = p.x + (o.headX * 0.7 - 7) * p.facing;
+  const ay = p.y + (o.headY + 11) * p.visualFlip;
+  let g = tags.get(p.playerIndex);
+  if (!g || Math.hypot(g.knots[0].x - ax, g.knots[0].y - ay) > 240 || sim.worldTime < g.t) {
+    g = { knots: Array.from({ length: LINKS }, (_, i) => ({ x: ax, y: ay + i * LINK * p.gravDir, px: ax, py: ay + i * LINK * p.gravDir })), t: sim.worldTime };
+    tags.set(p.playerIndex, g);
+  }
+  const steps = Math.min(4, Math.round((sim.worldTime - g.t) * 120));
+  if (steps > 0) g.t = sim.worldTime;
+  for (let s = 0; s < steps; s++) {
+    for (const k of g.knots) {
+      const vx = (k.x - k.px) * 0.93;
+      const vy = (k.y - k.py) * 0.93;
+      k.px = k.x;
+      k.py = k.y;
+      k.x += vx - p.facing * 0.03;
+      k.y += vy + p.gravDir * 0.11;
+    }
+    for (let it = 0; it < 4; it++) {
+      g.knots[0].x = ax;
+      g.knots[0].y = ay;
+      for (let i = 1; i < LINKS; i++) {
+        const a = g.knots[i - 1];
+        const b = g.knots[i];
+        const d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+        const f = (d - LINK) / d;
+        const share = i === 1 ? 1 : 0.5;
+        b.x -= (b.x - a.x) * f * share;
+        b.y -= (b.y - a.y) * f * share;
+        if (i > 1) {
+          a.x += (b.x - a.x) * f * 0.5;
+          a.y += (b.y - a.y) * f * 0.5;
+        }
+      }
+    }
+  }
+  const k = g.knots;
+  k[0].x = ax;
+  k[0].y = ay;
+  const end = k[LINKS - 1];
+  const prev = k[LINKS - 2];
+  c.save();
+  c.lineJoin = 'round';
+  c.beginPath();
+  c.moveTo(k[0].x, k[0].y);
+  for (let i = 1; i < LINKS; i++) c.lineTo(k[i].x, k[i].y);
+  c.strokeStyle = WHITE;
+  c.lineWidth = 5;
+  c.stroke();
+  c.strokeStyle = BLACK;
+  c.lineWidth = 1.8;
+  c.stroke();
+  c.translate(end.x, end.y);
+  c.rotate(Math.atan2(end.y - prev.y, end.x - prev.x) - Math.PI / 2);
+  drawTagLabel(c, 12, 16, number);
+  c.restore();
+}
+
+/** The label alone, hanging from its hole at 0,0. */
+export function drawTagLabel(c: Ctx, w: number, h: number, number: number): void {
+  c.fillStyle = WHITE;
+  c.strokeStyle = BLACK;
+  c.lineWidth = 1.7;
+  c.beginPath();
+  c.rect(-w / 2, -3, w, h);
+  c.fill();
+  c.stroke();
+  c.fillStyle = BLUE;
+  c.fillRect(-w / 2 + 0.8, -2.2, w - 1.6, h * 0.36);
+  c.fillStyle = BLACK;
+  const text = String(number);
+  c.font = `${(w * 0.78) / Math.max(1, text.length * 0.62)}px "Tirage 0", sans-serif`;
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  if (h > 24) c.fillText(text, 0, h * 0.6);
+  else c.fillRect(-w / 2 + 2.6, h * 0.36, w - 5.2, 2);
+}
+
+/** 0 to 1 over `from`..`to` seconds. */
+export const phase = (t: number, from: number, to: number): number => clamp01((t - from) / (to - from));

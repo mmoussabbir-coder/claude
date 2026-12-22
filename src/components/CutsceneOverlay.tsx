@@ -1,10 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { FastForward, Volume2, VolumeX, Film } from 'lucide-react';
-import { t, useLang, zoneLabel } from '../game/i18n';
+import { t, useLang } from '../game/i18n';
 import { audioEngine, computeDialogueCharAudio } from '../game/audio';
 import { getCutsceneMediaObjectUrl } from '../game/cutsceneMedia';
 import { speakerAnchor, worldToScreen } from '../game/cutsceneAnchors';
 import { getViewScale } from '../game/viewScale';
+import { holdChapterCard } from '../game/renderer/affiche/cards';
+import { ChapterCard } from './styles/encre/ink';
+import { StageCard } from './styles/theatre/parts';
+import { useStyle } from './styles/look';
 import { DialogueBox, isWordless, SpeechBubble } from './cutscene/DialogueParts';
 import { GameSimulation } from '../game/simulation';
 import { CutsceneMood, CutsceneSequence, CutsceneSpeakerId, CutsceneStep, TILE_SIZE, ZONES } from '../game/types';
@@ -286,12 +290,16 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bubbleMode, stepIdx, sequence.id, sim]);
 
+  // A chapter opens with its own poster, held until this step is over.
+  const style = useStyle();
+  const isOpening = style === 'affiche' && step?.type === 'title_card' && /^chap/i.test(step.kicker ?? '');
+  useEffect(() => {
+    holdChapterCard(isOpening);
+    return () => holdChapterCard(false);
+  }, [isOpening]);
+
   if (!step) return null;
 
-  const cgZone =
-    step.type === 'cg_card' || step.type === 'title_card'
-      ? ZONES[step.zone ?? sim?.level.zone ?? 0]
-      : null;
 
   const panStyle =
     step.type === 'media_image'
@@ -333,17 +341,17 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
             />
           ) : (
             <div className="flex flex-col items-center gap-3 p-8 text-center">
-              <Film className="w-12 h-12 text-[#8affc8] opacity-80" />
-              <div className="text-sm font-display text-white">
+              <Film className="w-12 h-12 text-ui-accent opacity-80" />
+              <div className="text-sm font-display text-ui-on">
                 {t('cs.noVideo', { title: step.title || t('cs.videoTitle') })}
               </div>
-              <div className="text-xs text-[#95a8d4]">
+              <div className="text-xs text-ui-dim">
                 {t('cs.noVideoHelp')}
               </div>
               <button
                 type="button"
                 onClick={() => advanceStep(true)}
-                className="mt-2 px-4 py-1.5 rounded bg-[#18234a] border border-[#8affc8] text-xs text-[#8affc8] cursor-pointer"
+                className="mt-2 px-4 py-1.5 bg-ui-accent text-xs text-ui-on cursor-pointer"
               >
                 {t('cs.continue')}
               </button>
@@ -351,7 +359,7 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
           )}
           {step.caption && (
             <div className="fixed bottom-16 inset-x-0 flex justify-center pointer-events-none px-6">
-              <div className="px-5 py-2 rounded-lg bg-black/80 border border-white/15 text-sm md:text-base text-white shadow-lg">
+              <div className="px-5 py-2 bg-ui-sheet text-sm md:text-base text-ui-ink">
                 {step.caption}
               </div>
             </div>
@@ -371,14 +379,14 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
             />
           ) : (
             <div className="flex flex-col items-center gap-2 text-center p-6">
-              <Film className="w-10 h-10 text-[#57d2ff]" />
+              <Film className="w-10 h-10 text-white" />
               <div className="text-sm text-white">{t('cs.noImage', { title: step.title ?? 'CG' })}</div>
             </div>
           )}
           {resolvedAudioUrl && <audio src={resolvedAudioUrl} autoPlay />}
           {step.caption && (
             <div className="fixed bottom-16 inset-x-0 flex justify-center pointer-events-none px-6">
-              <div className="px-5 py-2 rounded-lg bg-[#050814]/88 border border-[#3a4882] text-sm md:text-base text-white shadow-xl">
+              <div className="px-5 py-2 bg-ui-sheet text-sm md:text-base text-ui-ink">
                 {step.caption}
               </div>
             </div>
@@ -386,15 +394,16 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
         </div>
       )}
 
-      {/* Hollow Knight-style Floating Chapter / Boss Title Card over live canvas */}
-      {step.type === 'title_card' && cgZone && (
+      {step.type === 'title_card' && style === 'theatre' && <StageCard key={stepIdx} kicker={step.kicker} title={step.title} subtitle={step.subtitle} />}
+      {step.type === 'title_card' && style === 'encre' && <ChapterCard key={stepIdx} kicker={step.kicker} title={step.title} subtitle={step.subtitle} roomId={sim?.currentRegionId ?? null} />}
+      {step.type === 'title_card' && style === 'neon' && (
         <div className="fixed inset-0 pointer-events-none flex flex-col items-center justify-center px-6">
           <div
             key={stepIdx}
             className="px-10 py-6 rounded-2xl bg-[#050814]/72 border-y border-[#8affc8]/40 backdrop-blur-[2px] text-center shadow-[0_18px_60px_rgba(0,0,0,0.75)] animate-gp-modal-in"
           >
             {step.kicker && (
-              <div className="text-[11px] font-mono-tabular uppercase tracking-[0.34em] mb-2" style={{ color: cgZone.accent }}>
+              <div className="text-[11px] font-mono-tabular uppercase tracking-[0.34em] mb-2" style={{ color: ZONES[step.zone ?? sim?.level.zone ?? 0].accent }}>
                 {step.kicker}
               </div>
             )}
@@ -410,33 +419,30 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
         </div>
       )}
 
-      {/* Fullscreen Illustrated Narrative Card (legacy cg_card) */}
-      {step.type === 'cg_card' && cgZone && (
-        <div
-          className="fixed inset-0 flex flex-col items-center justify-center p-8 text-center animate-gp-backdrop-in"
-          style={{
-            background: `radial-gradient(circle at 50% 42%, ${cgZone.tint} 0%, ${cgZone.voidDeep} 78%)`,
-          }}
-        >
-          <div key={stepIdx} className="max-w-xl p-8 rounded-2xl border border-[#3a4882] bg-[#070b1a]/80 shadow-2xl animate-gp-modal-in">
-            <div className="text-xs font-mono-tabular uppercase tracking-[0.26em] mb-2" style={{ color: cgZone.accent }}>
-              {zoneLabel(cgZone.id) || cgZone.name}
-            </div>
-            <h2 className="font-display text-3xl md:text-4xl font-bold text-white tracking-wide mb-3">
-              {step.title}
-            </h2>
-            <p className="text-sm md:text-base text-[#d2dffb] leading-relaxed">{step.subtitle}</p>
-            <div className="mt-6 text-xs font-mono-tabular text-[#8affc8]">{t('cs.cardContinue')}</div>
+      {/* A title inside a chapter: a slip of paper laid on the sheet. (A chapter's own title is its poster, drawn by the game.) */}
+      {step.type === 'title_card' && style === 'affiche' && !isOpening && (
+        <div className="fixed inset-0 pointer-events-none flex items-center justify-center px-6">
+          <div key={stepIdx} className="px-8 py-6 bg-ui-sheet text-ui-ink animate-gp-modal-in">
+            {step.kicker && <div className="text-[13px] font-bold mb-2">{step.kicker}</div>}
+            <h2 className="font-display text-4xl md:text-6xl">{step.title}</h2>
+            {step.subtitle && <p className="text-base mt-3">{step.subtitle}</p>}
           </div>
         </div>
       )}
 
+      {/* Full sheet of text (legacy cg_card) */}
+      {step.type === 'cg_card' && (
+        <div className="fixed inset-0 flex flex-col justify-center p-[8vw] bg-ui-sheet text-ui-ink animate-gp-backdrop-in">
+          <h2 key={stepIdx} className="font-display text-5xl md:text-7xl mb-6">{step.title}</h2>
+          <p className="text-lg max-w-2xl leading-relaxed">{step.subtitle}</p>
+          <div className="mt-8 text-[13px] font-bold text-ui-accent">{t('cs.cardContinue')}</div>
+        </div>
+      )}
+
       {/* Top Cinema Letterbox Bar */}
-      <div className="relative z-10 h-12 bg-[#03050d]/95 border-b border-[#232d59] px-5 flex items-center justify-between animate-gp-letterbox-top">
-        <span className="text-[11px] font-mono-tabular uppercase tracking-widest text-[#8d9ec9]">
-          {sequence.title} · {stepIdx + 1}/{sequence.steps.length}
-        </span>
-        <div className="flex items-center gap-2">
+      <div className="ui-bar relative z-10 flex items-stretch justify-end" data-card={step.type === 'title_card'}>
+        <span className="ui-bar-name">{sequence.title} · {stepIdx + 1}/{sequence.steps.length}</span>
+        <div className="flex items-stretch h-10">
           <button
             type="button"
             onClick={(e) => {
@@ -452,10 +458,10 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
                 if (!next) audioEngine.cutsceneAdvance('calm');
               }
             }}
-            className="inline-flex items-center gap-1 px-2 py-1 rounded bg-[#141c3b] border border-[#3a4882] text-xs font-mono-tabular text-[#d4e2ff] hover:border-[#8affc8] cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 text-xs font-bold ui-bar-text bg-ui-solid text-ui-on hover:bg-ui-accent cursor-pointer"
             title={effectiveMuted ? t('cs.unmute') : t('cs.mute')}
           >
-            {effectiveMuted ? <VolumeX className="w-3.5 h-3.5 text-[#ff6a98]" /> : <Volume2 className="w-3.5 h-3.5 text-[#8affc8]" />}
+            {effectiveMuted ? <VolumeX className="w-3.5 h-3.5 " /> : <Volume2 className="w-3.5 h-3.5" />}
             <span>{effectiveMuted ? t('cs.muted') : t('cs.sound')}</span>
           </button>
           {step.type === 'media_video' && (
@@ -466,7 +472,7 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
                 e.currentTarget.blur();
                 setMediaMuted((m) => !m);
               }}
-              className="p-1.5 rounded bg-[#141c3b] border border-[#3a4882] text-[#d4e2ff] hover:border-[#8affc8] cursor-pointer"
+              className="p-1.5 rounded bg-ui-card border border-ui-line text-ui-ink hover:border-ui-accent cursor-pointer"
               title={t('cs.videoSound')}
             >
               {mediaMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
@@ -478,7 +484,7 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
               e.stopPropagation();
               finishSequence(true);
             }}
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded bg-[#141c3b] border border-[#3a4882] text-xs font-mono-tabular text-[#d4e2ff] hover:border-[#8affc8] hover:text-white cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 text-xs font-bold ui-bar-text bg-ui-solid text-ui-on hover:bg-ui-accent cursor-pointer"
           >
             <FastForward className="w-3.5 h-3.5" />
             {t('cs.skip')}
@@ -487,15 +493,15 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
       </div>
 
       {/* Bottom Cinema Bar + Expressive Dialogue */}
-      <div className="relative z-10 bg-[#03050d]/95 border-t border-[#232d59] px-4 py-3.5 md:py-4 flex justify-center animate-gp-letterbox-bot">
+      <div className="ui-bar ui-bar-low relative z-10 px-4 pb-4 flex justify-center" data-card={step.type === 'title_card'}>
         {step.type === 'dialogue' ? (
           bubbleMode ? (
-            <div className="text-[11px] font-mono-tabular text-[#8d9ec9]">{t('cs.next')}</div>
+            <div className="px-3 py-1.5 text-xs font-bold ui-bar-text bg-ui-solid text-ui-on">{t('cs.next')}</div>
           ) : (
             <DialogueBox key={stepIdx} step={step} typedLen={typedLen} />
           )
         ) : (
-          <div className="text-xs font-mono-tabular text-[#95a8d4]">
+          <div className={`px-3 py-1.5 text-xs font-bold ui-bar-text bg-ui-solid text-ui-on ${isOpening || (style === 'encre' && step.type === 'title_card') ? 'invisible' : ''}`}>
             {step.type === 'camera'
               ? t('cs.camera')
               : step.type === 'actor'

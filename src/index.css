@@ -1,10 +1,42 @@
 @import "tailwindcss";
 
+/* The interface's own colours and corners, in the style being worn ([data-style] on <html>). The first values are
+   the original dark look, still worn by the editor and by the worlds made with it; the others are in styles.css. */
+@theme inline {
+  --color-ui-ink: var(--ui-ink);
+  --color-ui-dim: var(--ui-dim);
+  --color-ui-line: var(--ui-line);
+  --color-ui-panel: var(--ui-panel);
+  --color-ui-card: var(--ui-card);
+  --color-ui-sheet: var(--ui-sheet);
+  --color-ui-solid: var(--ui-solid);
+  --color-ui-on: var(--ui-on);
+  --color-ui-accent: var(--ui-accent);
+  --color-ui-red: var(--ui-red);
+  --color-ui-veil: var(--ui-veil);
+  --radius-ui: var(--ui-radius);
+}
+
 @layer base {
   :root {
     --font-display: 'Chakra Petch', sans-serif;
     --font-body: 'Plus Jakarta Sans', sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+    --ui-ink: #edf6ff;
+    --ui-dim: #9db0de;
+    --ui-line: #3a4780;
+    --ui-panel: #18234a;
+    --ui-card: #0b1024;
+    --ui-sheet: #0a1026;
+    /* A filled chip and what is written on it; the same writing goes on the accent and on red. */
+    --ui-solid: #d6e4ff;
+    --ui-on: #07131e;
+    --ui-accent: #8affc8;
+    --ui-red: #ff6b8b;
+    --ui-veil: rgba(4, 7, 19, 0.88);
+    /* Empty sockets, switched off, not reached yet. */
+    --ui-off: #2a3463;
+    --ui-radius: 0.5rem;
   }
 
   html,
@@ -16,7 +48,7 @@
     padding: 0;
     overflow: hidden;
     background-color: #090c1c;
-    color: #edf6ff;
+    color: var(--ui-ink);
     font-family: var(--font-body);
   }
 }

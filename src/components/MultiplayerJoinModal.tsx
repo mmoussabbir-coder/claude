@@ -199,26 +199,26 @@ export const MultiplayerJoinModal: React.FC<MultiplayerJoinModalProps> = ({
   const canStart = slots.length >= 2 && slots.length <= MAX_LOCAL_PLAYERS;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#050814]/92 p-4 pointer-events-auto animate-gp-backdrop-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ui-veil p-4 pointer-events-auto animate-gp-backdrop-in">
       <div
         role="dialog"
         aria-modal="true"
         aria-label={t('mp.title')}
-        className="w-full max-w-5xl max-h-[92vh] flex flex-col rounded-xl bg-[#0d132b] border border-[#4b59a5] shadow-[0_24px_72px_rgba(2,4,14,0.94)] animate-gp-modal-in overflow-hidden"
+        className="w-full max-w-5xl max-h-[92vh] flex flex-col rounded-ui bg-ui-panel border border-ui-line animate-gp-modal-in overflow-hidden"
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[#25305c] shrink-0">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-ui-line shrink-0">
           <div className="flex items-center gap-3">
-            <Users className="w-5 h-5 text-[#8affc8]" />
+            <Users className="w-5 h-5 text-ui-accent" />
             <div>
-              <h2 className="font-display text-xl font-bold tracking-wide text-white">{t('mp.title')}</h2>
-              <p className="text-xs text-[#95a8d4]">{t('mp.subtitle')}</p>
+              <h2 className="font-display text-xl font-bold tracking-normal text-ui-ink">{t('mp.title')}</h2>
+              <p className="text-xs text-ui-dim">{t('mp.subtitle')}</p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="h-9 px-3 inline-flex items-center gap-1.5 rounded-md border border-[#323e73] text-[#c2d2f4] hover:border-[#8affc8] hover:text-white cursor-pointer text-xs uppercase tracking-wider"
+            className="h-9 px-3 inline-flex items-center gap-1.5 rounded-ui border border-ui-line text-ui-ink hover:border-ui-accent hover:text-ui-accent cursor-pointer text-xs uppercase tracking-normal"
           >
             <X className="w-4 h-4" /> {t('settings.close')}
           </button>
@@ -227,46 +227,46 @@ export const MultiplayerJoinModal: React.FC<MultiplayerJoinModalProps> = ({
         <div className="flex-1 overflow-y-auto gp-scroll p-6 space-y-5">
           {/* Mode + Chapter Row */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <div className="p-3.5 rounded-lg bg-[#090d1f] border border-[#25305c] space-y-2">
-              <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-[#9db0dc]">
+            <div className="p-3.5 rounded-ui bg-ui-card border border-ui-line space-y-2">
+              <div className="text-[11px] font-mono-tabular uppercase tracking-normal text-ui-dim">
                 {t('mp.modeLabel')}
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => setMpMode('coop')}
-                  className={`p-2.5 rounded-lg border text-left transition-colors cursor-pointer ${
+                  className={`p-2.5 rounded-ui border text-left transition-colors cursor-pointer ${
                     mpMode === 'coop'
-                      ? 'bg-[#13293f] border-[#8affc8] text-white'
-                      : 'bg-[#0e142d] border-[#293464] text-[#9eb1dc] hover:text-white'
+                      ? 'bg-ui-panel border-ui-accent text-ui-ink'
+                      : 'bg-ui-panel border-ui-line text-ui-dim hover:text-ui-accent'
                   }`}
                 >
-                  <div className="flex items-center gap-1.5 font-display text-xs font-bold uppercase tracking-wider text-[#8affc8]">
+                  <div className="flex items-center gap-1.5 font-display text-xs font-bold uppercase tracking-normal text-ui-accent">
                     <Users className="w-3.5 h-3.5" /> {t('mp.modeCoop')}
                   </div>
-                  <div className="text-[11px] text-[#a9bbe3] mt-1 leading-snug">{t('mp.modeCoopDesc')}</div>
+                  <div className="text-[11px] text-ui-dim mt-1 leading-snug">{t('mp.modeCoopDesc')}</div>
                 </button>
                 <button
                   type="button"
                   onClick={() => setMpMode('race')}
-                  className={`p-2.5 rounded-lg border text-left transition-colors cursor-pointer ${
+                  className={`p-2.5 rounded-ui border text-left transition-colors cursor-pointer ${
                     mpMode === 'race'
-                      ? 'bg-[#2a1a42] border-[#facc15] text-white'
-                      : 'bg-[#0e142d] border-[#293464] text-[#9eb1dc] hover:text-white'
+                      ? 'bg-ui-panel border-ui-line text-ui-ink'
+                      : 'bg-ui-panel border-ui-line text-ui-dim hover:text-ui-accent'
                   }`}
                 >
-                  <div className="flex items-center gap-1.5 font-display text-xs font-bold uppercase tracking-wider text-[#facc15]">
+                  <div className="flex items-center gap-1.5 font-display text-xs font-bold uppercase tracking-normal text-ui-ink">
                     <Trophy className="w-3.5 h-3.5" /> {t('mp.modeRace')}
                   </div>
-                  <div className="text-[11px] text-[#a9bbe3] mt-1 leading-snug">{t('mp.modeRaceDesc')}</div>
+                  <div className="text-[11px] text-ui-dim mt-1 leading-snug">{t('mp.modeRaceDesc')}</div>
                 </button>
               </div>
             </div>
 
-            <div className="p-3.5 rounded-lg bg-[#090d1f] border border-[#25305c] flex flex-col justify-between gap-3">
+            <div className="p-3.5 rounded-ui bg-ui-card border border-ui-line flex flex-col justify-between gap-3">
               {hideChapterPick ? (
                 <div>
-                  <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-[#9db0dc] mb-2">
+                  <div className="text-[11px] font-mono-tabular uppercase tracking-normal text-ui-dim mb-2">
                     {fr ? 'Zone de test' : 'Test target'}
                   </div>
                   {scopeToggle ? (
@@ -274,41 +274,41 @@ export const MultiplayerJoinModal: React.FC<MultiplayerJoinModalProps> = ({
                       <button
                         type="button"
                         onClick={() => scopeToggle.onChange('room')}
-                        className={`p-2 rounded-lg border text-left cursor-pointer transition-colors ${
+                        className={`p-2 rounded-ui border text-left cursor-pointer transition-colors ${
                           scopeToggle.value === 'room'
-                            ? 'bg-[#13293f] border-[#57d2ff] text-white'
-                            : 'bg-[#0e142d] border-[#293464] text-[#9eb1dc] hover:text-white'
+                            ? 'bg-ui-panel border-ui-accent text-ui-ink'
+                            : 'bg-ui-panel border-ui-line text-ui-dim hover:text-ui-accent'
                         }`}
                       >
-                        <div className="text-xs font-display font-bold uppercase text-[#57d2ff]">
+                        <div className="text-xs font-display font-bold uppercase text-ui-dim">
                           {fr ? 'Cette salle' : 'This room'}
                         </div>
-                        <div className="text-[10.5px] text-[#a9bbe3] truncate mt-0.5">{scopeToggle.roomName}</div>
+                        <div className="text-[10.5px] text-ui-dim truncate mt-0.5">{scopeToggle.roomName}</div>
                       </button>
                       <button
                         type="button"
                         onClick={() => scopeToggle.onChange('world')}
-                        className={`p-2 rounded-lg border text-left cursor-pointer transition-colors ${
+                        className={`p-2 rounded-ui border text-left cursor-pointer transition-colors ${
                           scopeToggle.value === 'world'
-                            ? 'bg-[#0e2629] border-[#8affc8] text-white'
-                            : 'bg-[#0e142d] border-[#293464] text-[#9eb1dc] hover:text-white'
+                            ? 'bg-ui-panel border-ui-accent text-ui-ink'
+                            : 'bg-ui-panel border-ui-line text-ui-dim hover:text-ui-accent'
                         }`}
                       >
-                        <div className="text-xs font-display font-bold uppercase text-[#8affc8]">
+                        <div className="text-xs font-display font-bold uppercase text-ui-accent">
                           {fr ? 'Monde continu' : 'Full world'}
                         </div>
-                        <div className="text-[10.5px] text-[#a9bbe3] truncate mt-0.5">{scopeToggle.worldName}</div>
+                        <div className="text-[10.5px] text-ui-dim truncate mt-0.5">{scopeToggle.worldName}</div>
                       </button>
                     </div>
                   ) : (
-                    <div className="px-3 py-2 rounded-lg bg-[#101733] border border-[#2b3668] text-xs font-display font-bold text-white truncate">
+                    <div className="px-3 py-2 rounded-ui bg-ui-panel border border-ui-line text-xs font-display font-bold text-ui-ink truncate">
                       {targetLabel || (fr ? 'Niveau personnalisé' : 'Custom level')}
                     </div>
                   )}
                 </div>
               ) : (
                 <div>
-                  <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-[#9db0dc] mb-2">
+                  <div className="text-[11px] font-mono-tabular uppercase tracking-normal text-ui-dim mb-2">
                     {t('mp.chapterPick')}
                   </div>
                   <div className="flex flex-wrap gap-1.5">
@@ -318,10 +318,10 @@ export const MultiplayerJoinModal: React.FC<MultiplayerJoinModalProps> = ({
                         type="button"
                         onClick={() => setChapterIndex(ch.index)}
                         title={ch.title || zoneLabel(ch.zone)}
-                        className={`px-2.5 py-1.5 rounded text-xs font-mono-tabular font-bold border cursor-pointer ${
+                        className={`px-2.5 py-1.5 rounded-ui text-xs font-mono-tabular font-bold border cursor-pointer ${
                           chapterIndex === ch.index
-                            ? 'bg-[#8affc8] border-[#8affc8] text-[#07131e]'
-                            : 'bg-[#101733] border-[#2b3668] text-[#c2d2f4] hover:border-[#57d2ff]'
+                            ? 'bg-ui-accent border-ui-accent text-ui-on'
+                            : 'bg-ui-panel border-ui-line text-ui-ink hover:border-ui-accent'
                         }`}
                       >
                         Ch.{ch.index} · {ch.title || zoneLabel(ch.zone)}
@@ -336,22 +336,22 @@ export const MultiplayerJoinModal: React.FC<MultiplayerJoinModalProps> = ({
                   type="button"
                   onClick={() => setSolidPlayers((v) => !v)}
                   aria-pressed={solidPlayers}
-                  className={`w-full flex items-center justify-between gap-3 px-3 py-2 rounded-lg border text-left cursor-pointer transition-colors ${
+                  className={`w-full flex items-center justify-between gap-3 px-3 py-2 rounded-ui border text-left cursor-pointer transition-colors ${
                     solidPlayers
-                      ? 'bg-[#172840] border-[#57d2ff] text-white'
-                      : 'bg-[#0e142d] border-[#293464] text-[#9eb1dc] hover:text-white'
+                      ? 'bg-ui-panel border-ui-accent text-ui-ink'
+                      : 'bg-ui-panel border-ui-line text-ui-dim hover:text-ui-accent'
                   }`}
                 >
                   <div className="flex items-start gap-2">
-                    <Shield className={`w-4 h-4 mt-0.5 shrink-0 ${solidPlayers ? 'text-[#57d2ff]' : 'text-[#6c7fae]'}`} />
+                    <Shield className={`w-4 h-4 mt-0.5 shrink-0 ${solidPlayers ? 'text-ui-dim' : 'text-ui-dim'}`} />
                     <div>
                       <div className="text-xs font-display font-bold">{t('mp.solidPlayers')}</div>
-                      <div className="text-[10.5px] text-[#8ea1cf]">{t('mp.solidHint')}</div>
+                      <div className="text-[10.5px] text-ui-dim">{t('mp.solidHint')}</div>
                     </div>
                   </div>
                   <span
-                    className={`px-2 py-0.5 rounded text-[10px] font-mono-tabular font-bold uppercase ${
-                      solidPlayers ? 'bg-[#57d2ff] text-[#07131e]' : 'bg-[#161e3d] text-[#8ea1cf]'
+                    className={`px-2 py-0.5 rounded-ui text-[10px] font-mono-tabular font-bold uppercase ${
+                      solidPlayers ? 'bg-ui-accent text-ui-on' : 'bg-ui-panel text-ui-dim'
                     }`}
                   >
                     {t(solidPlayers ? 'settings.on' : 'settings.off')}
@@ -363,22 +363,22 @@ export const MultiplayerJoinModal: React.FC<MultiplayerJoinModalProps> = ({
                   data-chained-toggle="true"
                   onClick={() => setChainedPlayers((v) => !v)}
                   aria-pressed={chainedPlayers}
-                  className={`w-full flex items-center justify-between gap-3 px-3 py-2 rounded-lg border text-left cursor-pointer transition-colors ${
+                  className={`w-full flex items-center justify-between gap-3 px-3 py-2 rounded-ui border text-left cursor-pointer transition-colors ${
                     chainedPlayers
-                      ? 'bg-[#2a2210] border-[#facc15] text-white'
-                      : 'bg-[#0e142d] border-[#293464] text-[#9eb1dc] hover:text-white'
+                      ? 'bg-ui-panel border-ui-line text-ui-ink'
+                      : 'bg-ui-panel border-ui-line text-ui-dim hover:text-ui-accent'
                   }`}
                 >
                   <div className="flex items-start gap-2">
-                    <Link2 className={`w-4 h-4 mt-0.5 shrink-0 ${chainedPlayers ? 'text-[#facc15]' : 'text-[#6c7fae]'}`} />
+                    <Link2 className={`w-4 h-4 mt-0.5 shrink-0 ${chainedPlayers ? 'text-ui-ink' : 'text-ui-dim'}`} />
                     <div>
                       <div className="text-xs font-display font-bold">{t('mp.chainedPlayers')}</div>
-                      <div className="text-[10.5px] text-[#8ea1cf]">{t('mp.chainedHint')}</div>
+                      <div className="text-[10.5px] text-ui-dim">{t('mp.chainedHint')}</div>
                     </div>
                   </div>
                   <span
-                    className={`px-2 py-0.5 rounded text-[10px] font-mono-tabular font-bold uppercase ${
-                      chainedPlayers ? 'bg-[#facc15] text-[#07131e]' : 'bg-[#161e3d] text-[#8ea1cf]'
+                    className={`px-2 py-0.5 rounded-ui text-[10px] font-mono-tabular font-bold uppercase ${
+                      chainedPlayers ? 'bg-ui-solid text-ui-on' : 'bg-ui-panel text-ui-dim'
                     }`}
                   >
                     {t(chainedPlayers ? 'settings.on' : 'settings.off')}
@@ -396,20 +396,20 @@ export const MultiplayerJoinModal: React.FC<MultiplayerJoinModalProps> = ({
                 return (
                   <div
                     key={idx}
-                    className="rounded-xl border border-dashed border-[#2b376b] bg-[#080c1c] p-3.5 flex flex-col justify-between min-h-[168px]"
+                    className="rounded-ui border border-dashed border-ui-line bg-ui-card p-3.5 flex flex-col justify-between min-h-[168px]"
                   >
                     <div>
-                      <div className="text-xs font-mono-tabular uppercase tracking-widest text-[#5d6fa3]">
+                      <div className="text-xs font-mono-tabular uppercase tracking-normal text-ui-dim">
                         P{idx + 1} · {t('mp.emptySlot')}
                       </div>
-                      <p className="text-[11px] text-[#7f90bd] mt-1.5 leading-relaxed">{t('mp.joinHint')}</p>
+                      <p className="text-[11px] text-ui-dim mt-1.5 leading-relaxed">{t('mp.joinHint')}</p>
                     </div>
                     <div className="flex flex-col gap-1.5 mt-2.5">
                       {!hasKbdP1 && (
                         <button
                           type="button"
                           onClick={() => addKbdSlot('kbd_p1')}
-                          className="w-full py-1.5 px-2.5 rounded bg-[#141e40] border border-[#3e4c8a] text-xs font-mono-tabular text-[#8affc8] hover:border-[#8affc8] cursor-pointer inline-flex items-center justify-center gap-1"
+                          className="w-full py-1.5 px-2.5 rounded-ui bg-ui-panel border border-ui-line text-xs font-mono-tabular text-ui-accent hover:border-ui-accent cursor-pointer inline-flex items-center justify-center gap-1"
                         >
                           <Plus className="w-3.5 h-3.5" /> {t('mp.addKbdP1')}
                         </button>
@@ -418,7 +418,7 @@ export const MultiplayerJoinModal: React.FC<MultiplayerJoinModalProps> = ({
                         <button
                           type="button"
                           onClick={() => addKbdSlot('kbd_p2')}
-                          className="w-full py-1.5 px-2.5 rounded bg-[#141e40] border border-[#3e4c8a] text-xs font-mono-tabular text-[#57d2ff] hover:border-[#57d2ff] cursor-pointer inline-flex items-center justify-center gap-1"
+                          className="w-full py-1.5 px-2.5 rounded-ui bg-ui-panel border border-ui-line text-xs font-mono-tabular text-ui-dim hover:border-ui-accent cursor-pointer inline-flex items-center justify-center gap-1"
                         >
                           <Plus className="w-3.5 h-3.5" /> {t('mp.addKbdP2')}
                         </button>
@@ -428,7 +428,7 @@ export const MultiplayerJoinModal: React.FC<MultiplayerJoinModalProps> = ({
                           key={pad.padIndex}
                           type="button"
                           onClick={() => addPadSlot(pad.padIndex)}
-                          className="w-full py-1.5 px-2.5 rounded bg-[#141e40] border border-[#38f9d7]/60 text-xs font-mono-tabular text-[#38f9d7] hover:border-[#38f9d7] cursor-pointer inline-flex items-center justify-center gap-1"
+                          className="w-full py-1.5 px-2.5 rounded-ui bg-ui-panel border border-ui-accent text-xs font-mono-tabular text-ui-accent hover:border-ui-accent cursor-pointer inline-flex items-center justify-center gap-1"
                         >
                           <Gamepad2 className="w-3.5 h-3.5" /> {t('mp.addPad', { n: pad.padIndex + 1 })}
                         </button>
@@ -441,13 +441,13 @@ export const MultiplayerJoinModal: React.FC<MultiplayerJoinModalProps> = ({
               return (
                 <div
                   key={idx}
-                  className="rounded-xl border p-3.5 bg-[#0b1129] flex flex-col justify-between min-h-[168px]"
+                  className="rounded-ui border p-3.5 bg-ui-card flex flex-col justify-between min-h-[168px]"
                   style={{ borderColor: slot.colorHex }}
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2 mb-1.5">
                       <span
-                        className="px-2 py-0.5 rounded text-xs font-mono-tabular font-bold text-[#07131e]"
+                        className="px-2 py-0.5 rounded-ui text-xs font-mono-tabular font-bold text-ui-on"
                         style={{ backgroundColor: slot.colorHex }}
                       >
                         P{idx + 1} · {t('mp.slotTitle', { n: idx + 1 })}
@@ -455,7 +455,7 @@ export const MultiplayerJoinModal: React.FC<MultiplayerJoinModalProps> = ({
                       <button
                         type="button"
                         onClick={() => removeSlot(idx)}
-                        className="p-1 rounded border border-[#323e73] text-[#c2d2f4] hover:border-[#ff4b6e] hover:text-[#ff4b6e] cursor-pointer"
+                        className="p-1 rounded-ui border border-ui-line text-ui-ink hover:border-ui-red hover:text-ui-accent cursor-pointer"
                         title={t('mp.remove')}
                         aria-label={t('mp.remove')}
                       >
@@ -482,10 +482,10 @@ export const MultiplayerJoinModal: React.FC<MultiplayerJoinModalProps> = ({
                             onClick={() => assignDevice(idx, c)}
                             aria-pressed={selected}
                             title={shortDeviceLabel(c)}
-                            className={`px-2 py-1 rounded text-[10.5px] font-mono-tabular font-bold border inline-flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap ${
+                            className={`px-2 py-1 rounded-ui text-[10.5px] font-mono-tabular font-bold border inline-flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap ${
                               selected
-                                ? 'text-[#07131e] border-transparent'
-                                : 'bg-[#101733] border-[#263260] text-[#9cb0dc] hover:border-[#8affc8] hover:text-white'
+                                ? 'text-ui-on border-transparent'
+                                : 'bg-ui-panel border-ui-line text-ui-dim hover:border-ui-accent hover:text-ui-accent'
                             }`}
                             style={selected ? { backgroundColor: slot.colorHex } : undefined}
                           >
@@ -499,11 +499,11 @@ export const MultiplayerJoinModal: React.FC<MultiplayerJoinModalProps> = ({
                         );
                       })}
                     </div>
-                    <div className="text-[10px] text-[#7f93c4] mt-1.5 leading-snug">{inputLabel(slot)}</div>
+                    <div className="text-[10px] text-ui-dim mt-1.5 leading-snug">{inputLabel(slot)}</div>
                   </div>
 
-                  <div className="mt-3 pt-2.5 border-t border-[#1e2853]">
-                    <div className="text-[10px] font-mono-tabular uppercase tracking-wider text-[#8ea1cf] mb-1.5">
+                  <div className="mt-3 pt-2.5 border-t border-ui-line">
+                    <div className="text-[10px] font-mono-tabular uppercase tracking-normal text-ui-dim mb-1.5">
                       {t('mp.colorLabel')}
                     </div>
                     <div className="grid grid-cols-5 gap-2 place-items-center">
@@ -529,8 +529,8 @@ export const MultiplayerJoinModal: React.FC<MultiplayerJoinModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 bg-[#090d1f] border-t border-[#25305c] shrink-0">
-          <div className="text-xs text-[#9eb1dc] font-mono-tabular">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 bg-ui-card border-t border-ui-line shrink-0">
+          <div className="text-xs text-ui-dim font-mono-tabular">
             {canStart ? t('mp.leaveHint') : t('mp.needTwo')}
           </div>
           <div className="flex items-center gap-2.5">
@@ -539,7 +539,7 @@ export const MultiplayerJoinModal: React.FC<MultiplayerJoinModalProps> = ({
                 type="button"
                 data-lobby-swap="0-1"
                 onClick={() => swapPair(0, 1)}
-                className="h-10 px-3 rounded-lg bg-[#14224a] border border-[#4f6ac4] text-[#9be8ff] text-xs font-display font-semibold uppercase tracking-wider hover:border-[#8affc8] hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
+                className="h-10 px-3 rounded-ui bg-ui-panel border border-ui-line text-ui-ink text-xs font-display font-semibold uppercase tracking-normal hover:border-ui-accent hover:text-ui-accent inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <ArrowLeftRight className="w-3.5 h-3.5" /> {t('pause.mpSwapBtn', { a: 1, b: 2 })}
               </button>
@@ -547,7 +547,7 @@ export const MultiplayerJoinModal: React.FC<MultiplayerJoinModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="h-10 px-4 rounded-lg bg-[#141a36] border border-[#323e73] text-[#c5d4f5] text-xs font-display font-semibold uppercase tracking-wider hover:text-white cursor-pointer"
+              className="h-10 px-4 rounded-ui bg-ui-panel border border-ui-line text-ui-ink text-xs font-display font-semibold uppercase tracking-normal hover:text-ui-accent cursor-pointer"
             >
               {t('common.back')}
             </button>
@@ -556,10 +556,10 @@ export const MultiplayerJoinModal: React.FC<MultiplayerJoinModalProps> = ({
               data-start="true"
               disabled={!canStart}
               onClick={() => canStart && onStart({ mode: mpMode, slots, solidPlayers, chainedPlayers, chapterIndex })}
-              className={`h-10 px-5 rounded-lg inline-flex items-center gap-2 font-display font-bold text-sm uppercase tracking-wider transition-all ${
+              className={`h-10 px-5 rounded-ui inline-flex items-center gap-2 font-display font-bold text-sm uppercase tracking-normal transition-all ${
                 canStart
-                  ? 'bg-[#8affc8] text-[#07131e] hover:bg-[#a6ffd6] cursor-pointer shadow-[0_8px_24px_rgba(138,255,200,0.28)]'
-                  : 'bg-[#1a2244] text-[#6474a5] cursor-not-allowed'
+                  ? 'bg-ui-accent text-ui-on hover:bg-ui-accent cursor-pointer'
+                  : 'bg-ui-panel text-ui-dim cursor-not-allowed'
               }`}
             >
               <Play className="w-4 h-4 fill-current" />

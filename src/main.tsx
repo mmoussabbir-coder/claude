@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import './fonts.css';
 import './index.css';
+import './styles.css';
 import { getLang } from './game/i18n';
 import { hydrateDisplaySettings, hydratePlatformSaves, isElectronEnv } from './game/platform';
 

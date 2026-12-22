@@ -155,22 +155,22 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, on
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#050814]/92 p-4 pointer-events-auto animate-gp-backdrop-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ui-veil p-4 pointer-events-auto animate-gp-backdrop-in">
       <div
         role="dialog"
         aria-modal="true"
         aria-label={fr ? 'Multijoueur en ligne' : 'Online Multiplayer'}
-        className="w-full max-w-3xl max-h-[92vh] flex flex-col rounded-xl bg-[#0d132b] border border-[#57d2ff]/80 shadow-[0_24px_72px_rgba(2,4,14,0.94)] overflow-hidden animate-gp-modal-in"
+        className="w-full max-w-3xl max-h-[92vh] flex flex-col rounded-ui bg-ui-panel border border-ui-accent overflow-hidden animate-gp-modal-in"
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[#25305c] shrink-0">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-ui-line shrink-0">
           <div className="flex items-center gap-3">
-            <Globe className="w-5 h-5 text-[#57d2ff]" />
+            <Globe className="w-5 h-5 text-ui-dim" />
             <div>
-              <h2 className="font-display text-lg font-bold text-white tracking-wide">
+              <h2 className="font-display text-lg font-bold text-ui-ink tracking-normal">
                 {fr ? 'Multijoueur en Ligne (Salon à Code)' : 'Online Multiplayer (Room Code)'}
               </h2>
-              <p className="text-xs text-[#95a8d4]">
+              <p className="text-xs text-ui-dim">
                 {fr
                   ? 'Jusqu’à 8 joueurs en temps réel · Aucune limite de manettes locales'
                   : 'Up to 8 players in real time · No local gamepad hardware limits'}
@@ -179,10 +179,10 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, on
           </div>
           <div className="flex items-center gap-2">
             <span
-              className={`inline-flex items-center gap-1 px-2 py-1 rounded text-[10px] font-mono-tabular uppercase border ${
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded-ui text-[10px] font-mono-tabular uppercase border ${
                 connStatus === 'connected'
-                  ? 'border-[#8affc8]/60 text-[#8affc8] bg-[#10262a]'
-                  : 'border-[#323e73] text-[#8ea1cf] bg-[#0a0f24]'
+                  ? 'border-ui-accent text-ui-accent bg-ui-panel'
+                  : 'border-ui-line text-ui-dim bg-ui-card'
               }`}
             >
               {connStatus === 'connected' ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
@@ -192,7 +192,7 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, on
               type="button"
               onClick={onClose}
               aria-label={fr ? 'Fermer' : 'Close'}
-              className="w-8 h-8 flex items-center justify-center rounded-md bg-[#161e40] border border-[#323e73] text-[#c2d2f4] hover:border-[#8affc8] hover:text-white cursor-pointer"
+              className="w-8 h-8 flex items-center justify-center rounded-ui bg-ui-panel border border-ui-line text-ui-ink hover:border-ui-accent hover:text-ui-accent cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -204,9 +204,9 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, on
           {!room ? (
             <>
               {/* Profile & 10-color picker */}
-              <div className="p-4 rounded-lg bg-[#090d1f] border border-[#25305c] grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="p-4 rounded-ui bg-ui-card border border-ui-line grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-[11px] font-mono-tabular uppercase tracking-wider text-[#9db0dc] mb-1.5">
+                  <label className="block text-[11px] font-mono-tabular uppercase tracking-normal text-ui-dim mb-1.5">
                     {fr ? 'Ton pseudo' : 'Your nickname'}
                   </label>
                   <input
@@ -215,11 +215,11 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, on
                     onChange={(e) => setName(e.target.value.slice(0, 20))}
                     maxLength={20}
                     placeholder="Pilote"
-                    className="w-full h-10 px-3 rounded-lg bg-[#070b1a] border border-[#323e73] text-sm text-white focus:outline-none focus:border-[#57d2ff]"
+                    className="w-full h-10 px-3 rounded-ui bg-ui-card border border-ui-line text-sm text-ui-ink focus:outline-none focus:border-ui-accent"
                   />
                 </div>
                 <div>
-                  <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-[#9db0dc] mb-1.5">
+                  <div className="text-[11px] font-mono-tabular uppercase tracking-normal text-ui-dim mb-1.5">
                     {fr ? 'Couleur (10 choix)' : 'Color (10 choices)'}
                   </div>
                   <div className="grid grid-cols-5 gap-2 place-items-center">
@@ -243,17 +243,17 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, on
               {/* Create vs Join */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {/* Create */}
-                <div className="p-4 rounded-xl bg-[#090d1f] border border-[#8affc8]/50 space-y-3 flex flex-col justify-between">
+                <div className="p-4 rounded-ui bg-ui-card border border-ui-accent space-y-3 flex flex-col justify-between">
                   <div className="space-y-3">
-                    <div className="font-display text-sm font-bold text-[#8affc8] uppercase tracking-wider flex items-center gap-1.5">
+                    <div className="font-display text-sm font-bold text-ui-accent uppercase tracking-normal flex items-center gap-1.5">
                       <Plus className="w-4 h-4" /> {fr ? 'Créer un salon' : 'Create Room'}
                     </div>
                     <div className="grid grid-cols-2 gap-2">
                       <button
                         type="button"
                         onClick={() => setMode('coop')}
-                        className={`py-2 rounded-md text-xs font-display font-bold uppercase border cursor-pointer ${
-                          mode === 'coop' ? 'bg-[#13293f] border-[#8affc8] text-white' : 'bg-[#0e142d] border-[#293464] text-[#9eb1dc]'
+                        className={`py-2 rounded-ui text-xs font-display font-bold uppercase border cursor-pointer ${
+                          mode === 'coop' ? 'bg-ui-panel border-ui-accent text-ui-ink' : 'bg-ui-panel border-ui-line text-ui-dim'
                         }`}
                       >
                         <Users className="w-3.5 h-3.5 inline mr-1" /> Co-op
@@ -261,8 +261,8 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, on
                       <button
                         type="button"
                         onClick={() => setMode('race')}
-                        className={`py-2 rounded-md text-xs font-display font-bold uppercase border cursor-pointer ${
-                          mode === 'race' ? 'bg-[#2a1a42] border-[#facc15] text-white' : 'bg-[#0e142d] border-[#293464] text-[#9eb1dc]'
+                        className={`py-2 rounded-ui text-xs font-display font-bold uppercase border cursor-pointer ${
+                          mode === 'race' ? 'bg-ui-panel border-ui-line text-ui-ink' : 'bg-ui-panel border-ui-line text-ui-dim'
                         }`}
                       >
                         <Trophy className="w-3.5 h-3.5 inline mr-1" /> {fr ? 'Course' : 'Race'}
@@ -277,7 +277,7 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, on
                         setLoadedCustom(null);
                         setChapterIndex(Number(e.target.value));
                       }}
-                      className="w-full h-9 px-2.5 rounded-md bg-[#070b1a] border border-[#323e73] text-xs text-white focus:outline-none focus:border-[#8affc8]"
+                      className="w-full h-9 px-2.5 rounded-ui bg-ui-card border border-ui-line text-xs text-ui-ink focus:outline-none focus:border-ui-accent"
                     >
                       {chapters.map((ch) => (
                         <option key={ch.index} value={ch.index}>
@@ -297,13 +297,13 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, on
                         value={customCodeInput}
                         onChange={(e) => setCustomCodeInput(e.target.value.toUpperCase())}
                         placeholder={fr ? 'Ou code niveau (GP-...)' : 'Or level code (GP-...)'}
-                        className="flex-1 h-8 px-2.5 rounded bg-[#070b1a] border border-[#2b3668] text-[11px] font-mono-tabular text-white uppercase focus:outline-none focus:border-[#57d2ff]"
+                        className="flex-1 h-8 px-2.5 rounded-ui bg-ui-card border border-ui-line text-[11px] font-mono-tabular text-ui-ink uppercase focus:outline-none focus:border-ui-accent"
                       />
                       <button
                         type="button"
                         onClick={() => void handleLoadSharedForRoom()}
                         disabled={busy}
-                        className="h-8 px-2.5 rounded bg-[#141e40] border border-[#3e4c8a] text-[11px] text-[#57d2ff] hover:border-[#57d2ff] cursor-pointer"
+                        className="h-8 px-2.5 rounded-ui bg-ui-panel border border-ui-line text-[11px] text-ui-dim hover:border-ui-accent cursor-pointer"
                       >
                         OK
                       </button>
@@ -314,19 +314,19 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, on
                     type="button"
                     disabled={busy}
                     onClick={() => void handleCreate()}
-                    className="w-full h-10 rounded-lg bg-[#8affc8] text-[#07131e] font-display font-bold text-xs uppercase tracking-wider hover:bg-[#a6ffd6] cursor-pointer disabled:opacity-50"
+                    className="w-full h-10 rounded-ui bg-ui-accent text-ui-on font-display font-bold text-xs uppercase tracking-normal hover:bg-ui-accent cursor-pointer disabled:opacity-50"
                   >
                     {fr ? 'Ouvrir le salon' : 'Open Room'}
                   </button>
                 </div>
 
                 {/* Join */}
-                <div className="p-4 rounded-xl bg-[#090d1f] border border-[#57d2ff]/50 space-y-3 flex flex-col justify-between">
+                <div className="p-4 rounded-ui bg-ui-card border border-ui-accent space-y-3 flex flex-col justify-between">
                   <div className="space-y-3">
-                    <div className="font-display text-sm font-bold text-[#57d2ff] uppercase tracking-wider flex items-center gap-1.5">
+                    <div className="font-display text-sm font-bold text-ui-dim uppercase tracking-normal flex items-center gap-1.5">
                       <Globe className="w-4 h-4" /> {fr ? 'Rejoindre avec un code' : 'Join by Code'}
                     </div>
-                    <p className="text-xs text-[#9eb1dc] leading-relaxed">
+                    <p className="text-xs text-ui-dim leading-relaxed">
                       {fr
                         ? 'Demande le code à 4 lettres/chiffres à l’hôte du salon et rejoins instantanément.'
                         : 'Ask the room host for the 4-character code and join instantly.'}
@@ -340,14 +340,14 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, on
                       }}
                       placeholder="AB23"
                       maxLength={4}
-                      className="w-full h-12 px-4 rounded-lg bg-[#070b1a] border border-[#323e73] text-center font-mono-tabular font-bold text-xl tracking-[0.4em] text-white uppercase focus:outline-none focus:border-[#57d2ff]"
+                      className="w-full h-12 px-4 rounded-ui bg-ui-card border border-ui-line text-center font-mono-tabular font-bold text-xl tracking-normal text-ui-ink uppercase focus:outline-none focus:border-ui-accent"
                     />
                   </div>
                   <button
                     type="button"
                     disabled={busy}
                     onClick={() => void handleJoin()}
-                    className="w-full h-10 rounded-lg bg-[#57d2ff] text-[#07131e] font-display font-bold text-xs uppercase tracking-wider hover:bg-[#7ddcff] cursor-pointer disabled:opacity-50"
+                    className="w-full h-10 rounded-ui bg-ui-accent text-ui-on font-display font-bold text-xs uppercase tracking-normal hover:bg-ui-accent cursor-pointer disabled:opacity-50"
                   >
                     {fr ? 'Rejoindre' : 'Join Room'}
                   </button>
@@ -357,19 +357,19 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, on
           ) : (
             /* Active Room Lobby */
             <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-xl bg-[#090d1f] border border-[#57d2ff]">
+              <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-ui bg-ui-card border border-ui-accent">
                 <div>
-                  <div className="text-[10px] font-mono-tabular uppercase tracking-wider text-[#9db0dc]">
+                  <div className="text-[10px] font-mono-tabular uppercase tracking-normal text-ui-dim">
                     {fr ? 'Code du salon' : 'Room Code'}
                   </div>
                   <div className="flex items-center gap-2.5">
-                    <span className="text-3xl font-mono-tabular font-bold tracking-[0.25em] text-white">
+                    <span className="text-3xl font-mono-tabular font-bold tracking-normal text-ui-ink">
                       {room.code}
                     </span>
                     <button
                       type="button"
                       onClick={() => void handleCopyCode()}
-                      className="h-8 px-2.5 rounded bg-[#141e40] border border-[#3e4c8a] text-xs text-[#8affc8] hover:border-[#8affc8] inline-flex items-center gap-1 cursor-pointer"
+                      className="h-8 px-2.5 rounded-ui bg-ui-panel border border-ui-line text-xs text-ui-accent hover:border-ui-accent inline-flex items-center gap-1 cursor-pointer"
                     >
                       {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                       {copied ? (fr ? 'Copié' : 'Copied') : fr ? 'Copier' : 'Copy'}
@@ -378,10 +378,10 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, on
                 </div>
 
                 <div className="text-right">
-                  <div className="text-xs font-display font-bold uppercase tracking-wider text-[#facc15]">
+                  <div className="text-xs font-display font-bold uppercase tracking-normal text-ui-ink">
                     {room.mode === 'race' ? (fr ? 'Course' : 'Race') : 'Co-op'} · {room.players.length}/{MAX_ONLINE_PLAYERS}
                   </div>
-                  <div className="text-xs font-mono-tabular text-[#c2d2f4]">
+                  <div className="text-xs font-mono-tabular text-ui-ink">
                     {room.customLevelName
                       ? `${room.customCode ?? ''} ${room.customLevelName}`.trim()
                       : `Ch.${room.chapterIndex}`}
@@ -397,7 +397,7 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, on
                     return (
                       <div
                         key={idx}
-                        className="rounded-lg border border-dashed border-[#2b376b] bg-[#080c1c] p-3 text-xs font-mono-tabular text-[#5d6fa3] min-h-[82px] flex items-center justify-center"
+                        className="rounded-ui border border-dashed border-ui-line bg-ui-card p-3 text-xs font-mono-tabular text-ui-dim min-h-[82px] flex items-center justify-center"
                       >
                         P{idx + 1} · {fr ? 'En attente...' : 'Waiting...'}
                       </div>
@@ -407,21 +407,21 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, on
                   return (
                     <div
                       key={pl.id}
-                      className="rounded-lg border p-3 bg-[#0b1129] space-y-2 min-h-[82px]"
+                      className="rounded-ui border p-3 bg-ui-card space-y-2 min-h-[82px]"
                       style={{ borderColor: pl.colorHex }}
                     >
                       <div className="flex items-center justify-between gap-1">
                         <span
-                          className="px-1.5 py-0.5 rounded text-[10px] font-mono-tabular font-bold text-[#07131e]"
+                          className="px-1.5 py-0.5 rounded-ui text-[10px] font-mono-tabular font-bold text-ui-on"
                           style={{ backgroundColor: pl.colorHex }}
                         >
                           P{idx + 1} {isMe ? (fr ? '(toi)' : '(you)') : ''}
                         </span>
-                        {pl.isHost && <Crown className="w-3.5 h-3.5 text-[#facc15]" />}
+                        {pl.isHost && <Crown className="w-3.5 h-3.5 text-ui-ink" />}
                       </div>
-                      <div className="flex items-center justify-between text-xs text-white font-mono-tabular">
+                      <div className="flex items-center justify-between text-xs text-ui-ink font-mono-tabular">
                         <span className="truncate">{pl.name}</span>
-                        <span className={`text-[10px] font-bold ${pl.connected ? (pl.ready ? 'text-[#8affc8]' : 'text-[#9db0dc]') : 'text-[#ff6a98]'}`}>
+                        <span className={`text-[10px] font-bold ${pl.connected ? (pl.ready ? 'text-ui-accent' : 'text-ui-dim') : 'text-ui-red'}`}>
                           {!pl.connected ? 'OFF' : pl.ready ? (fr ? 'PRÊT' : 'READY') : '...'}
                         </span>
                       </div>
@@ -432,8 +432,8 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, on
 
               {/* My Color Switcher inside lobby */}
               {selfPlayer && (
-                <div className="p-3 rounded-lg bg-[#090d1f] border border-[#25305c] flex flex-wrap items-center justify-between gap-3">
-                  <span className="text-[11px] font-mono-tabular uppercase tracking-wider text-[#9db0dc]">
+                <div className="p-3 rounded-ui bg-ui-card border border-ui-line flex flex-wrap items-center justify-between gap-3">
+                  <span className="text-[11px] font-mono-tabular uppercase tracking-normal text-ui-dim">
                     {fr ? 'Ma couleur :' : 'My color:'}
                   </span>
                   <div className="flex flex-wrap items-center gap-2">
@@ -461,7 +461,7 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, on
                 <button
                   type="button"
                   onClick={() => onlineClient.leaveRoom()}
-                  className="h-10 px-4 rounded-lg bg-[#141a36] border border-[#4a2b3d] text-[#f472b6] text-xs font-display font-bold uppercase inline-flex items-center gap-1.5 hover:border-[#ff4b6e] cursor-pointer"
+                  className="h-10 px-4 rounded-ui bg-ui-panel border border-ui-red text-ui-red text-xs font-display font-bold uppercase inline-flex items-center gap-1.5 hover:border-ui-red cursor-pointer"
                 >
                   <LogOut className="w-4 h-4" />
                   {fr ? 'Quitter le salon' : 'Leave Room'}
@@ -472,10 +472,10 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, on
                     <button
                       type="button"
                       onClick={() => onlineClient.updatePlayer({ ready: !selfPlayer.ready })}
-                      className={`h-10 px-4 rounded-lg font-display font-bold text-xs uppercase border cursor-pointer ${
+                      className={`h-10 px-4 rounded-ui font-display font-bold text-xs uppercase border cursor-pointer ${
                         selfPlayer.ready
-                          ? 'bg-[#13293f] border-[#8affc8] text-[#8affc8]'
-                          : 'bg-[#141e40] border-[#4b59a5] text-white'
+                          ? 'bg-ui-panel border-ui-accent text-ui-accent'
+                          : 'bg-ui-panel border-ui-line text-ui-ink'
                       }`}
                     >
                       {selfPlayer.ready ? (fr ? 'Prêt ✓' : 'Ready ✓') : fr ? 'Je suis prêt' : 'Ready up'}
@@ -485,7 +485,7 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, on
                     <button
                       type="button"
                       onClick={() => onlineClient.startMatch()}
-                      className="h-10 px-5 rounded-lg bg-[#8affc8] text-[#07131e] font-display font-bold text-xs uppercase tracking-wider hover:bg-[#a6ffd6] inline-flex items-center gap-2 cursor-pointer"
+                      className="h-10 px-5 rounded-ui bg-ui-accent text-ui-on font-display font-bold text-xs uppercase tracking-normal hover:bg-ui-accent inline-flex items-center gap-2 cursor-pointer"
                     >
                       <Play className="w-4 h-4 fill-current" />
                       {fr ? `Lancer (${room.players.length})` : `Start (${room.players.length})`}
@@ -497,7 +497,7 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, on
           )}
 
           {error && (
-            <div className="px-3.5 py-2.5 rounded-lg bg-[#2e1222] border border-[#ff4b6e]/70 text-xs text-[#ffb3c6]">
+            <div className="px-3.5 py-2.5 rounded-ui bg-ui-panel border border-ui-red text-xs text-ui-red">
               {error}
             </div>
           )}

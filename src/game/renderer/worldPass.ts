@@ -4,7 +4,7 @@
 import { GameSimulation, MAX_PARTICLES } from '../simulation';
 import { drawTeslaCurrent, drawTeslaReform, teslaReformProgress, updateTeslaForm } from './teslaForm';
 import { conveyorSpeed } from '../conveyors';
-import { Rotation, TILE_SIZE, TileType, ZoneTheme } from '../types';
+import { FREEZE_RADIUS, Rotation, TILE_SIZE, TileType, ZoneTheme } from '../types';
 import { dreamEdgeMask } from './dreamEdges';
 import { PORTAL_COOLDOWN } from '../simulation/worldMechanics';
 import { DYING_STAR_DARK } from '../simulation/orbit';
@@ -12,7 +12,12 @@ import { portalGroupKey } from '../portals';
 import type { GravityRenderer } from '../renderer';
 import { clamp } from './helpers';
 import { drawFxEventsWorld } from './precisionOverlays';
-import { drawAim, drawAnchor, drawAnchorCable, drawAnchorRail, drawRope } from './grapple';
+import * as neonRopes from './grapple';
+import * as posterRopes from './affiche/things';
+import * as stageRopes from './theatre/rigging';
+import { handOfSim } from './theatre/stage';
+import { drawChips, drawWords } from './affiche/frame';
+import { drawBullet, drawCold, drawSlam, drawWarpKey } from './affiche/tiles';
 import { isSwingAnchor } from '../simulation/grapple';
 import { tileReach } from '../reach';
 import { windStreamCells } from './precisionFx';
@@ -30,6 +35,7 @@ export function drawWorldPass3(this: GravityRenderer,
   camY = 0,
   viewH = sim.level.rows * TILE_SIZE
 ): void {
+  const ropes = this.look === 'affiche' ? posterRopes : this.look === 'theatre' ? stageRopes : neonRopes;
   const { cols, rows } = sim.level;
   const minC = Math.max(0, Math.floor(camX / TILE_SIZE) - 1);
   const maxC = Math.min(cols - 1, Math.ceil((camX + viewW) / TILE_SIZE) + 1);
@@ -40,7 +46,7 @@ export function drawWorldPass3(this: GravityRenderer,
   const coldLeft = (col: number, row: number): number => (freezeOn ? sim.cellFreezeLeft(col, row) : 0);
 
   // 1. ANTIGRAV Zero-G fields
-  for (let r = Math.max(0, minR); r <= Math.min(rows - 1, maxR); r++) {
+  if (this.look === 'neon') for (let r = Math.max(0, minR); r <= Math.min(rows - 1, maxR); r++) {
     for (let col = Math.max(0, minC); col <= Math.min(cols - 1, maxC); col++) {
       if (sim.tiles[r][col] !== TileType.ANTIGRAV) continue;
       const x = col * TILE_SIZE;
@@ -626,15 +632,15 @@ export function drawWorldPass3(this: GravityRenderer,
         const col = Math.floor(x / TILE_SIZE);
         let row = Math.floor(gn.y / TILE_SIZE) - 1;
         while (row > 0 && sim.tiles[row]?.[col] === TileType.AIR) row--;
-        if (sim.tiles[row]?.[col] === TileType.SOLID) drawAnchorCable(c, x, gn.y, (row + 1) * TILE_SIZE);
+        if (sim.tiles[row]?.[col] === TileType.SOLID) ropes.drawAnchorCable(c, x, gn.y, (row + 1) * TILE_SIZE);
       }
-      drawAnchorRail(c, gn.baseX, gn.y, gn.amp, isSwingAnchor(gn));
+      ropes.drawAnchorRail(c, gn.baseX, gn.y, gn.amp, isSwingAnchor(gn));
     }
-    if (aimed) drawAim(c, p, aimed, isSwingAnchor(aimed), sim.worldTime, this.grappleKey);
+    if (aimed) ropes.drawAim(c, p, aimed, isSwingAnchor(aimed), sim.worldTime, this.grappleKey);
     for (const gn of visible) {
       const held = sim.players.some((pl) => pl.grappleActive?.nodeId === gn.id);
       const look = held ? 'held' : p.grappleSpent.includes(gn.id) ? 'spent' : aimed === gn ? 'aimed' : 'ready';
-      drawAnchor(c, gn.x, gn.y, isSwingAnchor(gn), look, sim.worldTime, gn.amp > 0);
+      ropes.drawAnchor(c, gn.x, gn.y, isSwingAnchor(gn), look, sim.worldTime, gn.amp > 0);
     }
   } else for (const gn of sim.grappleNodes) {
     if (gn.x < vx0 || gn.x > vx1 || gn.y < vy0 || gn.y > vy1) continue;
@@ -847,6 +853,10 @@ export function drawWorldPass3(this: GravityRenderer,
 
   // 8. Projectiles, Friendly Hack Bolts & Enemy Acoustic / Magnetic / Boss Gravity Waves
   for (const pr of sim.projectiles) {
+    if (this.look === 'affiche') {
+      drawBullet(c, pr.x, pr.y, pr.vx, pr.vy, pr.radius);
+      continue;
+    }
     const spd = Math.hypot(pr.vx, pr.vy);
     if (spd > 20) {
       const nx = pr.vx / spd;
@@ -951,6 +961,14 @@ export function drawWorldPass3(this: GravityRenderer,
     this.drawCheckpointVisual(c, cp.x, cp.y, cp.active, sim.worldTime, theme, cpDeploy);
     const isAct = cp.active;
     if (isAct && sim.worldMode && sim.players.some((pl) => !pl.bubbleRespawn && Math.hypot(pl.x - cp.x, pl.y - (cp.y - 30)) < 85)) {
+      if (this.look === 'affiche') {
+        drawWarpKey(c, cp.x, cp.y - 118);
+        continue;
+      }
+      if (this.look === 'theatre') {
+        stageRopes.drawWarpTag(c, cp.x, cp.y);
+        continue;
+      }
       c.save();
       c.fillStyle = 'rgba(7, 16, 32, 0.92)';
       c.strokeStyle = '#38f9d7';
@@ -1118,11 +1136,22 @@ export function drawWorldPass3(this: GravityRenderer,
     c.restore();
   }
 
-  for (const pb of sim.pickupBurstAnims) {
+  if (this.look !== 'affiche') for (const pb of sim.pickupBurstAnims) {
     const u = clamp(pb.t / pb.dur, 0, 1);
     const fade = 1 - Math.pow(u, 1.5);
     c.save();
     c.globalAlpha = fade;
+    if (this.look === 'theatre') {
+      // a thread, cut: the thing it held comes with her
+      c.strokeStyle = 'rgba(250,242,222,0.8)';
+      c.lineWidth = 1.4;
+      c.beginPath();
+      c.moveTo(pb.startX, pb.startY - 20 - u * 160);
+      c.quadraticCurveTo(pb.startX + 20 * Math.sin(u * 20), pb.startY - 90 - u * 160, pb.startX, pb.startY - 200 - u * 200);
+      c.stroke();
+      c.restore();
+      continue;
+    }
     c.strokeStyle = pb.color;
     c.lineWidth = 2.2;
     c.beginPath();
@@ -1152,6 +1181,10 @@ export function drawWorldPass3(this: GravityRenderer,
   // 10a. Cryo Freeze [E]: the frozen circle flashes right after each press; the thaw warning over the head at the end
   for (const p of sim.players) {
     if (p.bubbleRespawn || p.freezeTimer <= 0) continue;
+    if (this.look === 'affiche') {
+      drawCold(c, p.freezeX, p.freezeY, FREEZE_RADIUS, p.freezeTimer);
+      continue;
+    }
     drawFreezeField(c, p.freezeX, p.freezeY, p.freezeFlash, sim.worldTime);
     drawThawBadge(c, p.x, p.y, p.gravDir === 1 ? -1 : 1, p.freezeTimer);
   }
@@ -1160,17 +1193,17 @@ export function drawWorldPass3(this: GravityRenderer,
   const isMp = sim.players.length > 1;
   for (const p of sim.players) {
     if (p.bubbleRespawn) continue;
-    if (p.shadowBlend > 0.05) {
+    if (this.look !== 'affiche' && p.shadowBlend > 0.05) {
       const sh = this.castShadow(sim, p.x, p.y, p.h * 0.5, p.gravDir);
       if (sh) {
         const f = clamp(1 - sh.dist / 200, 0.15, 1) * p.shadowBlend;
-        c.fillStyle = `rgba(6, 9, 22, ${0.62 * f})`;
+        c.fillStyle = this.look === 'theatre' ? `rgba(10, 8, 14, ${0.5 * f})` : `rgba(6, 9, 22, ${0.62 * f})`;
         c.beginPath();
         c.ellipse(p.x, sh.y - p.gravDir * 2, 21 * f, 5 * f, 0, 0, Math.PI * 2);
         c.fill();
       }
     }
-    if (p.shadowBlend < 0.95) {
+    if (this.look === 'neon' && p.shadowBlend < 0.95) {
       const ringA = (1 - p.shadowBlend) * 0.6;
       c.save();
       c.translate(p.x, p.y + 18);
@@ -1182,7 +1215,7 @@ export function drawWorldPass3(this: GravityRenderer,
       c.stroke();
       c.restore();
     }
-    if (p.inZeroG) {
+    if (this.look === 'neon' && p.inZeroG) {
       c.save();
       c.strokeStyle = '#8affc8';
       c.globalAlpha = 0.25 + 0.12 * Math.sin(sim.worldTime * 5);
@@ -1207,7 +1240,7 @@ export function drawWorldPass3(this: GravityRenderer,
       c.restore();
     }
     // Live Grapple Magnetic Tether Beam
-    if (p.grappleActive && sim.level.precision) drawRope(c, p, p.grappleActive);
+    if (p.grappleActive && sim.level.precision) ropes.drawRope(c, p, p.grappleActive);
     else if (p.grappleActive) {
       const gx = p.grappleActive.x;
       const gy = p.grappleActive.y;
@@ -1316,7 +1349,8 @@ export function drawWorldPass3(this: GravityRenderer,
       c.restore();
     }
     // Plongée / Slam high-energy downward impact cone
-    if (p.slamming) {
+    if (p.slamming && this.look === 'affiche') drawSlam(c, p.x, p.y, p.gravDir);
+    else if (p.slamming) {
       c.save();
       c.translate(p.x, p.y + p.gravDir * 10);
       if (p.gravDir === -1) c.scale(1, -1);
@@ -1334,10 +1368,10 @@ export function drawWorldPass3(this: GravityRenderer,
       c.restore();
     }
     // Wall-Slide contact friction glow
-    if (p.wallSlideDir !== 0) {
+    if (this.look !== 'affiche' && p.wallSlideDir !== 0) {
       c.save();
       const wx = p.x + p.wallSlideDir * (p.w * 0.5 + 1);
-      c.strokeStyle = isMp ? p.colorHex : '#8affc8';
+      c.strokeStyle = isMp ? p.colorHex : this.look === 'theatre' ? 'rgba(255,248,230,0.8)' : '#8affc8';
       c.globalAlpha = 0.72;
       c.lineWidth = 2.4;
       c.beginPath();
@@ -1418,7 +1452,7 @@ export function drawWorldPass3(this: GravityRenderer,
   }
 
   // 10b. Live in-world micro-lightning arcs (Tesla nodes, energized sources/capacitors, electro-walls, plasma)
-  drawWorldAmbientLightning(c, sim, theme, camX, camY, viewW, viewH, false);
+  if (this.look !== 'affiche') drawWorldAmbientLightning(c, sim, theme, camX, camY, viewW, viewH, false);
 
   if (!this.deferPlayer) this.drawPlayerLayer(c, sim, theme);
 
@@ -1445,9 +1479,16 @@ export function drawWorldPass3(this: GravityRenderer,
   // 10c. Neural Hack [H] World Overlays (Cyan Windows, [H] HACK Target Lock, Tether, Battery Arc, Stun Sparks)
   this.drawNeuralHackWorldFX(c, sim);
 
+  // The printed look has its own chips and words, and no rings.
+  if (this.look === 'affiche') {
+    drawChips(c, sim);
+    drawWords(c, sim);
+    return;
+  }
+
   // 11. Shockwaves, Water Splashes, Switch Link Pulses, Portal Warp, Tumbling Debris, Multi-Shape Particles & Floating Text
   for (const sw of sim.shockwaves) {
-    if (sw.r <= 0 || sw.alpha <= 0) continue;
+    if (this.look === 'theatre' || sw.r <= 0 || sw.alpha <= 0) continue;
     c.save();
     c.globalAlpha = sw.alpha;
     c.strokeStyle = sw.color;
@@ -1522,7 +1563,7 @@ export function drawWorldPass3(this: GravityRenderer,
     c.strokeRect(-db.w * 0.5, -db.h * 0.5, db.w, db.h);
     c.restore();
   }
-  for (let i = 0; i < MAX_PARTICLES; i++) {
+  for (let i = 0; i < MAX_PARTICLES && this.look !== 'theatre'; i++) {
     const pt = sim.particles[i];
     if (!pt.active) continue;
     const ratio = clamp(pt.life / pt.maxLife, 0, 1);
@@ -1613,13 +1654,13 @@ export function drawWorldPass3(this: GravityRenderer,
     c.globalAlpha = Math.min(1, ratio * 1.45);
     c.translate(ft.x, ft.y);
     c.scale(ft.scale * pop, ft.scale * pop);
-    c.font = '800 12.5px "JetBrains Mono", monospace';
+    c.font = this.look === 'theatre' ? '24px "League Gothic", sans-serif' : '800 12.5px "JetBrains Mono", monospace';
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     c.lineWidth = 3.2;
     c.strokeStyle = 'rgba(4, 7, 18, 0.92)';
     c.strokeText(ft.text, 0, 0);
-    c.fillStyle = ft.color;
+    c.fillStyle = this.look === 'theatre' ? '#fff4d8' : ft.color;
     c.fillText(ft.text, 0, 0);
     c.restore();
   }
@@ -1648,9 +1689,20 @@ export function drawPlayerLayer(this: GravityRenderer, c: CanvasRenderingContext
   }
 
   for (const ai of sim.afterimages) {
+    if (this.look === 'theatre') {
+      // cut-outs of her, left behind in the air
+      handOfSim(sim).drawNova(c, sim, sim.player, ai.x, ai.y, ai.facing, ai.flip, ai.tilt, '#f6ecd4', ai.alpha * 0.75);
+      continue;
+    }
     this.drawRobot7Parts(c, sim, theme, ai.x, ai.y, ai.facing, ai.flip, ai.tilt, true, ai.alpha, ai.tint);
   }
 
+  if (sim.celesteRespawn && this.look === 'theatre') {
+    // Death: the strings are cut and the parts fall (see Stagehand). Return: a new one is let down.
+    const cr = sim.celesteRespawn;
+    if (cr.phase === 'reform') handOfSim(sim).drawLowered(c, sim, cr.targetX, cr.targetY, sim.player.facing, cr.targetGravDir, clamp(cr.timer / Math.max(0.01, cr.duration), 0, 1));
+    return;
+  }
   if (sim.celesteRespawn) {
     const cr = sim.celesteRespawn;
     const p = sim.player;
@@ -1771,7 +1823,7 @@ export function drawPlayerLayer(this: GravityRenderer, c: CanvasRenderingContext
       if (p.teslaSurf) {
         drawTeslaCurrent(c, sim, tesla, p);
       } else {
-        drawPlayerAura(c, p, theme, sim.worldTime, isMp, p.gravCharge > 0);
+        if (this.look !== 'theatre') drawPlayerAura(c, p, theme, sim.worldTime, isMp, p.gravCharge > 0);
         const reform = teslaReformProgress(sim, tesla, p);
         if (reform < 1) {
           drawTeslaReform(c, sim, reform, (alpha, tint) =>
@@ -1779,6 +1831,11 @@ export function drawPlayerLayer(this: GravityRenderer, c: CanvasRenderingContext
             p
           );
         } else {
+          if (this.look === 'theatre') {
+            handOfSim(sim).drawNova(c, sim, p, p.x, p.y, p.facing, p.visualFlip, p.tiltAngle, null, 1);
+            this.drawGravChargeCue(c, sim, p.x, p.y, p.visualFlip, p);
+            continue;
+          }
           const nova = (g: CanvasRenderingContext2D) => this.drawRobot7Parts(g, sim, theme, p.x, p.y, p.facing, p.visualFlip, p.tiltAngle, false, 1, undefined, p);
           if (SCENERY_ZONES.has(theme.id)) drawContour(c, p.x, p.y, '#0a1026', 2.2, nova);
           nova(c);
@@ -1875,5 +1932,5 @@ export function drawPlayerLayer(this: GravityRenderer, c: CanvasRenderingContext
     }
   }
 
-  drawFxEventsWorld(c, sim);
+  if (this.look !== 'theatre') drawFxEventsWorld(c, sim);
 }

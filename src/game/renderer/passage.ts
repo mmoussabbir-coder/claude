@@ -1,0 +1,191 @@
+// From one part of the story to the next, the game changes hands. The last picture of the old style is a thing
+// that gets destroyed, and the new style was behind it all along:
+//  - theatre → poster: the strings snap, the painted flats fall one after the other;
+//  - poster → ink: the sheet is torn from top to bottom and the two halves are pulled away.
+// The game waits meanwhile (App does not step it). Any other change of style is a short dissolve that stops nothing.
+
+import type { GameStyle } from '../style';
+
+type Ctx = CanvasRenderingContext2D;
+type Kind = 'fall' | 'tear' | 'dissolve';
+
+const LENGTH: Record<Kind, number> = { fall: 2.5, tear: 2.1, dissolve: 0.28 };
+const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+/** The same accidents every time. */
+const noise = (n: number) => {
+  const s = Math.sin(n * 127.1 + 11.7) * 43758.5453;
+  return s - Math.floor(s);
+};
+
+export class Passage {
+  private old = document.createElement('canvas');
+  private kind: Kind = 'dissolve';
+  private t0 = -1;
+  /** She is in the airlock to the next part: the picture is kept as it was, the usual wipe is not shown. */
+  private armed = false;
+
+  /** True while the game must wait. */
+  get holds(): boolean {
+    return this.t0 >= 0 && this.kind !== 'dissolve';
+  }
+
+  arm(screen: HTMLCanvasElement): void {
+    if (this.armed) return;
+    this.keep(screen);
+    this.armed = true;
+  }
+
+  private keep(screen: HTMLCanvasElement): void {
+    this.old.width = screen.width;
+    this.old.height = screen.height;
+    this.old.getContext('2d')?.drawImage(screen, 0, 0);
+  }
+
+  /** `screen` still shows the last frame of the old style. `story`: this is the campaign going from one part to the next. */
+  start(from: GameStyle, to: GameStyle, story: boolean, screen: HTMLCanvasElement, calm: boolean): void {
+    this.kind = calm || !story ? 'dissolve' : from === 'theatre' && to === 'affiche' ? 'fall' : from === 'affiche' && to === 'encre' ? 'tear' : 'dissolve';
+    if (!this.armed) this.keep(screen);
+    this.armed = false;
+    this.t0 = performance.now();
+  }
+
+  stop(): void {
+    this.armed = false;
+    this.t0 = -1;
+  }
+
+  /** Draws what is left of the old picture over the new one. */
+  draw(ctx: Ctx): void {
+    if (this.armed) {
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(this.old, 0, 0, ctx.canvas.width, ctx.canvas.height);
+      ctx.restore();
+      return;
+    }
+    if (this.t0 < 0) return;
+    const t = (performance.now() - this.t0) / 1000;
+    if (t >= LENGTH[this.kind]) {
+      this.stop();
+      return;
+    }
+    const { width: w, height: h } = ctx.canvas;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    if (this.kind === 'fall') this.fall(ctx, w, h, t);
+    else if (this.kind === 'tear') this.tear(ctx, w, h, t);
+    else {
+      ctx.globalAlpha = 1 - t / LENGTH.dissolve;
+      ctx.drawImage(this.old, 0, 0, w, h);
+    }
+    ctx.restore();
+  }
+
+  private fall(ctx: Ctx, w: number, h: number, t: number): void {
+    const flats = 7;
+    const u = h / 720;
+    let x = 0;
+    const edges = [0];
+    for (let i = 1; i < flats; i++) edges.push((x += (w / flats) * (0.78 + noise(i) * 0.44)));
+    edges.push(w);
+    // The flats go in no order, the one she stands in front of last.
+    const order = [2, 5, 0, 4, 6, 1, 3];
+    for (let i = 0; i < flats; i++) {
+      const a = edges[i];
+      const b = edges[i + 1];
+      const go = 0.62 + order.indexOf(i) * 0.17;
+      const s = Math.max(0, t - go);
+      const tremble = t < go ? Math.sin(t * 46 + i * 2) * 1.6 * u * clamp01((t - 0.15) * 3) : 0;
+      const drop = 2100 * u * s * s;
+      const lean = (noise(i + 20) - 0.5) * 0.9 * s;
+      if (drop < h * 1.4) {
+        ctx.save();
+        ctx.translate((a + b) / 2 + tremble, h + drop);
+        ctx.rotate(lean);
+        // The board behind the paint shows as a thick edge.
+        ctx.fillStyle = 'rgba(12, 10, 14, 0.4)';
+        if (s > 0) ctx.fillRect(-(b - a) / 2 + 12 * u, -h + 14 * u, b - a, h);
+        ctx.fillStyle = '#b98f5c';
+        if (s > 0) ctx.fillRect(-(b - a) / 2 - 5 * u, -h, b - a + 10 * u, h);
+        ctx.drawImage(this.old, a, 0, b - a, h, -(b - a) / 2, -h, b - a + 1, h);
+        ctx.restore();
+      }
+      // Its two strings: taut, then cut from above, then gone with it.
+      const cut = go - 0.34 + noise(i + 40) * 0.12;
+      ctx.strokeStyle = '#fbf4e2';
+      ctx.lineWidth = 2.4 * u;
+      ctx.lineCap = 'round';
+      for (const k of [0.24, 0.76]) {
+        const px = a + (b - a) * k;
+        const len = h * (0.3 + noise(i + k * 10) * 0.12);
+        const c = Math.max(0, t - cut);
+        ctx.beginPath();
+        if (c <= 0) {
+          if (t < 0.12) continue;
+          ctx.moveTo(px, 0);
+          ctx.lineTo(px + tremble, len);
+        } else {
+          const top = 1500 * u * c * c;
+          if (top > h * 1.6) continue;
+          const curl = Math.min(90 * u, c * 420 * u) * (k < 0.5 ? -1 : 1);
+          ctx.moveTo(px + curl, top - len * 0.1);
+          ctx.bezierCurveTo(px - curl, top + len * 0.2, px + curl * 0.8, top + len * 0.6, px, top + len);
+        }
+        ctx.stroke();
+      }
+    }
+  }
+
+  /** The line of the tear, from the top of the sheet: how far it stands from the middle at height y (0..1). */
+  private rip(y: number, side: number): number {
+    const slow = Math.sin(y * 5.1 + 0.6) * 0.055 + Math.sin(y * 12.7) * 0.018;
+    const i = Math.floor(y * 90);
+    return 0.52 + slow + (noise(i) - 0.5) * 0.008 + side * (0.004 + noise(i + 300) * 0.012);
+  }
+
+  private tear(ctx: Ctx, w: number, h: number, t: number): void {
+    const run = clamp01((t - 0.18) / 0.62);
+    const reach = run * run * (3 - 2 * run);
+    const away = Math.max(0, t - 0.78);
+    const pull = (0.02 * reach + 1.1 * away * away) * w;
+    const steps = 90;
+    for (const side of [-1, 1]) {
+      const path = (fringe: number) => {
+        ctx.beginPath();
+        ctx.moveTo(side < 0 ? -4 : w + 4, -4);
+        for (let i = 0; i <= steps; i++) {
+          const y = i / steps;
+          // Below the point it has reached, the sheet is still whole.
+          const open = clamp01((reach - y) * 9 + (reach >= 1 ? 1 : 0));
+          ctx.lineTo((this.rip(y, 0) + (this.rip(y, side) - this.rip(y, 0)) * open) * w - side * fringe * open, y * h - (i ? 0 : 4));
+        }
+        ctx.lineTo(this.rip(1, 0) * w, h + 4);
+        ctx.lineTo(side < 0 ? -4 : w + 4, h + 4);
+        ctx.closePath();
+      };
+      ctx.save();
+      // Each half turns on its bottom corner as it is pulled off.
+      ctx.translate(side < 0 ? 0 : w, h);
+      ctx.rotate(side * (0.012 * reach + 0.5 * away * away));
+      ctx.translate(side * pull - (side < 0 ? 0 : w), -h);
+      if (reach > 0) {
+        ctx.save();
+        ctx.translate(-side * w * 0.006, h * 0.012);
+        path(0);
+        ctx.fillStyle = 'rgba(15, 8, 5, 0.35)';
+        ctx.fill();
+        ctx.restore();
+        // The white heart of the paper, where the ink came off.
+        path(0);
+        ctx.fillStyle = '#fffaf0';
+        ctx.fill();
+      }
+      path(-w * 0.008);
+      ctx.clip();
+      ctx.drawImage(this.old, 0, 0, w, h);
+      ctx.restore();
+    }
+  }
+}

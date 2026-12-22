@@ -163,31 +163,31 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#050814]/90 p-4 pointer-events-auto animate-gp-backdrop-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ui-veil p-4 pointer-events-auto animate-gp-backdrop-in">
       <div
         role="dialog"
         aria-modal="true"
         aria-label={t('settings.title')}
         data-pad-capture={capturingKey || capturingPad ? 'true' : undefined}
-        className="w-full max-w-3xl max-h-[90vh] flex flex-col rounded-xl bg-[#0d132b] border border-[#4b59a5] shadow-[0_24px_72px_rgba(2,4,14,0.92)] animate-gp-modal-in overflow-hidden"
+        className="w-full max-w-3xl max-h-[90vh] flex flex-col rounded-ui bg-ui-panel border border-ui-line animate-gp-modal-in overflow-hidden"
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[#25305c] shrink-0">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-ui-line shrink-0">
           <div className="flex items-center gap-3">
-            <h2 className="font-display text-xl font-bold tracking-wide text-white">{t('settings.title')}</h2>
+            <h2 className="font-display text-xl font-bold tracking-normal text-ui-ink">{t('settings.title')}</h2>
             <LanguageSwitch compact />
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="h-9 px-3 inline-flex items-center gap-1.5 rounded-md border border-[#323e73] text-[#c2d2f4] hover:border-[#8affc8] hover:text-white cursor-pointer text-xs uppercase tracking-wider"
+            className="h-9 px-3 inline-flex items-center gap-1.5 rounded-ui border border-ui-line text-ui-ink hover:border-ui-accent hover:text-ui-accent cursor-pointer text-xs uppercase tracking-normal"
           >
             <X className="w-4 h-4" /> {t('settings.close')}
           </button>
         </div>
 
         {/* Tab Bar */}
-        <div className="flex flex-wrap gap-1.5 px-6 py-2.5 bg-[#090d1f] border-b border-[#222c55] shrink-0" role="tablist">
+        <div className="flex flex-wrap gap-1.5 px-6 py-2.5 bg-ui-card border-b border-ui-line shrink-0" role="tablist">
           {tabs.map((tb) => {
             const active = tab === tb.id;
             return (
@@ -202,10 +202,10 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                   setCapturingPad(null);
                   setTab(tb.id);
                 }}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md text-xs font-display font-bold uppercase tracking-wider cursor-pointer transition-colors ${
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-ui text-xs font-display font-bold uppercase tracking-normal cursor-pointer transition-colors ${
                   active
-                    ? 'bg-[#172840] border border-[#8affc8] text-[#8affc8]'
-                    : 'bg-[#0e142d] border border-[#2a3463] text-[#9eb1dc] hover:text-white hover:border-[#5364a8]'
+                    ? 'bg-ui-panel border border-ui-accent text-ui-accent'
+                    : 'bg-ui-panel border border-ui-line text-ui-dim hover:text-ui-accent hover:border-ui-line'
                 }`}
               >
                 {tb.icon}
@@ -221,8 +221,8 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
             <>
               {/* Speedrun timer & Minimap */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div className="p-3.5 rounded-lg bg-[#090d1f] border border-[#25305c] space-y-2">
-                  <div className="text-xs font-mono-tabular uppercase tracking-wider text-[#9db0dc]">
+                <div className="p-3.5 rounded-ui bg-ui-card border border-ui-line space-y-2">
+                  <div className="text-xs font-mono-tabular uppercase tracking-normal text-ui-dim">
                     {t('options.speedrunTimer')}
                   </div>
                   <div className="grid grid-cols-3 gap-1.5">
@@ -231,10 +231,10 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                         key={m}
                         type="button"
                         onClick={() => onUpdateSettings({ speedrunTimer: m })}
-                        className={`py-1.5 px-2 rounded text-[11px] font-mono-tabular font-bold border cursor-pointer ${
+                        className={`py-1.5 px-2 rounded-ui text-[11px] font-mono-tabular font-bold border cursor-pointer ${
                           settings.speedrunTimer === m
-                            ? 'bg-[#8affc8] border-[#8affc8] text-[#07131e]'
-                            : 'bg-[#101733] border-[#2b3668] text-[#9db0dc] hover:text-white'
+                            ? 'bg-ui-accent border-ui-accent text-ui-on'
+                            : 'bg-ui-panel border-ui-line text-ui-dim hover:text-ui-accent'
                         }`}
                       >
                         {t(`options.speedrun.${m}`)}
@@ -243,8 +243,8 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                   </div>
                 </div>
 
-                <div className="p-3.5 rounded-lg bg-[#090d1f] border border-[#25305c] space-y-2">
-                  <div className="text-xs font-mono-tabular uppercase tracking-wider text-[#9db0dc]">
+                <div className="p-3.5 rounded-ui bg-ui-card border border-ui-line space-y-2">
+                  <div className="text-xs font-mono-tabular uppercase tracking-normal text-ui-dim">
                     {t('options.padScheme')}
                   </div>
                   <div className="grid grid-cols-3 gap-1.5">
@@ -253,10 +253,10 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                         key={sc}
                         type="button"
                         onClick={() => onUpdateSettings({ gamepadScheme: sc })}
-                        className={`py-1.5 px-2 rounded text-[11px] font-mono-tabular font-bold border cursor-pointer ${
+                        className={`py-1.5 px-2 rounded-ui text-[11px] font-mono-tabular font-bold border cursor-pointer ${
                           settings.gamepadScheme === sc
-                            ? 'bg-[#38f9d7] border-[#38f9d7] text-[#07131e]'
-                            : 'bg-[#101733] border-[#2b3668] text-[#9db0dc] hover:text-white'
+                            ? 'bg-ui-accent border-ui-accent text-ui-on'
+                            : 'bg-ui-panel border-ui-line text-ui-dim hover:text-ui-accent'
                         }`}
                       >
                         {t(`options.padScheme.${sc}`)}
@@ -285,11 +285,11 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
               </div>
 
               {/* Assist Mode */}
-              <div className="p-4 rounded-xl bg-[#090d1f] border border-[#4b59a5]/70 space-y-3.5">
+              <div className="p-4 rounded-ui bg-ui-card border border-ui-line space-y-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <ShieldAlert className="w-4 h-4 text-[#ffd166]" />
-                    <span className="font-display text-sm font-bold tracking-wider uppercase text-white">
+                    <ShieldAlert className="w-4 h-4 text-ui-ink" />
+                    <span className="font-display text-sm font-bold tracking-normal uppercase text-ui-ink">
                       {t('settings.assist')}
                     </span>
                   </div>
@@ -300,22 +300,22 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                         assist: { ...settings.assist, enabled: !settings.assist.enabled },
                       })
                     }
-                    className={`px-3.5 py-1.5 rounded-md text-xs font-mono-tabular font-bold uppercase cursor-pointer border ${
+                    className={`px-3.5 py-1.5 rounded-ui text-xs font-mono-tabular font-bold uppercase cursor-pointer border ${
                       settings.assist.enabled
-                        ? 'bg-[#ffd166] border-[#ffd166] text-[#1a1304]'
-                        : 'bg-[#121938] border-[#323e73] text-[#9db0dc] hover:text-white'
+                        ? 'bg-ui-solid border-ui-line text-ui-on'
+                        : 'bg-ui-panel border-ui-line text-ui-dim hover:text-ui-accent'
                     }`}
                   >
                     {settings.assist.enabled ? t('settings.on') : t('settings.off')}
                   </button>
                 </div>
-                <p className="text-xs text-[#9cb0dc] leading-relaxed">{t('settings.assistIntro')}</p>
+                <p className="text-xs text-ui-dim leading-relaxed">{t('settings.assistIntro')}</p>
 
                 <div className={`space-y-3 ${settings.assist.enabled ? '' : 'opacity-50 pointer-events-none'}`}>
-                  <label className="block p-3 rounded-lg bg-[#0e1530] border border-[#242e57]">
+                  <label className="block p-3 rounded-ui bg-ui-panel border border-ui-line">
                     <div className="flex items-center justify-between text-xs font-mono-tabular mb-1.5">
-                      <span className="text-[#c8d6f5]">{t('settings.speed')}</span>
-                      <span className="text-[#ffd166] font-bold">{settings.assist.gameSpeedPct}%</span>
+                      <span className="text-ui-ink">{t('settings.speed')}</span>
+                      <span className="text-ui-ink font-bold">{settings.assist.gameSpeedPct}%</span>
                     </div>
                     <input
                       type="range"
@@ -329,14 +329,13 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                         })
                       }
                       aria-label={t('settings.speed')}
-                      className="w-full accent-[#ffd166] cursor-pointer"
+                      className="w-full accent-ui-accent cursor-pointer"
                     />
                   </label>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                     <ToggleCard
                       label={t('settings.infiniteDash')}
                       on={settings.assist.infiniteDash}
-                      accent="#ffd166"
                       onToggle={() =>
                         onUpdateSettings({
                           assist: { ...settings.assist, infiniteDash: !settings.assist.infiniteDash },
@@ -346,7 +345,6 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                     <ToggleCard
                       label={t('settings.infiniteFlip')}
                       on={settings.assist.infiniteFlip}
-                      accent="#ffd166"
                       onToggle={() =>
                         onUpdateSettings({
                           assist: { ...settings.assist, infiniteFlip: !settings.assist.infiniteFlip },
@@ -356,7 +354,6 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                     <ToggleCard
                       label={t('settings.invincible')}
                       on={settings.assist.invincible}
-                      accent="#ffd166"
                       onToggle={() =>
                         onUpdateSettings({
                           assist: { ...settings.assist, invincible: !settings.assist.invincible },
@@ -371,17 +368,17 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
 
           {tab === 'audio' && (
             <div className="space-y-3">
-              <div className="flex items-center justify-between p-3.5 rounded-lg bg-[#090d1f] border border-[#25305c]">
-                <span className="text-xs font-mono-tabular uppercase tracking-wider text-[#c8d6f5]">
+              <div className="flex items-center justify-between p-3.5 rounded-ui bg-ui-card border border-ui-line">
+                <span className="text-xs font-mono-tabular uppercase tracking-normal text-ui-ink">
                   {t('options.muted')}
                 </span>
                 <button
                   type="button"
                   onClick={onToggleMute}
-                  className={`px-3.5 py-1 rounded text-xs font-mono-tabular font-bold border cursor-pointer ${
+                  className={`px-3.5 py-1 rounded-ui text-xs font-mono-tabular font-bold border cursor-pointer ${
                     muted
-                      ? 'bg-[#ff4b6e] border-[#ff4b6e] text-white'
-                      : 'bg-[#121a38] border-[#34427a] text-[#8affc8]'
+                      ? 'bg-ui-red border-ui-red text-ui-ink'
+                      : 'bg-ui-panel border-ui-line text-ui-accent'
                   }`}
                 >
                   {muted ? t('settings.on') : t('settings.off')}
@@ -394,7 +391,6 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                 min={0}
                 max={100}
                 step={2}
-                accent="#8affc8"
                 onChange={(v) => onChangeMasterVolume(v / 100)}
               />
               <VolumeRow
@@ -403,7 +399,6 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                 min={0}
                 max={100}
                 step={2}
-                accent="#57d2ff"
                 onChange={(v) => onChangeMusicVolume(v / 100)}
               />
               <VolumeRow
@@ -412,12 +407,11 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                 min={0}
                 max={200}
                 step={5}
-                accent="#38f9d7"
                 extra={
                   <button
                     type="button"
                     onClick={onTestSfx}
-                    className="px-2.5 py-0.5 rounded bg-[#142a3a] border border-[#38f9d7]/70 text-[#38f9d7] text-[11px] font-bold hover:text-white cursor-pointer"
+                    className="px-2.5 py-0.5 rounded-ui bg-ui-panel border border-ui-accent text-ui-accent text-[11px] font-bold hover:text-ui-accent cursor-pointer"
                   >
                     {t('pause.test')}
                   </button>
@@ -430,7 +424,6 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                 min={0}
                 max={100}
                 step={2}
-                accent="#c08bff"
                 onChange={(v) => onChangeVoiceVolume(v / 100)}
               />
             </div>
@@ -438,18 +431,18 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
 
           {tab === 'controls' && (
             <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-lg bg-[#090d1f] border border-[#25305c]">
+              <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-ui bg-ui-card border border-ui-line">
                 <div className="flex items-center gap-2">
-                  <Keyboard className="w-4 h-4 text-[#8affc8]" />
-                  <span className="text-xs font-mono-tabular text-[#c8d6f5]">{t('pause.keyboard')}</span>
-                  <div className="flex items-center gap-1 bg-[#101733] p-0.5 rounded border border-[#2c386e] ml-2">
+                  <Keyboard className="w-4 h-4 text-ui-accent" />
+                  <span className="text-xs font-mono-tabular text-ui-ink">{t('pause.keyboard')}</span>
+                  <div className="flex items-center gap-1 bg-ui-panel p-0.5 rounded-ui border border-ui-line ml-2">
                     {(['azerty', 'qwerty'] as const).map((ly) => (
                       <button
                         key={ly}
                         type="button"
                         onClick={() => onChangeKeyboardLayout(ly)}
-                        className={`px-2.5 py-0.5 rounded text-[11px] font-mono-tabular font-bold cursor-pointer ${
-                          keyboardLayout === ly ? 'bg-[#8affc8] text-[#07131e]' : 'text-[#8ea1cf] hover:text-white'
+                        className={`px-2.5 py-0.5 rounded-ui text-[11px] font-mono-tabular font-bold cursor-pointer ${
+                          keyboardLayout === ly ? 'bg-ui-accent text-ui-on' : 'text-ui-dim hover:text-ui-accent'
                         }`}
                       >
                         {ly.toUpperCase()}
@@ -460,7 +453,7 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                 <button
                   type="button"
                   onClick={onResetControls}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#141b38] border border-[#3a4882] text-xs font-mono-tabular text-[#c8d6f5] hover:border-[#8affc8] hover:text-white cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-ui bg-ui-panel border border-ui-line text-xs font-mono-tabular text-ui-ink hover:border-ui-accent hover:text-ui-accent cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   {t('options.resetAll')}
@@ -468,15 +461,15 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
               </div>
 
               {(capturingKey || capturingPad) && (
-                <div className="px-4 py-2.5 rounded-lg bg-[#162840] border border-[#38f9d7] text-xs font-mono-tabular text-[#e6fffb] text-center">
+                <div className="px-4 py-2.5 rounded-ui bg-ui-panel border border-ui-accent text-xs font-mono-tabular text-ui-ink text-center">
                   {capturingKey ? t('settings.press') : t('options.padPress')}
                 </div>
               )}
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {/* Keyboard bindings */}
-                <div className="p-3 rounded-lg bg-[#090d1f] border border-[#25305c] space-y-1.5">
-                  <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-[#8affc8] mb-2 flex items-center gap-1.5">
+                <div className="p-3 rounded-ui bg-ui-card border border-ui-line space-y-1.5">
+                  <div className="text-[11px] font-mono-tabular uppercase tracking-normal text-ui-accent mb-2 flex items-center gap-1.5">
                     <Keyboard className="w-3.5 h-3.5" /> {t('settings.controls')}
                   </div>
                   {BINDABLE_ACTIONS.map((act) => {
@@ -486,20 +479,20 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                       : defaultKeyLabel(act, keyboardLayout, 'en');
                     const listening = capturingKey === act;
                     return (
-                      <div key={act} className="flex items-center justify-between gap-2 py-1 border-b border-[#182044] last:border-b-0">
-                        <span className="text-xs text-[#c8d6f5]">{t(ACTION_LABEL_KEY[act])}</span>
+                      <div key={act} className="flex items-center justify-between gap-2 py-1 border-b border-ui-line last:border-b-0">
+                        <span className="text-xs text-ui-ink">{t(ACTION_LABEL_KEY[act])}</span>
                         <button
                           type="button"
                           onClick={() => {
                             setCapturingPad(null);
                             setCapturingKey(listening ? null : act);
                           }}
-                          className={`min-w-[84px] px-2.5 py-1 rounded text-[11px] font-mono-tabular font-bold border cursor-pointer ${
+                          className={`min-w-[84px] px-2.5 py-1 rounded-ui text-[11px] font-mono-tabular font-bold border cursor-pointer ${
                             listening
-                              ? 'bg-[#38f9d7] border-[#38f9d7] text-[#07131e]'
+                              ? 'bg-ui-accent border-ui-accent text-ui-on'
                               : customCode
-                              ? 'bg-[#172840] border-[#8affc8]/80 text-[#8affc8]'
-                              : 'bg-[#101733] border-[#2e3b72] text-[#dfe8ff] hover:border-[#8affc8]'
+                              ? 'bg-ui-panel border-ui-accent text-ui-accent'
+                              : 'bg-ui-panel border-ui-line text-ui-ink hover:border-ui-accent'
                           }`}
                         >
                           {listening ? '...' : label}
@@ -510,12 +503,12 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                 </div>
 
                 {/* Gamepad bindings */}
-                <div className="p-3 rounded-lg bg-[#090d1f] border border-[#25305c] space-y-1.5">
+                <div className="p-3 rounded-ui bg-ui-card border border-ui-line space-y-1.5">
                   <div className="flex items-center justify-between mb-2">
-                    <span className="text-[11px] font-mono-tabular uppercase tracking-wider text-[#38f9d7] flex items-center gap-1.5">
+                    <span className="text-[11px] font-mono-tabular uppercase tracking-normal text-ui-accent flex items-center gap-1.5">
                       <Gamepad2 className="w-3.5 h-3.5" /> {t('options.padBindings')}
                     </span>
-                    <span className="text-[10px] font-mono-tabular text-[#7f90bd]">
+                    <span className="text-[10px] font-mono-tabular text-ui-dim">
                       {gamepadName ? gamepadName.split('(')[0].trim() : t('pause.gamepadOff')}
                     </span>
                   </div>
@@ -526,8 +519,8 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                     const label = effIdx !== null ? padButtonIndexLabel(padFamily, effIdx) : t('settings.none');
                     const listening = capturingPad === act;
                     return (
-                      <div key={act} className="flex items-center justify-between gap-2 py-1 border-b border-[#182044] last:border-b-0">
-                        <span className="text-xs text-[#c8d6f5]">{t(ACTION_LABEL_KEY[act])}</span>
+                      <div key={act} className="flex items-center justify-between gap-2 py-1 border-b border-ui-line last:border-b-0">
+                        <span className="text-xs text-ui-ink">{t(ACTION_LABEL_KEY[act])}</span>
                         <button
                           type="button"
                           disabled={!gamepadName}
@@ -535,14 +528,14 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                             setCapturingKey(null);
                             setCapturingPad(listening ? null : act);
                           }}
-                          className={`min-w-[84px] px-2.5 py-1 rounded text-[11px] font-mono-tabular font-bold border ${
+                          className={`min-w-[84px] px-2.5 py-1 rounded-ui text-[11px] font-mono-tabular font-bold border ${
                             !gamepadName
-                              ? 'bg-[#0b1024] border-[#1f2852] text-[#60709e] cursor-not-allowed'
+                              ? 'bg-ui-card border-ui-line text-ui-dim cursor-not-allowed'
                               : listening
-                              ? 'bg-[#38f9d7] border-[#38f9d7] text-[#07131e] cursor-pointer'
+                              ? 'bg-ui-accent border-ui-accent text-ui-on cursor-pointer'
                               : typeof customIdx === 'number'
-                              ? 'bg-[#122b38] border-[#38f9d7]/80 text-[#38f9d7] cursor-pointer'
-                              : 'bg-[#101733] border-[#2e3b72] text-[#dfe8ff] hover:border-[#38f9d7] cursor-pointer'
+                              ? 'bg-ui-panel border-ui-accent text-ui-accent cursor-pointer'
+                              : 'bg-ui-panel border-ui-line text-ui-ink hover:border-ui-accent cursor-pointer'
                           }`}
                         >
                           {listening ? '...' : label}
@@ -551,7 +544,7 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                     );
                   })}
                   {!gamepadName && (
-                    <p className="text-[11px] text-[#7f90bd] pt-1">{t('options.padConnectHint')}</p>
+                    <p className="text-[11px] text-ui-dim pt-1">{t('options.padConnectHint')}</p>
                   )}
                 </div>
               </div>
@@ -588,8 +581,8 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                 />
               </div>
 
-              <div className="p-3.5 rounded-lg bg-[#090d1f] border border-[#25305c] space-y-2">
-                <div className="text-xs font-mono-tabular uppercase tracking-wider text-[#9db0dc]">
+              <div className="p-3.5 rounded-ui bg-ui-card border border-ui-line space-y-2">
+                <div className="text-xs font-mono-tabular uppercase tracking-normal text-ui-dim">
                   {t('options.resolution')}
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -600,10 +593,10 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                         key={res.id}
                         type="button"
                         onClick={() => onUpdateDisplay({ resolution: res.id })}
-                        className={`py-1.5 px-2 rounded text-xs font-mono-tabular font-bold border cursor-pointer ${
+                        className={`py-1.5 px-2 rounded-ui text-xs font-mono-tabular font-bold border cursor-pointer ${
                           active
-                            ? 'bg-[#8affc8] border-[#8affc8] text-[#07131e]'
-                            : 'bg-[#101733] border-[#2b3668] text-[#c8d6f5] hover:border-[#8affc8]'
+                            ? 'bg-ui-accent border-ui-accent text-ui-on'
+                            : 'bg-ui-panel border-ui-line text-ui-ink hover:border-ui-accent'
                         }`}
                       >
                         {res.label}
@@ -613,8 +606,8 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                 </div>
               </div>
 
-              <div className="p-3.5 rounded-lg bg-[#090d1f] border border-[#25305c] space-y-2">
-                <div className="text-xs font-mono-tabular uppercase tracking-wider text-[#9db0dc]">
+              <div className="p-3.5 rounded-ui bg-ui-card border border-ui-line space-y-2">
+                <div className="text-xs font-mono-tabular uppercase tracking-normal text-ui-dim">
                   {t('options.graphics')}
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
@@ -632,10 +625,10 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                       key={k}
                       type="button"
                       onClick={() => onTogglePipeline(k)}
-                      className={`px-3 py-2 rounded-md text-xs font-mono-tabular text-left border cursor-pointer ${
+                      className={`px-3 py-2 rounded-ui text-xs font-mono-tabular text-left border cursor-pointer ${
                         pipeline[k]
-                          ? 'bg-[#172840] border-[#8affc8]/70 text-[#effff8]'
-                          : 'bg-[#11162e] border-[#2a3463] text-[#7c8eb8]'
+                          ? 'bg-ui-panel border-ui-accent text-ui-ink'
+                          : 'bg-ui-panel border-ui-line text-ui-dim'
                       }`}
                     >
                       {pipeline[k] ? 'ON' : 'OFF'} · {label}
@@ -651,25 +644,24 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
   );
 };
 
-const ToggleCard: React.FC<{ label: string; on: boolean; onToggle: () => void; accent?: string }> = ({
+const ToggleCard: React.FC<{ label: string; on: boolean; onToggle: () => void }> = ({
   label,
   on,
   onToggle,
-  accent = '#8affc8',
 }) => (
   <button
     type="button"
     onClick={onToggle}
     aria-pressed={on}
-    className="flex items-center justify-between gap-3 p-3 rounded-lg bg-[#090d1f] border text-left cursor-pointer transition-colors hover:bg-[#101733]"
-    style={{ borderColor: on ? `${accent}88` : '#25305c' }}
+    className="flex items-center justify-between gap-3 p-3 rounded-ui bg-ui-card border text-left cursor-pointer transition-colors hover:bg-ui-panel"
+    style={{ borderColor: on ? 'var(--ui-accent)' : 'var(--ui-off)' }}
   >
-    <span className="text-xs text-[#dce6ff]">{label}</span>
+    <span className="text-xs text-ui-ink">{label}</span>
     <span
-      className="px-2.5 py-0.5 rounded text-[11px] font-mono-tabular font-bold uppercase shrink-0"
+      className="px-2.5 py-0.5 rounded-ui text-[11px] font-mono-tabular font-bold uppercase shrink-0"
       style={{
-        backgroundColor: on ? accent : '#141c3c',
-        color: on ? '#07131e' : '#7f90bd',
+        backgroundColor: on ? 'var(--ui-accent)' : 'var(--ui-panel)',
+        color: on ? 'var(--ui-on)' : 'var(--ui-dim)',
       }}
     >
       {on ? t('settings.on') : t('settings.off')}
@@ -683,16 +675,15 @@ const VolumeRow: React.FC<{
   min: number;
   max: number;
   step: number;
-  accent: string;
   extra?: React.ReactNode;
   onChange: (pct: number) => void;
-}> = ({ label, pct, min, max, step, accent, extra, onChange }) => (
-  <label className="block p-3.5 rounded-lg bg-[#090d1f] border border-[#25305c]">
+}> = ({ label, pct, min, max, step, extra, onChange }) => (
+  <label className="block p-3.5 rounded-ui bg-ui-card border border-ui-line">
     <div className="flex items-center justify-between text-xs font-mono-tabular mb-2">
-      <span className="text-[#c8d6f5]">{label}</span>
+      <span className="text-ui-ink">{label}</span>
       <div className="flex items-center gap-2.5">
         {extra}
-        <span className="font-bold" style={{ color: accent }}>
+        <span className="font-bold text-ui-accent">
           {pct}%
         </span>
       </div>
@@ -706,7 +697,7 @@ const VolumeRow: React.FC<{
       onChange={(e) => onChange(Number(e.target.value))}
       aria-label={label}
       className="w-full cursor-pointer"
-      style={{ accentColor: accent }}
+      style={{ accentColor: 'var(--ui-accent)' }}
     />
   </label>
 );

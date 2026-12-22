@@ -38,6 +38,8 @@ import {
 } from 'lucide-react';
 import { ShareLevelModal } from './ShareLevelModal';
 import { EditorQuickHub } from './EditorQuickHub';
+import { STYLE_NAMES, StylePicker } from './StylePicker';
+import { styleOfRoom, withStyle, type GameStyle } from '../game/style';
 import { MultiplayerJoinModal, MP_COLOR_PALETTE, type MultiplayerLaunchConfig } from './MultiplayerJoinModal';
 import type { KeyboardLayout, PadFamily } from '../game/controls';
 import {
@@ -999,6 +1001,17 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
     if (updatedRoom) {
       setHistory((h) => ({ ...h, present: cloneLevel(updatedRoom.level) }));
     }
+  };
+
+  const styleEveryRoom = (style: GameStyle) => {
+    if (!workingWorldRef.current) return;
+    const now = Date.now();
+    handleApplyWorldChange({
+      ...workingWorldRef.current,
+      rooms: workingWorldRef.current.rooms.map((r) => ({ ...r, level: { ...withStyle(r.level, style), updatedAt: now } })),
+      updatedAt: now,
+    });
+    flashNotice(`Toutes les salles sont en style ${STYLE_NAMES[style].name}`);
   };
 
   const syncCommittedBorderCells = (prevLvl: LevelData, nextLvl: LevelData) => {
@@ -2717,7 +2730,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
               }`}
             >
               <Sliders className="w-3.5 h-3.5" />
-              Settings
+              Style &amp; réglages
             </button>
           </div>
 
@@ -2779,6 +2792,8 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
           ) : (
             /* SETTINGS & TEMPLATES TAB */
             <div className="flex-1 overflow-y-auto gp-scroll p-3.5 space-y-5">
+              <StylePicker level={level} onChange={commitLevel} onApplyToAll={workingWorld && !campaignMode ? styleEveryRoom : undefined} />
+
               {/* Zone Theme Picker */}
               <div>
                 <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-[#90a3d1] mb-2">
@@ -3069,7 +3084,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    commitLevel(createEmptyLevel('New Orbital Sector', level.zone, 34, 14));
+                    commitLevel(withStyle(createEmptyLevel('New Orbital Sector', level.zone, 34, 14), styleOfRoom(level)));
                     flashNotice('Created blank room template');
                   }}
                   className="w-full py-1.5 px-3 rounded-md bg-[#121936] border border-[#2d3869] text-xs text-left text-[#d5e3ff] hover:border-[#8affc8] cursor-pointer"
@@ -4405,6 +4420,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
           onToggleWiring={() => setShowWiring((v) => !v)}
           onToggleLighting={() => setShowLighting((v) => !v)}
           onToggleMpPreview={() => setShowMpPreview((v) => !v)}
+          stylePicker={<StylePicker level={level} onChange={commitLevel} onApplyToAll={workingWorld && !campaignMode ? styleEveryRoom : undefined} />}
           onSetZone={(z) => commitLevel({ ...level, zone: z })}
           onToggleAbility={(key) =>
             commitLevel({

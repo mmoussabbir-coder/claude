@@ -77,6 +77,8 @@ import {
 import { CutsceneOverlay } from './CutsceneOverlay';
 import { DRAFT_TEMPLATES, type DraftSummary, type StudioWorldChoice } from '../game/studioWorlds';
 import { chaptersOf } from '../game/chapterStats';
+import { GAME_STYLES, styleOfRoom, withStyle, type GameStyle } from '../game/style';
+import { STYLE_NAMES } from './StylePicker';
 
 interface WorldAtlasPanelProps {
   world: WorldData;
@@ -801,7 +803,10 @@ export const WorldAtlasPanel: React.FC<WorldAtlasPanelProps> = ({
     const id = nextEntityId('room');
     const maxRight = world.rooms.reduce((m, r) => Math.max(m, r.worldCol + r.level.cols), 0);
     const preset = ROOM_SHAPE_PRESETS.find((p) => p.id === shapePreset) ?? ROOM_SHAPE_PRESETS[0];
-    const room = createWorldRoomLevel(id, `Zone ${world.rooms.length + 1}`, selectedRoom?.level.zone ?? 0, preset.cols, preset.rows);
+    const room = withStyle(
+      createWorldRoomLevel(id, `Zone ${world.rooms.length + 1}`, selectedRoom?.level.zone ?? 0, preset.cols, preset.rows),
+      selectedRoom ? styleOfRoom(selectedRoom.level) : 'theatre'
+    );
     commitWorldChange({
       ...world,
       rooms: [...world.rooms, { level: room, worldCol: maxRight + 6, worldRow: 0 }],
@@ -1930,6 +1935,19 @@ export const WorldAtlasPanel: React.FC<WorldAtlasPanelProps> = ({
                   >
                     {ZONE_LIST.map((zt) => (
                       <option key={zt.id} value={zt.id}>{zt.name} — {zt.subtitle}</option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Style de la salle"
+                    value={styleOfRoom(rLvl)}
+                    onChange={(e) => {
+                      const style = e.target.value as GameStyle;
+                      updateSelectedRoomLevel((lvl) => ({ ...withStyle(lvl, style), updatedAt: Date.now() }), true);
+                    }}
+                    className="w-full h-8 px-2 rounded bg-[#060914] border border-[#2d3869] text-xs text-white"
+                  >
+                    {GAME_STYLES.map((st) => (
+                      <option key={st} value={st}>Style {STYLE_NAMES[st].name} — {STYLE_NAMES[st].about}</option>
                     ))}
                   </select>
                   <textarea

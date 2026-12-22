@@ -33,6 +33,7 @@ import {
 import { canPortConnect, computeWiringPower } from './wiring';
 import { isPortalTile, levelPortalNetwork } from './portals';
 import { roomSpawnPoint } from './chapterStats';
+import { styleOfRoom, withStyle } from './style';
 import { WIND_REACH, tileReach } from './reach';
 
 export interface SeamlessConnectionSpan {
@@ -471,7 +472,7 @@ export function createAdjacentConnectedRoom(
   const count = next.rooms.length + 1;
   const newRoomId = nextEntityId('room');
   const name = (opts?.name || `${ZONES[zone].name} — Zone ${String(count).padStart(2, '0')}`).slice(0, 42);
-  const newLevel = createWorldRoomLevel(newRoomId, name, zone, cols, rows);
+  const newLevel = withStyle(createWorldRoomLevel(newRoomId, name, zone, cols, rows), styleOfRoom(src.level));
 
   // Carve matching 4-tile opening along the shared wall & align walkable floor / platform!
   if (side === 'right' || side === 'left') {

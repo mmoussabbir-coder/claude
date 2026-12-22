@@ -1,4 +1,5 @@
 import { ensureRotationsGrid, MAX_COLS, MAX_ROWS, MIN_COLS, MIN_ROWS, nextEntityId, parseLevelJson } from './levelSchema';
+import { isGameStyle } from './style';
 import { CutsceneSequence, LevelAbilities, LevelData, PlacedEntity, Rotation, WorldData, WorldRoom, ZoneId } from './types';
 
 // Excludes ambiguous characters (0, O, 1, I) so codes are easy to read aloud and type.
@@ -8,6 +9,12 @@ export const MAX_SHARED_ENTITIES = 200;
 export const MAX_SHARED_WORLD_ROOMS = 120;
 export const MAX_SHARED_WORLD_CUTSCENES = 16;
 export const MAX_SHARED_CUTSCENE_STEPS = 30;
+
+/**
+ * The look of a room travels among its entities: the online rules accept no field they do not know, and a game
+ * that has never heard of looks skips an entity it cannot place.
+ */
+const STYLE_NOTE = 'room_style';
 
 export type SharedVisibility = 'public' | 'unlisted';
 
@@ -226,7 +233,10 @@ export function encodeLevelForShare(
     tilesRows,
     wiresRows,
     rotationsRows,
-    entities: level.entities.slice(0, MAX_SHARED_ENTITIES).map((e) => sanitizeEntityForCloud(e, cols, rows)),
+    entities: [
+      ...(isGameStyle(level.style) ? [{ id: 'style', kind: STYLE_NOTE, col: 0, row: 0, rotation: 0, style: level.style }] : []),
+      ...level.entities.map((e) => sanitizeEntityForCloud(e, cols, rows)),
+    ].slice(0, MAX_SHARED_ENTITIES),
   };
 }
 
@@ -281,6 +291,7 @@ export function decodeSharedLevel(data: Record<string, unknown>): { ok: true; le
       id: `shared_${code}`,
       name: typeof data.name === 'string' ? data.name : `Shared ${code}`,
       zone: data.zone,
+      style: Array.isArray(data.entities) ? data.entities.find((e) => e?.kind === STYLE_NOTE)?.style : undefined,
       cols,
       rows,
       abilities: data.abilities,

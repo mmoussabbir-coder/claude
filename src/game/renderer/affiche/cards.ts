@@ -1,0 +1,117 @@
+// The opening of a chapter: its poster comes down over the screen, and goes up as soon as she moves.
+
+import type { GameSimulation } from '../../simulation';
+import { sectorLabel } from '../../i18n';
+import { WHITE, chapterNumber, clamp01, inksOf, letterOf, noticeFont, typeFont, canvas, T, type Ctx } from './ink';
+import { CAP_HEIGHT, Press } from './press';
+import { bearing, fan, fins, flange, gear, shackle, stamp, strip, washer } from './parts';
+
+const card = { letter: '', t0: 0, leaving: -1, last: 0, enabled: true, held: false, covering: false, img: null as HTMLCanvasElement | null, key: '' };
+const HOLD = 2.4;
+
+/** The title screen runs the game behind it: no chapter card there. */
+export function setCards(on: boolean): void {
+  card.enabled = on;
+  if (!on) {
+    card.letter = '';
+    card.covering = false;
+    document.documentElement.removeAttribute('data-poster');
+  }
+}
+
+/** Kept down while the story names the chapter. */
+export function holdChapterCard(on: boolean): void {
+  if (on && !card.held && card.leaving >= 0) {
+    card.leaving = -1;
+    card.t0 = performance.now() / 1000;
+  }
+  if (!on && card.held && card.leaving < 0) card.leaving = performance.now() / 1000;
+  card.held = on;
+}
+
+export function stepChapterCard(sim: GameSimulation): void {
+  if (!card.enabled) return;
+  const letter = letterOf(sim.currentRegionId || sim.level.id, sim.level.zone);
+  const now = performance.now() / 1000;
+  if (letter !== card.letter) {
+    card.letter = letter;
+    card.t0 = now;
+    card.leaving = -1;
+  }
+  const age = now - card.t0;
+  if (card.held) return;
+  if (card.leaving < 0 && (age > HOLD || (age > 0.9 && !sim.portalJump && Math.abs(sim.player.vx) > 60))) card.leaving = now;
+}
+
+const NAMES: Record<string, (p: Press) => void> = {
+  c: (p) => { stamp(p.a, washer(7.4, 2.5, 0.8, -2), 20.4, 7.2); stamp(p.b, washer(3.2, 1.5, 0.4, -0.5), 11, 12.6); },
+  d: (p) => { stamp(p.a, washer(6.6, 1.8, 0, 2), 21, 8.4); stamp(p.b, strip(15, 1.1, 9, 0.24), 21, 2.6, 0.32); },
+  e: (p) => { stamp(p.a, gear(7.2, 14, 0.95, 1.5, 5), 20.8, 7.4, 0.1); stamp(p.b, gear(3.8, 9, 0.8, 1), 11.8, 12.4, 0.2); },
+  f: (p) => { stamp(p.a, fan(7.4, 7, 1.3), 20.6, 7.6, 0.2); stamp(p.b, washer(3.4, 2.8), 12, 12.2); },
+  g: (p) => { stamp(p.a, strip(20, 2.6, 7, 0.7, true), 20, 5, -0.1); stamp(p.b, gear(5, 10, 1, 1.6), 20, 11); },
+  h: (p) => { stamp(p.a, washer(7.2, 4.4, 1.4, 0.6), 20.6, 7.6); stamp(p.b, washer(4.4, 1.2, -1.8, 0), 13, 11.4); },
+  i: (p) => { stamp(p.a, bearing(7.2, 9), 20.6, 7.6); stamp(p.b, fins(9, 5, 7), 13, 12); },
+  j: (p) => { stamp(p.a, strip(16, 5, 14, 0.2, true), 20, 5.5, -0.06); stamp(p.b, strip(16, 5, 11, 0.26, true), 18.6, 10.8, 0.05); },
+  k: (p) => { stamp(p.a, fins(15, 11, 11), 20.6, 7.6); stamp(p.b, flange(5, 3, 10, 0.34), 14, 11.6); },
+  l: (p) => { stamp(p.a, flange(7.4, 1.4, 12, 1), 20.6, 7.6); stamp(p.b, fan(4, 8, 0.7), 12.6, 12); },
+  m: (p) => { stamp(p.a, bearing(7.4, 13), 20.6, 7.6, 0.1); stamp(p.b, washer(10.5, 10), 20.6, 7.6); },
+  n: (p) => { stamp(p.a, washer(6.6, 0), 21, 7); stamp(p.b, shackle(3.6, 1.2, 3.4), 14.4, 8.6, 0.5); },
+};
+
+/** Paints the chapter's poster for a screen of this size, in device px. */
+function build(sim: GameSimulation, letter: string, w: number, h: number, a: number): HTMLCanvasElement {
+  const k = inksOf(letter);
+  const u = h / (16 * T);
+  const cols = w / (T * u);
+  const s = a * u;
+  const press = new Press(w / u, h / u, s, 0);
+  NAMES[letter]?.(press);
+  const region = sim.continuousRegions.find((g) => letterOf(g.id, g.zone) === letter);
+  const name = (region ? sectorLabel(region.name, region.zone) || region.name.split(' — ')[0] : sim.level.name).toUpperCase().replace(/’/g, "'");
+  const [cv, g] = canvas(w * a, h * a);
+  press.print(g, k, false);
+  g.setTransform(s, 0, 0, s, 0, 0);
+  // Number, as tall as the sheet allows; name along the bottom.
+  g.textBaseline = 'alphabetic';
+  g.textAlign = 'left';
+  g.font = typeFont(100, 0);
+  const size = Math.min(2.7, ((cols - 2) / (g.measureText(name).width / 100)) * CAP_HEIGHT);
+  const base = 14.9;
+  const num = String(chapterNumber(letter));
+  g.fillStyle = k.key;
+  g.font = typeFont((9.4 * T) / CAP_HEIGHT, 0);
+  g.fillText(num, 0.7 * T, 10.4 * T);
+  g.font = typeFont((size * T) / CAP_HEIGHT, 0);
+  g.fillText(name, 0.85 * T, base * T);
+  g.font = noticeFont(0.42 * T);
+  g.fillText('ATELIER DE LA STATION HELIOS-7', 0.9 * T, 15.65 * T);
+  g.textAlign = 'right';
+  g.fillText(`TIRAGE : ${sim.deaths + 1}`, (cols - 0.9) * T, 15.65 * T);
+  return cv;
+}
+
+export function drawChapterCard(c: Ctx, sim: GameSimulation, w: number, h: number): void {
+  if (!card.enabled || !card.letter) return;
+  const now = performance.now() / 1000;
+  const out = card.leaving < 0 ? 0 : clamp01((now - card.leaving) / 0.42);
+  // The control strip belongs to the room's sheet: it waits under the poster.
+  const up = out < 0.5;
+  if (up !== card.covering) {
+    card.covering = up;
+    document.documentElement.toggleAttribute('data-poster', up);
+  }
+  if (out >= 1) return;
+  const a = c.getTransform().a;
+  const key = `${card.letter}|${w}x${h}|${a}|${sim.deaths}|${document.fonts?.status}`;
+  if (card.key !== key || !card.img) {
+    card.img = build(sim, card.letter, w, h, a);
+    card.key = key;
+  }
+  const e = out * out;
+  c.save();
+  c.translate(0, -e * (h + 30));
+  c.fillStyle = WHITE;
+  c.fillRect(0, h - 2, w, 18);
+  c.drawImage(card.img, 0, 0, w, h);
+  c.restore();
+}

@@ -194,7 +194,7 @@ export function drawElectricTubeCell(this: GravityRenderer,
 /** Wire cells joined to a Tesla node (a Tesla circuit), cached per wiring grid. */
 const teslaMasks = new WeakMap<number[][], { tiles: number[][]; mask: Uint8Array }>();
 
-function teslaCircuitMask(tiles: number[][], wires: number[][], cols: number, rows: number): Uint8Array {
+export function teslaCircuitMask(tiles: number[][], wires: number[][], cols: number, rows: number): Uint8Array {
   const hit = teslaMasks.get(wires);
   if (hit && hit.tiles === tiles) return hit.mask;
   const mask = new Uint8Array(cols * rows);

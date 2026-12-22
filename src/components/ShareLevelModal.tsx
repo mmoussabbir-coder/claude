@@ -316,22 +316,22 @@ export const ShareLevelModal: React.FC<ShareLevelModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#050814]/90 p-4 pointer-events-auto animate-gp-backdrop-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ui-veil p-4 pointer-events-auto animate-gp-backdrop-in">
       <div
         role="dialog"
         aria-modal="true"
         aria-label={fr ? 'Codes de partage & Communauté' : 'Share Codes & Community'}
-        className="w-full max-w-2xl max-h-[90vh] flex flex-col rounded-xl bg-[#0d132b] border border-[#4b59a5] shadow-[0_24px_72px_rgba(2,4,14,0.94)] overflow-hidden animate-gp-modal-in"
+        className="w-full max-w-2xl max-h-[90vh] flex flex-col rounded-ui bg-ui-panel border border-ui-line overflow-hidden animate-gp-modal-in"
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[#25305c] shrink-0">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-ui-line shrink-0">
           <div className="flex items-center gap-3">
-            <Share2 className="w-5 h-5 text-[#8affc8]" />
+            <Share2 className="w-5 h-5 text-ui-accent" />
             <div>
-              <h2 className="font-display text-lg font-bold text-white tracking-wide">
+              <h2 className="font-display text-lg font-bold text-ui-ink tracking-normal">
                 {fr ? 'Partage & Communauté' : 'Share & Community'}
               </h2>
-              <p className="text-xs text-[#95a8d4]">
+              <p className="text-xs text-ui-dim">
                 {fr
                   ? 'Publie ou charge une salle (GP) ou un monde complet (GW) par code court'
                   : 'Publish or load any room (GP) or full multi-room world (GW) by short code'}
@@ -342,19 +342,19 @@ export const ShareLevelModal: React.FC<ShareLevelModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label={fr ? 'Fermer' : 'Close'}
-            className="w-8 h-8 flex items-center justify-center rounded-md bg-[#161e40] border border-[#323e73] text-[#c2d2f4] hover:border-[#8affc8] hover:text-white cursor-pointer"
+            className="w-8 h-8 flex items-center justify-center rounded-ui bg-ui-panel border border-ui-line text-ui-ink hover:border-ui-accent hover:text-ui-accent cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Tabs */}
-        <div className="flex flex-wrap items-center gap-1.5 px-6 py-3 bg-[#090d1f] border-b border-[#202a52] shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 px-6 py-3 bg-ui-card border-b border-ui-line shrink-0">
           <button
             type="button"
             onClick={() => { setTab('load'); setError(null); }}
-            className={`px-3 py-1.5 rounded-md text-xs font-display font-bold uppercase tracking-wider cursor-pointer ${
-              tab === 'load' ? 'bg-[#8affc8] text-[#07131e]' : 'bg-[#121936] text-[#a9bbe3] hover:text-white'
+            className={`px-3 py-1.5 rounded-ui text-xs font-display font-bold uppercase tracking-normal cursor-pointer ${
+              tab === 'load' ? 'bg-ui-accent text-ui-on' : 'bg-ui-panel text-ui-dim hover:text-ui-accent'
             }`}
           >
             <Link2 className="w-3.5 h-3.5 inline mr-1.5" />
@@ -363,8 +363,8 @@ export const ShareLevelModal: React.FC<ShareLevelModalProps> = ({
           <button
             type="button"
             onClick={() => { setTab('browse'); setError(null); }}
-            className={`px-3 py-1.5 rounded-md text-xs font-display font-bold uppercase tracking-wider cursor-pointer ${
-              tab === 'browse' ? 'bg-[#57d2ff] text-[#07131e]' : 'bg-[#121936] text-[#a9bbe3] hover:text-white'
+            className={`px-3 py-1.5 rounded-ui text-xs font-display font-bold uppercase tracking-normal cursor-pointer ${
+              tab === 'browse' ? 'bg-ui-accent text-ui-on' : 'bg-ui-panel text-ui-dim hover:text-ui-accent'
             }`}
           >
             <Globe className="w-3.5 h-3.5 inline mr-1.5" />
@@ -374,8 +374,8 @@ export const ShareLevelModal: React.FC<ShareLevelModalProps> = ({
             <button
               type="button"
               onClick={() => { setTab('publish'); setError(null); }}
-              className={`px-3 py-1.5 rounded-md text-xs font-display font-bold uppercase tracking-wider cursor-pointer ${
-                tab === 'publish' ? 'bg-[#facc15] text-[#07131e]' : 'bg-[#121936] text-[#a9bbe3] hover:text-white'
+              className={`px-3 py-1.5 rounded-ui text-xs font-display font-bold uppercase tracking-normal cursor-pointer ${
+                tab === 'publish' ? 'bg-ui-solid text-ui-on' : 'bg-ui-panel text-ui-dim hover:text-ui-accent'
               }`}
             >
               <Upload className="w-3.5 h-3.5 inline mr-1.5" />
@@ -388,8 +388,8 @@ export const ShareLevelModal: React.FC<ShareLevelModalProps> = ({
         <div className="flex-1 overflow-y-auto gp-scroll p-6 space-y-4">
           {tab === 'load' && (
             <div className="space-y-4">
-              <div className="p-4 rounded-lg bg-[#090d1f] border border-[#25305c] space-y-3">
-                <label className="block text-xs font-mono-tabular uppercase tracking-wider text-[#9db0dc]">
+              <div className="p-4 rounded-ui bg-ui-card border border-ui-line space-y-3">
+                <label className="block text-xs font-mono-tabular uppercase tracking-normal text-ui-dim">
                   {fr ? 'Code de salle (GP-XXXXXX) ou de monde (GW-XXXXXX)' : 'Room code (GP-XXXXXX) or world code (GW-XXXXXX)'}
                 </label>
                 <div className="flex flex-wrap gap-2">
@@ -402,13 +402,13 @@ export const ShareLevelModal: React.FC<ShareLevelModalProps> = ({
                     }}
                     placeholder="GP-XXXXXX / GW-XXXXXX"
                     maxLength={10}
-                    className="flex-1 min-w-[200px] h-11 px-3.5 rounded-lg bg-[#070b1a] border border-[#323e73] text-white font-mono-tabular text-base tracking-widest uppercase focus:outline-none focus:border-[#8affc8]"
+                    className="flex-1 min-w-[200px] h-11 px-3.5 rounded-ui bg-ui-card border border-ui-line text-ui-ink font-mono-tabular text-base tracking-normal uppercase focus:outline-none focus:border-ui-accent"
                   />
                   <button
                     type="button"
                     disabled={busy}
                     onClick={() => void handleLoadCode(codeInput, false)}
-                    className="h-11 px-5 rounded-lg bg-[#8affc8] text-[#07131e] font-display font-bold text-xs uppercase tracking-wider hover:bg-[#a6ffd6] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    className="h-11 px-5 rounded-ui bg-ui-accent text-ui-on font-display font-bold text-xs uppercase tracking-normal hover:bg-ui-accent inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                   >
                     <Play className="w-4 h-4 fill-current" />
                     {fr ? 'Jouer' : 'Play'}
@@ -418,14 +418,14 @@ export const ShareLevelModal: React.FC<ShareLevelModalProps> = ({
                       type="button"
                       disabled={busy}
                       onClick={() => void handleLoadCode(codeInput, true)}
-                      className="h-11 px-4 rounded-lg bg-[#141e40] border border-[#4b59a5] text-white font-display font-semibold text-xs uppercase tracking-wider hover:border-[#57d2ff] cursor-pointer disabled:opacity-50"
+                      className="h-11 px-4 rounded-ui bg-ui-panel border border-ui-line text-ui-ink font-display font-semibold text-xs uppercase tracking-normal hover:border-ui-accent cursor-pointer disabled:opacity-50"
                     >
                       {fr ? 'Éditer' : 'Edit'}
                     </button>
                   )}
                 </div>
               </div>
-              <p className="text-xs text-[#8ea1cf]">
+              <p className="text-xs text-ui-dim">
                 {fr
                   ? 'Aucun compte requis pour jouer un niveau ou un monde partagé. Les codes GP ouvrent une salle unique, les codes GW lancent un monde entier continu.'
                   : 'No account needed to play shared levels or worlds. GP codes open a single room, GW codes launch an entire continuous world.'}
@@ -440,34 +440,34 @@ export const ShareLevelModal: React.FC<ShareLevelModalProps> = ({
                   <button
                     type="button"
                     onClick={() => { setPublishTarget('level'); setError(null); setCopied(false); }}
-                    className={`p-3 rounded-lg border text-left cursor-pointer transition-colors ${
+                    className={`p-3 rounded-ui border text-left cursor-pointer transition-colors ${
                       publishTarget === 'level'
-                        ? 'bg-[#14203f] border-[#8affc8] text-white'
-                        : 'bg-[#090d1f] border-[#25305c] text-[#9eb1dc] hover:border-[#4b59a5]'
+                        ? 'bg-ui-panel border-ui-accent text-ui-ink'
+                        : 'bg-ui-card border-ui-line text-ui-dim hover:border-ui-line'
                     }`}
                   >
-                    <div className="flex items-center gap-2 text-xs font-display font-bold uppercase tracking-wider">
-                      <Layers className="w-4 h-4 text-[#8affc8]" />
+                    <div className="flex items-center gap-2 text-xs font-display font-bold uppercase tracking-normal">
+                      <Layers className="w-4 h-4 text-ui-accent" />
                       {fr ? 'Cette salle (GP)' : 'This room (GP)'}
                     </div>
-                    <div className="text-[11px] text-[#8ea1cf] mt-1 truncate">
+                    <div className="text-[11px] text-ui-dim mt-1 truncate">
                       {levelToPublish?.name}
                     </div>
                   </button>
                   <button
                     type="button"
                     onClick={() => { setPublishTarget('world'); setError(null); setCopied(false); }}
-                    className={`p-3 rounded-lg border text-left cursor-pointer transition-colors ${
+                    className={`p-3 rounded-ui border text-left cursor-pointer transition-colors ${
                       publishTarget === 'world'
-                        ? 'bg-[#191d42] border-[#facc15] text-white'
-                        : 'bg-[#090d1f] border-[#25305c] text-[#9eb1dc] hover:border-[#4b59a5]'
+                        ? 'bg-ui-panel border-ui-line text-ui-ink'
+                        : 'bg-ui-card border-ui-line text-ui-dim hover:border-ui-line'
                     }`}
                   >
-                    <div className="flex items-center gap-2 text-xs font-display font-bold uppercase tracking-wider">
-                      <MapIcon className="w-4 h-4 text-[#facc15]" />
+                    <div className="flex items-center gap-2 text-xs font-display font-bold uppercase tracking-normal">
+                      <MapIcon className="w-4 h-4 text-ui-ink" />
                       {fr ? 'Tout le monde (GW)' : 'Whole world (GW)'}
                     </div>
-                    <div className="text-[11px] text-[#8ea1cf] mt-1 truncate">
+                    <div className="text-[11px] text-ui-dim mt-1 truncate">
                       {worldToPublish?.name} · {worldToPublish?.rooms.length} {fr ? 'salles' : 'rooms'}
                     </div>
                   </button>
@@ -475,8 +475,8 @@ export const ShareLevelModal: React.FC<ShareLevelModalProps> = ({
               )}
 
               {!user ? (
-                <div className="p-5 rounded-lg bg-[#090d1f] border border-[#2d3869] text-center space-y-3">
-                  <p className="text-sm text-[#dbe6ff]">
+                <div className="p-5 rounded-ui bg-ui-card border border-ui-line text-center space-y-3">
+                  <p className="text-sm text-ui-ink">
                     {publishTarget === 'world'
                       ? fr
                         ? 'Connecte-toi avec Google pour publier ce monde complet dans la communauté.'
@@ -488,7 +488,7 @@ export const ShareLevelModal: React.FC<ShareLevelModalProps> = ({
                   <button
                     type="button"
                     onClick={() => void handleSignIn()}
-                    className="h-10 px-5 rounded-lg bg-[#8affc8] text-[#07131e] font-display font-bold text-xs uppercase tracking-wider inline-flex items-center gap-2 hover:bg-[#a6ffd6] cursor-pointer"
+                    className="h-10 px-5 rounded-ui bg-ui-accent text-ui-on font-display font-bold text-xs uppercase tracking-normal inline-flex items-center gap-2 hover:bg-ui-accent cursor-pointer"
                   >
                     <LogIn className="w-4 h-4" />
                     {fr ? 'Connexion Google' : 'Sign in with Google'}
@@ -496,27 +496,27 @@ export const ShareLevelModal: React.FC<ShareLevelModalProps> = ({
                 </div>
               ) : (
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between px-3.5 py-2.5 rounded-lg bg-[#090d1f] border border-[#25305c] text-xs">
-                    <span className="text-[#9eb1dc]">
+                  <div className="flex items-center justify-between px-3.5 py-2.5 rounded-ui bg-ui-card border border-ui-line text-xs">
+                    <span className="text-ui-dim">
                       {fr ? 'Connecté :' : 'Signed in:'}{' '}
-                      <strong className="text-white">{user.displayName || user.email}</strong>
+                      <strong className="text-ui-ink">{user.displayName || user.email}</strong>
                     </span>
                     <button
                       type="button"
                       onClick={() => void signOutAccount()}
-                      className="inline-flex items-center gap-1 text-[#9eb1dc] hover:text-white cursor-pointer"
+                      className="inline-flex items-center gap-1 text-ui-dim hover:text-ui-accent cursor-pointer"
                     >
                       <LogOut className="w-3.5 h-3.5" /> {fr ? 'Sortir' : 'Sign out'}
                     </button>
                   </div>
 
-                  <div className="p-4 rounded-lg bg-[#090d1f] border border-[#25305c] space-y-3">
+                  <div className="p-4 rounded-ui bg-ui-card border border-ui-line space-y-3">
                     <div className="flex items-center justify-between gap-2">
                       <div className="min-w-0">
-                        <div className="font-display font-bold text-white truncate">
+                        <div className="font-display font-bold text-ui-ink truncate">
                           {publishTarget === 'world' && worldToPublish ? worldToPublish.name : levelToPublish?.name}
                         </div>
-                        <div className="text-[11px] font-mono-tabular text-[#8ea1cf]">
+                        <div className="text-[11px] font-mono-tabular text-ui-dim">
                           {publishTarget === 'world' && worldToPublish
                             ? `${worldToPublish.rooms.length} ${fr ? 'salles' : 'rooms'} · ${worldToPublish.cutscenes.length} ${fr ? 'cinématiques' : 'cutscenes'}`
                             : levelToPublish
@@ -528,10 +528,10 @@ export const ShareLevelModal: React.FC<ShareLevelModalProps> = ({
                         <button
                           type="button"
                           onClick={() => setVisibility('public')}
-                          className={`px-2.5 py-1 rounded text-[11px] font-mono-tabular border cursor-pointer inline-flex items-center gap-1 ${
+                          className={`px-2.5 py-1 rounded-ui text-[11px] font-mono-tabular border cursor-pointer inline-flex items-center gap-1 ${
                             visibility === 'public'
-                              ? 'bg-[#13293f] border-[#57d2ff] text-[#57d2ff]'
-                              : 'bg-[#0e142d] border-[#293464] text-[#8ea1cf]'
+                              ? 'bg-ui-panel border-ui-accent text-ui-dim'
+                              : 'bg-ui-panel border-ui-line text-ui-dim'
                           }`}
                         >
                           <Globe className="w-3 h-3" /> {fr ? 'Public' : 'Public'}
@@ -539,10 +539,10 @@ export const ShareLevelModal: React.FC<ShareLevelModalProps> = ({
                         <button
                           type="button"
                           onClick={() => setVisibility('unlisted')}
-                          className={`px-2.5 py-1 rounded text-[11px] font-mono-tabular border cursor-pointer inline-flex items-center gap-1 ${
+                          className={`px-2.5 py-1 rounded-ui text-[11px] font-mono-tabular border cursor-pointer inline-flex items-center gap-1 ${
                             visibility === 'unlisted'
-                              ? 'bg-[#2a1a42] border-[#c08bff] text-[#c08bff]'
-                              : 'bg-[#0e142d] border-[#293464] text-[#8ea1cf]'
+                              ? 'bg-ui-panel border-ui-accent text-ui-accent'
+                              : 'bg-ui-panel border-ui-line text-ui-dim'
                           }`}
                         >
                           <Lock className="w-3 h-3" /> {fr ? 'Sur code' : 'Unlisted'}
@@ -551,7 +551,7 @@ export const ShareLevelModal: React.FC<ShareLevelModalProps> = ({
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-mono-tabular uppercase tracking-wider text-[#9db0dc] mb-1">
+                      <label className="block text-[11px] font-mono-tabular uppercase tracking-normal text-ui-dim mb-1">
                         {fr ? 'Nom de créateur' : 'Creator name'}
                       </label>
                       <input
@@ -560,7 +560,7 @@ export const ShareLevelModal: React.FC<ShareLevelModalProps> = ({
                         onChange={(e) => setAuthorName(e.target.value.slice(0, 40))}
                         maxLength={40}
                         placeholder="Pilote"
-                        className="w-full h-9 px-3 rounded-md bg-[#070b1a] border border-[#323e73] text-sm text-white focus:outline-none focus:border-[#8affc8]"
+                        className="w-full h-9 px-3 rounded-ui bg-ui-card border border-ui-line text-sm text-ui-ink focus:outline-none focus:border-ui-accent"
                       />
                     </div>
 
@@ -568,7 +568,7 @@ export const ShareLevelModal: React.FC<ShareLevelModalProps> = ({
                       type="button"
                       disabled={busy}
                       onClick={() => void handlePublish()}
-                      className="w-full h-10 rounded-lg bg-[#facc15] text-[#07131e] font-display font-bold text-xs uppercase tracking-wider hover:bg-[#fde047] inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                      className="w-full h-10 rounded-ui bg-ui-solid text-ui-on font-display font-bold text-xs uppercase tracking-normal hover:bg-ui-solid inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                     >
                       <Upload className="w-4 h-4" />
                       {busy
@@ -585,9 +585,9 @@ export const ShareLevelModal: React.FC<ShareLevelModalProps> = ({
                     </button>
 
                     {uploadProgress && (
-                      <div className="h-1.5 w-full rounded bg-[#141e40] overflow-hidden">
+                      <div className="h-1.5 w-full rounded-ui bg-ui-panel overflow-hidden">
                         <div
-                          className="h-full bg-[#8affc8] transition-all duration-150"
+                          className="h-full bg-ui-accent transition-all duration-150"
                           style={{ width: `${Math.round((uploadProgress.done / Math.max(1, uploadProgress.total)) * 100)}%` }}
                         />
                       </div>
@@ -595,21 +595,21 @@ export const ShareLevelModal: React.FC<ShareLevelModalProps> = ({
                   </div>
 
                   {activePublishedCode && (
-                    <div className="p-4 rounded-lg bg-[#10262a] border border-[#8affc8] flex items-center justify-between gap-3">
+                    <div className="p-4 rounded-ui bg-ui-panel border border-ui-accent flex items-center justify-between gap-3">
                       <div>
-                        <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-[#8affc8]">
+                        <div className="text-[11px] font-mono-tabular uppercase tracking-normal text-ui-accent">
                           {publishTarget === 'world'
                             ? fr ? 'Monde publié !' : 'World published!'
                             : fr ? 'Salle publiée !' : 'Room published!'}
                         </div>
-                        <div className="text-2xl font-mono-tabular font-bold tracking-widest text-white">
+                        <div className="text-2xl font-mono-tabular font-bold tracking-normal text-ui-ink">
                           {activePublishedCode}
                         </div>
                       </div>
                       <button
                         type="button"
                         onClick={() => void handleCopyCode(activePublishedCode)}
-                        className="h-9 px-3.5 rounded-md bg-[#8affc8] text-[#07131e] font-display font-bold text-xs uppercase inline-flex items-center gap-1.5 cursor-pointer"
+                        className="h-9 px-3.5 rounded-ui bg-ui-accent text-ui-on font-display font-bold text-xs uppercase inline-flex items-center gap-1.5 cursor-pointer"
                       >
                         {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
                         {copied ? (fr ? 'Copié' : 'Copied') : fr ? 'Copier' : 'Copy'}
@@ -628,10 +628,10 @@ export const ShareLevelModal: React.FC<ShareLevelModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setGalleryKind('worlds')}
-                    className={`px-2.5 py-1 rounded text-[11px] font-display font-bold uppercase tracking-wider border cursor-pointer inline-flex items-center gap-1.5 ${
+                    className={`px-2.5 py-1 rounded-ui text-[11px] font-display font-bold uppercase tracking-normal border cursor-pointer inline-flex items-center gap-1.5 ${
                       galleryKind === 'worlds'
-                        ? 'bg-[#2a210d] border-[#facc15] text-[#ffe784]'
-                        : 'bg-[#0e142d] border-[#293464] text-[#9eb1dc] hover:text-white'
+                        ? 'bg-ui-panel border-ui-line text-ui-ink'
+                        : 'bg-ui-panel border-ui-line text-ui-dim hover:text-ui-accent'
                     }`}
                   >
                     <MapIcon className="w-3.5 h-3.5" />
@@ -640,10 +640,10 @@ export const ShareLevelModal: React.FC<ShareLevelModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setGalleryKind('levels')}
-                    className={`px-2.5 py-1 rounded text-[11px] font-display font-bold uppercase tracking-wider border cursor-pointer inline-flex items-center gap-1.5 ${
+                    className={`px-2.5 py-1 rounded-ui text-[11px] font-display font-bold uppercase tracking-normal border cursor-pointer inline-flex items-center gap-1.5 ${
                       galleryKind === 'levels'
-                        ? 'bg-[#13293f] border-[#57d2ff] text-[#57d2ff]'
-                        : 'bg-[#0e142d] border-[#293464] text-[#9eb1dc] hover:text-white'
+                        ? 'bg-ui-panel border-ui-accent text-ui-dim'
+                        : 'bg-ui-panel border-ui-line text-ui-dim hover:text-ui-accent'
                     }`}
                   >
                     <Layers className="w-3.5 h-3.5" />
@@ -653,7 +653,7 @@ export const ShareLevelModal: React.FC<ShareLevelModalProps> = ({
                 <button
                   type="button"
                   onClick={() => void loadGallery()}
-                  className="inline-flex items-center gap-1 text-xs text-[#57d2ff] hover:text-white cursor-pointer"
+                  className="inline-flex items-center gap-1 text-xs text-ui-dim hover:text-ui-accent cursor-pointer"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${loadingList ? 'animate-spin' : ''}`} />
                   {fr ? 'Actualiser' : 'Refresh'}
@@ -661,12 +661,12 @@ export const ShareLevelModal: React.FC<ShareLevelModalProps> = ({
               </div>
 
               {loadingList ? (
-                <div className="py-10 text-center text-xs text-[#8ea1cf]">
+                <div className="py-10 text-center text-xs text-ui-dim">
                   {fr ? 'Chargement...' : 'Loading...'}
                 </div>
               ) : galleryKind === 'worlds' ? (
                 publicWorlds.length === 0 ? (
-                  <div className="py-10 text-center text-xs text-[#8ea1cf] border border-dashed border-[#2b376b] rounded-lg">
+                  <div className="py-10 text-center text-xs text-ui-dim border border-dashed border-ui-line rounded-ui">
                     {fr
                       ? 'Aucun monde public pour le moment. Publie le premier depuis l’éditeur ou l’Atlas !'
                       : 'No public worlds yet. Publish the first from the editor or Atlas!'}
@@ -676,16 +676,16 @@ export const ShareLevelModal: React.FC<ShareLevelModalProps> = ({
                     {publicWorlds.map((item) => (
                       <div
                         key={item.code}
-                        className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-lg bg-[#090d1f] border border-[#25305c] hover:border-[#facc15]/70"
+                        className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-ui bg-ui-card border border-ui-line hover:border-ui-line"
                       >
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
-                            <span className="font-display font-bold text-sm text-white truncate">{item.name}</span>
-                            <span className="px-1.5 py-0.5 rounded bg-[#2a210d] border border-[#facc15]/40 text-[10px] font-mono-tabular text-[#ffe784]">
+                            <span className="font-display font-bold text-sm text-ui-ink truncate">{item.name}</span>
+                            <span className="px-1.5 py-0.5 rounded-ui bg-ui-panel border border-ui-line text-[10px] font-mono-tabular text-ui-ink">
                               {formatWorldCode(item.code)}
                             </span>
                           </div>
-                          <div className="text-[11px] font-mono-tabular text-[#8ea1cf] mt-0.5">
+                          <div className="text-[11px] font-mono-tabular text-ui-dim mt-0.5">
                             {item.authorName} · {item.roomCount} {fr ? 'salles' : 'rooms'} · {ZONES[item.startZone]?.name} · {item.plays}{' '}
                             {fr ? 'parties' : 'plays'}
                           </div>
@@ -694,7 +694,7 @@ export const ShareLevelModal: React.FC<ShareLevelModalProps> = ({
                           <button
                             type="button"
                             onClick={() => void handleLoadCode(item.code, false, 'world')}
-                            className="h-8 px-3 rounded bg-[#facc15] text-[#07131e] font-display font-bold text-[11px] uppercase inline-flex items-center gap-1 cursor-pointer"
+                            className="h-8 px-3 rounded-ui bg-ui-solid text-ui-on font-display font-bold text-[11px] uppercase inline-flex items-center gap-1 cursor-pointer"
                           >
                             <Play className="w-3 h-3 fill-current" /> {fr ? 'Jouer' : 'Play'}
                           </button>
@@ -702,7 +702,7 @@ export const ShareLevelModal: React.FC<ShareLevelModalProps> = ({
                             <button
                               type="button"
                               onClick={() => void handleLoadCode(item.code, true, 'world')}
-                              className="h-8 px-2.5 rounded bg-[#141e40] border border-[#323e73] text-[#c2d2f4] text-[11px] uppercase hover:text-white cursor-pointer"
+                              className="h-8 px-2.5 rounded-ui bg-ui-panel border border-ui-line text-ui-ink text-[11px] uppercase hover:text-ui-accent cursor-pointer"
                             >
                               {fr ? 'Cloner' : 'Clone'}
                             </button>
@@ -712,7 +712,7 @@ export const ShareLevelModal: React.FC<ShareLevelModalProps> = ({
                               type="button"
                               onClick={() => void handleDeleteWorld(item.code)}
                               title={fr ? 'Supprimer' : 'Delete'}
-                              className="h-8 w-8 rounded border border-[#4a2b3d] text-[#f472b6] hover:border-[#ff4b6e] hover:text-[#ff4b6e] flex items-center justify-center cursor-pointer"
+                              className="h-8 w-8 rounded-ui border border-ui-red text-ui-red hover:border-ui-red hover:text-ui-accent flex items-center justify-center cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -723,7 +723,7 @@ export const ShareLevelModal: React.FC<ShareLevelModalProps> = ({
                   </div>
                 )
               ) : publicLevels.length === 0 ? (
-                <div className="py-10 text-center text-xs text-[#8ea1cf] border border-dashed border-[#2b376b] rounded-lg">
+                <div className="py-10 text-center text-xs text-ui-dim border border-dashed border-ui-line rounded-ui">
                   {fr
                     ? 'Aucune salle publique pour le moment. Publie la première depuis l’éditeur !'
                     : 'No public rooms yet. Publish the first from the editor!'}
@@ -733,16 +733,16 @@ export const ShareLevelModal: React.FC<ShareLevelModalProps> = ({
                   {publicLevels.map((item) => (
                     <div
                       key={item.code}
-                      className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-lg bg-[#090d1f] border border-[#25305c] hover:border-[#57d2ff]/70"
+                      className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-ui bg-ui-card border border-ui-line hover:border-ui-accent"
                     >
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
-                          <span className="font-display font-bold text-sm text-white truncate">{item.name}</span>
-                          <span className="px-1.5 py-0.5 rounded bg-[#141f44] text-[10px] font-mono-tabular text-[#8affc8]">
+                          <span className="font-display font-bold text-sm text-ui-ink truncate">{item.name}</span>
+                          <span className="px-1.5 py-0.5 rounded-ui bg-ui-panel text-[10px] font-mono-tabular text-ui-accent">
                             {formatShareCode(item.code)}
                           </span>
                         </div>
-                        <div className="text-[11px] font-mono-tabular text-[#8ea1cf] mt-0.5">
+                        <div className="text-[11px] font-mono-tabular text-ui-dim mt-0.5">
                           {item.authorName} · {item.cols}×{item.rows} · {ZONES[item.zone]?.name} · {item.plays}{' '}
                           {fr ? 'parties' : 'plays'}
                         </div>
@@ -751,7 +751,7 @@ export const ShareLevelModal: React.FC<ShareLevelModalProps> = ({
                         <button
                           type="button"
                           onClick={() => void handleLoadCode(item.code, false, 'level')}
-                          className="h-8 px-3 rounded bg-[#8affc8] text-[#07131e] font-display font-bold text-[11px] uppercase inline-flex items-center gap-1 cursor-pointer"
+                          className="h-8 px-3 rounded-ui bg-ui-accent text-ui-on font-display font-bold text-[11px] uppercase inline-flex items-center gap-1 cursor-pointer"
                         >
                           <Play className="w-3 h-3 fill-current" /> {fr ? 'Jouer' : 'Play'}
                         </button>
@@ -759,7 +759,7 @@ export const ShareLevelModal: React.FC<ShareLevelModalProps> = ({
                           <button
                             type="button"
                             onClick={() => void handleLoadCode(item.code, true, 'level')}
-                            className="h-8 px-2.5 rounded bg-[#141e40] border border-[#323e73] text-[#c2d2f4] text-[11px] uppercase hover:text-white cursor-pointer"
+                            className="h-8 px-2.5 rounded-ui bg-ui-panel border border-ui-line text-ui-ink text-[11px] uppercase hover:text-ui-accent cursor-pointer"
                           >
                             {fr ? 'Éditer' : 'Edit'}
                           </button>
@@ -769,7 +769,7 @@ export const ShareLevelModal: React.FC<ShareLevelModalProps> = ({
                             type="button"
                             onClick={() => void handleDeleteLevel(item.code)}
                             title={fr ? 'Supprimer' : 'Delete'}
-                            className="h-8 w-8 rounded border border-[#4a2b3d] text-[#f472b6] hover:border-[#ff4b6e] hover:text-[#ff4b6e] flex items-center justify-center cursor-pointer"
+                            className="h-8 w-8 rounded-ui border border-ui-red text-ui-red hover:border-ui-red hover:text-ui-accent flex items-center justify-center cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -783,7 +783,7 @@ export const ShareLevelModal: React.FC<ShareLevelModalProps> = ({
           )}
 
           {error && (
-            <div className="px-3.5 py-2.5 rounded-lg bg-[#2e1222] border border-[#ff4b6e]/70 text-xs text-[#ffb3c6]">
+            <div className="px-3.5 py-2.5 rounded-ui bg-ui-panel border border-ui-red text-xs text-ui-red">
               {error}
             </div>
           )}

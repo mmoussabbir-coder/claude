@@ -72,6 +72,7 @@ export function summarizeDraft(world: WorldData): DraftSummary {
 export function createBlankWorld(name: string, now = Date.now()): WorldData {
   const id = `draft_${now.toString(36)}`;
   const room = createWorldRoomLevel(`${id}_r1`, 'Salle 1', 0, 40, 16);
+  room.style = 'theatre';
   // An exit at the far end, so the world can be finished (and the studio has nothing to warn about).
   room.entities.push({ id: `${id}_exit`, kind: 'exit', col: room.cols - 3, row: room.rows - 3 });
   return {
