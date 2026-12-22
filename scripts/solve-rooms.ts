@@ -6,7 +6,7 @@
 //   npx tsx scripts/solve-rooms.ts foundry --tolerance-only   only measure the recorded paths
 //   npx tsx scripts/solve-rooms.ts archives --max=200000     a bigger search (default 50000 states)
 //   npx tsx scripts/solve-rooms.ts cathedral --once   one arrival time, for rooms where nothing moves by itself
-//   npx tsx scripts/solve-rooms.ts cathedral --fine   the exact search (chapters 1, 4, 10 and 11 use a rougher one, see coarse)
+//   npx tsx scripts/solve-rooms.ts cathedral --fine   the exact search (chapters 1 to 4, 10 and 11 use a rougher one, see coarse)
 //   npx tsx scripts/solve-rooms.ts abyss --coarse    the rougher search, for a chapter that uses the exact one
 //
 // For each room it searches a path from the entrance at three arrival times (moving platforms and
@@ -27,17 +27,17 @@ import { CH9_ROOMS } from '../src/game/worlds/cryoLabWorld';
 import { CH10_ROOMS } from '../src/game/worlds/glassCathedralWorld';
 import { CH11_ROOMS } from '../src/game/worlds/observatoryWorld';
 import { CH12_ROOMS } from '../src/game/worlds/mooringsWorld';
-import { CH1_ROOMS, CH4_ROOMS } from '../src/game/worlds/protocolRooms';
+import { CH1_ROOMS, CH2_ROOMS, CH3_ROOMS, CH4_ROOMS } from '../src/game/worlds/protocolRooms';
 import type { ChainedRoom } from '../src/game/worlds/asciiRooms';
 import { compileWorldToContinuousPlayfield } from '../src/game/worldSchema';
 import { solveRoom, timingTolerance, traceSolution, type SolveOptions, type SolverMove } from '../src/game/roomSolver';
 
-const ADDED = /^pw_(c1[1-5]|f([89]|1[0-5]))_/;
 const CHAPTERS: Record<string, { rooms: ChainedRoom[]; file: string; freeze?: boolean; coarse?: boolean; lowExit?: boolean; noFlip?: boolean }> = {
-  // Chapters 1 and 4 come from the demo: only the rooms added since have a recorded path.
-  // Chapter 1 sits on a fixed corridor, whose openings are on rows 3 to 5.
-  fall: { rooms: CH1_ROOMS.filter((r) => ADDED.test(r.id)).map((r) => ({ ...r, entry: 3, exit: 3 })), file: 'fallSolutions.json', coarse: true, noFlip: true },
-  zero: { rooms: CH4_ROOMS.filter((r) => ADDED.test(r.id)), file: 'zeroSolutions.json', coarse: true },
+  // Chapter 1 sits on a fixed corridor, whose openings are on rows 3 to 5 (the first room ends lower).
+  fall: { rooms: CH1_ROOMS.map((r) => ({ ...r, entry: 3, exit: r.id === 'pw_c1_eveil' ? 11 : 3 })), file: 'fallSolutions.json', coarse: true, noFlip: true },
+  lab: { rooms: CH2_ROOMS, file: 'labSolutions.json', coarse: true, noFlip: true },
+  core: { rooms: CH3_ROOMS, file: 'coreSolutions.json', coarse: true },
+  zero: { rooms: CH4_ROOMS, file: 'zeroSolutions.json', coarse: true },
   foundry: { rooms: CH5_ROOMS, file: 'foundrySolutions.json' },
   abyss: { rooms: CH6_ROOMS, file: 'abyssSolutions.json' },
   central: { rooms: CH7_ROOMS, file: 'centralSolutions.json' },

@@ -209,3 +209,28 @@ même hauteur ; tiré à la verticale, il la monte de 2,7 blocs au-dessus de l'a
 porte 5 à 8 blocs après l'ancre. Chaque salle est vérifiée deux fois : faisable, et infaisable sans ses ancres.
 
 L'idée de chaque salle est écrite en tête de `src/game/worlds/mooringsWorld.ts`. Le jeu finit maintenant là.
+
+## 12. Chapitres 1 à 4 : un lieu par chapitre, une silhouette par salle
+
+Ce sont les chapitres de la démo : c'est là que les joueurs décident de rester.
+
+**L'image** (`renderer/scenery.ts`, `terrain.ts`, `landmarks.ts`, `outline.ts`)
+- Le décor est une brume claire, les murs sont sombres avec un bord lumineux, Nova est blanche avec un contour
+  sombre. On lit la salle d'un coup d'œil. Rien dans le décor n'est aussi sombre, aussi net ou aussi vif que ce qui se touche.
+- Un lieu par chapitre : La Chute est un gouffre éclairé d'en haut, Le Labo une grande salle à verrières, Le Noyau une
+  forge éclairée d'en bas, Point Zéro le dehors de la station, au-dessus d'une planète.
+- Le rouge-rose des pics n'est utilisé par aucun décor.
+- Un mur est une seule masse (claire près du bord, sombre au cœur), pas une pile de briques. Le bord lumineux est
+  exactement la limite de ce qui bloque Nova.
+- Certaines salles ont une chose dont on se souvient, derrière le jeu : la capsule de Nova, le géant pris dans la roche,
+  le pendule, l'œil qui suit Nova, le four, le vaisseau abandonné.
+
+**La forme des salles** (`worlds/protocolRooms.ts`)
+- Une salle n'est pas un rectangle : plafond en marches, falaises creusées par-dessous, gouffres à fond inégal, socles
+  hérissés, bassins dans les salles de repos.
+- Ce qu'on sculpte ne touche pas à l'idée de la salle : avec un sol à la rangée 6, un saut ne monte pas au-dessus de la
+  rangée 3, donc les rangées 1 et 2 sont libres ; le fond d'un gouffre aussi, puisque les pics y tuent déjà.
+- Pas de poche fermée, pas de pic dont la pointe est dans un mur.
+- Chaque salle des quatre chapitres a maintenant un trajet enregistré, rejoué par les tests :
+  `npx tsx scripts/solve-rooms.ts fall|lab|core|zero`. Après avoir changé une salle, on compare aussi l'ancien trajet et la
+  marge d'erreur (`--measure`) : une salle du début ne doit pas devenir plus dure parce qu'elle est plus belle.

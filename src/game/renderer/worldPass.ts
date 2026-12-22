@@ -16,6 +16,8 @@ import { drawAim, drawAnchor, drawAnchorCable, drawAnchorRail, drawRope } from '
 import { isSwingAnchor } from '../simulation/grapple';
 import { tileReach } from '../reach';
 import { windStreamCells } from './precisionFx';
+import { drawContour } from './outline';
+import { SCENERY_ZONES } from './scenery';
 import { drawPlayerAura, drawWorldAmbientLightning } from './atmosphere';
 import { drawFreezeField, drawThawBadge } from './freezeField';
 
@@ -1777,7 +1779,9 @@ export function drawPlayerLayer(this: GravityRenderer, c: CanvasRenderingContext
             p
           );
         } else {
-          this.drawRobot7Parts(c, sim, theme, p.x, p.y, p.facing, p.visualFlip, p.tiltAngle, false, 1, undefined, p);
+          const nova = (g: CanvasRenderingContext2D) => this.drawRobot7Parts(g, sim, theme, p.x, p.y, p.facing, p.visualFlip, p.tiltAngle, false, 1, undefined, p);
+          if (SCENERY_ZONES.has(theme.id)) drawContour(c, p.x, p.y, '#0a1026', 2.2, nova);
+          nova(c);
         }
       }
     }

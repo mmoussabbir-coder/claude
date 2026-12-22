@@ -4,6 +4,7 @@
 import { ZONES, ZoneId, ZoneTheme } from '../types';
 import type { GravityRenderer } from '../renderer';
 import { drawStormLightningBackdrop } from './atmosphere';
+import { drawScenery, sceneryOf } from './scenery';
 import { buildBespokeZoneBackdrop } from './zoneWorlds';
 
 export function initAmbientParticles(this: GravityRenderer): void {
@@ -57,6 +58,7 @@ export function buildBrushedMetal(this: GravityRenderer): CanvasPattern | null {
 }
 
 export function prewarmZoneBackdrop(this: GravityRenderer, zoneId: ZoneId): void {
+  if (sceneryOf(zoneId)) return;
   this.ensureZoneBackdrop(zoneId);
 }
 
@@ -396,6 +398,11 @@ export function renderPass1Backdrop(this: GravityRenderer,
 ): void {
   ctx.fillStyle = theme.voidDeep;
   ctx.fillRect(0, 0, viewW, viewH);
+  // Chapters 1 to 4 have a place of their own (only its sky when the scenery is turned off).
+  if (drawScenery(ctx, theme.id, camX, camY, viewW, viewH, timeSec, !enabled)) {
+    this.stormFlashAlpha = 0;
+    return;
+  }
   if (!enabled) return;
 
   this.ensureZoneBackdrop(theme.id);

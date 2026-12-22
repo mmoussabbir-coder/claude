@@ -8,6 +8,7 @@ import { Rotation, TILE_SIZE, TileType, WireType, ZONES, ZoneTheme } from '../ty
 import { getCellPortMask, isElectricTube, PORT_D, PORT_L, PORT_R, PORT_U } from '../wiring';
 import type { GravityRenderer } from '../renderer';
 import { clamp } from './helpers';
+import { SCENERY_ZONES } from './scenery';
 import { artA, drawNovaAEmissive } from './artA';
 import { drawWorldAmbientLightning, getLightningPalette } from './atmosphere';
 
@@ -278,9 +279,11 @@ export function collectSimLights(this: GravityRenderer,
   for (const pl of sim.players) {
     // Layered fill light: wide atmospheric halo + crisp inner helmet/torso read
     const pCol = pl.freezeTimer > 0 ? '#7ff0ff' : isMp ? pl.colorHex : theme.accent;
-    this.pushLight(pl.x, pl.y, pl.bubbleRespawn ? 155 : 255, pCol, pl.bubbleRespawn ? 0.34 : 0.36);
+    // Where the scenery is light, a strong lamp around her would only wash her out.
+    const lamp = SCENERY_ZONES.has(theme.id) ? 0.4 : 1;
+    this.pushLight(pl.x, pl.y, pl.bubbleRespawn ? 155 : 255, pCol, (pl.bubbleRespawn ? 0.34 : 0.36) * lamp);
     if (!pl.bubbleRespawn) {
-      this.pushLight(pl.x, pl.y - 4 * pl.gravDir, 128, isMp ? pl.colorHex : '#d8f6ff', 0.42);
+      this.pushLight(pl.x, pl.y - 4 * pl.gravDir, 128, isMp ? pl.colorHex : '#d8f6ff', 0.42 * lamp);
     }
     if (pl.teslaSurf) {
       this.pushLight(pl.x, pl.y, 195, isMp ? pl.colorHex : '#38f9d7', 0.82);

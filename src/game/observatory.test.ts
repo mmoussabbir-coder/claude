@@ -90,9 +90,9 @@ for (const def of CH11_ROOMS) {
   });
 }
 
-for (const [file, count, flip] of [['fallSolutions.json', 5, false], ['zeroSolutions.json', 8, true]] as const) {
+for (const [file, count, flip] of [['fallSolutions.json', 15, false], ['labSolutions.json', 22, false], ['coreSolutions.json', 20, true], ['zeroSolutions.json', 15, true]] as const) {
   const paths = load(file);
-  test(`The rooms added to the demo's chapters: ${file} has ${count} paths, and each one still works`, () => {
+  test(`The rooms of the demo's chapters: ${file} has ${count} paths, and each one still works`, () => {
     assert.equal(Object.keys(paths).length, count);
     for (const [id, moves] of Object.entries(paths)) assert.equal(replayPath(roomOf(id), inGame(id, flip), moves), true, `${id}: the recorded path no longer reaches the exit`);
   });

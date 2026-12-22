@@ -8,6 +8,7 @@ import { dreamEdgeMask } from './dreamEdges';
 import type { GravityRenderer } from '../renderer';
 import { coordHash } from './helpers';
 import { tileReach } from '../reach';
+import { drawIce, drawTerrainDressing, drawTerrainSolid, terrainOf } from './terrain';
 import { staticWindCells } from './tiles';
 
 export function traceChamfer(this: GravityRenderer, 
@@ -207,6 +208,10 @@ export function drawTileCellToContext(this: GravityRenderer,
     if (s && e) cornerAo(x + TILE_SIZE, y + TILE_SIZE, x + TILE_SIZE - 15, y + TILE_SIZE - 15, 15, 15);
     if (n && w) cornerAo(x, y, x, y, 15, 15);
     if (n && e) cornerAo(x + TILE_SIZE, y, x + TILE_SIZE - 15, y, 15, 15);
+    if (terrainOf(theme.id)) {
+      const wall = (rr: number) => rr >= 0 && rr < rows && tiles[rr][c] === TileType.SOLID;
+      drawTerrainDressing(ctx, c, r, x, y, theme.id, wall(r - 1), wall(r + 1));
+    }
     return;
   }
   if (t !== TileType.SOLID && t !== TileType.ICE && t !== TileType.STICKY) return;
@@ -331,6 +336,13 @@ export function drawTileCellToContext(this: GravityRenderer,
   ctx.save();
   this.traceChamfer(ctx, x, y, TILE_SIZE, TILE_SIZE, tl, tr, br, bl);
   ctx.clip();
+
+  if (isIce || terrainOf(theme.id)) {
+    if (isIce) drawIce(ctx, c, r, x, y, { n, e, s, w });
+    else drawTerrainSolid(ctx, tiles, c, r, x, y, theme.id, { n, e, s, w });
+    ctx.restore();
+    return;
+  }
 
   const isCore = n && e && s && w;
   const grad = ctx.createLinearGradient(x, y, x, y + TILE_SIZE);
@@ -619,7 +631,7 @@ export function drawContinuousWorldChunks(this: GravityRenderer,
 
 export function prewarmWorldRoom(this: GravityRenderer, roomId: string, level: LevelData, polished: boolean): void {
   const theme = ZONES[level.zone];
-  this.ensureZoneBackdrop(level.zone);
+  this.prewarmZoneBackdrop(level.zone);
   this.getOrBuildRoomTileCanvas(roomId, level.tiles, level.cols, level.rows, theme, polished, level.rotations);
 }
 

@@ -14,6 +14,8 @@ import { clamp } from './renderer/helpers';
 import { AudioFrameCollector } from './audio/audioFrame';
 import type { AudioFrame } from './audio/worldAmbience';
 import type { RenderableOnlinePeer } from './onlineClient';
+import { drawLandmarks } from './renderer/landmarks';
+import { SCENERY_ZONES } from './renderer/scenery';
 import { A, applyArtALights, artA, drawArtABackdrop, drawArtAChunks, drawArtAForeground } from './renderer/artA';
 import { attachMethods, type MethodsOf } from './mixin';
 import * as backdropMethods from './renderer/backdrop';
@@ -274,7 +276,7 @@ export class GravityRenderer {
       ctx.restore();
     }
 
-    if (sim.level.precision && this.backdropRecess > 0) {
+    if (sim.level.precision && this.backdropRecess > 0 && !SCENERY_ZONES.has(theme.id)) {
       ctx.save();
       ctx.fillStyle = `rgba(3, 5, 14, ${this.backdropRecess})`;
       ctx.fillRect(0, 0, viewW, viewH);
@@ -285,6 +287,8 @@ export class GravityRenderer {
     if (z !== 1) {
       ctx.scale(z, z);
     }
+
+    if (flags.parallax && !artA.enabled) drawLandmarks(ctx, sim, camX, camY, effViewW, effViewH);
 
     // Pass 2: Terrain (Chunked Multi-Biome Streaming for Continuous Open Worlds!)
     if (artA.enabled) {
