@@ -273,7 +273,7 @@ export function drawNeuralHackWorldFX(this: GravityRenderer, c: CanvasRenderingC
     const tagY = printed ? -68 : -49;
     // Clear body tag above player
     c.globalAlpha = 0.95;
-    const bTagText = danger ? '! DANGER !' : isMulti ? `P${pi + 1} BODY` : 'BODY';
+    const bTagText = danger ? '! DANGER !' : isMulti ? `P${pi + 1} CORPS` : 'CORPS';
     const bTagW = danger ? 72 : isMulti ? 62 : 52;
     c.fillStyle = danger ? 'rgba(48, 8, 22, 0.94)' : 'rgba(8, 16, 34, 0.9)';
     c.fillRect(-bTagW * 0.5, tagY, bTagW, 15);
@@ -557,8 +557,8 @@ export function drawNeuralHackScreenHUD(this: GravityRenderer,
       c.restore();
     }
     const label = danger
-      ? isMulti ? `P${idx + 1} ALERT!` : 'BODY ALERT!'
-      : isMulti ? `P${idx + 1} BODY` : 'NOVA BODY';
+      ? isMulti ? `P${idx + 1} ALERTE !` : 'CORPS EN DANGER'
+      : isMulti ? `P${idx + 1} CORPS` : 'CORPS DE NOVA';
     const w = danger ? 86 : 74;
     c.fillStyle = danger ? 'rgba(42, 7, 20, 0.92)' : 'rgba(8, 16, 34, 0.9)';
     c.fillRect(-w * 0.5, -12, w, 24);
