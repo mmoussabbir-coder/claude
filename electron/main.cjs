@@ -1,6 +1,6 @@
 // The desktop program around the game: one window, the built page served from the program's own files,
 // saves written next to the user's other game data. See src/game/platform.ts for the page's side.
-const { app, BrowserWindow, ipcMain, net, protocol, screen, shell, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, net, protocol, screen, session, shell, Menu } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -105,6 +105,9 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   void app.whenReady().then(() => {
+  // No dictionary download: the game connects to nothing.
+  session.defaultSession.setSpellCheckerLanguages([]);
+  session.defaultSession.setSpellCheckerEnabled(false);
     Menu.setApplicationMenu(null);
     protocol.handle('game', (request) => {
       const wanted = path.normalize(path.join(GAME_DIR, decodeURIComponent(new URL(request.url).pathname)));
