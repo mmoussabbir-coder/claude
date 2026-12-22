@@ -3,14 +3,17 @@
 // 11 (L’Observatoire) are ours, after the demo: see foundryRooms.ts, abyssRooms.ts, centralRooms.ts, archivesRooms.ts,
 // cryoLabWorld.ts, glassCathedralWorld.ts, observatoryWorld.ts.
 //
+// The free demo is this same world cut after chapter 4, with its own ending (see demoRooms and ../demo.ts).
+//
 // Layout: chapter 1 sits on a fixed corridor; every other chapter starts 12 columns after the end of the
 // one before, and the gap between two chapters is crossed by an airlock
 // (see portalSeams.ts).
 
 import type { WorldData, ZoneId } from '../types';
 import { getLang, type Lang } from '../i18n';
+import { DEMO_CHAPTERS, IS_DEMO } from '../demo';
 import { applyRoomEdits, applyTextEdits, codeBaseOf } from '../roomEdits';
-import { attachStory, buildStoryCutscene, chainRooms, compileAsciiRoom, type AsciiRoom } from './asciiRooms';
+import { attachStory, buildStoryCutscene, chainRooms, compileAsciiRoom, type AsciiRoom, type StoryDef } from './asciiRooms';
 import { CH1_ROOMS, CH2_ROOMS, CH3_ROOMS, CH4_ROOMS, CHAPTER_LABELS, ROOM_LABELS_EN, SPEAKER_NAMES, STORY } from './protocolRooms';
 import { CH5_ROOMS } from './foundryRooms';
 import { CH6_ROOMS } from './abyssRooms';
@@ -20,7 +23,8 @@ import { CH9_ROOMS } from './cryoLabWorld';
 import { CH10_ROOMS } from './glassCathedralWorld';
 import { CH11_ROOMS } from './observatoryWorld';
 
-export const PROTOCOL_WORLD_ID = 'world_protocol_c1';
+/** The demo has its own id, so its save never mixes with a save of the full game. */
+export const PROTOCOL_WORLD_ID = IS_DEMO ? 'world_protocol_demo' : 'world_protocol_c1';
 
 /** Columns left empty between two chapters (bridged by an airlock). */
 const CHAPTER_GAP = 12;
@@ -74,6 +78,48 @@ function layoutRooms(): Array<{ room: AsciiRoom; zone: ZoneId }> {
   ];
 }
 
+/** Last room of the demo: its way out to chapter 5 is walled up, and the exit stands in front of it. */
+const DEMO_LAST_ROOM = 'pw_f7_examen';
+
+/** Played on the way to the demo's exit, once the last room is behind you. */
+const DEMO_FINALE: StoryDef = {
+  id: 'st_demo_finale',
+  title: ['Fin de la démo', 'End of the demo'],
+  roomId: DEMO_LAST_ROOM,
+  col: 40,
+  row: 7,
+  beats: [
+    { fx: 'shockwave', color: '#8affc8' },
+    { say: 'system', text: ['CHAMP D’APESANTEUR : COUPÉ. ACCÈS À LA FONDERIE : OUVERT.', 'ZERO-G FIELD: CUT. FOUNDRY ACCESS: OPEN.'] },
+    { say: 'ai', text: ['Merci, Nova. Descends. C’est en bas que je répare les unités.', 'Thank you, Nova. Come down. That is where I repair the units.'] },
+    { say: 'nova', text: ['Et tu en as réparé combien ?', 'How many have you repaired?'] },
+    { say: 'ai', text: ['…', '…'] },
+    { card: ['FIN DE LA DÉMO', 'END OF THE DEMO'], title: ['À SUIVRE', 'TO BE CONTINUED'], sub: ['La Fonderie t’attend.', 'The Foundry is waiting.'], zone: 4 },
+  ],
+};
+
+/** The rooms of the demo: the first chapters as they are, the last room closed on the right. */
+function demoRooms(all: ReturnType<typeof layoutRooms>): ReturnType<typeof layoutRooms> {
+  const chapters = [CH1_ROOMS, CH2_ROOMS, CH3_ROOMS, CH4_ROOMS].slice(0, DEMO_CHAPTERS);
+  const count = chapters.reduce((n, rooms) => n + rooms.length, 0);
+  return all.slice(0, count).map((placed) => {
+    if (placed.room.id !== DEMO_LAST_ROOM) return placed;
+    const exitRow = 7;
+    const map = placed.room.map.map((line, row) => {
+      const closed = `${line.slice(0, -1)}#`;
+      return row === exitRow ? `${closed.slice(0, 42)}E${closed.slice(43)}` : closed;
+    });
+    return { ...placed, room: { ...placed.room, map } };
+  });
+}
+
+/** The story scenes whose room is in the world (the demo only has the first chapters). */
+function storyOf(world: WorldData, demo: boolean): StoryDef[] {
+  if (!demo) return STORY;
+  const ids = new Set(world.rooms.map((r) => r.level.id));
+  return [...STORY.filter((s) => ids.has(s.roomId)), DEMO_FINALE];
+}
+
 /** French title (after the "—") and hint of every campaign room, from the room definitions. */
 const FR_LABELS = new Map<string, { title: string; hint: string }>(
   [...CH1_ROOMS, ...CH2_ROOMS, ...CH3_ROOMS, ...CH4_ROOMS, ...CH5_ROOMS, ...CH6_ROOMS, ...CH7_ROOMS, ...CH8_ROOMS, ...CH9_ROOMS, ...CH10_ROOMS, ...CH11_ROOMS].map((r) => [
@@ -105,15 +151,16 @@ export function applyProtocolLabels(world: WorldData, lang: Lang = getLang()): W
 /** After a language change (setLang already called): renames the rooms and rebuilds the story cutscenes in place. */
 export function relabelProtocolWorld(world: WorldData): WorldData {
   applyProtocolLabels(world, getLang());
-  world.cutscenes = STORY.map((story) => buildStoryCutscene(story, SPEAKER_NAMES));
+  world.cutscenes = storyOf(world, IS_DEMO).map((story) => buildStoryCutscene(story, SPEAKER_NAMES));
   // Your rewritten names / hints and cutscenes stay yours in every language.
   return applyTextEdits(world);
 }
 
-export function createProtocolWorld(): WorldData {
+export function createProtocolWorld(demo = IS_DEMO): WorldData {
+  const placed = demo ? demoRooms(layoutRooms()) : layoutRooms();
   const world: WorldData = {
     id: PROTOCOL_WORLD_ID,
-    name: 'Gravity Protocol — le jeu',
+    name: demo ? 'Gravity Protocol — la démo' : 'Gravity Protocol — le jeu',
     startRoomId: 'pw_c1_eveil',
     startAbilities: {
       gravityFlip: false,
@@ -124,11 +171,11 @@ export function createProtocolWorld(): WorldData {
       magnet: false,
       hacking: false,
     },
-    rooms: layoutRooms().map(({ room, zone }) => compileAsciiRoom(room, zone)),
+    rooms: placed.map(({ room, zone }) => compileAsciiRoom(room, zone)),
     cutscenes: [],
     isBuiltIn: true,
   };
-  return applyProtocolLabels(attachStory(world, STORY, SPEAKER_NAMES));
+  return applyProtocolLabels(attachStory(world, storyOf(world, demo), SPEAKER_NAMES));
 }
 
 /** The campaign as the player gets it: the game's rooms with your own room edits laid over them. */

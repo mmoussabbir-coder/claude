@@ -69,7 +69,8 @@ interface GameHUDProps {
   onResume: () => void;
   onReturnTitle: () => void;
   onReturnEditor: () => void;
-  onEditSector: () => void;
+  /** Absent in the demo, which has no editor. */
+  onEditSector?: () => void;
   onNextLevel: () => void;
   onTogglePipeline: (key: keyof RenderPipelineFlags) => void;
   onOpenOptions?: () => void;
@@ -1387,7 +1388,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 ) : (
                   <span />
                 )}
-                {!isPlaytest && (
+                {!isPlaytest && onEditSector && (
                   <button
                     type="button"
                     onClick={onEditSector}

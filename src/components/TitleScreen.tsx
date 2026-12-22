@@ -6,6 +6,7 @@ import { t, useLang } from '../game/i18n';
 import { PROTOCOL_WORLD_ID } from '../game/worlds/protocolWorld';
 import { LanguageSwitch } from './ChapterScreens';
 import { isElectronEnv, quitDesktopApp } from '../game/platform';
+import { DEMO_CHAPTERS, IS_DEMO } from '../game/demo';
 
 interface TitleScreenProps {
   activeLevelName: string;
@@ -23,7 +24,8 @@ interface TitleScreenProps {
   onSelectChapter: (chapter: 'world' | 'ch1' | 'ch2' | 'ch3' | 'ch4' | 'ch5') => void;
   onStartWorld: () => void;
   onNewWorld: () => void;
-  onOpenWorldStudio: () => void;
+  /** Absent in the demo. */
+  onOpenWorldStudio?: () => void;
   onOpenSectors: () => void;
   onOpenOptions: () => void;
   onOpenCouchPlay?: () => void;
@@ -97,7 +99,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         ) : (
           <>
             <span />
-            <span className="opacity-70">{t('title.prototype')}</span>
+            <span className="opacity-70">{IS_DEMO ? t('demo.edition', { n: DEMO_CHAPTERS }) : t('title.prototype')}</span>
           </>
         )}
       </div>
@@ -157,11 +159,17 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           <rect x="98" y="100" width="56" height="3.5" fill="#8affc8" />
         </svg>
 
+        {IS_DEMO && (
+          <span className="inline-block mb-3 px-2.5 py-1 rounded bg-[#8affc8] text-[#07131e] font-display text-xs font-bold uppercase tracking-[0.2em] animate-gp-title-reveal">
+            {t('demo.badge')}
+          </span>
+        )}
+
         <p
           className="text-sm text-[#9bb0dc] mb-7 max-w-sm leading-relaxed animate-gp-title-reveal"
           style={{ animationDelay: '60ms' }}
         >
-          {t('title.tagline')}
+          {t(IS_DEMO ? 'demo.tagline' : 'title.tagline')}
         </p>
 
         {/* Chapter switcher (developer mode only) */}
@@ -314,12 +322,14 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             </div>
           )}
 
-          <div className="flex items-center gap-5">
-            <button type="button" onClick={onOpenWorldStudio} className={navBtnClass}>
-              <span className={navIndicator} />
-              <Compass className="w-4 h-4 text-[#9cb0e6]/80 group-hover:text-[#38f9d7] transition-colors" />
-              {t(devMode ? 'title.worldStudio' : 'title.createWorld')}
-            </button>
+          <div className="flex items-center gap-5 empty:hidden">
+            {onOpenWorldStudio && (
+              <button type="button" onClick={onOpenWorldStudio} className={navBtnClass}>
+                <span className={navIndicator} />
+                <Compass className="w-4 h-4 text-[#9cb0e6]/80 group-hover:text-[#38f9d7] transition-colors" />
+                {t(devMode ? 'title.worldStudio' : 'title.createWorld')}
+              </button>
+            )}
 
             {onOpenShareCodes && (
               <button type="button" onClick={onOpenShareCodes} className={navBtnClass}>

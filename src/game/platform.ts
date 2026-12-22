@@ -155,6 +155,13 @@ export function loadDisplaySettings(): DisplaySettings {
   return { ...DEFAULT_DISPLAY_SETTINGS };
 }
 
+/** Desktop program: the window decides (it starts in full screen, F11 changes it), and the options show it. */
+export async function hydrateDisplaySettings(): Promise<void> {
+  const bridge = getBridge();
+  if (!bridge?.getDisplay || typeof localStorage === 'undefined') return;
+  localStorage.setItem(DISPLAY_SETTINGS_KEY, JSON.stringify(await bridge.getDisplay()));
+}
+
 export async function saveDisplaySettings(next: DisplaySettings): Promise<DisplaySettings> {
   try {
     if (typeof localStorage !== 'undefined') {

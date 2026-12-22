@@ -96,9 +96,11 @@ interface ChapterSelectProps {
   onClose: () => void;
   /** Present when there are room stats to export. */
   onExport?: () => void;
+  /** Demo: how many chapters only the full game has. */
+  moreChapters?: number;
 }
 
-export const ChapterSelect: React.FC<ChapterSelectProps> = ({ chapters, currentIndex, runTotals, onPick, onClose, onExport }) => {
+export const ChapterSelect: React.FC<ChapterSelectProps> = ({ chapters, currentIndex, runTotals, onPick, onClose, onExport, moreChapters }) => {
   useLang();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -205,6 +207,13 @@ export const ChapterSelect: React.FC<ChapterSelectProps> = ({ chapters, currentI
             );
           })}
         </div>
+
+        {moreChapters ? (
+          <p className="mx-5 mb-5 -mt-1 px-4 py-3 rounded-lg border border-dashed border-[#323e73] text-center text-xs font-display font-semibold uppercase tracking-[0.18em] text-[#95a8d4]">
+            <Lock className="inline w-3.5 h-3.5 mr-2 -mt-0.5" />
+            {t('demo.moreChapters', { n: moreChapters })}
+          </p>
+        ) : null}
 
         {onExport && (
           <div className="flex items-center justify-between gap-3 px-6 py-3 border-t border-[#25305c]">

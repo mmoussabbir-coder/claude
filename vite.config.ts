@@ -4,12 +4,30 @@ import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 
-export default defineConfig(() => {
+export default defineConfig(({mode}) => {
+  // `--mode demo`: the free demo (chapters 1 to 4), see src/game/demo.ts.
+  const demo = mode === 'demo';
   return {
-    base: process.env.ELECTRON_BUILD === '1' ? './' : '/',
+    base: demo || process.env.ELECTRON_BUILD === '1' ? './' : '/',
+    define: {__GP_DEMO__: JSON.stringify(demo)},
     plugins: [
       react(),
       tailwindcss(),
+      demo && {
+        name: 'demo-build',
+        // The demo has no level editor and no shared levels: leaving them out also leaves out the online
+        // account service, so the demo never connects to anything.
+        load: (id: string): string | null => {
+          const screen = /\/src\/components\/(LevelEditor|ShareLevelModal|OnlineLobbyModal)\.tsx$/.exec(id)?.[1];
+          return screen ? `export const ${screen} = () => null;` : null;
+        },
+        transformIndexHtml: (html: string): string =>
+          html
+            .replace(/<title>.*?<\/title>/, '<title>Gravity Protocol — Démo</title>')
+            .replace(/^.*<meta (?:name="description"|property="og:|name="twitter:).*\n/gm, ''),
+        // Pictures no longer used by the game: they would double the size of the demo.
+        closeBundle: () => fs.rmSync(path.resolve(__dirname, 'build/demo/assets/aistudio'), {recursive: true, force: true}),
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.

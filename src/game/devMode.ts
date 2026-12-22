@@ -1,6 +1,8 @@
 // Developer mode: unlocks the legacy chapters, the full World Studio and extra debug controls.
 // Turned on with ?dev=1 and off with ?dev=0; the choice is remembered in localStorage.
 
+import { IS_DEMO } from './demo';
+
 const STORAGE_KEY = 'gravity_protocol_dev_mode_v1';
 
 function readStored(): boolean {
@@ -21,7 +23,7 @@ function store(on: boolean): void {
 }
 
 export function isDevMode(): boolean {
-  if (typeof window === 'undefined') return false;
+  if (IS_DEMO || typeof window === 'undefined') return false;
   const param = new URLSearchParams(window.location.search).get('dev');
   if (param === '1' || param === '0') {
     store(param === '1');

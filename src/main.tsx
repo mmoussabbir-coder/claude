@@ -1,9 +1,10 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
+import './fonts.css';
 import './index.css';
 import { getLang } from './game/i18n';
-import { hydratePlatformSaves, isElectronEnv } from './game/platform';
+import { hydrateDisplaySettings, hydratePlatformSaves, isElectronEnv } from './game/platform';
 
 function clearLocalGameSaves(): void {
   try {
@@ -74,6 +75,7 @@ async function boot() {
   if (isElectronEnv()) {
     try {
       await hydratePlatformSaves();
+      await hydrateDisplaySettings();
     } catch {
       // Keep booting even if platform save hydration fails
     }

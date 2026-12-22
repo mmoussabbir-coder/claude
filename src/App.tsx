@@ -115,6 +115,8 @@ import {
 } from './game/chapterStats';
 import { ChapterClearedPill, ChapterSelect } from './components/ChapterScreens';
 import { EndingCreditsModal } from './components/EndingCreditsModal';
+import { DemoEndModal } from './components/DemoEndModal';
+import { FULL_GAME_CHAPTERS, IS_DEMO } from './game/demo';
 import { OptionsModal } from './components/OptionsModal';
 import { FirstLaunchModal } from './components/FirstLaunchModal';
 import {
@@ -1052,8 +1054,12 @@ export default function App() {
                   saveMetroidvaniaSave(nextEndSave);
                   if (activeWorldRef.current.id === PROTOCOL_WORLD_ID && ch.index === allCh.length) {
                     isCampaignEnding = true;
-                    unlockAchievement('ACH_CH6_CLEAR');
-                    unlockAchievement('ACH_FINALE_CLEAR');
+                    if (IS_DEMO) {
+                      unlockAchievement('ACH_CH4_CLEAR');
+                    } else {
+                      unlockAchievement('ACH_CH6_CLEAR');
+                      unlockAchievement('ACH_FINALE_CLEAR');
+                    }
                   }
                 }
               }
@@ -2322,12 +2328,12 @@ export default function App() {
             onSelectChapter={handleSelectChapter}
             onStartWorld={handleStartOrContinueWorld}
             onNewWorld={handleStartNewWorld}
-            onOpenWorldStudio={handleOpenWorldStudio}
+            onOpenWorldStudio={IS_DEMO ? undefined : handleOpenWorldStudio}
             onOpenSectors={() => setSectorModalOpen(true)}
             onOpenOptions={() => setOptionsOpen(true)}
             onOpenCouchPlay={() => setMpLobbyOpen(true)}
-            onOpenOnlinePlay={() => setOnlineLobbyOpen(true)}
-            onOpenShareCodes={() => setShareModalOpen(true)}
+            onOpenOnlinePlay={IS_DEMO ? undefined : () => setOnlineLobbyOpen(true)}
+            onOpenShareCodes={IS_DEMO ? undefined : () => setShareModalOpen(true)}
             onOpenChapters={() => setChapterSelectOpen(true)}
             onOpenSaveSlots={() => setSaveSlotsMode('list')}
           />
@@ -2425,6 +2431,7 @@ export default function App() {
             onPick={handlePickChapter}
             onClose={() => setChapterSelectOpen(false)}
             onExport={save?.roomStats ? handleExportChapterStats : undefined}
+            moreChapters={IS_DEMO ? FULL_GAME_CHAPTERS.length : undefined}
           />
         );
       })()}
@@ -2524,7 +2531,7 @@ export default function App() {
             onOpenOptions={() => setOptionsOpen(true)}
             onReturnTitle={handleReturnTitle}
             onReturnEditor={handleReturnEditor}
-            onEditSector={() => {
+            onEditSector={IS_DEMO ? undefined : () => {
               flushCampaignSave();
               if (playKind === 'world' || playKind === 'world_playtest') {
                 const curId = simRef.current?.currentRegionId;
@@ -2570,6 +2577,23 @@ export default function App() {
         const totalShards = chapterList.reduce((acc, c) => acc + c.shards, 0);
         const totalShardsMax = shardTotal(activeWorld, null);
         const finalIndex = chapterList.length;
+        if (IS_DEMO) {
+          return (
+            <DemoEndModal
+              totalTime={save?.elapsedTime ?? hud.elapsedTime}
+              totalDeaths={save?.deaths ?? hud.deaths}
+              totalShards={totalShards}
+              totalShardsMax={totalShardsMax}
+              lastChapter={finalIndex}
+              onReplayChapter={() => {
+                setCampaignEndingOpen(false);
+                handlePickChapter(finalIndex);
+              }}
+              onExport={save?.roomStats ? handleExportChapterStats : undefined}
+              onReturnTitle={handleReturnTitle}
+            />
+          );
+        }
         return (
           <EndingCreditsModal
             totalTime={save?.elapsedTime ?? hud.elapsedTime}
@@ -2587,10 +2611,7 @@ export default function App() {
               setMode('title');
               setChapterSelectOpen(true);
             }}
-            onReturnTitle={() => {
-              setCampaignEndingOpen(false);
-              setMode('title');
-            }}
+            onReturnTitle={handleReturnTitle}
           />
         );
       })()}

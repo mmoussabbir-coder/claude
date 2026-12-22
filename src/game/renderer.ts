@@ -346,6 +346,7 @@ export class GravityRenderer {
       ctx.save();
       if (z !== 1) ctx.scale(z, z);
       ctx.translate(-camX, -camY);
+      if (!artA.enabled) this.drawReadabilityPass(ctx, sim, theme, camX, camY, effViewW, effViewH);
       this.drawZeroGFieldsUnlit(ctx, sim, camX, camY, effViewW, effViewH);
       ctx.restore();
     }

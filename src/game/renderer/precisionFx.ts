@@ -3,7 +3,7 @@
 // Methods of GravityRenderer, attached to its prototype in ../renderer.ts.
 
 import type { GameSimulation } from '../simulation';
-import { StoryProp, TILE_SIZE, TileType, ZONES } from '../types';
+import { StoryProp, TILE_SIZE, TileType, ZONES, type Rotation, type ZoneTheme } from '../types';
 import type { GravityRenderer } from '../renderer';
 import { clamp } from './helpers';
 import { t as tr } from '../i18n';
@@ -298,6 +298,60 @@ export function drawReadPrompt(this: GravityRenderer, c: CanvasRenderingContext2
 }
 
 /* -------------------------------------------- zero-G and wind (unlit) */
+
+/**
+ * What can hold you and what can kill you, drawn over the lightmap so a dark room never hides it: the outline
+ * of the solid blocks, the spikes and the unstable stones. Precision worlds only.
+ */
+export function drawReadabilityPass(
+  this: GravityRenderer,
+  c: CanvasRenderingContext2D,
+  sim: GameSimulation,
+  theme: ZoneTheme,
+  camX: number,
+  camY: number,
+  viewW: number,
+  viewH: number
+): void {
+  if (!sim.level.precision) return;
+  const tiles = sim.tiles;
+  const rows = tiles.length;
+  const cols = tiles[0]?.length ?? 0;
+  const c0 = Math.max(0, Math.floor(camX / TILE_SIZE));
+  const c1 = Math.min(cols - 1, Math.floor((camX + viewW) / TILE_SIZE));
+  const r0 = Math.max(0, Math.floor(camY / TILE_SIZE));
+  const r1 = Math.min(rows - 1, Math.floor((camY + viewH) / TILE_SIZE));
+  const isBlock = (v: number | undefined) => v === undefined || v === TileType.SOLID || v === TileType.ICE || v === TileType.STICKY;
+  c.save();
+  for (let r = r0; r <= r1; r++) {
+    for (let col = c0; col <= c1; col++) {
+      const tile = tiles[r][col];
+      const x = col * TILE_SIZE;
+      const y = r * TILE_SIZE;
+      if (tile === TileType.SPIKE) {
+        c.globalAlpha = 0.6;
+        this.drawSpikeTile(c, x, y, ((sim.rotations[r]?.[col] ?? 0) & 3) as Rotation, theme, sim.worldTime);
+      } else if (tile === TileType.FALL) {
+        // Only while it stands still: a shaking or falling stone moves, and is drawn with its own light.
+        const stone = sim.crumbles.find((b) => b.col === col && b.row === r);
+        const idle = (!stone || stone.state === 'solid') && !sim.crumbleRespawnMap.has(r * cols + col);
+        if (!idle) continue;
+        c.globalAlpha = 0.8;
+        this.drawFallTile(c, x, y, 1, false, false, sim.worldTime, col);
+      } else if (tile === TileType.SOLID || tile === TileType.ICE || tile === TileType.STICKY) {
+        c.fillStyle = tile === TileType.ICE ? '#9df5ff' : tile === TileType.STICKY ? '#a8ff60' : theme.wallLip;
+        // The ground you stand on (or the ceiling, once gravity is flipped) is brighter than the sides.
+        c.globalAlpha = 0.62;
+        if (!isBlock(tiles[r - 1]?.[col])) c.fillRect(x, y, TILE_SIZE, 3);
+        if (!isBlock(tiles[r + 1]?.[col])) c.fillRect(x, y + TILE_SIZE - 3, TILE_SIZE, 3);
+        c.globalAlpha = 0.34;
+        if (!isBlock(tiles[r][col - 1])) c.fillRect(x, y, 2, TILE_SIZE);
+        if (!isBlock(tiles[r][col + 1])) c.fillRect(x + TILE_SIZE - 2, y, 2, TILE_SIZE);
+      }
+    }
+  }
+  c.restore();
+}
 
 /** Zero-G fields and wind streams drawn above the lightmap so they stay readable in dark rooms. */
 export function drawZeroGFieldsUnlit(

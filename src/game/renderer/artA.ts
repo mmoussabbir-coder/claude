@@ -55,7 +55,7 @@ function getPainting(roomId: string): HTMLImageElement | null {
     paintings.set(roomId, null);
     const img = new Image();
     img.onload = () => paintings.set(roomId, img);
-    img.src = `/art/a/rooms/${roomId}.jpg`;
+    img.src = `./art/a/rooms/${roomId}.jpg`;
   }
   return paintings.get(roomId) ?? null;
 }
@@ -478,7 +478,7 @@ function puppetReady(): boolean {
       img.onload = () => {
         puppetImgs[k] = img;
       };
-      img.src = `/art/nova/${k}.png`;
+      img.src = `./art/nova/${k}.png`;
     }
   }
   return !!(puppetImgs.head && puppetImgs.body && puppetImgs.boot && puppetImgs.arm);
