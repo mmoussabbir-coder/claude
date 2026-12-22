@@ -2,6 +2,7 @@ import { cloneLevel, ensureRotationsGrid, nextEntityId } from './levelSchema';
 import { LevelData, PaletteItem, PlacedEntity, Rotation, TileType, WireType } from './types';
 import { isElectricTube } from './wiring';
 import { isPortalTile, withRotation } from './portals';
+import { orientationsOf, turned, type Turnable } from './orientation';
 
 export interface EditorHistory {
   past: LevelData[];
@@ -10,23 +11,37 @@ export interface EditorHistory {
   maxDepth: number;
 }
 
+/** Where every room of the world stood, for a step of the history that changed the size of this one. */
+export type RoomPlaces = ReadonlyMap<string, { worldCol: number; worldRow: number }>;
+const places = new WeakMap<LevelData, RoomPlaces>();
+/** Remembers the places that go with a state of the room: undoing back to it puts the other rooms back too. */
+export const keepPlaces = (level: LevelData, at: RoomPlaces): void => void places.set(level, at);
+export const placesOf = (level: LevelData): RoomPlaces | undefined => places.get(level);
+
+const copyOf = (level: LevelData): LevelData => {
+  const copy = cloneLevel(level);
+  const at = places.get(level);
+  if (at) places.set(copy, at);
+  return copy;
+};
+
 export function createHistory(initial: LevelData, maxDepth = 60): EditorHistory {
   return {
     past: [],
-    present: cloneLevel(initial),
+    present: copyOf(initial),
     future: [],
     maxDepth,
   };
 }
 
 export function pushHistory(history: EditorHistory, nextLevel: LevelData): EditorHistory {
-  const nextPast = [...history.past, cloneLevel(history.present)];
+  const nextPast = [...history.past, copyOf(history.present)];
   if (nextPast.length > history.maxDepth) {
     nextPast.shift();
   }
   return {
     past: nextPast,
-    present: cloneLevel(nextLevel),
+    present: copyOf(nextLevel),
     future: [],
     maxDepth: history.maxDepth,
   };
@@ -37,8 +52,8 @@ export function undoHistory(history: EditorHistory): EditorHistory {
   const previous = history.past[history.past.length - 1];
   return {
     past: history.past.slice(0, -1),
-    present: cloneLevel(previous),
-    future: [cloneLevel(history.present), ...history.future],
+    present: copyOf(previous),
+    future: [copyOf(history.present), ...history.future],
     maxDepth: history.maxDepth,
   };
 }
@@ -47,8 +62,8 @@ export function redoHistory(history: EditorHistory): EditorHistory {
   if (history.future.length === 0) return history;
   const next = history.future[0];
   return {
-    past: [...history.past, cloneLevel(history.present)],
-    present: cloneLevel(next),
+    past: [...history.past, copyOf(history.present)],
+    present: copyOf(next),
     future: history.future.slice(1),
     maxDepth: history.maxDepth,
   };
@@ -103,7 +118,7 @@ export function applyBrushAt(
 }
 
 /**
- * Same as applyBrushAt, on the level itself. otation is the cell's rotation value: 0–3, or for a
+ * Same as applyBrushAt, on the level itself. `rotation` is the cell's rotation value: 0–3, or for a
  * portal its packed settings (channel, exit only, world: see portals.ts).
  */
 export function applyBrushInPlace(
@@ -211,55 +226,40 @@ export function rotateCellAt(
   if (isLockedEdgeCell(level, col, row, allowBorderEdit)) return { level, rotated: false, label: '' };
 
   const next = cloneLevel(level);
-  if (!next.rotations) next.rotations = ensureRotationsGrid(next);
+  const rotations = (next.rotations = ensureRotationsGrid(next));
+  const done = (thing: Turnable, rot: Rotation) => {
+    next.updatedAt = Date.now();
+    return { level: next, rotated: true, label: orientationsOf(thing)?.find((o) => o.value === rot)?.label ?? '' };
+  };
 
-  // 1. Rotate entity on cell if rotatable
+  // The object of the cell first, then a tube, then the block itself.
   const ent = next.entities.find((e) => e.col === col && e.row === row);
-  if (
-    ent &&
-    (ent.kind === 'turret' ||
-      ent.kind === 'shield' ||
-      ent.kind === 'sentinel' ||
-      ent.kind === 'shooter' ||
-      ent.kind === 'plate' ||
-      ent.kind === 'glaive' ||
-      ent.kind === 'dredge' ||
-      ent.kind === 'plat_arc' ||
-      ent.kind === 'zip_track' ||
-      ent.kind === 'room_door')
-  ) {
-    const nextRot = ((((ent.rotation ?? 0) + 1) % 4) as Rotation);
-    ent.rotation = nextRot;
-    next.updatedAt = Date.now();
-    return { level: next, rotated: true, label: `${ent.kind} → ${nextRot * 90}°` };
+  if (ent) {
+    const thing: Turnable = { layer: 'entity', entityKind: ent.kind };
+    if (orientationsOf(thing)) {
+      ent.rotation = turned(thing, ent.rotation ?? 0);
+      return done(thing, ent.rotation);
+    }
   }
-
-  // 2. Rotate Electric Conduit Tube on cell
-  const w = next.wires[row][col];
-  if (isElectricTube(w)) {
-    const nextRot = ((((next.rotations[row][col] ?? 0) & 3) + 1) % 4) as Rotation;
-    next.rotations[row][col] = nextRot;
-    next.updatedAt = Date.now();
-    return { level: next, rotated: true, label: `Electric Tube → ${nextRot * 90}°` };
+  const wireType = next.wires[row][col] as WireType;
+  if (isElectricTube(wireType)) {
+    const thing: Turnable = { layer: 'wire', wireType };
+    const rot = turned(thing, rotations[row][col]);
+    rotations[row][col] = rot;
+    return done(thing, rot);
   }
-
-  // 3. Rotate tile on cell (or flip conveyor direction)
   const t = next.tiles[row][col] as TileType;
   if (t === TileType.CONVEY_L || t === TileType.CONVEY_R) {
     next.tiles[row][col] = t === TileType.CONVEY_L ? TileType.CONVEY_R : TileType.CONVEY_L;
     next.updatedAt = Date.now();
-    return {
-      level: next,
-      rotated: true,
-      label: next.tiles[row][col] === TileType.CONVEY_R ? 'Conveyor → Right' : 'Conveyor → Left',
-    };
+    return { level: next, rotated: true, label: t === TileType.CONVEY_L ? '→' : '←' };
   }
-  if (isRotatableTile(t)) {
-    const nextRot = ((((next.rotations[row][col] ?? 0) & 3) + 1) % 4) as Rotation;
-    // withRotation keeps a portal's channel and settings (upper bits).
-    next.rotations[row][col] = withRotation(next.rotations[row][col], nextRot);
-    next.updatedAt = Date.now();
-    return { level: next, rotated: true, label: `Tile → ${nextRot * 90}°` };
+  const thing: Turnable = { layer: 'tile', tileType: t };
+  if (orientationsOf(thing)) {
+    const rot = turned(thing, rotations[row][col]);
+    // withRotation keeps what is stored above the rotation (a portal's channel, a reach).
+    rotations[row][col] = withRotation(rotations[row][col], rot);
+    return done(thing, rot);
   }
 
   return { level, rotated: false, label: '' };

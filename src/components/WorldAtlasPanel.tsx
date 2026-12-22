@@ -2,7 +2,7 @@
 // scenes, undo); how each part looks is in ./atlas.
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, PanelLeftOpen } from 'lucide-react';
+import { AlertTriangle, PanelLeftOpen } from 'lucide-react';
 import { cloneLevel, nextEntityId } from '../game/levelSchema';
 import type { DraftSummary, StudioWorldChoice } from '../game/studioWorlds';
 import { styleOfRoom, withStyle } from '../game/style';
@@ -58,30 +58,6 @@ interface WorldAtlasPanelProps {
   /** Game world: puts the selected room back as the game made it. */
   onRestoreRoom?: () => void;
 }
-
-/** Says whether the world is saved; everything is saved by itself, this only reassures. (Room editor.) */
-export const AutosaveChip: React.FC<{ state: AutosaveState; isGameWorld: boolean }> = ({ state, isGameWorld }) => {
-  const error = state === 'error';
-  const label = error ? 'Non enregistré — stockage plein' : state === 'pending' ? 'Enregistrement…' : 'Enregistré';
-  return (
-    <span
-      role="status"
-      title={
-        error
-          ? 'Le navigateur refuse d’enregistrer (stockage plein). Exporte le monde en JSON pour ne rien perdre.'
-          : isGameWorld
-            ? 'Tes modifications du jeu sont enregistrées automatiquement dans ce navigateur, et restent après fermeture.'
-            : 'Ce brouillon est enregistré automatiquement dans ta bibliothèque.'
-      }
-      className={`inline-flex items-center gap-1 h-7 px-2 rounded text-[10.5px] font-mono-tabular whitespace-nowrap shrink-0 border ${
-        error ? 'bg-[#2a1222] border-[#ff4b6e]/70 text-[#ff8ab0]' : 'bg-[#0d2120] border-[#38f9d7]/40 text-[#8affc8]'
-      }`}
-    >
-      {error ? <AlertTriangle className="w-3.5 h-3.5" /> : <CheckCircle2 className={`w-3.5 h-3.5 ${state === 'pending' ? 'opacity-50' : ''}`} />}
-      {label}
-    </span>
-  );
-};
 
 // Kept while the page lives, so that coming back from a room finds the Atlas as it was left.
 let lastView: MapView = { names: true, passages: true, plan: false, route: false };

@@ -12,6 +12,7 @@ import {
 } from './types';
 import { clamp } from './renderer/helpers';
 import { AudioFrameCollector } from './audio/audioFrame';
+import type { EditorHands } from './renderer/studio/selection';
 import type { AudioFrame } from './audio/worldAmbience';
 import type { RenderableOnlinePeer } from './onlineClient';
 import { drawLandmarks } from './renderer/landmarks';
@@ -68,7 +69,8 @@ export interface EditorRenderOverlay {
   brushRotation: Rotation;
   activeTool: EditorTool;
   rectDrag: { c0: number; r0: number; c1: number; r1: number } | null;
-  selectedCell?: { col: number; row: number } | null;
+  /** The chosen cells and the room's handles. */
+  hands?: EditorHands;
   allowBorderEdit?: boolean;
   worldCol?: number;
   worldRow?: number;

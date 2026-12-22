@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { askBlockPicture, suitOf } from '../game/renderer/studio/icons';
 import type { LevelData, PaletteItem } from '../game/types';
+import { PaletteIcon } from './editor/PaletteIcon';
 
-const PX = 72;
+const PX = 96;
 
-/** The block as it looks in the room being edited. `fallback` is shown in the first look, and for things the play hides. */
-export const BlockIcon: React.FC<{ item: PaletteItem; level: LevelData; fallback: React.ReactNode }> = ({ item, level, fallback }) => {
+/** The block as it looks in the room being edited. The first look, and things the play hides, keep a drawn sign. */
+export const BlockIcon: React.FC<{ item: PaletteItem; level: LevelData; size?: number }> = ({ item, level, size = 36 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const suit = suitOf(level);
   const levelRef = useRef(level);
@@ -26,9 +27,9 @@ export const BlockIcon: React.FC<{ item: PaletteItem; level: LevelData; fallback
   }, [suit, item]);
   const ready = suit !== 'neon' && shown !== '';
   return (
-    <span className="shrink-0 inline-flex">
-      <canvas ref={canvasRef} width={PX} height={PX} aria-hidden="true" className={ready ? 'w-9 h-9 rounded-md border border-black/40' : 'hidden'} />
-      {!ready && (suit === 'neon' ? fallback : <span className="w-9 h-9 flex items-center justify-center">{fallback}</span>)}
+    <span className="shrink-0 inline-grid" style={{ width: size, height: size }} aria-hidden="true">
+      <canvas ref={canvasRef} width={PX} height={PX} className={ready ? 'w-full h-full rounded-md' : 'hidden'} />
+      {!ready && <PaletteIcon item={item} />}
     </span>
   );
 };

@@ -10,6 +10,7 @@ import { blockPicture } from './studio/icons';
 import type { StudioView, ToolInks } from './studio/look';
 import { drawGrid, drawHidden, penFor, SLOT_COLORS, type Pen } from './studio/marks';
 import { drawNeighbors } from './studio/neighbors';
+import { drawHands } from './studio/selection';
 import type { GravityRenderer, EditorRenderOverlay } from '../renderer';
 
 /* =========================================================================
@@ -259,19 +260,6 @@ export function renderEditor(this: GravityRenderer,
     }
   }
 
-  // Active Selected / Inspected Cell highlight in Editor
-  if (overlay.selectedCell && overlay.selectedCell.col >= 0 && overlay.selectedCell.row >= 0) {
-    const sx = overlay.selectedCell.col * TILE_SIZE;
-    const sy = overlay.selectedCell.row * TILE_SIZE;
-    ctx.save();
-    ctx.strokeStyle = '#38f9d7';
-    ctx.fillStyle = pen.tint('rgba(56, 249, 215, 0.14)');
-    ctx.lineWidth = 2.8 / zoom;
-    ctx.fillRect(sx, sy, TILE_SIZE, TILE_SIZE);
-    pen.rect(sx + 1, sy + 1, TILE_SIZE - 2, TILE_SIZE - 2);
-    ctx.restore();
-  }
-
   // Hover tile cursor + Live Rotated Ghost Preview
   if (hoverCol >= 0 && hoverCol < level.cols && hoverRow >= 0 && hoverRow < level.rows) {
     const hx = hoverCol * TILE_SIZE;
@@ -360,15 +348,6 @@ export function renderEditor(this: GravityRenderer,
           pen.stroke();
           ctx.restore();
         }
-        if (selectedItem.rotatable) {
-          const deg = brushRotation * 90;
-          ctx.fillStyle = 'rgba(10, 15, 34, 0.88)';
-          ctx.fillRect(hx + 2, hy + 2, 28, 13);
-          ctx.fillStyle = '#8affc8';
-          ctx.font = '700 9.5px monospace';
-          ctx.textAlign = 'left';
-          ctx.fillText(`${deg}°`, hx + 5, hy + 11.5);
-        }
       }
     }
 
@@ -397,6 +376,7 @@ export function renderEditor(this: GravityRenderer,
     }
   }
 
+  if (overlay.hands) drawHands(ctx, pen, level, overlay.hands, { x: camX, y: camY, w: viewW / zoom, h: viewH / zoom }, zoom, timeSec);
   ctx.restore();
 
   // Optional Lightmap preview in Editor

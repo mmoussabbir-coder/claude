@@ -1,45 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ArrowLeft,
-  Brush,
-  Eraser,
-  Square,
-  PaintBucket,
-  Pipette,
-  Undo2,
-  Redo2,
-  Play,
-  Save,
-  Grid3X3,
-  Zap,
-  Shapes,
-  Sun,
-  ZoomIn,
-  ZoomOut,
-  Maximize2,
-  FileJson,
-  AlertTriangle,
-  CheckCircle2,
-  X,
-  Download,
-  Upload,
-  Copy,
-  Sliders,
-  Layers,
-  RotateCcw,
-  RotateCw,
-  Compass,
-  Film,
-  Sparkles,
-  MousePointer,
-  Trash2,
-  Share2,
-  Users,
-  Gamepad2,
-} from 'lucide-react';
+import { Gamepad2 } from 'lucide-react';
 import { ShareLevelModal } from './ShareLevelModal';
 import { EditorQuickHub } from './EditorQuickHub';
-import { STYLE_NAMES, StylePicker, StyleSwitch } from './StylePicker';
+import { STYLE_NAMES, StylePicker } from './StylePicker';
 import { BlockIcon } from './BlockIcon';
 import { styleOfRoom, withStyle, type GameStyle } from '../game/style';
 import { MultiplayerJoinModal, MP_COLOR_PALETTE, type MultiplayerLaunchConfig } from './MultiplayerJoinModal';
@@ -63,21 +26,53 @@ import {
   collectPortals,
   isPortalTile,
   levelPortalNetwork,
-  movePortalInLoop,
   numberNewPortals,
   packPortal,
   PORTAL_CHANNEL_COUNT,
   PORTAL_CHANNELS,
   readPortal,
-  upgradeLegacyPortal,
-  withRotation,
   type PortalNetwork,
 } from '../game/portals';
-import { CONVEYOR_SPEEDS, conveyorSpeedCode, withConveyorSpeed } from '../game/conveyors';
-import { PISTON_REACH, WIND_REACH, reachSpec, tileReach, withReach, type ReachSpec } from '../game/reach';
-import { PortalChannelSwatch, PortalSettingsControls, portalLoopSummary, type PortalBrushSettings } from './PortalSettings';
+import { conveyorSpeedCode, withConveyorSpeed } from '../game/conveyors';
+import { PISTON_REACH, WIND_REACH, tileReach, withReach } from '../game/reach';
+import { portalLoopSummary, type PortalBrushSettings } from './PortalSettings';
 import type { DraftSummary, StudioWorldChoice } from '../game/studioWorlds';
-import { AutosaveChip, WorldAtlasPanel } from './WorldAtlasPanel';
+import { WorldAtlasPanel } from './WorldAtlasPanel';
+import { shortRoomName } from './atlas/atlasModel';
+import { DIM, INK } from './atlas/ui';
+import { CATEGORIES, itemById, shortName } from './editor/blockGroups';
+import { BlockPanel } from './editor/BlockPanel';
+import { CodeDialog, KeysDialog, StartFromDialog } from './editor/dialogs';
+import { EditorTopBar } from './editor/EditorTopBar';
+import { cellHasSettings, Inspector, thingsAt } from './editor/Inspector';
+import { RoomSettings } from './editor/RoomSettings';
+import { SelectionBar } from './editor/SelectionBar';
+import { getCopied, historyFor, keepSession, lastSession, setCopied } from './editor/session';
+import { StatusBar } from './editor/StatusBar';
+import { hasSettings, MOVES, ThingSettings, type ThingValues } from './editor/ThingSettings';
+import { toolLabel, ToolRail } from './editor/ToolRail';
+import {
+  areaBetween,
+  cellsBetween,
+  clearArea,
+  clipArea,
+  copyArea,
+  entityAt,
+  inArea,
+  isEmptyCell,
+  isEmptyClip,
+  isOneCell,
+  mirrorArea,
+  mirrorClip,
+  moveArea,
+  pasteClip,
+  placeClip,
+  type CellArea,
+  type Clip,
+  type Pasted,
+} from '../game/editorSelection';
+import { fitOrientation, orientationsOf, turned } from '../game/orientation';
+import { edgeHandles, type EditorHands, type RoomSide } from '../game/renderer/studio/selection';
 import { audioEngine } from '../game/audio';
 import {
   applyBrushAt,
@@ -85,54 +80,49 @@ import {
   applyFloodFill,
   applyRectFill,
   createHistory,
-  EditorHistory,
+  type EditorHistory,
   eraseCellAt,
   eraseCellInPlace,
-  isRotatableTile,
+  keepPlaces,
   pickPaletteIdAt,
+  placesOf,
   pushHistory,
   redoHistory,
   rotateCellAt,
   undoHistory,
+  type RoomPlaces,
 } from '../game/editorLogic';
 import {
+  cloneLevel,
+  createEmptyLevel,
   MAX_COLS,
   MAX_ROWS,
   MIN_COLS,
   MIN_ROWS,
-  CAMPAIGN_LEVELS,
-  cloneLevel,
-  createEmptyLevel,
-  parseLevelJson,
   resizeLevel,
-  serializeLevelJson,
   validateLevel,
+  type ResizeSides,
 } from '../game/levelSchema';
 import { GravityRenderer } from '../game/renderer';
 import {
   autoAlignNeighborBorders,
   getRoomEdgeNeighbors,
   roomNavigation,
-  ROOM_NAV_ARROW,
   resizeWorldRoom,
   syncCellAcrossTouchingBorder,
 } from '../game/worldSchema';
 import {
-  AbilityKey,
-  EdgeNeighborRoom,
-  EditorTool,
-  LevelData,
+  type EdgeNeighborRoom,
+  type EditorTool,
+  type LevelData,
   PALETTE_ITEMS,
-  PaletteCategory,
-  PaletteItem,
-  PlacedEntity,
-  Rotation,
+  type PaletteCategory,
+  type PaletteItem,
+  type PlacedEntity,
+  type Rotation,
   TILE_SIZE,
   TileType,
-  WireType,
-  WorldData,
-  ZONE_LIST,
-  ZoneId,
+  type WorldData,
 } from '../game/types';
 
 interface LevelEditorProps {
@@ -141,7 +131,9 @@ interface LevelEditorProps {
   onSaveLevel: (level: LevelData) => LevelData;
   onPlayTest: (
     level: LevelData,
-    mpTest?: { mode: 'coop' | 'race'; count?: number; slots?: MultiplayerLaunchConfig['slots']; solidPlayers: boolean; chainedPlayers?: boolean }
+    mpTest?: { mode: 'coop' | 'race'; count?: number; slots?: MultiplayerLaunchConfig['slots']; solidPlayers: boolean; chainedPlayers?: boolean },
+    /** The cell the player starts from, instead of the room's own start. */
+    from?: { col: number; row: number }
   ) => void;
   onExitEditor: () => void;
   onUpdateWorkingLevel: (level: LevelData) => void;
@@ -182,520 +174,29 @@ const readPlainView = (): boolean => {
   }
 };
 
-const CATEGORIES: Array<{ id: PaletteCategory; label: string }> = [
-  { id: 'terrain', label: 'Terrain' },
-  { id: 'hazards', label: 'Dangers' },
-  { id: 'wiring', label: 'Courant' },
-  { id: 'objects', label: 'Objets' },
-  { id: 'enemies', label: 'Ennemis' },
-];
+const MIN_ZOOM = 0.14;
+const MAX_ZOOM = 2.5;
+/** Blank kept around the room when it is framed, in pixels: the handles stand there. */
+const FRAME = 34;
+const RECENTS = 6;
+const FIRST_RECENTS = ['tile_solid', 'tile_thin_solid', 'tile_oneway', 'tile_bounce', 'tile_portal', 'tile_spike'];
+const START_ZOOM = 0.8;
 
-const PaletteIcon: React.FC<{ item: PaletteItem }> = ({ item }) => {
-  const c = item.accentColor;
-  return (
-    <svg viewBox="0 0 28 28" className="w-7 h-7 shrink-0" aria-hidden="true">
-      <rect x="2" y="2" width="24" height="24" rx="4" fill="#0d132b" stroke="#2c3769" strokeWidth="1.2" />
-      {item.layer === 'tile' && item.id === 'tile_solid' && (
-        <rect x="5" y="5" width="18" height="18" rx="2" fill="#2a3260" stroke={c} strokeWidth="2" />
-      )}
-      {item.id === 'tile_thin_solid' && (
-        <>
-          <rect x="4" y="6" width="20" height="6" rx="1" fill="#2a3260" stroke={c} strokeWidth="1.6" />
-          <line x1="6" y1="8.5" x2="22" y2="8.5" stroke="#c8d6ff" strokeWidth="1" />
-        </>
-      )}
-      {item.id === 'tile_oneway' && (
-        <>
-          <rect x="4" y="8" width="20" height="4.5" rx="1" fill="#1e2a4d" stroke={c} strokeWidth="1.2" />
-          <line x1="5" y1="8.5" x2="23" y2="8.5" stroke="#d8f6ff" strokeWidth="1.4" />
-          <path d="M9 19 L14 14.5 L19 19" fill="none" stroke={c} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-        </>
-      )}
-      {item.id === 'tile_bridge_deck' && (
-        <>
-          <path d="M4 16 Q14 21 24 16" fill="none" stroke="#6c84bd" strokeWidth="1.3" />
-          <rect x="4" y="10" width="6" height="5" rx="0.8" fill="#233054" stroke={c} strokeWidth="1.1" />
-          <rect x="11" y="10" width="6" height="5" rx="0.8" fill="#233054" stroke={c} strokeWidth="1.1" />
-          <rect x="18" y="10" width="6" height="5" rx="0.8" fill="#233054" stroke={c} strokeWidth="1.1" />
-        </>
-      )}
-      {item.id === 'tile_ice' && (
-        <>
-          <rect x="5" y="5" width="18" height="18" rx="2" fill="#2b86ab" stroke={c} strokeWidth="1.8" />
-          <line x1="8" y1="12" x2="15" y2="7" stroke="#e4feff" strokeWidth="1.6" />
-        </>
-      )}
-      {item.id === 'tile_sticky' && (
-        <rect x="5" y="5" width="18" height="18" rx="2" fill="#335224" stroke={c} strokeWidth="1.8" />
-      )}
-      {item.id === 'tile_bounce' && (
-        <>
-          <rect x="6" y="17" width="16" height="6" rx="1" fill="#1b2542" stroke="#53679e" strokeWidth="1" />
-          <path d="M9 17 L19 12 M19 17 L9 12" stroke="#6d82bd" strokeWidth="1.4" />
-          <rect x="5" y="9" width="18" height="4" rx="1.2" fill={c} stroke="#fff3c4" strokeWidth="0.9" />
-          <path d="M10.5 7 L14 4.2 L17.5 7" fill="none" stroke="#ffe484" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-        </>
-      )}
-      {(item.id === 'tile_convey_l' || item.id === 'tile_convey_r') && (
-        <>
-          <rect x="4" y="9" width="20" height="10" rx="2" fill="#23283d" stroke={c} strokeWidth="1.4" />
-          <path
-            d={item.id === 'tile_convey_r' ? 'M11 11 L17 14 L11 17' : 'M17 11 L11 14 L17 17'}
-            fill="none"
-            stroke={c}
-            strokeWidth="2"
-            strokeLinecap="round"
-          />
-        </>
-      )}
-      {item.id === 'tile_crack' && (
-        <>
-          <rect x="5" y="5" width="18" height="18" rx="1.8" fill="#090d1c" stroke="#5c6da8" strokeWidth="1.2" />
-          <polygon points="6,6 15,6 13,12 6,13" fill="#2b3866" />
-          <polygon points="17,6 22,6 22,14 15,12" fill="#35457a" />
-          <polygon points="6,15 12,14 14,22 6,22" fill="#232e54" />
-          <polygon points="15,14 22,16 22,22 16,22" fill="#2b3866" />
-          <path d="M16 5.5 L14 12.5 L6 14 M14 12.5 L22 15 M12.5 14 L15 22.5" fill="none" stroke={c} strokeWidth="1.7" strokeLinecap="round" />
-          <path d="M16 5.5 L14 12.5 L6 14" fill="none" stroke="#ffe8c6" strokeWidth="0.7" />
-        </>
-      )}
-      {item.id === 'tile_fall' && (
-        <rect x="6" y="6" width="16" height="16" rx="2" fill="#5c3c36" stroke={c} strokeWidth="1.8" strokeDasharray="3 2" />
-      )}
-      {item.id === 'tile_antigrav' && (
-        <rect x="5" y="5" width="18" height="18" rx="2" fill="rgba(138,255,200,0.16)" stroke={c} strokeWidth="1.5" strokeDasharray="3 2" />
-      )}
-      {item.id === 'tile_portal' && (
-        <>
-          <circle cx="14" cy="14" r="9" fill="#072a30" stroke="#38f9d7" strokeWidth="2.2" strokeDasharray="8 3" />
-          <path d="M14 3.6a10.4 10.4 0 0 1 10.4 10.4" fill="none" stroke="#e040fb" strokeWidth="2.2" strokeLinecap="round" />
-          <path d="M14 24.4A10.4 10.4 0 0 1 3.6 14" fill="none" stroke="#ffd166" strokeWidth="2.2" strokeLinecap="round" />
-          <circle cx="14" cy="14" r="3" fill="#ffffff" />
-        </>
-      )}
-      {item.id === 'tile_switch_trig' && (
-        <>
-          <rect x="5" y="5" width="18" height="18" rx="3" fill="#141c36" stroke={c} strokeWidth="1.6" />
-          <rect x="8" y="10" width="5.5" height="8" rx="1" fill="#38f9d7" />
-          <rect x="14.5" y="10" width="5.5" height="8" rx="1" fill="#e040fb" opacity="0.7" />
-        </>
-      )}
-      {item.id === 'tile_switch_a' && (
-        <>
-          <rect x="5" y="5" width="18" height="18" rx="2" fill="#103942" stroke={c} strokeWidth="2" />
-          <polygon points="14,9 19,14 14,19 9,14" fill="none" stroke="#ffffff" strokeWidth="1.3" />
-        </>
-      )}
-      {item.id === 'tile_switch_b' && (
-        <>
-          <rect x="5" y="5" width="18" height="18" rx="2" fill="rgba(224,64,251,0.12)" stroke={c} strokeWidth="1.8" strokeDasharray="4 2.5" />
-          <polygon points="14,9 19,14 14,19 9,14" fill="none" stroke={c} strokeWidth="1.3" />
-        </>
-      )}
-      {item.id === 'tile_spike' && (
-        <path d="M5 22 L10 8 L14 22 L18 8 L23 22 Z" fill={c} />
-      )}
-      {item.id === 'tile_plasma' && (
-        <rect x="4" y="10" width="20" height="13" rx="2" fill={c} />
-      )}
-      {item.id === 'tile_water' && (
-        <path d="M4 13 Q9 9 14 13 T24 13 V23 H4 Z" fill={c} />
-      )}
-      {item.id === 'tile_laser' && (
-        <line x1="14" y1="4" x2="14" y2="24" stroke={c} strokeWidth="3.5" />
-      )}
-      {item.id === 'tile_egate' && (
-        <>
-          <rect x="10" y="4" width="8" height="20" fill="#2b3566" stroke={c} strokeWidth="1.5" />
-          <line x1="14" y1="6" x2="14" y2="22" stroke={c} strokeWidth="2" />
-        </>
-      )}
-      {item.id === 'tile_bridge' && (
-        <rect x="4" y="11" width="20" height="5" rx="1" fill={c} />
-      )}
-      {item.id === 'tile_keydoor' && (
-        <>
-          <rect x="9" y="4" width="10" height="20" rx="1" fill="#3a2d15" stroke={c} strokeWidth="1.6" />
-          <circle cx="14" cy="13" r="2.2" fill={c} />
-        </>
-      )}
-      {item.id === 'wire_source' && (
-        <circle cx="14" cy="14" r="7" fill="none" stroke={c} strokeWidth="2.4" />
-      )}
-      {item.id === 'wire_switch' && (
-        <>
-          <rect x="7" y="18" width="14" height="4" fill="#4b59a5" />
-          <line x1="14" y1="18" x2="19" y2="8" stroke={c} strokeWidth="2.4" strokeLinecap="round" />
-        </>
-      )}
-      {item.id === 'wire_conduit' && (
-        <path d="M4 14 H24 M14 4 V24" stroke={c} strokeWidth="2.6" />
-      )}
-      {item.id === 'wire_capacitor' && (
-        <rect x="8" y="6" width="12" height="16" rx="2" fill="#172347" stroke={c} strokeWidth="2" />
-      )}
-      {item.id === 'wire_tube_straight' && (
-        <>
-          <rect x="4" y="10" width="20" height="8" rx="1.5" fill="#121c38" stroke="#5c72b8" strokeWidth="1.2" />
-          <line x1="4" y1="14" x2="24" y2="14" stroke={c} strokeWidth="3" />
-          <rect x="3" y="9" width="2.5" height="10" rx="0.8" fill="#4f64a8" />
-          <rect x="22.5" y="9" width="2.5" height="10" rx="0.8" fill="#4f64a8" />
-        </>
-      )}
-      {item.id === 'wire_tube_elbow' && (
-        <>
-          <path d="M14 4 V14 H24" fill="none" stroke="#3c4d85" strokeWidth="7.5" strokeLinejoin="round" />
-          <path d="M14 4 V14 H24" fill="none" stroke={c} strokeWidth="3" strokeLinejoin="round" />
-          <circle cx="14" cy="14" r="3" fill="#0d1730" stroke={c} strokeWidth="1.2" />
-        </>
-      )}
-      {item.id === 'wire_tube_tee' && (
-        <>
-          <path d="M4 14 H24 M14 4 V14" fill="none" stroke="#3c4d85" strokeWidth="7" strokeLinejoin="round" />
-          <path d="M4 14 H24 M14 4 V14" fill="none" stroke={c} strokeWidth="2.8" strokeLinejoin="round" />
-          <circle cx="14" cy="14" r="2.8" fill="#0d1730" stroke={c} strokeWidth="1.2" />
-        </>
-      )}
-      {item.id === 'ent_plate' && (
-        <rect x="5" y="17" width="18" height="5" rx="1" fill={c} />
-      )}
-      {item.id === 'ent_spawn' && (
-        <>
-          <rect x="8" y="6" width="12" height="16" rx="4" fill="#e6f2ff" />
-          <rect x="11" y="9" width="7" height="4" rx="1" fill={c} />
-        </>
-      )}
-      {item.id === 'ent_spawn_slot' && (
-        <>
-          <rect x="6" y="5" width="16" height="18" rx="4" fill="none" stroke={c} strokeWidth="1.8" strokeDasharray="3 2" />
-          <text x="14" y="17.5" textAnchor="middle" fill={c} fontSize="9" fontWeight="700" fontFamily="monospace">P+</text>
-        </>
-      )}
-      {item.id === 'ent_exit' && (
-        <circle cx="14" cy="14" r="8" fill="none" stroke={c} strokeWidth="2.8" strokeDasharray="6 3" />
-      )}
-      {item.id === 'ent_checkpoint' && (
-        <>
-          <rect x="13" y="10" width="2.5" height="13" fill="#5e6fb8" />
-          <circle cx="14.2" cy="8" r="3.5" fill={c} />
-        </>
-      )}
-      {(item.id === 'ent_crate' || item.id === 'ent_float_crate') && (
-        <rect x="6" y="6" width="16" height="16" rx="3" fill={item.id === 'ent_float_crate' ? '#263469' : '#6e4722'} stroke={c} strokeWidth="1.8" />
-      )}
-      {(item.id === 'ent_plat_h' || item.id === 'ent_plat_v') && (
-        <>
-          <rect x="4" y="11" width="20" height="6" rx="1.5" fill="#2b3569" stroke={c} strokeWidth="1.6" />
-          <circle cx="14" cy="14" r="2" fill="#8affc8" />
-        </>
-      )}
-      {item.id === 'ent_plat_arc' && (
-        <>
-          <circle cx="14" cy="8" r="2.2" fill="#202a52" stroke={c} strokeWidth="1.4" />
-          <path d="M6.5 16 A9 9 0 0 0 21.5 16" fill="none" stroke={c} strokeWidth="1.3" strokeDasharray="2.5 2" />
-          <rect x="7" y="16" width="14" height="5" rx="1.5" fill="#2b3569" stroke={c} strokeWidth="1.5" />
-        </>
-      )}
-      {(item.id === 'ent_shard' || item.id === 'ent_mega_shard') && (
-        <polygon points="14,4 21,14 14,24 7,14" fill={c} />
-      )}
-      {item.id === 'ent_key' && (
-        <>
-          <circle cx="10" cy="14" r="3.5" fill="none" stroke={c} strokeWidth="2" />
-          <line x1="13.5" y1="14" x2="22" y2="14" stroke={c} strokeWidth="2" />
-        </>
-      )}
-      {item.id === 'tile_tesla_node' && (
-        <>
-          <circle cx="14" cy="14" r="9" fill="#0c1b2e" stroke={c} strokeWidth="2" />
-          <circle cx="14" cy="14" r="5.5" fill="none" stroke="#fbbf24" strokeWidth="1.4" strokeDasharray="3 2" />
-          <path d="M15 8 L11 14 H14 L13 20 L17 14 H14 Z" fill="#ffffff" />
-        </>
-      )}
-      {item.id === 'tile_cryo_piston' && (
-        <>
-          <rect x="6" y="13" width="16" height="11" rx="2.5" fill="#0e1e36" stroke={c} strokeWidth="1.8" />
-          <rect x="8" y="4" width="12" height="9" rx="2" fill="rgba(125,211,252,0.4)" stroke="#e0faff" strokeWidth="1.5" strokeDasharray="3 2" />
-          <path d="M14 6 L17 10 H11 Z" fill="#ffffff" />
-        </>
-      )}
-      {item.id === 'tile_star' && (
-        <>
-          <circle cx="14" cy="14" r="11" fill="none" stroke={c} strokeWidth="1.4" strokeDasharray="3 2.8" />
-          <path d="M14 6 L15.8 12.2 L22 14 L15.8 15.8 L14 22 L12.2 15.8 L6 14 L12.2 12.2 Z" fill={c} />
-          <circle cx="14" cy="14" r="2.4" fill="#ffffff" />
-        </>
-      )}
-      {item.id === 'tile_kinetic_mem' && (
-        <>
-          <polygon points="14,3 23,8.5 23,19.5 14,25 5,19.5 5,8.5" fill="rgba(40,28,10,0.75)" stroke={c} strokeWidth="1.8" />
-          <path d="M9 14 H18 M15 10 L19 14 L15 18" fill="none" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-        </>
-      )}
-      {item.id === 'tile_wind' && (
-        <>
-          <rect x="5" y="10" width="18" height="13" rx="3" fill="#131b36" stroke={c} strokeWidth="1.6" />
-          <circle cx="14" cy="16.5" r="3.2" fill="#38f9d7" />
-          <path d="M9 8 L9 4 M14 8 L14 3 M19 8 L19 4" stroke="#9ff7ff" strokeWidth="1.6" strokeLinecap="round" />
-        </>
-      )}
-      {(item.id === 'tile_beat_a' || item.id === 'tile_beat_b') && (
-        <>
-          <rect x="4" y="4" width="20" height="20" rx="3" fill="#10182b" stroke={c} strokeWidth="1.8" />
-          <circle cx="14" cy="14" r="6" fill="none" stroke={c} strokeWidth="1.4" />
-          <text x="14" y="17.5" textAnchor="middle" fontSize="9.5" fontWeight="bold" fill="#ffffff">
-            {item.id === 'tile_beat_a' ? '1' : '2'}
-          </text>
-        </>
-      )}
-      {item.id === 'tile_bumper' && (
-        <>
-          <polygon points="10,4 18,4 24,10 24,18 18,24 10,24 4,18 4,10" fill="#181429" stroke={c} strokeWidth="1.8" />
-          <path d="M10 18 L18 10 M12 10 H18 V16" fill="none" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-        </>
-      )}
-      {item.id === 'tile_dream' && (
-        <>
-          <rect x="4" y="4" width="20" height="20" rx="1.5" fill="#071226" stroke={c} strokeWidth="1.8" />
-          <path d="M4 10 Q14 13 24 10 M4 18 Q14 15 24 18 M10 4 Q13 14 10 24 M18 4 Q15 14 18 24" fill="none" stroke="#2dd4bf" strokeWidth="1.1" opacity="0.85" />
-          <circle cx="14" cy="14" r="2.4" fill="#cffafe" />
-          <path d="M4 8 V4 H8 M20 4 H24 V8 M24 20 V24 H20 M8 24 H4 V20" fill="none" stroke="#f0abfc" strokeWidth="1.6" />
-        </>
-      )}
-      {item.id === 'tile_glass' && (
-        <>
-          <rect x="4" y="4" width="20" height="20" rx="2" fill="rgba(128,232,255,0.28)" stroke={c} strokeWidth="1.6" />
-          <path d="M6 12 L12 6 M10 22 L22 10" stroke="#ffffff" strokeWidth="1.4" strokeLinecap="round" opacity="0.75" />
-        </>
-      )}
-      {item.id === 'tile_electro_wall' && (
-        <>
-          <rect x="4" y="4" width="20" height="20" rx="2" fill="#181024" stroke={c} strokeWidth="2" />
-          <path d="M15 7 L10 15 H14 L13 21 L18 13 H14 Z" fill="#ffd166" />
-        </>
-      )}
-      {item.id === 'ent_grapple_node' && (
-        <>
-          <circle cx="14" cy="14" r="8" fill="none" stroke={c} strokeWidth="1.8" strokeDasharray="5 3" />
-          <circle cx="14" cy="14" r="4" fill="#0e1630" stroke="#38f9d7" strokeWidth="1.6" />
-          <circle cx="14" cy="14" r="1.6" fill="#ffffff" />
-        </>
-      )}
-      {item.id === 'ent_sentinel' && (
-        <>
-          <path d="M5 11 L10 8 L20 9 L23 14 L21 19 L7 19 Z" fill="#1b2238" stroke="#536599" strokeWidth="1.2" />
-          <rect x="13" y="11" width="7" height="4.5" rx="1.5" fill="#04060d" />
-          <circle cx="17.5" cy="13.2" r="1.8" fill="#e879f9" />
-          <ellipse cx="14" cy="22" rx="7" ry="1.8" fill="rgba(232,121,249,0.45)" />
-        </>
-      )}
-      {item.id === 'ent_drone' && (
-        <>
-          <ellipse cx="14" cy="6.5" rx="7.5" ry="2" fill="none" stroke="#4ef2d2" strokeWidth="1.4" />
-          <circle cx="14" cy="14.5" r="6" fill="#1b2238" stroke="#536599" strokeWidth="1.3" />
-          <circle cx="14" cy="14.5" r="3.4" fill="#04060d" />
-          <circle cx="14.5" cy="14.5" r="1.8" fill="#e879f9" />
-          <path d="M11 20 L11 24 M17 20 L17 24" stroke="#4ef2d2" strokeWidth="1.5" strokeLinecap="round" />
-        </>
-      )}
-      {item.id === 'ent_turret' && (
-        <>
-          <path d="M6 4 H22 L19 9 H9 Z" fill="#232c47" stroke="#536599" strokeWidth="1.1" />
-          <rect x="9" y="5.5" width="2.2" height="1.8" fill="#4ef2d2" />
-          <rect x="16.8" y="5.5" width="2.2" height="1.8" fill="#4ef2d2" />
-          <path d="M8 10 H20 L18 17 Q14 20 10 17 Z" fill="#1b2238" stroke="#536599" strokeWidth="1.2" />
-          <circle cx="14" cy="14.5" r="2.2" fill="#e879f9" />
-          <line x1="14" y1="18" x2="14" y2="24" stroke="#ff3e7f" strokeWidth="2.2" />
-        </>
-      )}
-      {item.id === 'ent_jumper' && (
-        <>
-          <path d="M9 6 H19 L22 12 L20.5 18 H7.5 L6 12 Z" fill="#1b2238" stroke="#536599" strokeWidth="1.3" />
-          <rect x="9.5" y="9" width="9" height="4.8" rx="1.8" fill="#04060d" />
-          <circle cx="15.2" cy="11.4" r="1.9" fill="#e879f9" />
-          <ellipse cx="14" cy="21" rx="6.5" ry="2" fill="#121829" stroke="#4ef2d2" strokeWidth="1.3" />
-        </>
-      )}
-      {item.id === 'ent_shield' && (
-        <>
-          <rect x="5" y="10" width="3" height="8" rx="1.2" fill="#4ef2d2" />
-          <path d="M8 6 H16 L18 10 V20 L15 23 H8 Z" fill="#1b2238" stroke="#536599" strokeWidth="1.2" />
-          <rect x="11" y="9" width="5" height="4.5" rx="1" fill="#04060d" />
-          <circle cx="14" cy="11.2" r="1.5" fill="#e879f9" />
-          <path d="M20 5 Q25 14 20 23" fill="none" stroke="#f0abfc" strokeWidth="2.2" strokeLinecap="round" />
-        </>
-      )}
-      {item.id === 'ent_parasite' && (
-        <>
-          <ellipse cx="14" cy="11.5" rx="6.5" ry="4.5" fill="#d946ef" opacity="0.85" />
-          <path d="M5 17 Q9 9 13 11 L12 18 H6 Z M15 11 Q20 10 23 16 L21 18 H15 Z" fill="#1b2238" stroke="#536599" strokeWidth="1.1" />
-          <circle cx="19" cy="15" r="1.4" fill="#e879f9" />
-          <path d="M10 19 L9 23 M14 19 L14 23.5 M18 19 L19 23" stroke="#4ef2d2" strokeWidth="1.3" strokeLinecap="round" />
-        </>
-      )}
-      {item.id === 'ent_blinker' && (
-        <>
-          <ellipse cx="14" cy="14.5" rx="9" ry="2.8" fill="none" stroke="#e879f9" strokeWidth="1.4" />
-          <polygon points="14,4 20,12 14,10.5 8,12" fill="#1b2238" stroke="#536599" strokeWidth="1.1" />
-          <polygon points="9,16.5 14,15 19,16.5 14,24" fill="#1b2238" stroke="#536599" strokeWidth="1.1" />
-          <ellipse cx="14" cy="13.8" rx="4" ry="1.6" fill="#4ef2d2" />
-          <ellipse cx="14" cy="9" rx="1.2" ry="2" fill="#e879f9" />
-        </>
-      )}
-      {item.id === 'ent_shooter' && (
-        <>
-          <ellipse cx="10.5" cy="23.5" rx="6.5" ry="1.6" fill="#38f6d2" opacity="0.78" />
-          <path d="M4.5 15 L6.2 9.2 Q7.4 7.4 10.5 7.4 L14.5 7.8 Q16.8 8.3 17.6 11 L18.2 15 Z" fill="#1b2238" stroke="#5b70a8" strokeWidth="1.1" />
-          <path d="M5.5 16.5 H17.2 L15.6 20.5 H7 Z" fill="#151b2d" stroke="#455582" strokeWidth="1" />
-          <rect x="10.5" y="10.2" width="5.2" height="3.2" rx="1.5" fill="#04060d" />
-          <circle cx="13.6" cy="11.8" r="1.35" fill="#e879f9" />
-          <line x1="18.2" y1="10.2" x2="24.2" y2="10.2" stroke="#7d96c8" strokeWidth="1.5" strokeLinecap="round" />
-          <line x1="18.0" y1="13.6" x2="26.2" y2="13.6" stroke="#e879f9" strokeWidth="1.8" strokeLinecap="round" />
-          <line x1="18.2" y1="17.0" x2="24.2" y2="17.0" stroke="#7d96c8" strokeWidth="1.5" strokeLinecap="round" />
-        </>
-      )}
-      {item.id === 'ent_alarm' && (
-        <>
-          <line x1="6" y1="5" x2="22" y2="5" stroke="#38f9d7" strokeWidth="1.6" strokeLinecap="round" />
-          <line x1="6" y1="23" x2="22" y2="23" stroke="#38f9d7" strokeWidth="1.6" strokeLinecap="round" />
-          <polygon points="9,8 19,8 22,14 19,20 9,20 6,14" fill="#1b2238" stroke="#5b70a8" strokeWidth="1.2" />
-          <circle cx="14" cy="14" r="3.4" fill="#050814" />
-          <circle cx="14" cy="14" r="1.9" fill="#ff2a78" />
-        </>
-      )}
-      {item.id === 'ent_magnet' && (
-        <>
-          <ellipse cx="14" cy="14" rx="10" ry="3.2" fill="none" stroke="#38f9d7" strokeWidth="1.3" transform="rotate(-24 14 14)" />
-          <path d="M8 12 A6 6 0 0 1 20 12 Z" fill="#1b2238" stroke="#ff2e93" strokeWidth="1.4" />
-          <path d="M8 16 A6 6 0 0 0 20 16 Z" fill="#1b2238" stroke="#38f9d7" strokeWidth="1.4" />
-          <circle cx="14" cy="14" r="2.2" fill="#38f9d7" />
-        </>
-      )}
-      {item.id === 'ent_manta' && (
-        <>
-          <path d="M23 14 Q14 5 5 8 L9 14 L5 20 Q14 23 23 14 Z" fill="#1b2238" stroke="#5b70a8" strokeWidth="1.2" />
-          <path d="M16 12 L9 9.5 M16 16 L9 18.5" stroke="#e879f9" strokeWidth="1.4" strokeLinecap="round" />
-          <circle cx="18.5" cy="14" r="1.7" fill="#ff2e97" />
-        </>
-      )}
-      {item.id === 'ent_cutter' && (
-        <>
-          <path d="M5 12 A9 9 0 0 1 16 5" fill="none" stroke="#ff2e97" strokeWidth="2.1" strokeLinecap="round" />
-          <path d="M23 14 A9 9 0 0 1 14 23" fill="none" stroke="#ff2e97" strokeWidth="2.1" strokeLinecap="round" />
-          <path d="M9 21 A9 9 0 0 1 6 13" fill="none" stroke="#ff2e97" strokeWidth="2.1" strokeLinecap="round" />
-          <circle cx="14" cy="14" r="5.2" fill="#182036" />
-          <circle cx="14" cy="14" r="2.6" fill="#060914" />
-          <line x1="10.5" y1="14" x2="17.5" y2="14" stroke="#ff2e97" strokeWidth="1.5" />
-          <circle cx="14" cy="14" r="1.2" fill="#ffffff" />
-        </>
-      )}
-      {item.id === 'ent_lens' && (
-        <>
-          <line x1="4" y1="8" x2="14" y2="14" stroke="#ff2e97" strokeWidth="1.3" strokeDasharray="2 1.5" />
-          <line x1="14" y1="14" x2="24" y2="20" stroke="#ff2e97" strokeWidth="1.5" />
-          <line x1="3" y1="10" x2="7" y2="6" stroke="#67f2e8" strokeWidth="2.2" strokeLinecap="round" />
-          <line x1="21" y1="22" x2="25" y2="18" stroke="#67f2e8" strokeWidth="2.2" strokeLinecap="round" />
-          <polygon points="14,4 19,10 19,18 14,24 9,18 9,10" fill="#182036" />
-          <polygon points="14,10.5 16.5,14 14,17.5 11.5,14" fill="#67f2e8" />
-        </>
-      )}
-      {item.id === 'ent_coil' && (
-        <>
-          <path d="M22 10 Q16 14 12 12 T4 18" fill="none" stroke="#c06cff" strokeWidth="2" strokeLinecap="round" />
-          <polygon points="24,9 18,7 19.5,10.5 17.5,13" fill="#1b2238" />
-          <line x1="19" y1="10" x2="22.5" y2="9.3" stroke="#ff2e97" strokeWidth="1.4" />
-          <polygon points="15,12.5 11,10.5 12,13 10.5,15" fill="#1b2238" />
-          <polygon points="7,17 3,16.5 4.5,18.5 3.5,20" fill="#38f9d7" />
-        </>
-      )}
-      {item.id === 'ent_tether' && (
-        <>
-          <path d="M14 8 Q17 14 14 20" fill="none" stroke="#e040fb" strokeWidth="2.2" strokeLinecap="round" />
-          <path d="M14 8 Q16 14 14 20" fill="none" stroke="#ffffff" strokeWidth="0.9" strokeLinecap="round" />
-          <polygon points="6,7 22,7 19,4 9,4" fill="#1e2740" stroke="#95addb" strokeWidth="0.8" />
-          <rect x="12" y="5" width="4.5" height="1.3" rx="0.6" fill="#ff2a85" />
-          <polygon points="6,21 22,21 19,24 9,24" fill="#1e2740" stroke="#95addb" strokeWidth="0.8" />
-          <rect x="12" y="21.7" width="4.5" height="1.3" rx="0.6" fill="#38f9d7" />
-        </>
-      )}
-      {item.id === 'ent_lattice' && (
-        <>
-          <path d="M8 14 L14 6 L20 14 L14 22 Z" fill="none" stroke="#ff2a85" strokeWidth="1" strokeDasharray="2 1.5" />
-          <polygon points="14,3 17,7.5 14,9 11,7.5" fill="#1c2338" stroke="#95addb" strokeWidth="0.8" />
-          <polygon points="24.5,14 20,17 18.5,14 20,11" fill="#1c2338" stroke="#38f9d7" strokeWidth="1" />
-          <circle cx="20.5" cy="14" r="1.6" fill="#38f9d7" />
-          <polygon points="14,25 11,20.5 14,19 17,20.5" fill="#1c2338" stroke="#95addb" strokeWidth="0.8" />
-          <polygon points="3.5,14 8,11 9.5,14 8,17" fill="#1c2338" stroke="#95addb" strokeWidth="0.8" />
-          <circle cx="7.5" cy="14" r="1.2" fill="#e040fb" />
-        </>
-      )}
-      {item.id === 'ent_horizon' && (
-        <>
-          <circle cx="14" cy="14" r="11" fill="rgba(56,249,215,0.08)" stroke="rgba(56,249,215,0.35)" strokeWidth="1" strokeDasharray="2.5 2.5" />
-          <path d="M5.5 8 A10.8 10.8 0 0 1 19 4.5" fill="none" stroke="#38f9d7" strokeWidth="2.1" strokeLinecap="round" />
-          <ellipse cx="14" cy="14" rx="8.5" ry="4.5" fill="none" stroke="#95addb" strokeWidth="1.2" strokeDasharray="6 3" />
-          <polygon points="14,5 17,12 16,18 14,23 12,18 11,12" fill="#1b233a" stroke="#95addb" strokeWidth="0.8" />
-          <polygon points="14,9 15.2,14 14,19 12.8,14" fill="#e040fb" />
-        </>
-      )}
-      {item.id === 'ent_pendulum' && (
-        <>
-          <line x1="4" y1="4.5" x2="24" y2="4.5" stroke="#38f9d7" strokeWidth="1.2" strokeLinecap="round" />
-          <polygon points="9,4.5 19,4.5 17.5,8.5 10.5,8.5" fill="#1e2740" stroke="#95addb" strokeWidth="0.8" />
-          <rect x="11.5" y="6" width="5" height="1.3" rx="0.6" fill="#ff3cac" />
-          <path d="M13 8.8 Q11.5 14 13.5 19.5" fill="none" stroke="#e040fb" strokeWidth="1.3" strokeLinecap="round" />
-          <path d="M15 8.8 Q13.5 14 15.5 19.5" fill="none" stroke="#ff3cac" strokeWidth="1.1" strokeLinecap="round" />
-          <path d="M6.5 18.5 Q14 21 21.5 18.5 Q19 25 14 25.2 Q9 25 6.5 18.5 Z" fill="#1b233a" stroke="#95addb" strokeWidth="0.8" />
-          <path d="M7.5 20.5 Q14 26.2 20.5 20.5" fill="none" stroke="#ff3cac" strokeWidth="1.4" strokeLinecap="round" />
-        </>
-      )}
-      {item.id === 'ent_glaive' && (
-        <>
-          <path d="M22 6 C14 6 9 9 7 13 C9 17 14 20 19 21 C15 17 12.5 15 11.5 13 C13 11 16 9 22 6 Z" fill="#1e2740" stroke="#38f9d7" strokeWidth="1.1" />
-          <path d="M20.5 7.2 C15.5 9.5 12.5 11 11.5 13 C13 15 15.5 17.2 18.2 20" fill="none" stroke="#38f9d7" strokeWidth="1.3" strokeLinecap="round" />
-          <polygon points="10,12 16,8.5 15,15 10.5,21 6.5,18" fill="#1b233a" stroke="#95addb" strokeWidth="0.8" />
-          <line x1="8" y1="12.5" x2="13.5" y2="11.5" stroke="#ff3cac" strokeWidth="1.3" strokeLinecap="round" />
-        </>
-      )}
-      {item.id === 'ent_dredge' && (
-        <>
-          <line x1="3" y1="21" x2="25" y2="21" stroke="#ff3cac" strokeWidth="1.5" strokeLinecap="round" />
-          <path d="M23 19.5 C19 15 15 14 12.5 13 C11 8.5 9 6 7 5 C8.5 9.5 8.8 12.5 7.5 14.5 C5 15.5 4 17 3.5 19.5 Z" fill="#1c243b" stroke="#95addb" strokeWidth="0.9" />
-          <path d="M7.3 5.5 C8.6 9.5 8.8 12.2 7.8 14.2" fill="none" stroke="#ff3cac" strokeWidth="1.3" strokeLinecap="round" />
-          <line x1="14" y1="17" x2="20.5" y2="18.2" stroke="#38f9d7" strokeWidth="1.3" strokeLinecap="round" />
-        </>
-      )}
-      {item.id === 'ent_boss' && (
-        <>
-          <circle cx="14" cy="13" r="10.5" fill="none" stroke="#e879f9" strokeWidth="1.2" strokeDasharray="4 2.5" />
-          <polygon points="14,4 19,9 17,15 14,23 11,15 9,9" fill="#1b2238" stroke="#7c94d4" strokeWidth="1.2" />
-          <polygon points="4,10 9,9 8,17 4,15" fill="#1b2238" stroke="#ff2a78" strokeWidth="1.1" />
-          <polygon points="24,10 19,9 20,17 24,15" fill="#1b2238" stroke="#ff2a78" strokeWidth="1.1" />
-          <circle cx="14" cy="11" r="2" fill="#ff2a78" />
-          <circle cx="14" cy="16" r="2.1" fill="#38f9d7" />
-        </>
-      )}
-      {item.id === 'ent_room_door' && (
-        <>
-          <rect x="6" y="5" width="16" height="18" rx="3" fill="#0d2633" stroke="#38f9d7" strokeWidth="1.8" />
-          <path d="M11 10 L16 14 L11 18" fill="none" stroke="#38f9d7" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-        </>
-      )}
-      {item.id === 'ent_story_trigger' && (
-        <>
-          <rect x="5" y="6" width="18" height="16" rx="2" fill="#1d1336" stroke="#c08bff" strokeWidth="1.6" strokeDasharray="3 2" />
-          <circle cx="14" cy="14" r="3" fill="#c08bff" />
-        </>
-      )}
-      {item.entityKind === 'ability_pickup' && (
-        <>
-          <polygon points="14,4 22,9 22,19 14,24 6,19 6,9" fill="#101b38" stroke={c} strokeWidth="2" />
-          <circle cx="14" cy="14" r="3.4" fill={c} />
-        </>
-      )}
-    </svg>
-  );
-};
+const oneCell = (col: number, row: number): CellArea => ({ c0: col, r0: row, c1: col, r1: row });
+const placesIn = (world: WorldData): RoomPlaces => new Map(world.rooms.map((r) => [r.level.id, { worldCol: r.worldCol, worldRow: r.worldRow }]));
+const isBelt = (item: PaletteItem) => item.tileType === TileType.CONVEY_L || item.tileType === TileType.CONVEY_R;
+
+/** Letters typed in a field are not shortcuts. Sliders and switches are not fields. */
+const isTyping = (el: Element | null): boolean =>
+  el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement || (el instanceof HTMLInputElement && !['range', 'checkbox', 'radio', 'button'].includes(el.type));
+
+type Drag =
+  | { mode: 'paint' | 'erase'; from: { col: number; row: number } }
+  | { mode: 'rect'; erases: boolean }
+  | { mode: 'pan'; x: number; y: number; camX: number; camY: number }
+  | { mode: 'area'; from: { col: number; row: number } }
+  | { mode: 'move'; from: { col: number; row: number }; base: LevelData; area: CellArea; objectOnly: boolean; copy: Clip | null; result: Pasted | null }
+  | { mode: 'resize'; side: RoomSide; x: number; y: number };
 
 export const LevelEditor: React.FC<LevelEditorProps> = ({
   initialLevel,
@@ -720,21 +221,25 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
   onOpenStudioWorld,
   onDeleteDraft,
 }) => {
-  const [history, setHistory] = useState<EditorHistory>(() => createHistory(initialLevel));
+  // Back from trying the room: everything is as it was left (see session.ts).
+  const [kept] = useState(lastSession);
+  const [history, setHistory] = useState<EditorHistory>(() => historyFor(initialLevel) ?? createHistory(initialLevel));
+  const historyRef = useRef(history);
+  historyRef.current = history;
   const level = history.present;
   const [workingWorld, setWorkingWorld] = useState<WorldData | null>(() => initialWorld ?? null);
   // The world as last saved (campaign mode), to warn before leaving with unsaved changes.
   const savedPrintRef = useRef<string | null>(initialWorld ? worldPrint(initialWorld) : null);
   const [studioView, setStudioView] = useState<'room' | 'atlas'>(() => (initialWorld ? initialStudioTab : 'room'));
-  const [selectedLinkEntId, setSelectedLinkEntId] = useState<string | null>(null);
   const workingWorldRef = useRef<WorldData | null>(workingWorld);
   const worldNeighborsRef = useRef<EdgeNeighborRoom[]>([]);
   const worldOriginRef = useRef<{ worldCol: number; worldRow: number } | null>(null);
 
-  const [sidebarTab, setSidebarTab] = useState<'palette' | 'settings'>('palette');
-  const [category, setCategory] = useState<PaletteCategory>('terrain');
-  const [selectedId, setSelectedId] = useState<string>('tile_solid');
-  const [tool, setTool] = useState<EditorTool>('brush');
+  const [settingsOpen, setSettingsOpen] = useState(kept?.settingsOpen ?? false);
+  const [dialog, setDialog] = useState<'code' | 'from' | 'keys' | null>(null);
+  const [category, setCategory] = useState<PaletteCategory>(kept?.category ?? 'terrain');
+  const [selectedId, setSelectedId] = useState<string>(kept?.selectedId ?? 'tile_solid');
+  const [tool, setToolState] = useState<EditorTool>(kept?.tool ?? 'brush');
   const [brushRotation, setBrushRotation] = useState<Rotation>(0);
   // Settings the Portail brush gives the portals it places (see portals.ts).
   const [portalBrush, setPortalBrush] = useState<PortalBrushSettings>({ channel: 0, exitOnly: false, world: false });
@@ -771,18 +276,11 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
           ],
         }
   );
-  const [zoom, setZoom] = useState(0.82);
+  const [zoom, setZoom] = useState(kept?.zoom ?? START_ZOOM);
 
-  const [resizeCols, setResizeCols] = useState(level.cols);
-  const [resizeRows, setResizeRows] = useState(level.rows);
-  // Asked on Apply Resize: which side the added (or removed) columns and rows go on.
-  const [resizeAsk, setResizeAsk] = useState<{ x: 'left' | 'right'; y: 'top' | 'bottom' } | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
-  const [jsonModalOpen, setJsonModalOpen] = useState(false);
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [shareDefaultTarget, setShareDefaultTarget] = useState<'level' | 'world'>('level');
-  const [jsonText, setJsonText] = useState('');
-  const [jsonError, setJsonError] = useState<string | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const viewportRef = useRef<HTMLDivElement | null>(null);
@@ -802,13 +300,25 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
   const showLightingRef = useRef(showLighting);
   const showMpPreviewRef = useRef(showMpPreview);
   const selectedItemRef = useRef<PaletteItem | null>(null);
-  const [selectedCell, setSelectedCell] = useState<{ col: number; row: number } | null>(null);
+  // What is chosen in the room: one cell or a whole part of it.
+  const [area, setAreaState] = useState<CellArea | null>(null);
+  const areaRef = useRef<CellArea | null>(null);
   const selectedCellRef = useRef<{ col: number; row: number } | null>(null);
+  /** The settings of the chosen cell stand on the other side of it. */
+  const [panelSide, setPanelSide] = useState<'left' | 'right'>('right');
+  const [dragging, setDragging] = useState(false);
+  /** A copy held by the mouse, waiting to be put down. */
+  const [floating, setFloating] = useState<Clip | null>(null);
+  const floatingRef = useRef<{ clip: Clip; result: Pasted | null } | null>(null);
+  const handsRef = useRef<{ side: RoomSide | null; pull: number }>({ side: null, pull: 0 });
+  const barRef = useRef<HTMLDivElement | null>(null);
+  const searchRef = useRef<HTMLInputElement | null>(null);
+  /** The neighbour under the mouse, if any. */
+  const [overRoom, setOverRoom] = useState<string | null>(null);
   const [brushMoveDist, setBrushMoveDist] = useState(1.3);
   const [brushMoveSpeed, setBrushMoveSpeed] = useState(1.15);
   const [brushArcDeg, setBrushArcDeg] = useState(150);
   const [brushArcRadius, setBrushArcRadius] = useState(2.2);
-  const [brushPanelDismissed, setBrushPanelDismissed] = useState(false);
   const brushParamsRef = useRef({
     moveDist: 1.3,
     moveSpeed: 1.15,
@@ -824,14 +334,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
   const [padFamily, setPadFamily] = useState<PadFamily>('xbox');
   const [padMode, setPadMode] = useState<EditorPadMode>('canvas');
   const [hubTab, setHubTab] = useState<EditorHubTab>('blocks');
-  const [recentItemIds, setRecentItemIds] = useState<string[]>([
-    'tile_solid',
-    'tile_thin_solid',
-    'tile_oneway',
-    'tile_bounce',
-    'tile_portal',
-    'tile_spike',
-  ]);
+  const [recentItemIds, setRecentItemIds] = useState<string[]>(kept?.recentIds ?? FIRST_RECENTS);
   const padModeRef = useRef<EditorPadMode>('canvas');
   const hubTabRef = useRef<EditorHubTab>('blocks');
   const categoryRef = useRef<PaletteCategory>(category);
@@ -843,39 +346,18 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
   const padDragBtnRef = useRef<'paint' | 'erase' | null>(null);
   const padWorkingLevelRef = useRef<LevelData | null>(null);
   const padModalOpenRef = useRef(false);
-  padModalOpenRef.current = jsonModalOpen || shareModalOpen || mpLobbyOpen;
+  padModalOpenRef.current = dialog !== null || shareModalOpen || mpLobbyOpen;
   useEffect(() => { padModeRef.current = padMode; }, [padMode]);
   useEffect(() => { hubTabRef.current = hubTab; }, [hubTab]);
   useEffect(() => { categoryRef.current = category; }, [category]);
 
-  const dragStateRef = useRef<{
-    active: boolean;
-    mode: 'paint' | 'erase' | 'pan' | 'rect';
-    lastCol: number;
-    lastRow: number;
-    panStartX: number;
-    panStartY: number;
-    camStartX: number;
-    camStartY: number;
-    workingLevel: LevelData | null;
-    dirty: boolean;
-  }>({
-    active: false,
-    mode: 'paint',
-    lastCol: -1,
-    lastRow: -1,
-    panStartX: 0,
-    panStartY: 0,
-    camStartX: 0,
-    camStartY: 0,
-    workingLevel: null,
-    dirty: false,
-  });
+  /** The stroke under way; `workingLevel` is the room as it will be if the hand lets go now. */
+  const dragStateRef = useRef<{ active: boolean; drag: Drag | null; last: { col: number; row: number }; workingLevel: LevelData | null }>({ active: false, drag: null, last: { col: -1, row: -1 }, workingLevel: null });
 
   const spaceHeldRef = useRef(false);
 
   const selectedItem = useMemo(
-    () => PALETTE_ITEMS.find((p) => p.id === selectedId) ?? PALETTE_ITEMS[0],
+    () => itemById(selectedId) ?? PALETTE_ITEMS[0],
     [selectedId]
   );
   const isPortalBrush = selectedItem.layer === 'tile' && selectedItem.tileType === TileType.PORTAL_A;
@@ -936,8 +418,6 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
   useEffect(() => {
     levelRef.current = level;
     cacheVersionRef.current += 1;
-    setResizeCols(level.cols);
-    setResizeRows(level.rows);
     onUpdateWorkingLevel(level);
     setWorkingWorld((prev) => {
       if (!prev) return prev;
@@ -1010,9 +490,10 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
   const loadRoomIntoEditor = (worldSnap: WorldData, roomId: string, openRoom = true) => {
     const room = worldSnap.rooms.find((r) => r.level.id === roomId);
     if (!room) return;
+    dropFloating();
     setHistory(createHistory(room.level));
-    setSelectedLinkEntId(null);
-    setSelectedCell(null);
+    setArea(null);
+    setOverRoom(null);
     if (openRoom) {
       setStudioView('room');
       window.setTimeout(() => fitView(), 20);
@@ -1065,7 +546,8 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
     if (cell.col === hoverRef.current.col && cell.row === hoverRef.current.row) return;
     hoverRef.current = cell;
     if (hoverCoordElRef.current) {
-      hoverCoordElRef.current.textContent = cell.col >= 0 ? `Case : ${cell.col}, ${cell.row}` : 'Case : --, --';
+      const { cols, rows } = levelRef.current;
+      hoverCoordElRef.current.textContent = cell.col >= 0 && cell.row >= 0 && cell.col < cols && cell.row < rows ? `Case ${cell.col}, ${cell.row}` : '';
     }
   };
 
@@ -1086,7 +568,6 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
   useEffect(() => { studioViewRef.current = studioView; }, [studioView]);
   useEffect(() => { brushRotationRef.current = brushRotation; }, [brushRotation]);
   useEffect(() => { toolRef.current = tool; }, [tool]);
-  useEffect(() => { selectedCellRef.current = selectedCell; }, [selectedCell]);
   useEffect(() => {
     brushParamsRef.current = {
       moveDist: brushMoveDist,
@@ -1096,23 +577,26 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
     };
   }, [brushMoveDist, brushMoveSpeed, brushArcDeg, brushArcRadius]);
 
-  const itemHasParams = (item: PaletteItem | null | undefined): boolean => {
-    if (!item) return false;
-    return Boolean(
-      item.rotatable ||
-        item.entityKind === 'plat_h' ||
-        item.entityKind === 'plat_v' ||
-        item.entityKind === 'plat_arc' ||
-        item.entityKind === 'zip_track' ||
-        item.entityKind === 'story_trigger' ||
-        item.tileType === TileType.CONVEY_L ||
-        item.tileType === TileType.CONVEY_R
-    );
+  const setArea = (next: CellArea | null) => {
+    areaRef.current = next;
+    selectedCellRef.current = next && isOneCell(next) ? { col: next.c0, row: next.r0 } : null;
+    setAreaState(next);
+    const width = viewportRef.current?.clientWidth ?? 0;
+    if (next && width) setPanelSide(((next.c1 + 1) * TILE_SIZE - camRef.current.x) * zoomRef.current > width - 320 ? 'left' : 'right');
+  };
+  const setSelectedCell = (cell: { col: number; row: number } | null) => setArea(cell && oneCell(cell.col, cell.row));
+  const setTool = (next: EditorTool) => {
+    dropFloating();
+    if (next !== 'select') setArea(null);
+    setToolState(next);
   };
 
   const getBrushEntityOverrides = (item: PaletteItem): Partial<PlacedEntity> | undefined => {
     const bp = brushParamsRef.current;
     if (item.entityKind === 'plat_h' || item.entityKind === 'plat_v') {
+      return { moveDist: bp.moveDist, moveSpeed: bp.moveSpeed };
+    }
+    if (item.entityKind === 'grapple_node' && bp.moveDist > 0) {
       return { moveDist: bp.moveDist, moveSpeed: bp.moveSpeed };
     }
     if (item.entityKind === 'zip_track') {
@@ -1126,25 +610,16 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
 
   const selectPaletteItem = (item: PaletteItem) => {
     setSelectedId(item.id);
-    setSelectedCell(null);
-    setBrushPanelDismissed(false);
-    setRecentItemIds((prev) => [item.id, ...prev.filter((id) => id !== item.id)].slice(0, 6));
-    if (item.entityKind === 'plat_h') {
-      setBrushMoveDist(1.3);
-      setBrushMoveSpeed(1.15);
-    } else if (item.entityKind === 'plat_v') {
-      setBrushMoveDist(1.85);
-      setBrushMoveSpeed(1.05);
-    } else if (item.entityKind === 'zip_track') {
-      setBrushMoveDist(5);
-    } else if (item.entityKind === 'plat_arc') {
+    setRecentItemIds((prev) => (prev.includes(item.id) ? prev : [item.id, ...prev].slice(0, RECENTS)));
+    setBrushRotation((r) => fitOrientation(item, r));
+    const move = item.entityKind ? MOVES[item.entityKind] : undefined;
+    if (move) {
+      setBrushMoveDist(move.dist?.def ?? 1.3);
+      setBrushMoveSpeed(move.speed?.def ?? 1.15);
       setBrushArcDeg(150);
       setBrushArcRadius(2.2);
-      setBrushMoveSpeed(1.2);
     }
-    if (tool === 'select' || tool === 'erase' || tool === 'eyedropper' || tool === 'rotate') {
-      setTool('brush');
-    }
+    setTool(tool === 'rect' || tool === 'fill' ? tool : 'brush');
   };
 
   const flashNotice = (msg: string) => {
@@ -1188,15 +663,10 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
     }
   };
 
-  const previewEntityPatch = (entId: string, patch: Partial<PlacedEntity>) => {
-    setHistory((h) => ({
-      ...h,
-      present: {
-        ...h.present,
-        entities: h.present.entities.map((ent) => (ent.id === entId ? { ...ent, ...patch } : ent)),
-        updatedAt: Date.now(),
-      },
-    }));
+  /** A slider being moved: the room follows, and the whole move is one step to undo. */
+  const previewLevel = (next: LevelData) => {
+    beginSliderEdit();
+    setHistory((h) => ({ ...h, present: next }));
   };
 
   const commitSliderEdit = () => {
@@ -1214,19 +684,70 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
     });
   };
 
-  const fitView = () => {
+  /** The whole room is shown, and stays so when the space around it changes. */
+  const fittedRef = useRef(false);
+  /** Zoom and place of the view, at once (the loop reads the refs) and in the screen. */
+  const setView = (z: number, x: number, y: number) => {
+    const vp = viewportRef.current;
+    const nextZ = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, z));
+    // The room never leaves the screen altogether.
+    const keep = 90 / nextZ;
+    const clampAxis = (v: number, size: number, room: number) => (size ? Math.max(keep - size / nextZ, Math.min(room * TILE_SIZE - keep, v)) : v);
+    fittedRef.current = false;
+    zoomRef.current = nextZ;
+    camRef.current = { x: clampAxis(x, vp?.clientWidth ?? 0, levelRef.current.cols), y: clampAxis(y, vp?.clientHeight ?? 0, levelRef.current.rows) };
+    setZoom(nextZ);
+  };
+  /** Zooms around a point of the view (its middle when none is given): what is under the mouse stays there. */
+  const zoomAt = (factor: number, px?: number, py?: number) => {
     const vp = viewportRef.current;
     if (!vp) return;
-    const rect = vp.getBoundingClientRect();
-    const worldW = levelRef.current.cols * TILE_SIZE;
-    const worldH = levelRef.current.rows * TILE_SIZE;
-    const fitZ = Math.max(0.45, Math.min(1.15, Math.min((rect.width - 48) / worldW, (rect.height - 48) / worldH)));
-    setZoom(Number(fitZ.toFixed(2)));
-    camRef.current = {
-      x: Math.round((worldW - rect.width / fitZ) * 0.5),
-      y: Math.round((worldH - rect.height / fitZ) * 0.5),
-    };
+    const [sx, sy] = [px ?? vp.clientWidth / 2, py ?? vp.clientHeight / 2];
+    const z0 = zoomRef.current;
+    const z1 = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, z0 * factor));
+    setView(z1, camRef.current.x + sx / z0 - sx / z1, camRef.current.y + sy / z0 - sy / z1);
   };
+  const zoomAtRef = useRef(zoomAt);
+  zoomAtRef.current = zoomAt;
+  const panBy = (dx: number, dy: number) => setView(zoomRef.current, camRef.current.x + dx, camRef.current.y + dy);
+  /** What the room's settings cover on the right. */
+  const coveredWidth = () => (settingsOpen && (viewportRef.current?.clientWidth ?? 0) > 900 ? 336 : 0);
+  const fitZoom = (): number => {
+    const vp = viewportRef.current;
+    if (!vp?.clientWidth) return START_ZOOM;
+    const { cols, rows } = levelRef.current;
+    return Math.max(MIN_ZOOM, Math.min(1.15, (vp.clientWidth - coveredWidth() - FRAME * 2) / (cols * TILE_SIZE), (vp.clientHeight - FRAME * 2) / (rows * TILE_SIZE)));
+  };
+  const fitView = () => {
+    const vp = viewportRef.current;
+    if (!vp?.clientWidth) return;
+    const z = fitZoom();
+    const { cols, rows } = levelRef.current;
+    setView(z, (cols * TILE_SIZE - (vp.clientWidth - coveredWidth()) / z) / 2, (rows * TILE_SIZE - vp.clientHeight / z) / 2);
+    fittedRef.current = true;
+  };
+  const refitRef = useRef(() => {});
+  refitRef.current = () => {
+    if (fittedRef.current) fitView();
+  };
+  useEffect(() => refitRef.current(), [settingsOpen]);
+  useEffect(() => {
+    const onResize = () => refitRef.current();
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  const showCell = (col: number, row: number) => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+    const z = zoomRef.current;
+    setView(z, (col + 0.5) * TILE_SIZE - vp.clientWidth / z / 2, (row + 0.5) * TILE_SIZE - vp.clientHeight / z / 2);
+  };
+
+  // Leaving the screen (to play, most of the time): remember where the work was.
+  const sessionRef = useRef<() => void>(() => {});
+  sessionRef.current = () =>
+    keepSession({ roomId: level.id, history: historyRef.current, cam: { ...camRef.current }, zoom: zoomRef.current, tool, category, selectedId, recentIds: recentItemIds, settingsOpen });
+  useEffect(() => () => sessionRef.current(), []);
 
   // Mount live 6-pass editor render loop once
   useEffect(() => {
@@ -1259,16 +780,9 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
     const ro = new ResizeObserver(handleResize);
     ro.observe(vp);
 
-    // Center view nicely on mount
-    const worldW = levelRef.current.cols * TILE_SIZE;
-    const worldH = levelRef.current.rows * TILE_SIZE;
-    const initZ = Math.max(0.5, Math.min(0.95, Math.min((viewW - 40) / worldW, (viewH - 40) / worldH)));
-    setZoom(Number(initZ.toFixed(2)));
-    zoomRef.current = initZ;
-    camRef.current = {
-      x: Math.round((worldW - viewW / initZ) * 0.5),
-      y: Math.round((worldH - viewH / initZ) * 0.5),
-    };
+    // Back from trying this room: the same view. Otherwise the whole room.
+    if (kept && kept.roomId === levelRef.current.id) setView(kept.zoom, kept.cam.x, kept.cam.y);
+    else if (framed) fitView();
 
     let raf = 0;
     let timer = 0;
@@ -1290,6 +804,34 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
         queuedAt = performance.now();
         raf = requestAnimationFrame(loop);
       }
+    };
+
+    const handsNow = (shown: LevelData): EditorHands => {
+      const { drag } = dragStateRef.current;
+      const rect = rectDragRef.current;
+      const erases = drag?.mode === 'rect' && drag.erases;
+      return {
+        area: floatingRef.current ? floatingRef.current.result?.area ?? null : areaRef.current,
+        drawn: rect ? clipArea(shown, areaBetween({ col: rect.c0, row: rect.r0 }, { col: rect.c1, row: rect.r1 }), true) : drag?.mode === 'area' ? areaRef.current : null,
+        erases,
+        ...handsRef.current,
+      };
+    };
+    /** The buttons of the chosen cells stand above them, or under them near the top, always in view. */
+    const placeBar = () => {
+      const bar = barRef.current;
+      if (!bar) return;
+      const a = areaRef.current;
+      const show = a && !dragStateRef.current.active && !floatingRef.current;
+      bar.style.visibility = show ? 'visible' : 'hidden';
+      if (!show) return;
+      const z = zoomRef.current;
+      const at = (cell: number, cam: number) => (cell * TILE_SIZE - cam) * z;
+      const [w, h] = [bar.offsetWidth, bar.offsetHeight];
+      const top = at(a.r0, camRef.current.y) - h - 12;
+      const x = (at(a.c0, camRef.current.x) + at(a.c1 + 1, camRef.current.x)) / 2 - w / 2;
+      const y = top >= 8 ? top : at(a.r1 + 1, camRef.current.y) + 12;
+      bar.style.transform = `translate(${Math.round(Math.max(8, Math.min(viewW - w - 8, x)))}px, ${Math.round(Math.max(8, Math.min(viewH - h - 8, y)))}px)`;
     };
 
     const loop = (now: number) => {
@@ -1316,11 +858,11 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
           showMpPreview: showMpPreviewRef.current,
           hoverCol: hoverRef.current.col,
           hoverRow: hoverRef.current.row,
-          selectedCell: selectedCellRef.current,
           selectedItem: selectedItemRef.current,
           brushRotation: brushRotationRef.current,
-          activeTool: toolRef.current,
+          activeTool: floatingRef.current ? 'select' : toolRef.current,
           rectDrag: rectDragRef.current,
+          hands: handsNow(renderLevel),
           allowBorderEdit: Boolean(workingWorldRef.current),
           worldCol: worldOriginRef.current?.worldCol,
           worldRow: worldOriginRef.current?.worldRow,
@@ -1335,6 +877,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
         viewH,
         now / 1000
       );
+      placeBar();
       const jsElapsed = performance.now() - t0;
       emaCost = emaCost * 0.7 + jsElapsed * 0.3;
       const slowSoftware = emaCost > 10 || compositorWait > 26;
@@ -1356,58 +899,14 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
     };
   }, []);
 
-  // Keyboard shortcuts for editor tools, undo/redo, save, and pan
+  // Keyboard. The handler is made anew at each render (keysRef) and listened to once.
+  const keysRef = useRef<(e: KeyboardEvent) => void>(() => {});
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (studioViewRef.current === 'atlas') return;
-
-      if (e.code === 'Space') {
-        e.preventDefault();
-        spaceHeldRef.current = true;
-        return;
-      }
-
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
-        e.preventDefault();
-        if (e.shiftKey) setHistory((h) => redoHistory(h));
-        else setHistory((h) => undoHistory(h));
-        return;
-      }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
-        e.preventDefault();
-        setHistory((h) => redoHistory(h));
-        return;
-      }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
-        e.preventDefault();
-        // Same as the Save button (a world is saved as a world, not as a loose level).
-        handleSaveRef.current();
-        return;
-      }
-
-      const k = e.key.toLowerCase();
-      if (e.ctrlKey || e.metaKey) return;
-      if (k === 's') setTool('select');
-      else if (k === 'b') setTool('brush');
-      else if (k === 'x') setTool('erase');
-      else if (k === 'u') setTool('rect');
-      else if (k === 'g') setTool('fill');
-      else if (k === 'i') setTool('eyedropper');
-      else if (k === 't') setTool('rotate');
-      else if (k === 'r') {
-        audioEngine.init();
-        audioEngine.tubeRotate();
-        setBrushRotation((r) => (((r + 1) & 3) as Rotation));
-      } else if (k === 'c' && selectedItemRef.current?.layer === 'tile' && selectedItemRef.current.tileType === TileType.PORTAL_A) {
-        audioEngine.init();
-        audioEngine.tubeRotate();
-        setPortalBrush((b) => ({ ...b, channel: (b.channel + 1) % PORTAL_CHANNEL_COUNT }));
-      }
-    };
+    const onKeyDown = (e: KeyboardEvent) => keysRef.current(e);
     const onKeyUp = (e: KeyboardEvent) => {
-      if (e.code === 'Space') spaceHeldRef.current = false;
+      if (e.code !== 'Space') return;
+      spaceHeldRef.current = false;
+      if (!dragStateRef.current.active) setCursor('');
     };
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
@@ -1415,261 +914,532 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [onSaveLevel]);
+  }, []);
+  keysRef.current = (e) => {
+    if (studioViewRef.current === 'atlas' || padModalOpenRef.current || isTyping(document.activeElement)) return;
+    // An open menu has the keyboard.
+    if (document.querySelector('[data-atlas-layer]')) return;
+    const k = e.key.toLowerCase();
+    const onSlider = document.activeElement instanceof HTMLInputElement;
+    const chosen = toolRef.current === 'select' ? areaRef.current : null;
+    const did = () => {
+      e.preventDefault();
+      return true;
+    };
 
+    if (e.ctrlKey || e.metaKey) {
+      if (k === 'z') return void (did() && (e.shiftKey ? redo() : undo()));
+      if (k === 'y') return void (did() && redo());
+      if (k === 's') return void (did() && handleSaveRef.current());
+      if (k === 'f') return void (did() && searchRef.current?.focus());
+      if (k === 'a') return void (did() && chooseAll());
+      if (k === 'c' && chosen) return void (did() && copyChosen());
+      if (k === 'x' && chosen) return void (did() && copyChosen() && eraseChosen());
+      if (k === 'v') return void (did() && pasteCopied());
+      if (k === 'd') return void (did() && duplicateChosen());
+      return;
+    }
+    if (e.altKey) return;
+    if (e.code === 'Space') {
+      did();
+      spaceHeldRef.current = true;
+      if (!dragStateRef.current.active) setCursor('grab');
+      return;
+    }
+    if (e.key === 'Escape') return letGo();
+    if (e.key === 'Delete' || e.key === 'Backspace') return void (did() && eraseChosen());
+    if (e.key.startsWith('Arrow') && !onSlider) {
+      did();
+      const [dc, dr] = [e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0, e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0];
+      if (chosen) nudgeChosen(dc, dr);
+      else panBy((dc * 160) / zoomRef.current, (dr * 160) / zoomRef.current);
+      return;
+    }
+    if (e.key === '?') return setDialog('keys');
+    if (e.code === 'Digit0' || e.code === 'Numpad0') return fitView();
+    const digit = /^(?:Digit|Numpad)([1-6])$/.exec(e.code);
+    if (digit) {
+      const item = itemById(recentItemIds[Number(digit[1]) - 1] ?? '');
+      if (item) selectPaletteItem(item);
+      return;
+    }
+    if (k === 'p') return e.shiftKey ? playFrom(hoverRef.current) : handlePlayTestClick();
+    if (k === 'h' || k === 'v') return mirrorChosen(k);
+    if (k === 'r') return turnInHand();
+    if (k === 'g' && chosen && !isOneCell(chosen)) return fillChosen();
+    if (k === 'c' && isPortalBrush) {
+      audioEngine.init();
+      audioEngine.tubeRotate();
+      return setPortalBrush((b) => ({ ...b, channel: (b.channel + 1) % PORTAL_CHANNEL_COUNT }));
+    }
+    const picked = ({ s: 'select', b: 'brush', x: 'erase', u: 'rect', g: 'fill', i: 'eyedropper', t: 'rotate' } as Record<string, EditorTool>)[k];
+    if (picked) setTool(picked);
+  };
+
+  const setCursor = (cursor: string) => {
+    if (canvasRef.current) canvasRef.current.style.cursor = cursor;
+  };
+  const viewPoint = (clientX: number, clientY: number): { x: number; y: number } => {
+    const rect = canvasRef.current?.getBoundingClientRect();
+    return { x: (clientX - (rect?.left ?? 0)) / zoomRef.current + camRef.current.x, y: (clientY - (rect?.top ?? 0)) / zoomRef.current + camRef.current.y };
+  };
   const screenToTile = (clientX: number, clientY: number): { col: number; row: number } => {
-    const canvas = canvasRef.current;
-    if (!canvas) return { col: -1, row: -1 };
-    const rect = canvas.getBoundingClientRect();
-    const wx = (clientX - rect.left) / zoomRef.current + camRef.current.x;
-    const wy = (clientY - rect.top) / zoomRef.current + camRef.current.y;
-    return { col: Math.floor(wx / TILE_SIZE), row: Math.floor(wy / TILE_SIZE) };
+    if (!canvasRef.current) return { col: -1, row: -1 };
+    const { x, y } = viewPoint(clientX, clientY);
+    return { col: Math.floor(x / TILE_SIZE), row: Math.floor(y / TILE_SIZE) };
+  };
+  const inRoom = (cell: { col: number; row: number }) => cell.col >= 0 && cell.row >= 0 && cell.col < levelRef.current.cols && cell.row < levelRef.current.rows;
+  /** The handle of the room under the mouse, with a little room to miss it. */
+  const handleUnder = (clientX: number, clientY: number): RoomSide | null => {
+    const vp = viewportRef.current;
+    if (!vp) return null;
+    const z = zoomRef.current;
+    const { x, y } = viewPoint(clientX, clientY);
+    const slack = 6 / z;
+    const view = { ...camRef.current, w: vp.clientWidth / z, h: vp.clientHeight / z };
+    return edgeHandles(levelRef.current, view, z).find((h) => x >= h.x - slack && x <= h.x + h.w + slack && y >= h.y - slack && y <= h.y + h.h + slack)?.side ?? null;
+  };
+  const neighbourUnder = (cell: { col: number; row: number }): EdgeNeighborRoom | undefined => {
+    const at = worldOriginRef.current;
+    if (!at || inRoom(cell)) return undefined;
+    const [c, r] = [cell.col + at.worldCol, cell.row + at.worldRow];
+    return worldNeighborsRef.current.find((n) => c >= n.worldCol && r >= n.worldRow && c < n.worldCol + n.cols && r < n.worldRow + n.rows);
+  };
+  const borders = workingWorld !== null;
+
+  /* ---------------------------------------------------- history */
+
+  const stepHistory = (next: EditorHistory) => {
+    const now = historyRef.current;
+    if (next === now) return;
+    dropFloating();
+    const [from, to] = [now.present, next.present];
+    historyRef.current = next;
+    setHistory(next);
+    if (from.cols === to.cols && from.rows === to.rows) {
+      syncCommittedBorderCells(from, to);
+      return;
+    }
+    setArea(null);
+    if (fittedRef.current) window.setTimeout(() => fitView(), 30);
+    flashNotice(`La salle fait de nouveau ${to.cols} × ${to.rows}`);
+    // The size changes back: the other rooms go back to where they stood.
+    const at = placesOf(to);
+    if (at) setWorkingWorld((w) => w && { ...w, rooms: w.rooms.map((r) => ({ ...r, ...at.get(r.level.id), ...(r.level.id === to.id ? { level: cloneLevel(to) } : {}) })), updatedAt: Date.now() });
+  };
+  const undo = () => stepHistory(undoHistory(historyRef.current));
+  const redo = () => stepHistory(redoHistory(historyRef.current));
+
+  /** A change of the room that also moves other rooms: one step to undo. */
+  const pushWorldStep = (nextWorld: WorldData) => {
+    const room = nextWorld.rooms.find((r) => r.level.id === levelRef.current.id);
+    if (!room || !workingWorldRef.current) return;
+    keepPlaces(historyRef.current.present, placesIn(workingWorldRef.current));
+    const next = cloneLevel(room.level);
+    keepPlaces(next, placesIn(nextWorld));
+    const stepped = pushHistory(historyRef.current, next);
+    historyRef.current = stepped;
+    setHistory(stepped);
+    setWorkingWorld(nextWorld);
+    setArea(null);
+  };
+
+  const applyResize = (cols: number, rows: number, sides: ResizeSides) => {
+    const [dC, dR] = [cols - level.cols, rows - level.rows];
+    const wasFitted = fittedRef.current;
+    if (dC === 0 && dR === 0) return;
+    if (workingWorld) pushWorldStep(resizeWorldRoom(workingWorld, level.id, cols, rows, sides));
+    else commitLevel(resizeLevel(level, cols, rows, sides));
+    setArea(null);
+    if (wasFitted) window.setTimeout(() => fitView(), 30);
+    // What is in the room does not move under the eye.
+    else camRef.current = { x: camRef.current.x + (sides.x === 'left' ? dC * TILE_SIZE : 0), y: camRef.current.y + (sides.y === 'top' ? dR * TILE_SIZE : 0) };
+    flashNotice(`La salle fait maintenant ${cols} × ${rows}`);
+  };
+
+  /**
+   * Fills the open room with another one. In a world it stays the same room (name, place, passages in its walls);
+   * alone, it becomes the other room.
+   */
+  const putContent = (source: LevelData, text = 'La salle a changé. « Annuler » fait revenir celle d’avant.') => {
+    setDialog(null);
+    if (!workingWorld) {
+      commitLevel(source);
+    } else {
+      const sized = source.cols === level.cols && source.rows === level.rows ? workingWorld : resizeWorldRoom(workingWorld, level.id, source.cols, source.rows);
+      const base = sized.rooms.find((r) => r.level.id === level.id)?.level ?? level;
+      const next = { ...cloneLevel(source), id: level.id, name: level.name, isBuiltIn: level.isBuiltIn, updatedAt: Date.now() };
+      const edge = (r: number, c: number) => r === 0 || c === 0 || r === base.rows - 1 || c === base.cols - 1;
+      for (const grid of ['tiles', 'wires', 'rotations'] as const) next[grid] = next[grid]!.map((line, r) => line.map((v, c) => (edge(r, c) ? base[grid]?.[r]?.[c] ?? 0 : v)));
+      // A room in the middle of a world has neither start nor end.
+      const had = new Set(level.entities.map((e) => e.kind));
+      next.entities = next.entities.filter((e) => (e.kind !== 'spawn' && e.kind !== 'exit') || had.has(e.kind));
+      pushWorldStep({ ...sized, rooms: sized.rooms.map((r) => (r.level.id === level.id ? { ...r, level: next } : r)) });
+    }
+    setArea(null);
+    flashNotice(text);
+    window.setTimeout(() => fitView(), 30);
+  };
+
+  /* ---------------------------------------------------- what is chosen */
+
+  const objectOnly = (a: CellArea) => isOneCell(a) && Boolean(entityAt(levelRef.current, a.c0, a.r0));
+  const commitChosen = (done: Pasted) => {
+    commitLevel(done.level);
+    cacheVersionRef.current += 1;
+    setArea(done.area);
+  };
+  const chooseAll = () => {
+    setTool('select');
+    setArea({ c0: 1, r0: 1, c1: level.cols - 2, r1: level.rows - 2 });
+  };
+  const copyChosen = (): boolean => {
+    const a = areaRef.current;
+    if (!a) return false;
+    const clip = copyArea(levelRef.current, a, objectOnly(a));
+    if (isEmptyClip(clip)) {
+      flashNotice('Il n’y a rien ici à copier');
+      return false;
+    }
+    setCopied(clip);
+    flashNotice('Copié. Ctrl+V pour coller, ici ou dans une autre salle.');
+    return true;
+  };
+  const eraseChosen = () => {
+    const a = areaRef.current;
+    if (!a || toolRef.current !== 'select') return;
+    commitLevel(clearArea(levelRef.current, a, borders, objectOnly(a)));
+    cacheVersionRef.current += 1;
+    audioEngine.editorErase();
+    if (isOneCell(a)) setArea(null);
+  };
+  const nudgeChosen = (dc: number, dr: number) => {
+    const a = areaRef.current;
+    if (!a) return;
+    const done = moveArea(levelRef.current, a, dc, dr, borders, objectOnly(a));
+    if (done.level !== levelRef.current) commitChosen(done);
+  };
+  const fillChosen = () => {
+    const a = areaRef.current;
+    if (!a) return;
+    commitLevel(applyRectFill(levelRef.current, a.c0, a.r0, a.c1, a.r1, selectedItem, brushValue, borders, getBrushEntityOverrides(selectedItem)));
+    cacheVersionRef.current += 1;
+    audioEngine.editorPlace();
+  };
+
+  /** Keeps a copy under the mouse until a click puts it down. */
+  const holdCopy = (clip: Clip) => {
+    setToolState('select');
+    setArea(null);
+    floatingRef.current = { clip, result: null };
+    setFloating(clip);
+    const vp = viewportRef.current;
+    const middle = vp ? { col: Math.floor((camRef.current.x + vp.clientWidth / zoomRef.current / 2) / TILE_SIZE), row: Math.floor((camRef.current.y + vp.clientHeight / zoomRef.current / 2) / TILE_SIZE) } : { col: 1, row: 1 };
+    floatTo(inRoom(hoverRef.current) ? hoverRef.current : middle);
+  };
+  const floatTo = (cell: { col: number; row: number }) => {
+    const held = floatingRef.current;
+    if (!held) return;
+    const at = placeClip(levelRef.current, held.clip, cell.col, cell.row);
+    held.result = pasteClip(levelRef.current, held.clip, at.col, at.row, { borders });
+    dragStateRef.current.workingLevel = held.result.level;
+    cacheVersionRef.current += 1;
+  };
+  function dropFloating() {
+    if (!floatingRef.current) return;
+    floatingRef.current = null;
+    dragStateRef.current.workingLevel = null;
+    cacheVersionRef.current += 1;
+    setFloating(null);
+  }
+  const putFloating = () => {
+    const result = floatingRef.current?.result;
+    dropFloating();
+    if (!result) return;
+    commitChosen(result);
+    audioEngine.editorPlace();
+    if (result.skipped > 0) flashNotice('Le départ, la sortie et le boss restent uniques : ils n’ont pas été copiés');
+  };
+  const pasteCopied = () => {
+    const clip = getCopied();
+    if (clip) holdCopy(clip);
+    else flashNotice('Rien à coller : choisis quelque chose (S), puis Ctrl+C');
+  };
+  const duplicateChosen = () => {
+    const a = areaRef.current;
+    if (!a) return;
+    const clip = copyArea(levelRef.current, a, objectOnly(a));
+    if (isEmptyClip(clip)) return flashNotice('Il n’y a rien ici à doubler');
+    holdCopy(clip);
+  };
+  const mirrorChosen = (key: 'h' | 'v') => {
+    const held = floatingRef.current;
+    if (held) {
+      held.clip = mirrorClip(held.clip, key);
+      return floatTo(hoverRef.current);
+    }
+    const a = areaRef.current;
+    if (!a || toolRef.current !== 'select' || isOneCell(a)) return;
+    commitChosen(mirrorArea(levelRef.current, a, key, borders));
+    audioEngine.tubeRotate();
+  };
+
+  /** Escape lets go of one thing at a time: the copy in hand, the stroke, the choice, the settings, the tool. */
+  const letGo = () => {
+    if (floatingRef.current) return dropFloating();
+    if (dragStateRef.current.active) return cancelDrag();
+    if (areaRef.current) return setArea(null);
+    if (settingsOpen) return setSettingsOpen(false);
+    setTool('select');
+  };
+
+  const rotateAt = (col: number, row: number) => {
+    const res = rotateCellAt(levelRef.current, col, row, borders);
+    if (!res.rotated) return flashNotice('Rien à tourner ici');
+    commitLevel(res.level);
+    cacheVersionRef.current += 1;
+    audioEngine.tubeRotate();
+    if (res.label) flashNotice(res.label);
+  };
+  /** [R]: the chosen object if there is one, else the block in hand. */
+  const turnInHand = () => {
+    audioEngine.init();
+    const cell = selectedCellRef.current;
+    if (toolRef.current === 'select' && cell) return rotateAt(cell.col, cell.row);
+    audioEngine.tubeRotate();
+    if (isBelt(selectedItem)) return setSelectedId(selectedItem.tileType === TileType.CONVEY_L ? 'tile_convey_r' : 'tile_convey_l');
+    setBrushRotation((r) => turned(selectedItem, r));
+  };
+
+  /** Takes in hand the block of a cell, with its settings. */
+  const pickAt = (col: number, row: number): boolean => {
+    const lvl = levelRef.current;
+    const id = pickPaletteIdAt(lvl, col, row, PALETTE_ITEMS);
+    const item = id ? itemById(id) : undefined;
+    if (!item) return false;
+    selectPaletteItem(item);
+    setCategory(item.category);
+    setTool('brush');
+    const value = lvl.rotations?.[row]?.[col] ?? 0;
+    const ent = item.layer === 'entity' ? entityAt(lvl, col, row) : undefined;
+    if (ent) {
+      setBrushRotation(fitOrientation(item, ent.rotation ?? 0));
+      if (ent.moveDist !== undefined) setBrushMoveDist(ent.moveDist);
+      if (ent.moveSpeed !== undefined) setBrushMoveSpeed(ent.moveSpeed);
+      if (ent.arcDeg !== undefined) setBrushArcDeg(ent.arcDeg);
+      if (ent.arcRadius !== undefined) setBrushArcRadius(ent.arcRadius);
+    } else {
+      setBrushRotation(fitOrientation(item, value));
+      const tile = lvl.tiles[row][col];
+      if (item.layer === 'tile' && isPortalTile(tile)) {
+        const s = readPortal(tile, value);
+        setPortalBrush({ channel: s.channel, exitOnly: s.exitOnly, world: s.world });
+      } else if (isBelt(item)) setConveyorBrushSpeed(conveyorSpeedCode(value));
+      else if (item.tileType === TileType.WIND) setWindBrushReach(tileReach(tile, value));
+      else if (item.tileType === TileType.CRYO_PISTON) setPistonBrushReach(tileReach(tile, value));
+    }
+    flashNotice(`${item.label}, en main`);
+    return true;
+  };
+
+  /* ---------------------------------------------------- the mouse */
+
+  const startDrag = (drag: Drag, cell: { col: number; row: number }, workingLevel: LevelData | null = null) => {
+    dragStateRef.current = { active: true, drag, last: cell, workingLevel };
+    setDragging(true);
+  };
+  const cancelDrag = () => {
+    dragStateRef.current = { active: false, drag: null, last: { col: -1, row: -1 }, workingLevel: null };
+    rectDragRef.current = null;
+    handsRef.current = { side: null, pull: 0 };
+    cacheVersionRef.current += 1;
+    setDragging(false);
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     audioEngine.init();
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    if (dragStateRef.current.active) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     const cell = screenToTile(e.clientX, e.clientY);
     updateHoverCell(cell);
+    const pan = (): Drag => ({ mode: 'pan', x: e.clientX, y: e.clientY, camX: camRef.current.x, camY: camRef.current.y });
 
-    // Middle click or Space+LeftClick => Pan camera
     if (e.button === 1 || (e.button === 0 && spaceHeldRef.current)) {
-      if (e.button === 1) e.preventDefault();
-      dragStateRef.current = {
-        active: true,
-        mode: 'pan',
-        lastCol: cell.col,
-        lastRow: cell.row,
-        panStartX: e.clientX,
-        panStartY: e.clientY,
-        camStartX: camRef.current.x,
-        camStartY: camRef.current.y,
-        workingLevel: null,
-        dirty: false,
-      };
+      e.preventDefault();
+      setCursor('grabbing');
+      return startDrag(pan(), cell, floatingRef.current?.result?.level ?? null);
+    }
+    if (floatingRef.current) {
+      if (e.button === 2) dropFloating();
+      else if (e.button === 0) {
+        floatTo(cell);
+        putFloating();
+      }
       return;
     }
-
-    const allowBorder = Boolean(workingWorldRef.current);
-
-    // Right click => Quick Erase
+    if (e.button === 0) {
+      const side = handleUnder(e.clientX, e.clientY);
+      if (side) return startDrag({ mode: 'resize', side, x: e.clientX, y: e.clientY }, cell);
+    }
+    if (!inRoom(cell)) {
+      if (e.button !== 0) return;
+      if (tool === 'select') setArea(null);
+      setCursor('grabbing');
+      return startDrag(pan(), cell);
+    }
     if (e.button === 2 || tool === 'erase') {
-      const next = eraseCellAt(levelRef.current, cell.col, cell.row, allowBorder);
+      if (tool === 'rect') {
+        rectDragRef.current = { c0: cell.col, r0: cell.row, c1: cell.col, r1: cell.row };
+        return startDrag({ mode: 'rect', erases: true }, cell);
+      }
       cacheVersionRef.current += 1;
       audioEngine.editorErase();
-      dragStateRef.current = {
-        active: true,
-        mode: 'erase',
-        lastCol: cell.col,
-        lastRow: cell.row,
-        panStartX: 0,
-        panStartY: 0,
-        camStartX: 0,
-        camStartY: 0,
-        workingLevel: next,
-        dirty: true,
-      };
-      return;
+      return startDrag({ mode: 'erase', from: cell }, cell, eraseCellAt(levelRef.current, cell.col, cell.row, borders));
     }
-
-    // Select / Inspector tool (never overwrites or modifies existing blocks on click)
-    if (e.button === 0 && tool === 'select') {
-      if (cell.col >= 0 && cell.col < levelRef.current.cols && cell.row >= 0 && cell.row < levelRef.current.rows) {
-        setSelectedCell(cell);
-      } else {
-        setSelectedCell(null);
+    if (tool === 'select') {
+      const chosen = areaRef.current;
+      const inside = chosen !== null && inArea(chosen, cell.col, cell.row);
+      if (!e.shiftKey && (inside || entityAt(levelRef.current, cell.col, cell.row))) {
+        const from = inside ? chosen : oneCell(cell.col, cell.row);
+        setArea(from);
+        return startDrag({ mode: 'move', from: cell, base: levelRef.current, area: from, objectOnly: objectOnly(from), copy: e.altKey ? copyArea(levelRef.current, from, objectOnly(from)) : null, result: null }, cell);
       }
+      setArea(oneCell(cell.col, cell.row));
+      return startDrag({ mode: 'area', from: cell }, cell);
+    }
+    if (tool === 'rotate') return rotateAt(cell.col, cell.row);
+    if (tool === 'eyedropper' || e.altKey) {
+      if (!pickAt(cell.col, cell.row)) flashNotice('Cette case est vide');
       return;
     }
-
-    if (tool === 'rotate') {
-      const res = rotateCellAt(levelRef.current, cell.col, cell.row, allowBorder);
-      if (res.rotated) {
-        commitLevel(res.level);
-        cacheVersionRef.current += 1;
-        audioEngine.tubeRotate();
-        flashNotice(`Pivoté : ${res.label}`);
-      } else {
-        flashNotice('Rien à tourner ici');
-      }
-      return;
-    }
-
-    if (tool === 'eyedropper') {
-      const picked = pickPaletteIdAt(levelRef.current, cell.col, cell.row, PALETTE_ITEMS);
-      if (picked) {
-        setSelectedId(picked);
-        const item = PALETTE_ITEMS.find((p) => p.id === picked);
-        if (item) setCategory(item.category);
-        const pickedEnt = levelRef.current.entities.find((ent) => ent.col === cell.col && ent.row === cell.row);
-        if (pickedEnt) {
-          if (pickedEnt.rotation !== undefined) setBrushRotation(pickedEnt.rotation);
-          if (pickedEnt.moveDist !== undefined) setBrushMoveDist(pickedEnt.moveDist);
-          if (pickedEnt.moveSpeed !== undefined) setBrushMoveSpeed(pickedEnt.moveSpeed);
-          if (pickedEnt.arcDeg !== undefined) setBrushArcDeg(pickedEnt.arcDeg);
-          if (pickedEnt.arcRadius !== undefined) setBrushArcRadius(pickedEnt.arcRadius);
-        } else if (item?.rotatable) {
-          const rot = ((levelRef.current.rotations?.[cell.row]?.[cell.col] ?? 0) & 3) as Rotation;
-          setBrushRotation(rot);
-          const pickedTile = levelRef.current.tiles[cell.row]?.[cell.col] ?? TileType.AIR;
-          if (isPortalTile(pickedTile)) {
-            const s = readPortal(pickedTile, levelRef.current.rotations?.[cell.row]?.[cell.col]);
-            setPortalBrush({ channel: s.channel, exitOnly: s.exitOnly, world: s.world });
-          } else if (pickedTile === TileType.CONVEY_L || pickedTile === TileType.CONVEY_R) {
-            setConveyorBrushSpeed(conveyorSpeedCode(levelRef.current.rotations?.[cell.row]?.[cell.col]));
-          } else if (pickedTile === TileType.WIND) {
-            setWindBrushReach(tileReach(pickedTile, levelRef.current.rotations?.[cell.row]?.[cell.col]));
-          } else if (pickedTile === TileType.CRYO_PISTON) {
-            setPistonBrushReach(tileReach(pickedTile, levelRef.current.rotations?.[cell.row]?.[cell.col]));
-          }
-        }
-        setSelectedCell(null);
-        setBrushPanelDismissed(false);
-        setTool('brush');
-        flashNotice(`Picked ${item?.label ?? picked}`);
-      }
-      return;
-    }
-
     if (tool === 'fill') {
-      const filled = applyFloodFill(levelRef.current, cell.col, cell.row, selectedItem, brushValue, allowBorder);
-      commitLevel(filled);
+      commitLevel(applyFloodFill(levelRef.current, cell.col, cell.row, selectedItem, brushValue, borders));
+      cacheVersionRef.current += 1;
       audioEngine.editorPlace();
       return;
     }
-
     if (tool === 'rect') {
       rectDragRef.current = { c0: cell.col, r0: cell.row, c1: cell.col, r1: cell.row };
-      dragStateRef.current = {
-        active: true,
-        mode: 'rect',
-        lastCol: cell.col,
-        lastRow: cell.row,
-        panStartX: 0,
-        panStartY: 0,
-        camStartX: 0,
-        camStartY: 0,
-        workingLevel: null,
-        dirty: false,
-      };
-      return;
+      return startDrag({ mode: 'rect', erases: false }, cell);
     }
-
-    // Default: Brush stroke
-    const next = applyBrushAt(
-      levelRef.current,
-      cell.col,
-      cell.row,
-      selectedItem,
-      brushValue,
-      allowBorder,
-      getBrushEntityOverrides(selectedItem)
-    );
     cacheVersionRef.current += 1;
     audioEngine.editorPlace();
-    dragStateRef.current = {
-      active: true,
-      mode: 'paint',
-      lastCol: cell.col,
-      lastRow: cell.row,
-      panStartX: 0,
-      panStartY: 0,
-      camStartX: 0,
-      camStartY: 0,
-      workingLevel: next,
-      dirty: true,
-    };
+    startDrag({ mode: 'paint', from: cell }, cell, applyBrushAt(levelRef.current, cell.col, cell.row, selectedItem, brushValue, borders, getBrushEntityOverrides(selectedItem)));
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const cell = screenToTile(e.clientX, e.clientY);
+    let cell = screenToTile(e.clientX, e.clientY);
     padCursorActiveRef.current = false;
     padCursorRef.current.syncCell(cell.col, cell.row);
-    updateHoverCell(cell);
+    const { active, drag, last } = dragStateRef.current;
 
-    const drag = dragStateRef.current;
-    if (!drag.active) return;
+    if (!active || !drag) {
+      const moved = cell.col !== hoverRef.current.col || cell.row !== hoverRef.current.row;
+      updateHoverCell(cell);
+      if (floatingRef.current) {
+        if (moved) floatTo(cell);
+        return setCursor('copy');
+      }
+      const side = handleUnder(e.clientX, e.clientY);
+      handsRef.current = { side, pull: 0 };
+      const next = side ? undefined : neighbourUnder(cell);
+      setOverRoom(next?.roomId ?? null);
+      if (side) return setCursor(side === 'left' || side === 'right' ? 'ew-resize' : 'ns-resize');
+      if (spaceHeldRef.current) return setCursor('grab');
+      const chosen = areaRef.current;
+      const holds = tool === 'select' && inRoom(cell) && ((chosen && inArea(chosen, cell.col, cell.row)) || entityAt(levelRef.current, cell.col, cell.row));
+      return setCursor(!inRoom(cell) ? 'grab' : tool === 'select' ? (holds ? 'move' : 'default') : 'crosshair');
+    }
 
     if (drag.mode === 'pan') {
-      camRef.current.x = drag.camStartX - (e.clientX - drag.panStartX) / zoomRef.current;
-      camRef.current.y = drag.camStartY - (e.clientY - drag.panStartY) / zoomRef.current;
+      setView(zoomRef.current, drag.camX - (e.clientX - drag.x) / zoomRef.current, drag.camY - (e.clientY - drag.y) / zoomRef.current);
       return;
     }
-
-    if (drag.mode === 'rect' && rectDragRef.current) {
-      rectDragRef.current = { ...rectDragRef.current, c1: cell.col, r1: cell.row };
+    if (drag.mode === 'resize') {
+      const flat = drag.side === 'left' || drag.side === 'right';
+      const px = (flat ? e.clientX - drag.x : e.clientY - drag.y) / (zoomRef.current * TILE_SIZE);
+      const pull = Math.round(drag.side === 'left' || drag.side === 'top' ? -px : px);
+      const [size, min, max] = flat ? [level.cols, MIN_COLS, MAX_COLS] : [level.rows, MIN_ROWS, MAX_ROWS];
+      handsRef.current = { side: drag.side, pull: Math.max(min - size, Math.min(max - size, pull)) };
       return;
     }
+    // Held Shift keeps a stroke on one line.
+    if ((drag.mode === 'paint' || drag.mode === 'erase') && e.shiftKey) {
+      cell = Math.abs(cell.col - drag.from.col) >= Math.abs(cell.row - drag.from.row) ? { col: cell.col, row: drag.from.row } : { col: drag.from.col, row: cell.row };
+    }
+    updateHoverCell(cell);
+    if (cell.col === last.col && cell.row === last.row) return;
+    dragStateRef.current.last = cell;
 
-    if (cell.col === drag.lastCol && cell.row === drag.lastRow) return;
-    drag.lastCol = cell.col;
-    drag.lastRow = cell.row;
-
-    const allowBorder = Boolean(workingWorldRef.current);
-    if (drag.mode === 'paint' && drag.workingLevel) {
-      applyBrushInPlace(
-        drag.workingLevel,
-        cell.col,
-        cell.row,
-        selectedItem,
-        brushValue,
-        allowBorder,
-        getBrushEntityOverrides(selectedItem)
-      );
+    if (drag.mode === 'rect') {
+      if (rectDragRef.current) rectDragRef.current = { ...rectDragRef.current, c1: cell.col, r1: cell.row };
+    } else if (drag.mode === 'area') {
+      setArea(clipArea(levelRef.current, areaBetween(drag.from, cell), true));
+    } else if (drag.mode === 'move') {
+      const [dc, dr] = [cell.col - drag.from.col, cell.row - drag.from.row];
+      const { area: at, base } = drag;
+      drag.result = drag.copy
+        ? pasteClip(base, drag.copy, Math.max(1, Math.min(base.cols - 1 - drag.copy.cols, at.c0 + dc)), Math.max(1, Math.min(base.rows - 1 - drag.copy.rows, at.r0 + dr)), { borders })
+        : moveArea(base, at, dc, dr, borders, drag.objectOnly);
+      dragStateRef.current.workingLevel = drag.result.level;
+      setArea(drag.result.area);
       cacheVersionRef.current += 1;
-      drag.dirty = true;
-    } else if (drag.mode === 'erase' && drag.workingLevel) {
-      eraseCellInPlace(drag.workingLevel, cell.col, cell.row, allowBorder);
+    } else {
+      const working = dragStateRef.current.workingLevel;
+      if (!working) return;
+      for (const c of cellsBetween(last, cell)) {
+        if (drag.mode === 'paint') applyBrushInPlace(working, c.col, c.row, selectedItem, brushValue, borders, getBrushEntityOverrides(selectedItem));
+        else eraseCellInPlace(working, c.col, c.row, borders);
+      }
       cacheVersionRef.current += 1;
-      drag.dirty = true;
     }
   };
 
   const handlePointerUp = () => {
-    const drag = dragStateRef.current;
-    if (!drag.active) return;
-    drag.active = false;
-    const allowBorder = Boolean(workingWorldRef.current);
-
-    if (drag.mode === 'rect' && rectDragRef.current) {
-      const { c0, r0, c1, r1 } = rectDragRef.current;
-      rectDragRef.current = null;
-      const next = applyRectFill(
-        levelRef.current,
-        c0,
-        r0,
-        c1,
-        r1,
-        selectedItem,
-        brushValue,
-        allowBorder,
-        getBrushEntityOverrides(selectedItem)
-      );
-      commitLevel(next);
-      audioEngine.editorPlace();
-      return;
+    const { active, drag, last, workingLevel } = dragStateRef.current;
+    if (!active || !drag) return;
+    const rect = rectDragRef.current;
+    const { pull } = handsRef.current;
+    if (drag.mode === 'pan') {
+      dragStateRef.current = { ...dragStateRef.current, active: false, drag: null };
+      setDragging(false);
+      return setCursor(spaceHeldRef.current ? 'grab' : '');
     }
+    cancelDrag();
 
-    if ((drag.mode === 'paint' || drag.mode === 'erase') && drag.workingLevel && drag.dirty) {
-      const committed = drag.workingLevel;
-      drag.workingLevel = null;
-      drag.dirty = false;
-      commitLevel(committed);
-      if (drag.mode === 'paint') {
-        const stampedSpecial = committed.entities.find(
-          (ent) => ent.col === drag.lastCol && ent.row === drag.lastRow && ent.kind === 'story_trigger'
-        );
-        if (stampedSpecial) setSelectedLinkEntId(stampedSpecial.id);
-        if (
-          itemHasParams(selectedItem) &&
-          drag.lastCol >= 0 &&
-          drag.lastCol < committed.cols &&
-          drag.lastRow >= 0 &&
-          drag.lastRow < committed.rows
-        ) {
-          setSelectedCell({ col: drag.lastCol, row: drag.lastRow });
-        }
+    if (drag.mode === 'resize') {
+      if (pull === 0) return;
+      const flat = drag.side === 'left' || drag.side === 'right';
+      return applyResize(level.cols + (flat ? pull : 0), level.rows + (flat ? 0 : pull), flat ? { x: drag.side as 'left' } : { y: drag.side as 'top' });
+    }
+    if (drag.mode === 'rect' && rect) {
+      if (drag.erases) {
+        const a = clipArea(levelRef.current, areaBetween({ col: rect.c0, row: rect.r0 }, { col: rect.c1, row: rect.r1 }), borders);
+        if (a) commitLevel(clearArea(levelRef.current, a, borders));
+        return audioEngine.editorErase();
       }
+      commitLevel(applyRectFill(levelRef.current, rect.c0, rect.r0, rect.c1, rect.r1, selectedItem, brushValue, borders, getBrushEntityOverrides(selectedItem)));
+      return audioEngine.editorPlace();
+    }
+    if (drag.mode === 'area') {
+      const a = areaRef.current;
+      if (!a) return;
+      if (isOneCell(a)) return setArea(isEmptyCell(levelRef.current, a.c0, a.r0) ? null : a);
+      return setArea(clipArea(levelRef.current, a, borders));
+    }
+    if (drag.mode === 'move') {
+      // Nothing moved: a click inside a larger choice takes that one cell.
+      if (!drag.result || drag.result.level === drag.base) return setArea(isEmptyCell(drag.base, drag.from.col, drag.from.row) ? null : oneCell(drag.from.col, drag.from.row));
+      commitChosen(drag.result);
+      return audioEngine.editorPlace();
+    }
+    if ((drag.mode === 'paint' || drag.mode === 'erase') && workingLevel) {
+      commitLevel(workingLevel);
+      // What moves, or plays a scene, is set right after it is placed.
+      const placed = drag.mode === 'paint' && selectedItem.entityKind ? entityAt(workingLevel, last.col, last.row) : undefined;
+      if (placed && placed.kind === selectedItem.entityKind && (MOVES[placed.kind] || placed.kind === 'story_trigger')) setArea(oneCell(last.col, last.row));
+      else setArea(null);
     }
   };
 
@@ -1678,32 +1448,42 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
     if (!cv) return;
     const onWheelNative = (e: WheelEvent) => {
       e.preventDefault();
-      const delta = e.deltaY > 0 ? -0.08 : 0.08;
-      setZoom((z) => Number(Math.max(0.45, Math.min(1.5, z + delta)).toFixed(2)));
+      const rect = cv.getBoundingClientRect();
+      // Lines (Firefox) or pixels; one notch is about 12 %.
+      const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+      if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return setView(zoomRef.current, camRef.current.x + e.deltaX / zoomRef.current, camRef.current.y);
+      zoomAtRef.current(Math.exp(-Math.max(-150, Math.min(150, dy)) * (e.ctrlKey ? 0.006 : 0.00115)), e.clientX - rect.left, e.clientY - rect.top);
     };
     cv.addEventListener('wheel', onWheelNative, { passive: false });
     return () => cv.removeEventListener('wheel', onWheelNative);
   }, []);
 
+  /** A room outside a world is saved by hand: the state that was. */
+  const [savedAlone, setSavedAlone] = useState<LevelData | null>(null);
   const handleSave = () => {
     if (workingWorld && onSaveWorld) {
       const savedW = onSaveWorld(workingWorld);
       setWorkingWorld(savedW);
       savedPrintRef.current = worldPrint(savedW);
-      flashNotice(campaignMode ? 'Salle enregistrée dans la campagne' : `Monde « ${savedW.name} » enregistré`);
+      flashNotice('Enregistré');
       return;
     }
     const saved = onSaveLevel(level);
-    setHistory((h) => ({ ...h, present: cloneLevel(saved) }));
-    flashNotice(`Saved "${saved.name}" to Local Library`);
+    const present = cloneLevel(saved);
+    setHistory((h) => ({ ...h, present }));
+    setSavedAlone(present);
+    flashNotice(`« ${saved.name} » enregistrée dans tes salles`);
   };
   const handleSaveRef = useRef(handleSave);
   handleSaveRef.current = handleSave;
 
-  /** Campaign mode: puts the open room back as the game made it (your saved edits of it are dropped). */
-  const handleRestoreRoom = () => {
+  /**
+   * Campaign mode: puts the open room back as the game made it (your saved edits of it are dropped). From the room
+   * itself it is one more step to undo; from the map, which has another history, it asks first.
+   */
+  const handleRestoreRoom = (canUndo: boolean) => {
     if (!onRestoreRoom || !workingWorld) return;
-    if (!window.confirm('Remettre cette salle comme dans le jeu ? Tes modifications de cette salle seront perdues.')) return;
+    if (!canUndo && !window.confirm('Remettre cette salle comme dans le jeu ? Tes modifications de cette salle seront perdues.')) return;
     const restored = onRestoreRoom(level.id);
     const original = restored?.rooms.find((r) => r.level.id === level.id);
     if (!restored || !original) {
@@ -1711,13 +1491,15 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
       return;
     }
     // Only this room goes back; unsaved work in other rooms stays.
-    handleApplyWorldChange({
+    const nextWorld = {
       ...workingWorld,
       rooms: workingWorld.rooms.map((r) => (r.level.id === level.id ? { ...original, level: cloneLevel(original.level) } : r)),
-    });
+    };
+    if (canUndo) pushWorldStep(nextWorld);
+    else handleApplyWorldChange(nextWorld);
     const savedRooms = new Map(restored.rooms.map((r) => [r.level.id, r]));
     savedPrintRef.current = worldPrint({ ...workingWorld, rooms: workingWorld.rooms.map((r) => savedRooms.get(r.level.id) ?? r) });
-    flashNotice("Salle remise comme dans le jeu d'origine");
+    flashNotice(canUndo ? 'La salle est comme dans le jeu. « Annuler » fait revenir la tienne.' : 'La salle est comme dans le jeu');
   };
 
   /** Leaving the campaign editor with unsaved changes asks first. */
@@ -1736,10 +1518,22 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
   const handlePlayTestClick = () => {
     if (hasErrors) {
       const firstErr = validationIssues.find((i) => i.severity === 'error');
-      flashNotice(`Test impossible : ${firstErr?.message ?? 'Corrige les erreurs du niveau.'}`);
+      flashNotice(firstErr?.message ?? 'La salle n’est pas encore jouable');
       return;
     }
     onPlayTest(level);
+  };
+
+  /** Tries the room from a cell, to see one passage again without doing the whole room. */
+  const playFrom = (cell: { col: number; row: number }) => {
+    const { cols, rows, tiles } = levelRef.current;
+    if (cell.col < 1 || cell.row < 1 || cell.col > cols - 2 || cell.row > rows - 2 || tiles[cell.row][cell.col] === TileType.SOLID) {
+      flashNotice('Mets la souris sur une case libre de la salle, puis Maj+P');
+      return;
+    }
+    const wrong = validationIssues.find((i) => i.severity === 'error' && !/départ/i.test(i.message) && !/sortie/i.test(i.message));
+    if (wrong) return flashNotice(wrong.message);
+    onPlayTest(levelRef.current, undefined, cell);
   };
 
   // Fresh callback bag so the gamepad polling loop always reads up-to-date editor state without re-mounting.
@@ -1795,37 +1589,10 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
     getBrushOverrides: getBrushEntityOverrides,
     playtest: handlePlayTestClick,
     applyEyedropper: (col, row) => {
-      const picked = pickPaletteIdAt(levelRef.current, col, row, PALETTE_ITEMS);
-      if (!picked) {
-        flashNotice('Rien à prélever sur cette case');
-        return;
-      }
-      setSelectedId(picked);
-      const item = PALETTE_ITEMS.find((p) => p.id === picked);
-      if (item) setCategory(item.category);
-      const pickedEnt = levelRef.current.entities.find((ent) => ent.col === col && ent.row === row);
-      if (pickedEnt?.rotation !== undefined) setBrushRotation(pickedEnt.rotation);
-      else if (item?.rotatable) {
-        const rot = ((levelRef.current.rotations?.[row]?.[col] ?? 0) & 3) as Rotation;
-        setBrushRotation(rot);
-      }
-      setSelectedCell(null);
-      setBrushPanelDismissed(false);
-      setTool('brush');
-      audioEngine.uiClick(true);
-      flashNotice(`Pipette : ${item?.label ?? picked}`);
+      if (pickAt(col, row)) audioEngine.uiClick(true);
+      else flashNotice('Rien à prélever sur cette case');
     },
-    applyRotateAt: (col, row) => {
-      const res = rotateCellAt(levelRef.current, col, row, Boolean(workingWorldRef.current));
-      if (res.rotated) {
-        commitLevel(res.level);
-        cacheVersionRef.current += 1;
-        audioEngine.tubeRotate();
-        flashNotice(`Pivoté : ${res.label}`);
-      } else {
-        flashNotice('Case non pivotable');
-      }
-    },
+    applyRotateAt: (col, row) => rotateAt(col, row),
     cycleItem: (step) => {
       const curIdx = PALETTE_ITEMS.findIndex((p) => p.id === selectedItemRef.current?.id);
       const nextItem = PALETTE_ITEMS[cyclePaletteIndex(curIdx, PALETTE_ITEMS.length, step)];
@@ -1839,45 +1606,22 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
       const nextTool = cycleEditorTool(toolRef.current, 1);
       setTool(nextTool);
       audioEngine.uiClick(false);
-      const labels: Record<EditorTool, string> = {
-        brush: 'Outil : Pinceau',
-        erase: 'Outil : Gomme',
-        rect: 'Outil : Rectangle',
-        fill: 'Outil : Remplissage',
-        select: 'Outil : Sélection',
-        rotate: 'Outil : Pivoter',
-        eyedropper: 'Outil : Pipette',
-      };
-      flashNotice(labels[nextTool]);
+      flashNotice(`Outil : ${toolLabel(nextTool)}`);
     },
-    rotateBrush: () => {
-      audioEngine.init();
-      audioEngine.tubeRotate();
-      setBrushRotation((r) => {
-        const nr = (((r + 1) & 3) as Rotation);
-        flashNotice(`Angle : ${nr * 90}°`);
-        return nr;
-      });
-    },
+    rotateBrush: () => turnInHand(),
     undo: () => {
-      setHistory((h) => undoHistory(h));
+      undo();
       audioEngine.editorErase();
       flashNotice('Annulé');
     },
     redo: () => {
-      setHistory((h) => redoHistory(h));
+      redo();
       audioEngine.editorPlace();
       flashNotice('Rétabli');
     },
     cycleZoom: () => {
-      const vp = viewportRef.current;
-      const worldW = levelRef.current.cols * TILE_SIZE;
-      const worldH = levelRef.current.rows * TILE_SIZE;
-      const fitZ = vp
-        ? Math.max(0.45, Math.min(1.15, Math.min((vp.clientWidth - 48) / worldW, (vp.clientHeight - 48) / worldH)))
-        : 0.78;
-      const nextZ = nextEditorZoom(zoomRef.current, fitZ);
-      setZoom(nextZ);
+      const nextZ = nextEditorZoom(zoomRef.current, fitZoom());
+      zoomAt(nextZ / zoomRef.current);
       audioEngine.uiClick(false);
       flashNotice(`Zoom : ${Math.round(nextZ * 100)}%`);
     },
@@ -1895,8 +1639,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
       loadRoomIntoEditor(w, target.roomId, true);
       audioEngine.init();
       audioEngine.uiClick(false);
-      const short = target.name.includes('—') ? target.name.split('—').slice(1).join('—').trim() : target.name;
-      flashNotice(`Salle : ${short}`);
+      flashNotice(`Salle : ${shortRoomName(target.name)}`);
     },
   };
 
@@ -2164,16 +1907,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
         const nextTool = cycleEditorTool(toolRef.current, pad.nextItemEdge ? 1 : -1);
         setTool(nextTool);
         audioEngine.uiClick(false);
-        const labels: Record<EditorTool, string> = {
-          brush: 'Outil : Pinceau',
-          erase: 'Outil : Gomme',
-          rect: 'Outil : Rectangle',
-          fill: 'Outil : Remplissage',
-          select: 'Outil : Sélection',
-          rotate: 'Outil : Pivoter',
-          eyedropper: 'Outil : Pipette',
-        };
-        acts.flashNotice(labels[nextTool]);
+        acts.flashNotice(`Outil : ${toolLabel(nextTool)}`);
       }
       if (pad.undoEdge) {
         finishPadStroke();
@@ -2332,10 +2066,10 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
       return;
     }
     const blockingErrors = validationIssues.filter(
-      (i) => i.severity === 'error' && !(workingWorld && /spawn/i.test(i.message))
+      (i) => i.severity === 'error' && !(workingWorld && /départ/i.test(i.message))
     );
     if (blockingErrors.length > 0) {
-      flashNotice(`Test Multi impossible : ${blockingErrors[0].message}`);
+      flashNotice(blockingErrors[0].message);
       return;
     }
     onPlayTest(level, payload);
@@ -2347,375 +2081,117 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
     setShareModalOpen(true);
   };
 
-  const specialLinks = useMemo(
-    () => level.entities.filter((e) => e.kind === 'story_trigger'),
-    [level.entities]
-  );
-  const selectedSpecial = specialLinks.find((e) => e.id === selectedLinkEntId) ?? null;
-  const currentNeighbors = useMemo(
-    () => (workingWorld ? getRoomEdgeNeighbors(workingWorld, level.id) : []),
-    [workingWorld, level.id]
-  );
+  const nav = useMemo(() => (workingWorld ? roomNavigation(workingWorld, level.id) : { prev: null, next: null, others: [] }), [workingWorld, level.id]);
+  const around = useMemo(() => [nav.prev, nav.next, ...nav.others].filter((r): r is NonNullable<typeof r> => Boolean(r?.dir)), [nav]);
+  const goTo = (roomId: string) => workingWorldRef.current && loadRoomIntoEditor(workingWorldRef.current, roomId, true);
 
-  const openJsonModal = () => {
-    setJsonText(serializeLevelJson(level));
-    setJsonError(null);
-    setJsonModalOpen(true);
+  const brushValues: ThingValues = {
+    rotation: brushRotation,
+    moveDist: brushMoveDist,
+    moveSpeed: brushMoveSpeed,
+    arcDeg: brushArcDeg,
+    arcRadius: brushArcRadius,
+    reach: selectedItem.tileType === TileType.WIND ? windBrushReach : pistonBrushReach,
+    belt: conveyorBrushSpeed,
+    portal: portalBrush,
   };
-
-  const handleImportJson = () => {
-    const parsed = parseLevelJson(jsonText);
-    if (!parsed.ok) {
-      setJsonError(parsed.error);
-      return;
-    }
-    commitLevel(parsed.level);
-    setJsonModalOpen(false);
-    flashNotice(`Imported "${parsed.level.name}"`);
+  const setBrushValues = (v: Partial<ThingValues>) => {
+    if (v.rotation !== undefined) setBrushRotation(v.rotation);
+    if (v.moveDist !== undefined) setBrushMoveDist(v.moveDist);
+    if (v.moveSpeed !== undefined) setBrushMoveSpeed(v.moveSpeed);
+    if (v.arcDeg !== undefined) setBrushArcDeg(v.arcDeg);
+    if (v.arcRadius !== undefined) setBrushArcRadius(v.arcRadius);
+    if (v.belt !== undefined) setConveyorBrushSpeed(v.belt);
+    if (v.portal) setPortalBrush(v.portal);
+    if (v.reach !== undefined) (selectedItem.tileType === TileType.WIND ? setWindBrushReach : setPistonBrushReach)(v.reach);
   };
+  const portalNote = (() => {
+    if (!isPortalBrush) return null;
+    // How the portals of this colour link, where the next one will go.
+    const scope = portalBrush.world ? (worldPortalNet?.nodes ?? []).filter((n) => n.settings.world) : levelPortalNetwork(level).nodes.filter((n) => !n.settings.world);
+    const same = scope.filter((n) => n.settings.channel === portalBrush.channel);
+    return `${PORTAL_CHANNELS[portalBrush.channel].name}, ${portalBrush.world ? 'dans le monde' : 'dans cette salle'} : ${same.length}. ${portalLoopSummary(same.length, same.filter((n) => !n.settings.exitOnly).length)}`;
+  })();
 
-  const handleDownloadJson = () => {
-    const blob = new Blob([serializeLevelJson(level)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${level.name.toLowerCase().replace(/[^a-z0-9]+/g, '_') || 'sector'}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const handleCopyJson = async () => {
-    try {
-      await navigator.clipboard.writeText(serializeLevelJson(level));
-      flashNotice('Code de la salle copié');
-    } catch {
-      flashNotice('Copie impossible : sélectionne le texte à la main');
-    }
-  };
-
-  const filteredItems = useMemo(
-    () => PALETTE_ITEMS.filter((i) => i.category === category),
-    [category]
+  const look = styleOfRoom(level);
+  const canTurn = Boolean(orientationsOf(selectedItem)) || isBelt(selectedItem);
+  const inHand = tool === 'brush' || tool === 'rect' || tool === 'fill';
+  const single = area && isOneCell(area) ? { col: area.c0, row: area.r0 } : null;
+  const chosenItem = single ? thingsAt(level, single.col, single.row).items[0] : undefined;
+  const showInspector = Boolean(single && !floating && !dragging && cellHasSettings(level, single.col, single.row));
+  const overName = overRoom ? roomShortName(overRoom) : null;
+  const strong = (text: string) => <span className={INK}>{text}</span>;
+  const hint: React.ReactNode = floating ? (
+    <>{strong('Clique')} pour poser la copie. {strong('H, V')} : miroir. {strong('Échap')} : laisser tomber.</>
+  ) : overName ? (
+    <>{strong('Double-clic')} : ouvrir « {overName} ». {strong('Glisser')} : bouger la vue.</>
+  ) : tool === 'select' ? (
+    area ? (
+      <>{chosenItem ? <>{strong(chosenItem.label)}. </> : null}{strong('Glisser')} : déplacer. {strong('Alt + glisser')} : déplacer une copie. {strong('Suppr')} : effacer.</>
+    ) : (
+      <>{strong('Clic')} : choisir. {strong('Glisser')} : encadrer une zone, ou déplacer un objet.</>
+    )
+  ) : tool === 'brush' ? (
+    <>{strong('Clic ou glisser')} : poser « {shortName(selectedItem)} ». {canTurn && <>{strong('R')} : tourner. </>}{strong('Clic droit')} : effacer. {strong('Alt + clic')} : prendre un bloc.</>
+  ) : tool === 'rect' ? (
+    <>{strong('Glisser')} : un rectangle de « {shortName(selectedItem)} ». {strong('Clic droit et glisser')} : effacer un rectangle.</>
+  ) : tool === 'fill' ? (
+    <>{strong('Clic')} : remplir tout l’espace avec « {shortName(selectedItem)} ».</>
+  ) : tool === 'erase' ? (
+    <>{strong('Clic ou glisser')} : effacer.</>
+  ) : tool === 'rotate' ? (
+    <>{strong('Clic')} : tourner ce qui est sur la case.</>
+  ) : (
+    <>{strong('Clic')} : prendre en main le bloc de la case.</>
   );
 
   return (
-    <div className="fixed inset-0 z-30 flex flex-col bg-[#080c1c] text-[#edf6ff]">
-      {/* UNIFIED TOP EDITOR TOOLBAR (the Atlas brings its own) */}
+    <div className="fixed inset-0 z-30 flex flex-col bg-[#080c1c] text-[#edf6ff] select-none">
       {studioView === 'room' && (
-      <header className="h-13 shrink-0 px-2.5 bg-[#0c1228] border-b border-[#26305c] flex items-center justify-between gap-2 overflow-hidden">
-        {/* Left: Back + Name + Undo/Redo */}
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            data-pad-skip-default="true"
-            onClick={handleExitClick}
-            className="inline-flex items-center gap-1 px-2 h-8 rounded-md bg-[#141c3b] border border-[#324078] text-[11px] font-display font-semibold uppercase tracking-wider text-[#c9d8f8] hover:border-[#8affc8] hover:text-white cursor-pointer whitespace-nowrap"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span className="hidden min-[2100px]:inline">Accueil</span>
-          </button>
-
-          <input
-            type="text"
-            aria-label="Nom du niveau"
-            value={level.name}
-            maxLength={40}
-            onChange={(e) => {
-              const val = e.target.value;
-              setHistory((h) => ({ ...h, present: { ...h.present, name: val } }));
-            }}
-            className="w-28 min-[2100px]:w-44 h-8 px-2 rounded-md bg-[#080c1d] border border-[#2d3869] text-xs font-display font-bold text-white focus:outline-none focus:border-[#8affc8]"
-          />
-
-          {studioView === 'room' && (
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                aria-label="Annuler"
-                title="Annuler [Ctrl+Z]"
-                disabled={history.past.length === 0}
-                onClick={() => setHistory((h) => undoHistory(h))}
-                className="w-7 h-8 flex items-center justify-center rounded-md bg-[#121936] border border-[#2c3769] text-[#d6e4ff] hover:border-[#8affc8] disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
-              >
-                <Undo2 className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                aria-label="Rétablir"
-                title="Rétablir [Ctrl+Y]"
-                disabled={history.future.length === 0}
-                onClick={() => setHistory((h) => redoHistory(h))}
-                className="w-7 h-8 flex items-center justify-center rounded-md bg-[#121936] border border-[#2c3769] text-[#d6e4ff] hover:border-[#8affc8] disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
-              >
-                <Redo2 className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* Center: 6 Drawing Tools + Brush Rotation + Overlays */}
-        <div className="flex items-center gap-1 shrink-0">
-          <div className="flex items-center p-0.5 rounded-md bg-[#080c1d] border border-[#2a3463]">
-            {(
-              [
-                ['select', 'Sélection / Paramètres [S]', MousePointer],
-                ['brush', 'Pinceau [B]', Brush],
-                ['erase', 'Gomme [X]', Eraser],
-                ['rotate', 'Pivoter [T]', RotateCw],
-                ['rect', 'Rectangle [U]', Square],
-                ['fill', 'Remplir [G]', PaintBucket],
-                ['eyedropper', 'Pipette [I]', Pipette],
-              ] as Array<[EditorTool, string, React.FC<{ className?: string }>]>
-            ).map(([tId, title, Icon]) => (
-              <button
-                key={tId}
-                type="button"
-                aria-label={title}
-                title={title}
-                onClick={() => setTool(tId)}
-                className={`h-7 px-1.5 flex items-center gap-1 rounded text-xs font-mono-tabular transition-colors cursor-pointer whitespace-nowrap ${
-                  tool === tId
-                    ? 'bg-[#8affc8] text-[#07131e] font-bold'
-                    : 'text-[#9bb0dc] hover:text-white'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                <span className="hidden min-[1860px]:inline">
-                  {title.split(/ [/[]/)[0]}
-                </span>
-              </button>
-            ))}
-          </div>
-
-          <button
-            type="button"
-            aria-label="Pivoter pinceau 90 degrés"
-            title="Angle de pose [R]"
-            onClick={() => {
-              audioEngine.init();
-              audioEngine.tubeRotate();
-              setBrushRotation((r) => (((r + 1) & 3) as Rotation));
-            }}
-            className={`h-8 px-1.5 flex items-center gap-1 rounded-md border text-[11px] font-mono-tabular cursor-pointer whitespace-nowrap ${
-              brushRotation !== 0
-                ? 'bg-[#172840] border-[#8affc8]/80 text-[#8affc8] font-bold'
-                : 'bg-[#121936] border-[#2c3769] text-[#c5d4f5] hover:border-[#8affc8]'
-            }`}
-          >
-            <RotateCw className="w-3 h-3" />
-            <span>
-              {brushRotation * 90}°{['↑', '→', '↓', '←'][brushRotation]}
-            </span>
-          </button>
-
-          <div className="flex items-center gap-0.5">
-            <button
-              type="button"
-              aria-label="Afficher la grille"
-              title="Grille"
-              onClick={() => setShowGrid((v) => !v)}
-              className={`h-8 px-1.5 flex items-center justify-center rounded-md border text-xs cursor-pointer ${
-                showGrid ? 'bg-[#172840] border-[#8affc8]/70 text-[#8affc8]' : 'bg-[#121936] border-[#2c3769] text-[#8d9ec9]'
-              }`}
-            >
-              <Grid3X3 className="w-3.5 h-3.5" />
-            </button>
-            {styleOfRoom(level) === 'neon' ? (
-              <button
-                type="button"
-                aria-label="Éclairage 2D"
-                title="Aperçu lumières 2D"
-                onClick={() => setShowLighting((v) => !v)}
-                className={`h-8 px-1.5 flex items-center justify-center rounded-md border text-xs cursor-pointer ${
-                  showLighting ? 'bg-[#172840] border-[#8affc8]/70 text-[#8affc8]' : 'bg-[#121936] border-[#2c3769] text-[#8d9ec9]'
-                }`}
-              >
-                <Sun className="w-3.5 h-3.5" />
-              </button>
-            ) : (
-              <button
-                type="button"
-                aria-label="Vue simple"
-                aria-pressed={plainView}
-                title="Vue simple : la salle en blocs unis, sans son décor"
-                onClick={() => setPlainView((v) => !v)}
-                className={`h-8 px-1.5 flex items-center justify-center rounded-md border text-xs cursor-pointer ${
-                  plainView ? 'bg-[#172840] border-[#8affc8]/70 text-[#8affc8]' : 'bg-[#121936] border-[#2c3769] text-[#8d9ec9]'
-                }`}
-              >
-                <Shapes className="w-3.5 h-3.5" />
-              </button>
-            )}
-            <button
-              type="button"
-              aria-label="Câblage électrique"
-              title="Prévisualisation circuits"
-              onClick={() => setShowWiring((v) => !v)}
-              className={`h-8 px-1.5 flex items-center justify-center rounded-md border text-xs cursor-pointer ${
-                showWiring ? 'bg-[#172840] border-[#8affc8]/70 text-[#8affc8]' : 'bg-[#121936] border-[#2c3769] text-[#8d9ec9]'
-              }`}
-            >
-              <Zap className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              aria-label="Aperçu Multijoueur"
-              title="Aperçu des spawns P1–P8 (multijoueur)"
-              onClick={() => setShowMpPreview((v) => !v)}
-              className={`h-8 px-1.5 flex items-center justify-center rounded-md border text-xs cursor-pointer ${
-                showMpPreview ? 'bg-[#172840] border-[#57d2ff] text-[#57d2ff]' : 'bg-[#121936] border-[#2c3769] text-[#8d9ec9]'
-              }`}
-            >
-              <Users className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          <StyleSwitch level={level} onChange={commitLevel} />
-
-          <div className="hidden 2xl:flex items-center gap-1">
-            <button
-              type="button"
-              aria-label="Dézoomer"
-              onClick={() => setZoom((z) => Number(Math.max(0.45, z - 0.1).toFixed(2)))}
-              className="w-7 h-8 flex items-center justify-center rounded-md bg-[#121936] border border-[#2c3769] text-[#c5d4f5] hover:border-[#8affc8] cursor-pointer"
-            >
-              <ZoomOut className="w-3.5 h-3.5" />
-            </button>
-            <span className="w-10 text-center text-xs font-mono-tabular text-[#b0c0e6]">
-              {Math.round(zoom * 100)}%
-            </span>
-            <button
-              type="button"
-              aria-label="Zoomer"
-              onClick={() => setZoom((z) => Number(Math.min(1.5, z + 0.1).toFixed(2)))}
-              className="w-7 h-8 flex items-center justify-center rounded-md bg-[#121936] border border-[#2c3769] text-[#c5d4f5] hover:border-[#8affc8] cursor-pointer"
-            >
-              <ZoomIn className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              aria-label="Ajuster à l’écran"
-              title="Cadrer"
-              onClick={fitView}
-              className="w-7 h-8 flex items-center justify-center rounded-md bg-[#121936] border border-[#2c3769] text-[#c5d4f5] hover:border-[#8affc8] cursor-pointer"
-            >
-              <Maximize2 className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-
-        {/* Right: World Atlas toggle, Save, JSON, Play */}
-        <div className="flex items-center gap-1 shrink-0">
-          {workingWorld && (
-            <button
-              type="button"
-              onClick={() => setStudioView('atlas')}
-              className="inline-flex items-center gap-1 px-2 h-8 rounded-md border text-[11px] font-display font-bold uppercase tracking-wider cursor-pointer whitespace-nowrap bg-[#132245] border-[#38f9d7]/70 text-[#38f9d7] hover:bg-[#193060]"
-            >
-              <Compass className="w-3.5 h-3.5" />
-              Atlas
-            </button>
-          )}
-
-          {studioView === 'room' && onAutosaveWorld && workingWorld && (
-            // On a narrow screen only a problem is worth the room it takes.
-            <span className={autosaveState === 'error' ? 'inline-flex' : 'hidden min-[1400px]:inline-flex'}>
-              <AutosaveChip state={autosaveState} isGameWorld={campaignMode} />
-            </span>
-          )}
-
-          {studioView === 'room' && (
-            <>
-              <button
-                type="button"
-                onClick={openJsonModal}
-                title="Exporter / Importer JSON"
-                className="inline-flex items-center gap-1 px-2 h-8 rounded-md bg-[#141c3b] border border-[#324078] text-[11px] font-display font-semibold uppercase tracking-wider text-[#c9d8f8] hover:border-[#8affc8] hover:text-white cursor-pointer whitespace-nowrap"
-              >
-                <FileJson className="w-3.5 h-3.5" />
-                <span className="hidden min-[2100px]:inline">JSON</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => openShareFor('level')}
-                title="Partager cette salle ou le monde par code court"
-                className="inline-flex items-center gap-1 px-2 h-8 rounded-md bg-[#241c3d] border border-[#facc15]/70 text-[11px] font-display font-semibold uppercase tracking-wider text-[#ffe784] hover:border-[#facc15] hover:text-white cursor-pointer whitespace-nowrap"
-              >
-                <Share2 className="w-3.5 h-3.5" />
-                <span className="hidden min-[2100px]:inline">Partager</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleSave}
-                title="Sauvegarder"
-                className="inline-flex items-center gap-1 px-2 h-8 rounded-md bg-[#172447] border border-[#4b59a5] text-[11px] font-display font-semibold uppercase tracking-wider text-white hover:border-[#8affc8] hover:text-[#8affc8] cursor-pointer whitespace-nowrap"
-              >
-                <Save className="w-3.5 h-3.5" />
-                <span className="hidden min-[2100px]:inline">Sauver</span>
-              </button>
-
-              {campaignMode && onRestoreRoom && (
-                <button
-                  type="button"
-                  onClick={handleRestoreRoom}
-                  title="Remettre cette salle comme dans le jeu d'origine"
-                  className="inline-flex items-center gap-1 px-2 h-8 rounded-md bg-[#141c3b] border border-[#324078] text-[11px] font-display font-semibold uppercase tracking-wider text-[#c9d8f8] hover:border-[#ffd166] hover:text-[#ffd166] cursor-pointer whitespace-nowrap"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span className="hidden min-[2100px]:inline">Original</span>
-                </button>
-              )}
-            </>
-          )}
-
-          <button
-            type="button"
-            onClick={() => openMpLobby('room', level.id)}
-            title="Configurer les joueurs (couleurs & manettes/clavier) et tester en multijoueur"
-            className={`inline-flex items-center gap-1 px-2 h-8 rounded-md border text-[11px] font-display font-bold uppercase tracking-wider cursor-pointer whitespace-nowrap ${
-              mpLobbyOpen
-                ? 'bg-[#57d2ff] border-[#57d2ff] text-[#07131e]'
-                : 'bg-[#142847] border-[#57d2ff]/80 text-[#57d2ff] hover:bg-[#1a3963]'
-            }`}
-          >
-            <Users className="w-3.5 h-3.5" />
-            <span className="hidden xl:inline">Multi</span>
-          </button>
-
-          {workingWorld && onPlayWorldFromRoom && studioView === 'room' && (
-            <button
-              type="button"
-              onClick={() => {
-                saveWorldNow(true);
-                onPlayWorldFromRoom(workingWorld, level.id);
-              }}
-              title="Tester le Monde continu depuis cette salle"
-              className="inline-flex items-center gap-1 px-2 h-8 rounded-md bg-[#142947] border border-[#38f9d7] text-[11px] font-display font-bold uppercase tracking-wider text-[#38f9d7] hover:bg-[#1a3963] cursor-pointer whitespace-nowrap"
-            >
-              <Play className="w-3 h-3 fill-current" />
-              Monde
-            </button>
-          )}
-
-          {studioView === 'room' && (
-            <button
-              type="button"
-              onClick={handlePlayTestClick}
-              title="Tester cette salle seule"
-              className={`inline-flex items-center gap-1 px-2.5 h-8 rounded-md text-[11px] font-display font-bold uppercase tracking-wider cursor-pointer whitespace-nowrap ${
-                hasErrors
-                  ? 'bg-[#3d1b2c] border border-[#ff3e7f] text-[#ffb8ce]'
-                  : 'bg-[#8affc8] text-[#07131e] hover:bg-[#a6ffd6]'
-              }`}
-            >
-              <Play className="w-3 h-3 fill-current" />
-              Salle
-            </button>
-          )}
-        </div>
-      </header>
+        <EditorTopBar
+          name={level.name}
+          onRename={(name) => setHistory((h) => ({ ...h, present: { ...h.present, name } }))}
+          inWorld={workingWorld !== null}
+          nav={nav}
+          onGoTo={goTo}
+          onMap={() => setStudioView('atlas')}
+          onExit={handleExitClick}
+          autosave={onAutosaveWorld && workingWorld ? autosaveState : savedAlone === level ? 'saved' : undefined}
+          canUndo={history.past.length > 0}
+          canRedo={history.future.length > 0}
+          onUndo={undo}
+          onRedo={redo}
+          views={[
+            { label: 'Grille', about: 'Les cases, et le bord de la salle', on: showGrid, onToggle: () => setShowGrid((v) => !v) },
+            { label: 'Câbles et liens', about: 'Le courant, et quel bouton commande quoi', on: showWiring, onToggle: () => setShowWiring((v) => !v) },
+            { label: 'Départs des joueurs', about: 'Où chacun commence, à plusieurs', on: showMpPreview, onToggle: () => setShowMpPreview((v) => !v) },
+            look === 'neon'
+              ? { label: 'Lumières', about: 'La salle éclairée comme dans le jeu', on: showLighting, onToggle: () => setShowLighting((v) => !v) }
+              : { label: 'Vue simple', about: 'Des blocs unis, sans le décor', on: plainView, onToggle: () => setPlainView((v) => !v) },
+          ]}
+          settingsOpen={settingsOpen}
+          onSettings={() => {
+            setSettingsOpen((v) => !v);
+            setArea(null);
+          }}
+          onSave={handleSave}
+          onShare={() => openShareFor('level')}
+          onCode={() => setDialog('code')}
+          onStartFrom={() => setDialog('from')}
+          onRestore={campaignMode && onRestoreRoom ? () => handleRestoreRoom(true) : undefined}
+          onKeys={() => setDialog('keys')}
+          blocked={validationIssues.find((i) => i.severity === 'error')?.message}
+          onPlay={handlePlayTestClick}
+          onPlayWorld={
+            workingWorld && onPlayWorldFromRoom
+              ? () => {
+                  saveWorldNow(true);
+                  onPlayWorldFromRoom(workingWorld, level.id);
+                }
+              : undefined
+          }
+          onPlayTogether={() => openMpLobby('room', level.id)}
+        />
       )}
 
       {/* WORLD ATLAS STUDIO VIEW */}
@@ -2747,1624 +2223,169 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
               : undefined
           }
           onDeleteDraft={onDeleteDraft}
-          onRestoreRoom={campaignMode && onRestoreRoom ? handleRestoreRoom : undefined}
+          onRestoreRoom={campaignMode && onRestoreRoom ? () => handleRestoreRoom(false) : undefined}
         />
       )}
 
-      {/* MAIN WORKSPACE: LEFT PALETTE / SETTINGS + LIVE CANVAS */}
       <div className={studioView === 'room' ? 'flex-1 flex min-h-0' : 'hidden'}>
-        {/* LEFT SIDEBAR */}
-        <aside className="w-72 shrink-0 bg-[#0b1024] border-r border-[#26305c] flex flex-col min-h-0">
-          {/* Palette vs Settings segmented switch */}
-          <div className="p-2.5 border-b border-[#222c56] grid grid-cols-2 gap-1.5">
-            <button
-              type="button"
-              onClick={() => setSidebarTab('palette')}
-              className={`h-8 flex items-center justify-center gap-1.5 rounded-md text-xs font-display font-bold uppercase tracking-wider cursor-pointer ${
-                sidebarTab === 'palette'
-                  ? 'bg-[#1b2752] text-[#8affc8] border border-[#4b59a5]'
-                  : 'text-[#8e9fca] hover:text-white'
-              }`}
-            >
-              <Layers className="w-3.5 h-3.5" />
-              Palette
-            </button>
-            <button
-              type="button"
-              onClick={() => setSidebarTab('settings')}
-              className={`h-8 flex items-center justify-center gap-1.5 rounded-md text-xs font-display font-bold uppercase tracking-wider cursor-pointer ${
-                sidebarTab === 'settings'
-                  ? 'bg-[#1b2752] text-[#8affc8] border border-[#4b59a5]'
-                  : 'text-[#8e9fca] hover:text-white'
-              }`}
-            >
-              <Sliders className="w-3.5 h-3.5" />
-              Style &amp; réglages
-            </button>
-          </div>
-
-          {sidebarTab === 'palette' ? (
-            <div className="flex-1 flex flex-col min-h-0">
-              {/* Category tabs */}
-              <div className="p-2 border-b border-[#202950] flex flex-wrap gap-1">
-                {CATEGORIES.map((cat) => (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => setCategory(cat.id)}
-                    className={`px-2.5 py-1 rounded text-[11px] font-mono-tabular cursor-pointer transition-colors ${
-                      category === cat.id
-                        ? 'bg-[#8affc8] text-[#07131e] font-bold'
-                        : 'bg-[#131a38] text-[#98abd6] hover:text-white'
-                    }`}
-                  >
-                    {cat.label}
-                  </button>
-                ))}
-              </div>
-
-              {/* Palette items list */}
-              <div className="flex-1 overflow-y-auto gp-scroll p-2.5 space-y-1.5">
-                {filteredItems.map((item) => {
-                  const active = selectedId === item.id && tool !== 'select' && tool !== 'erase' && tool !== 'rotate';
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => selectPaletteItem(item)}
-                      className={`w-full flex items-center gap-2.5 p-2 rounded-lg border text-left transition-all duration-150 cursor-pointer ${
-                        active
-                          ? 'bg-[#18244d] border-[#8affc8] text-white'
-                          : 'bg-[#101630] border-[#232d59] text-[#c7d6f7] hover:border-[#4b59a5]'
-                      }`}
-                    >
-                      <BlockIcon item={item} level={level} fallback={<PaletteIcon item={item} />} />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-1">
-                          <span className="text-xs font-semibold truncate">{item.label}</span>
-                          {item.rotatable && (
-                            <span
-                              title="Rotatable [R]"
-                              className="text-[10px] font-mono-tabular text-[#8affc8]/90 shrink-0"
-                            >
-                              ↻
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-[10px] text-[#8d9ec9] truncate">{item.shortDesc}</div>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ) : (
-            /* SETTINGS & TEMPLATES TAB */
-            <div className="flex-1 overflow-y-auto gp-scroll p-3.5 space-y-5">
-              <StylePicker level={level} onChange={commitLevel} onApplyToAll={workingWorld && !campaignMode ? styleEveryRoom : undefined} />
-
-              {/* Zone Theme Picker */}
-              <div>
-                <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-[#90a3d1] mb-2">
-                  Ambiance de la salle
-                </div>
-                <div className="grid grid-cols-1 gap-1.5">
-                  {ZONE_LIST.map((z) => {
-                    const active = level.zone === z.id;
-                    return (
-                      <button
-                        key={z.id}
-                        type="button"
-                        onClick={() => commitLevel({ ...level, zone: z.id as ZoneId })}
-                        className={`flex items-center justify-between px-3 py-2 rounded-md border text-left cursor-pointer ${
-                          active
-                            ? 'bg-[#18244d] border-[#8affc8] text-white'
-                            : 'bg-[#101630] border-[#26305c] text-[#b4c4eb] hover:border-[#4b59a5]'
-                        }`}
-                      >
-                        <span className="text-xs font-display font-semibold">{z.name}</span>
-                        <span className="flex items-center gap-1">
-                          <span className="w-3.5 h-3.5 rounded-sm" style={{ backgroundColor: z.wall }} />
-                          <span className="w-3.5 h-3.5 rounded-sm" style={{ backgroundColor: z.accent }} />
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Grid Dimensions */}
-              <div className="pt-3 border-t border-[#222c56]">
-                <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-[#90a3d1] mb-2">
-                  Taille de la salle
-                </div>
-                <div className="grid grid-cols-2 gap-2 mb-2">
-                  <label className="text-[11px] text-[#9bb0dc] flex flex-col gap-1">
-                    Largeur ({MIN_COLS}-{MAX_COLS})
-                    <input
-                      type="number"
-                      min={MIN_COLS}
-                      max={MAX_COLS}
-                      value={resizeCols}
-                      onChange={(e) => setResizeCols(Number(e.target.value))}
-                      className="h-8 px-2 rounded bg-[#080c1d] border border-[#2d3869] text-xs font-mono-tabular text-white"
-                    />
-                  </label>
-                  <label className="text-[11px] text-[#9bb0dc] flex flex-col gap-1">
-                    Hauteur ({MIN_ROWS}-{MAX_ROWS})
-                    <input
-                      type="number"
-                      min={MIN_ROWS}
-                      max={MAX_ROWS}
-                      value={resizeRows}
-                      onChange={(e) => setResizeRows(Number(e.target.value))}
-                      className="h-8 px-2 rounded bg-[#080c1d] border border-[#2d3869] text-xs font-mono-tabular text-white"
-                    />
-                  </label>
-                </div>
-                <button
-                  type="button"
-                  disabled={resizeCols === level.cols && resizeRows === level.rows}
-                  onClick={() => setResizeAsk({ x: 'right', y: 'bottom' })}
-                  className="w-full py-1.5 rounded-md bg-[#18234a] border border-[#3f4e8c] text-xs font-display font-semibold uppercase tracking-wider text-white hover:border-[#8affc8] cursor-pointer"
-                >
-                  Changer la taille
-                </button>
-                {resizeAsk && (() => {
-                  const cols = Math.max(MIN_COLS, Math.min(MAX_COLS, Math.round(resizeCols)));
-                  const rows = Math.max(MIN_ROWS, Math.min(MAX_ROWS, Math.round(resizeRows)));
-                  const dC = cols - level.cols;
-                  const dR = rows - level.rows;
-                  const apply = () => {
-                    const sides = { x: resizeAsk.x, y: resizeAsk.y };
-                    if (workingWorld) {
-                      handleApplyWorldChange(resizeWorldRoom(workingWorld, level.id, cols, rows, sides));
-                    } else {
-                      commitLevel(resizeLevel(level, cols, rows, sides));
-                    }
-                    const where = [
-                      dC !== 0 ? `${Math.abs(dC)} col. ${sides.x === 'left' ? 'à gauche' : 'à droite'}` : '',
-                      dR !== 0 ? `${Math.abs(dR)} lig. ${sides.y === 'top' ? 'en haut' : 'en bas'}` : '',
-                    ].filter(Boolean).join(', ');
-                    flashNotice(`Salle ${cols}×${rows} (${dC >= 0 && dR >= 0 ? 'ajout' : 'modif.'} : ${where})`);
-                    setResizeAsk(null);
-                  };
-                  const choice = (active: boolean) =>
-                    `flex-1 py-1.5 rounded border text-[11px] font-display font-semibold cursor-pointer ${
-                      active ? 'bg-[#8affc8] border-[#8affc8] text-[#07131e]' : 'bg-[#101630] border-[#2d3869] text-[#c5d4f5] hover:border-[#8affc8]'
-                    }`;
-                  // Little map of the room: the current part, and a green band where space is added (red: removed).
-                  const W = 120;
-                  const H = 72;
-                  const sx = W / Math.max(cols, level.cols);
-                  const sy = H / Math.max(rows, level.rows);
-                  const oldX = resizeAsk.x === 'left' && dC > 0 ? dC * sx : 0;
-                  const oldY = resizeAsk.y === 'top' && dR > 0 ? dR * sy : 0;
-                  const newX = resizeAsk.x === 'left' && dC < 0 ? -dC * sx : 0;
-                  const newY = resizeAsk.y === 'top' && dR < 0 ? -dR * sy : 0;
-                  return (
-                    <div role="dialog" aria-label="Où redimensionner la salle" className="mt-2 p-2.5 rounded-lg bg-[#0b1024] border border-[#8affc8]/60 space-y-2">
-                      <div className="text-[11px] font-display font-bold text-white">
-                        {level.cols}×{level.rows} → {cols}×{rows}
-                      </div>
-                      {dC !== 0 && (
-                        <div className="space-y-1">
-                          <div className="text-[10.5px] text-[#9bb0dc]">
-                            {dC > 0 ? `Ajouter ${dC} colonne${dC > 1 ? 's' : ''}` : `Retirer ${-dC} colonne${-dC > 1 ? 's' : ''}`} :
-                          </div>
-                          <div className="flex gap-1.5">
-                            <button type="button" className={choice(resizeAsk.x === 'left')} onClick={() => setResizeAsk({ ...resizeAsk, x: 'left' })}>
-                              ← À gauche
-                            </button>
-                            <button type="button" className={choice(resizeAsk.x === 'right')} onClick={() => setResizeAsk({ ...resizeAsk, x: 'right' })}>
-                              À droite →
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                      {dR !== 0 && (
-                        <div className="space-y-1">
-                          <div className="text-[10.5px] text-[#9bb0dc]">
-                            {dR > 0 ? `Ajouter ${dR} ligne${dR > 1 ? 's' : ''}` : `Retirer ${-dR} ligne${-dR > 1 ? 's' : ''}`} :
-                          </div>
-                          <div className="flex gap-1.5">
-                            <button type="button" className={choice(resizeAsk.y === 'top')} onClick={() => setResizeAsk({ ...resizeAsk, y: 'top' })}>
-                              ↑ En haut
-                            </button>
-                            <button type="button" className={choice(resizeAsk.y === 'bottom')} onClick={() => setResizeAsk({ ...resizeAsk, y: 'bottom' })}>
-                              En bas ↓
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                      <svg viewBox={`-2 -2 ${W + 4} ${H + 4}`} className="w-full h-16" aria-hidden="true">
-                        {/* green: added, red: removed, blue: what stays */}
-                        <rect x={newX} y={newY} width={cols * sx} height={rows * sy} fill="rgba(138,255,200,0.35)" stroke="#8affc8" strokeWidth="1" strokeDasharray="3 2" />
-                        <rect x={oldX} y={oldY} width={level.cols * sx} height={level.rows * sy} fill="rgba(255,62,127,0.35)" stroke="#57d2ff" strokeWidth="1" />
-                        <rect
-                          x={Math.max(oldX, newX)}
-                          y={Math.max(oldY, newY)}
-                          width={Math.min(oldX + level.cols * sx, newX + cols * sx) - Math.max(oldX, newX)}
-                          height={Math.min(oldY + level.rows * sy, newY + rows * sy) - Math.max(oldY, newY)}
-                          fill="#18244d"
-                        />
-                      </svg>
-                      <div className="flex gap-1.5">
-                        <button
-                          type="button"
-                          data-start="true"
-                          onClick={apply}
-                          className="flex-1 py-1.5 rounded bg-[#8affc8] text-[#07131e] text-[11px] font-display font-bold uppercase cursor-pointer hover:bg-[#a6ffd6]"
-                        >
-                          Appliquer
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setResizeAsk(null)}
-                          className="flex-1 py-1.5 rounded bg-[#141a36] border border-[#323e73] text-[#c5d4f5] text-[11px] font-display font-semibold uppercase cursor-pointer hover:text-white"
-                        >
-                          Annuler
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })()}
-              </div>
-
-              {/* Abilities */}
-              <div className="pt-3 border-t border-[#222c56]">
-                <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-[#90a3d1] mb-2">
-                  Pouvoirs du joueur
-                </div>
-                <div className="space-y-1.5 text-xs">
-                  {(
-                    [
-                      ['gravityFlip', 'Inversion de gravité [F]'],
-                      ['dash', 'Dash [Maj]'],
-                      ['freeze', 'Gel [E]'],
-                      ['slowTime', 'Ralenti [Q]'],
-                      ['magnet', 'Aimant [X / V]'],
-                      ['doubleJump', 'Double saut [Espace]'],
-                      ['hacking', 'Piratage [H]'],
-                    ] as const
-                  ).map(([key, label]) => (
-                    <label key={key} className="flex items-center gap-2 cursor-pointer text-[#d2dffb]">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(level.abilities[key])}
-                        onChange={(e) =>
-                          commitLevel({
-                            ...level,
-                            abilities: { ...level.abilities, [key]: e.target.checked },
-                          })
-                        }
-                        className="accent-[#8affc8]"
-                      />
-                      <span>{label}</span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-
-              {/* Multiplayer (2–8 Players) */}
-              <div className="pt-3 border-t border-[#222c56] space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-mono-tabular uppercase tracking-wider text-[#57d2ff] flex items-center gap-1.5">
-                    <Users className="w-3.5 h-3.5" /> Multijoueur (2–8J)
-                  </span>
-                  <span className="text-[10px] font-mono-tabular text-[#9db0dc]">
-                    {level.entities.filter((e) => e.kind === 'spawn_slot').length}/7 pads P2–P8
-                  </span>
-                </div>
-                <p className="text-[10px] text-[#8d9ec9] leading-snug">
-                  Sans pads P2–P8, les joueurs apparaissent groupés autour de SPAWN (P1).
-                </p>
-                <div className="grid grid-cols-2 gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setMpTestMode('coop')}
-                    className={`py-1 rounded text-[11px] font-display font-bold uppercase border cursor-pointer ${
-                      mpTestMode === 'coop' ? 'bg-[#13293f] border-[#8affc8] text-white' : 'bg-[#0e142d] border-[#293464] text-[#9eb1dc]'
-                    }`}
-                  >
-                    Co-op
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setMpTestMode('race')}
-                    className={`py-1 rounded text-[11px] font-display font-bold uppercase border cursor-pointer ${
-                      mpTestMode === 'race' ? 'bg-[#2a1a42] border-[#facc15] text-white' : 'bg-[#0e142d] border-[#293464] text-[#9eb1dc]'
-                    }`}
-                  >
-                    Course
-                  </button>
-                </div>
-                <div className="flex gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setShowMpPreview((v) => !v)}
-                    className={`flex-1 py-1.5 rounded-md border text-[11px] font-display font-semibold uppercase cursor-pointer ${
-                      showMpPreview
-                        ? 'bg-[#172840] border-[#57d2ff] text-[#57d2ff]'
-                        : 'bg-[#121936] border-[#2d3869] text-[#c5d4f5] hover:border-[#57d2ff]'
-                    }`}
-                  >
-                    {showMpPreview ? 'Masquer P1–P8' : 'Voir P1–P8'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openMpLobby('room', level.id)}
-                    className="flex-1 py-1.5 rounded-md bg-[#57d2ff] text-[#07131e] text-[11px] font-display font-bold uppercase cursor-pointer hover:bg-[#7ddcff]"
-                  >
-                    Choisir &amp; Tester
-                  </button>
-                </div>
-                {workingWorld && onPlayWorldFromRoom && (
-                  <button
-                    type="button"
-                    onClick={() => openMpLobby('world', level.id)}
-                    className="w-full py-1.5 rounded-md bg-[#13293f] border border-[#38f9d7]/80 text-[#38f9d7] text-[11px] font-display font-bold uppercase cursor-pointer hover:bg-[#1a3963]"
-                  >
-                    Tester le monde (Multi)
-                  </button>
-                )}
-              </div>
-
-              {/* Level Hint */}
-              <div className="pt-3 border-t border-[#222c56]">
-                <label className="block text-[11px] font-mono-tabular uppercase tracking-wider text-[#90a3d1] mb-1.5">
-                  Conseil au joueur
-                  <textarea
-                    rows={2}
-                    value={level.hint}
-                    onChange={(e) =>
-                      setHistory((h) => ({ ...h, present: { ...h.present, hint: e.target.value } }))
-                    }
-                    className="mt-1.5 w-full p-2 rounded bg-[#080c1d] border border-[#2d3869] text-xs text-white font-sans focus:outline-none focus:border-[#8affc8]"
-                  />
-                </label>
-              </div>
-
-              {/* Templates & Saved Levels */}
-              <div className="pt-3 border-t border-[#222c56] space-y-2">
-                <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-[#90a3d1]">
-                  Templates &amp; Load
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    commitLevel(withStyle(createEmptyLevel('New Orbital Sector', level.zone, 34, 14), styleOfRoom(level)));
-                    flashNotice('Created blank room template');
+        <ToolRail tool={tool} onTool={setTool} />
+        <BlockPanel
+          level={level}
+          category={category}
+          onCategory={setCategory}
+          selected={selectedItem}
+          inHand={inHand}
+          recentIds={recentItemIds}
+          searchRef={searchRef}
+          onPick={(item) => {
+            selectPaletteItem(item);
+            setCategory(item.category);
+          }}
+          settings={
+            hasSettings(selectedItem) && (
+              <>
+                <ThingSettings
+                  item={selectedItem}
+                  values={brushValues}
+                  onPick={(v) => {
+                    audioEngine.init();
+                    audioEngine.tubeRotate();
+                    setBrushValues(v);
                   }}
-                  className="w-full py-1.5 px-3 rounded-md bg-[#121936] border border-[#2d3869] text-xs text-left text-[#d5e3ff] hover:border-[#8affc8] cursor-pointer"
-                >
-                  + New Blank Room (34×14)
-                </button>
-                {[...CAMPAIGN_LEVELS]
-                  .sort((a, b) => a.id.localeCompare(b.id))
-                  .map((cl) => (
-                  <button
-                    key={cl.id}
-                    type="button"
-                    onClick={() => {
-                      const remix = cloneLevel(cl);
-                      remix.id = `custom_${Date.now().toString(36)}`;
-                      remix.name = `${cl.name.split('—')[1]?.trim() || cl.name} Remix`;
-                      remix.isBuiltIn = false;
-                      commitLevel(remix);
-                      flashNotice(`Modèle chargé : ${cl.name}`);
-                    }}
-                    className="w-full py-1.5 px-3 rounded-md bg-[#121936] border border-[#26305c] text-xs text-left text-[#a9bce6] hover:border-[#8affc8] hover:text-white cursor-pointer truncate"
-                  >
-                    Remix: {cl.name}
-                  </button>
-                ))}
-                {customLevels.length > 0 && (
-                  <div className="pt-2 space-y-1.5">
-                    <div className="text-[10px] font-mono-tabular uppercase text-[#57d2ff]">
-                      Mes salles enregistrées
-                    </div>
-                    {customLevels.map((cl) => (
-                      <button
-                        key={cl.id}
-                        type="button"
-                        onClick={() => {
-                          commitLevel(cloneLevel(cl));
-                          flashNotice(`« ${cl.name} » chargé`);
-                        }}
-                        className="w-full py-1.5 px-3 rounded-md bg-[#13203b] border border-[#2f4575] text-xs text-left text-[#d7ebff] hover:border-[#57d2ff] cursor-pointer truncate"
-                      >
-                        Charger : {cl.name}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-        </aside>
+                  onSlide={setBrushValues}
+                  onBelt={(t) => setSelectedId(t === TileType.CONVEY_L ? 'tile_convey_l' : 'tile_convey_r')}
+                />
+                {portalNote && <p className={`mt-3 text-[12px] leading-[17px] ${DIM}`}>{portalNote}</p>}
+              </>
+            )
+          }
+        />
 
-        {/* LIVE 6-PASS INTERACTIVE CANVAS VIEWPORT */}
-        <div ref={viewportRef} className="relative flex-1 min-w-0 overflow-hidden bg-[#070a18]">
-          <canvas
-            ref={canvasRef}
-            data-testid="editor-canvas"
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerUp}
-            onPointerLeave={() => updateHoverCell({ col: -1, row: -1 })}
-            onAuxClick={(e) => { if (e.button === 1) e.preventDefault(); }}
-            onContextMenu={(e) => e.preventDefault()}
-            className={`block w-full h-full ${tool === 'select' ? 'cursor-pointer' : 'cursor-crosshair'}`}
-          />
+        <div className="flex-1 min-w-0 flex flex-col">
+          <div ref={viewportRef} className="relative flex-1 min-h-0 overflow-hidden bg-[#070a18]">
+            <canvas
+              ref={canvasRef}
+              data-testid="editor-canvas"
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerUp}
+              onPointerCancel={cancelDrag}
+              onPointerLeave={() => {
+                updateHoverCell({ col: -1, row: -1 });
+                setOverRoom(null);
+              }}
+              onDoubleClick={(e) => {
+                const next = neighbourUnder(screenToTile(e.clientX, e.clientY));
+                if (next) goTo(next.roomId);
+              }}
+              onAuxClick={(e) => e.preventDefault()}
+              onContextMenu={(e) => e.preventDefault()}
+              className="block w-full h-full touch-none"
+            />
 
-          {statusNotice && (
-            <div className="absolute top-3 left-1/2 px-4 py-1.5 rounded-md bg-[#0b1024]/95 border border-[#8affc8] text-xs font-mono-tabular text-[#effff8] pointer-events-none shadow-lg animate-gp-toast-in">
-              {statusNotice}
-            </div>
-          )}
-
-          {/* CELL / BLOCK INSPECTOR PANEL (opened via Select [S]) */}
-          {selectedCell && selectedCell.col >= 0 && selectedCell.col < level.cols && selectedCell.row >= 0 && selectedCell.row < level.rows && (() => {
-            const sc = selectedCell.col;
-            const sr = selectedCell.row;
-            const allowBorder = Boolean(workingWorldRef.current);
-            const isLockedCorner = (sc <= 0 || sc >= level.cols - 1) && (sr <= 0 || sr >= level.rows - 1);
-            const isLockedCell = isLockedCorner || (!allowBorder && (sc === 0 || sc === level.cols - 1 || sr === 0 || sr === level.rows - 1));
-            const ent = level.entities.find((e) => e.col === sc && e.row === sr) ?? null;
-            const wire = (level.wires[sr]?.[sc] ?? WireType.NONE) as WireType;
-            const tile = (level.tiles[sr]?.[sc] ?? TileType.AIR) as TileType;
-            const tileRot = ((level.rotations?.[sr]?.[sc] ?? 0) & 3) as Rotation;
-
-            const entMeta = ent
-              ? PALETTE_ITEMS.find((p) => p.layer === 'entity' && p.entityKind === ent.kind && (!ent.abilityKey || p.abilityKey === ent.abilityKey))
-              : undefined;
-            const wireMeta =
-              wire !== WireType.NONE && wire !== WireType.GATE_NODE && wire !== WireType.BRIDGE_NODE
-                ? PALETTE_ITEMS.find((p) => p.layer === 'wire' && p.wireType === wire)
-                : undefined;
-            const tileMeta =
-              tile !== TileType.AIR
-                ? PALETTE_ITEMS.find((p) => p.layer === 'tile' && p.tileType === tile)
-                : undefined;
-
-            const title = entMeta?.label ?? wireMeta?.label ?? tileMeta?.label ?? 'Case vide';
-            const isHoverHV = ent && (ent.kind === 'plat_h' || ent.kind === 'plat_v');
-            const isZipTrack = ent && ent.kind === 'zip_track';
-            const isHoverArc = ent && ent.kind === 'plat_arc';
-            const isTube =
-              wire === WireType.TUBE_STRAIGHT || wire === WireType.TUBE_ELBOW || wire === WireType.TUBE_TEE;
-            const isRotatableEnt =
-              ent &&
-              (ent.kind === 'turret' ||
-                ent.kind === 'shield' ||
-                ent.kind === 'sentinel' ||
-                ent.kind === 'shooter' ||
-                ent.kind === 'plate' ||
-                ent.kind === 'glaive' ||
-                ent.kind === 'dredge' ||
-                ent.kind === 'plat_arc' ||
-                ent.kind === 'zip_track' ||
-                ent.kind === 'room_door');
-            const hasRotatableTile = isRotatableTile(tile);
-            const isEmpty = !ent && !wireMeta && tile === TileType.AIR;
-
-            const patchEntityCommit = (entId: string, patch: Partial<PlacedEntity>) => {
-              commitLevel({
-                ...level,
-                entities: level.entities.map((item) => (item.id === entId ? { ...item, ...patch } : item)),
-                updatedAt: Date.now(),
-              });
-            };
-
-            const setCellRotation = (nextRot: Rotation) => {
-              if (isLockedCell) return;
-              const next = cloneLevel(level);
-              if (ent && isRotatableEnt) {
-                const target = next.entities.find((item) => item.id === ent.id);
-                if (target) target.rotation = nextRot;
-              } else if (isTube || hasRotatableTile) {
-                if (!next.rotations) {
-                  next.rotations = Array.from({ length: next.rows }, () => Array(next.cols).fill(0));
-                }
-                next.rotations[sr][sc] = withRotation(next.rotations[sr][sc], nextRot);
-              }
-              next.updatedAt = Date.now();
-              audioEngine.tubeRotate();
-              commitLevel(next);
-            };
-
-            return (
-              <div
-                data-testid="editor-inspector-panel"
-                className="absolute top-3 right-3 z-20 w-76 max-h-[calc(100%-6rem)] overflow-y-auto gp-scroll p-3.5 rounded-xl bg-[#0c132b]/95 border border-[#38f9d7]/65 shadow-2xl space-y-3 text-xs animate-gp-modal-in"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="text-[10px] font-mono-tabular uppercase tracking-wider text-[#38f9d7]">
-                      Inspecteur ({sc}, {sr})
-                    </div>
-                    <div className="font-display font-bold text-sm text-white truncate">{title}</div>
-                  </div>
-                  <button
-                    type="button"
-                    aria-label="Fermer l'inspecteur"
-                    onClick={() => setSelectedCell(null)}
-                    className="w-6 h-6 flex items-center justify-center rounded bg-[#141d3d] border border-[#2d3b70] text-[#9bb0dc] hover:text-white cursor-pointer shrink-0"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-
-                {isEmpty && (
-                  <p className="text-[11px] text-[#8d9ec9] leading-snug">
-                    Case vide. Cliquez sur un bloc, un câble ou une plateforme pour régler ses paramètres sans rien écraser.
-                  </p>
-                )}
-
-                {ent && ent.kind === 'spawn_slot' && (() => {
-                  const slotColors = ['#ff4d5a', '#ff9429', '#ffe033', '#2ee56e', '#22e6f0', '#4f8cff', '#b366ff', '#ff66c4'];
-                  const curSlot = Math.max(2, Math.min(8, Math.round(Number(ent.playerSlot) || 2)));
-                  const assignSlot = (targetSlot: number) => {
-                    if (targetSlot === curSlot) return;
-                    const nextEntities = level.entities.map((item) => {
-                      if (item.id === ent.id) return { ...item, playerSlot: targetSlot };
-                      // Swap cleanly if another pad already owns targetSlot
-                      if (item.kind === 'spawn_slot' && item.playerSlot === targetSlot) {
-                        return { ...item, playerSlot: curSlot };
-                      }
-                      return item;
-                    });
-                    commitLevel({ ...level, entities: nextEntities, updatedAt: Date.now() });
-                    flashNotice(`Pad assigné à P${targetSlot}`);
-                  };
-                  return (
-                    <div className="p-2.5 rounded-lg bg-[#090d1f] border border-[#25305c] space-y-2">
-                      <div className="text-[10px] font-mono-tabular uppercase tracking-wider text-[#9db0dc]">
-                        Emplacement joueur (Co-op / Course)
-                      </div>
-                      <div className="grid grid-cols-7 gap-1">
-                        {[2, 3, 4, 5, 6, 7, 8].map((slot) => {
-                          const active = curSlot === slot;
-                          const color = slotColors[slot - 1] ?? '#57d2ff';
-                          return (
-                            <button
-                              key={slot}
-                              type="button"
-                              onClick={() => assignSlot(slot)}
-                              className={`h-7 rounded text-[11px] font-mono-tabular font-bold border cursor-pointer transition-transform ${
-                                active ? 'scale-105 text-[#07131e]' : 'bg-[#0e142d] text-[#c2d2f4]'
-                              }`}
-                              style={{
-                                borderColor: active ? '#fff' : color,
-                                backgroundColor: active ? color : '#0e142d',
-                              }}
-                            >
-                              P{slot}
-                            </button>
-                          );
-                        })}
-                      </div>
-                      <p className="text-[10px] text-[#8d9ec9] leading-snug">
-                        Si un autre pad utilise déjà ce numéro, leurs numéros sont échangés.
-                      </p>
-                    </div>
-                  );
-                })()}
-
-                {isPortalTile(tile) && (() => {
-                  const portal = readPortal(tile, level.rotations?.[sr]?.[sc]);
-                  const roomNet = levelPortalNetwork(level);
-                  const node = roomNet.at(sc, sr);
-                  if (!node) return null;
-                  const loop = portal.world ? [] : roomNet.loopOf(node);
-                  const place = loop.indexOf(node);
-                  const accent = PORTAL_CHANNELS[portal.channel].primary;
-                  // Changing the channel or the scope moves it to the end of its new loop.
-                  const applySettings = (v: PortalBrushSettings) => {
-                    if (isLockedCell) return;
-                    const next = cloneLevel(level);
-                    const keepPlace = v.channel === portal.channel && v.world === portal.world;
-                    next.rotations![sr][sc] = packPortal({ rot: portal.rot, ...v, place: keepPlace ? portal.place : 0 });
-                    next.updatedAt = Date.now();
-                    audioEngine.tubeRotate();
-                    commitLevel(next);
-                  };
-                  const move = (delta: -1 | 1) => {
-                    if (isLockedCell) return;
-                    const next = cloneLevel(level);
-                    if (portal.legacy) next.rotations![sr][sc] = upgradeLegacyPortal(tile, next.rotations![sr][sc]);
-                    if (!movePortalInLoop(next, sc, sr, delta)) return;
-                    next.updatedAt = Date.now();
-                    audioEngine.tubeRotate();
-                    commitLevel(next);
-                  };
-                  let destination: string;
-                  if (portal.exitOnly) destination = 'personne : sortie seule (on y arrive par le portail d’avant)';
-                  else if (portal.world) {
-                    const room = workingWorld?.rooms.find((r) => r.level.id === level.id);
-                    const wNode = room ? worldPortalNet?.at(sc + room.worldCol, sr + room.worldRow) ?? null : null;
-                    const d = wNode ? worldPortalNet!.destinationOf(wNode) : null;
-                    const dRoom = d ? workingWorld?.rooms.find((r) => r.level.id === d.area) : undefined;
-                    destination = !workingWorld
-                      ? 'un portail de monde ne sert que dans un monde'
-                      : d && dRoom
-                        ? `${d.area === level.id ? 'cette salle' : roomShortName(d.area)} (${d.col - dRoom.worldCol}, ${d.row - dRoom.worldRow})`
-                        : `nulle part : pose un autre portail de monde ${PORTAL_CHANNELS[portal.channel].name} dans une salle`;
-                  } else {
-                    const d = roomNet.destinationOf(node);
-                    destination = d ? `(${d.col}, ${d.row})` : `nulle part : pose un 2e portail ${PORTAL_CHANNELS[portal.channel].name}`;
-                  }
-                  return (
-                    <div className="space-y-2.5 pt-2 border-t border-[#222e5c]">
-                      <PortalSettingsControls
-                        value={{ channel: portal.channel, exitOnly: portal.exitOnly, world: portal.world }}
-                        onChange={applySettings}
-                        disabled={isLockedCell}
-                      />
-                      <div className="text-[11px] font-mono-tabular text-[#c9d8f8] leading-snug">
-                        Envoie vers : <span style={{ color: accent }}>{destination}</span>
-                      </div>
-                      {loop.length >= 2 && (
-                        <div>
-                          <div className="text-[11px] font-mono-tabular text-[#c9d8f8] mb-1">Ordre de la boucle</div>
-                          <ol className="space-y-1">
-                            {loop.map((n, i) => (
-                              <li
-                                key={`${n.col},${n.row}`}
-                                className="flex items-center gap-2 px-2 py-1 rounded border text-[10px] font-mono-tabular text-[#c9d8f8]"
-                                style={{ borderColor: n === node ? accent : '#2c386e' }}
-                              >
-                                <span className="w-4 text-right text-[#8d9ec9]">{i + 1}.</span>
-                                <PortalChannelSwatch channel={n.settings.channel} size={14} hollow={n.settings.exitOnly} />
-                                <span>
-                                  ({n.col}, {n.row}){n.settings.exitOnly ? ' · sortie seule' : ''}
-                                  {n === node ? ' · ce portail' : ''}
-                                </span>
-                              </li>
-                            ))}
-                          </ol>
-                          <div className="grid grid-cols-2 gap-1 mt-1.5">
-                            <button
-                              type="button"
-                              disabled={isLockedCell || place <= 0}
-                              onClick={() => move(-1)}
-                              className="py-1 rounded text-[10px] font-mono-tabular border bg-[#121a38] border-[#2c386e] text-[#a9bce6] hover:text-white cursor-pointer disabled:opacity-35 disabled:cursor-default"
-                            >
-                              ↑ Plus tôt
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isLockedCell || place >= loop.length - 1}
-                              onClick={() => move(1)}
-                              className="py-1 rounded text-[10px] font-mono-tabular border bg-[#121a38] border-[#2c386e] text-[#a9bce6] hover:text-white cursor-pointer disabled:opacity-35 disabled:cursor-default"
-                            >
-                              Plus tard ↓
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })()}
-
-                {isHoverHV && ent && (
-                  <div className="space-y-2.5 pt-2 border-t border-[#222e5c]">
-                    <div>
-                      <div className="flex items-center justify-between text-[11px] font-mono-tabular text-[#c9d8f8] mb-1">
-                        <span>Distance ({ent.kind === 'plat_h' ? 'Horiz.' : 'Vert.'})</span>
-                        <span className="text-[#8affc8] font-bold">
-                          {(ent.moveDist ?? (ent.kind === 'plat_h' ? 1.3 : 1.85)).toFixed(2)} cases
-                        </span>
-                      </div>
-                      <input
-                        type="range"
-                        aria-label="Distance Hover"
-                        min={0.2}
-                        max={12}
-                        step={0.1}
-                        value={ent.moveDist ?? (ent.kind === 'plat_h' ? 1.3 : 1.85)}
-                        onPointerDown={beginSliderEdit}
-                        onChange={(e) => previewEntityPatch(ent.id, { moveDist: Number(e.target.value) })}
-                        onPointerUp={commitSliderEdit}
-                        onBlur={commitSliderEdit}
-                        className="w-full accent-[#8affc8] cursor-pointer"
-                      />
-                    </div>
-                    <div>
-                      <div className="flex items-center justify-between text-[11px] font-mono-tabular text-[#c9d8f8] mb-1">
-                        <span>Vitesse</span>
-                        <span className="text-[#8affc8] font-bold">
-                          {(ent.moveSpeed ?? (ent.kind === 'plat_h' ? 1.15 : 1.05)).toFixed(2)}×
-                        </span>
-                      </div>
-                      <input
-                        type="range"
-                        aria-label="Vitesse Hover"
-                        min={0.1}
-                        max={6}
-                        step={0.05}
-                        value={ent.moveSpeed ?? (ent.kind === 'plat_h' ? 1.15 : 1.05)}
-                        onPointerDown={beginSliderEdit}
-                        onChange={(e) => previewEntityPatch(ent.id, { moveSpeed: Number(e.target.value) })}
-                        onPointerUp={commitSliderEdit}
-                        onBlur={commitSliderEdit}
-                        className="w-full accent-[#38f9d7] cursor-pointer"
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {ent?.kind === 'grapple_node' && (
-                  <div className="space-y-2.5 pt-2 border-t border-[#222e5c]">
-                    <div>
-                      <div className="flex items-center justify-between text-[11px] font-mono-tabular text-[#c9d8f8] mb-1">
-                        <span>Rail (chaque côté)</span>
-                        <span className="text-[#ffc247] font-bold">{ent.moveDist ? `${ent.moveDist} cases` : 'fixe'}</span>
-                      </div>
-                      <input
-                        type="range"
-                        aria-label="Longueur du rail de l’ancre"
-                        min={0}
-                        max={12}
-                        step={0.5}
-                        value={ent.moveDist ?? 0}
-                        onPointerDown={beginSliderEdit}
-                        onChange={(e) => previewEntityPatch(ent.id, { moveDist: Number(e.target.value) })}
-                        onPointerUp={commitSliderEdit}
-                        onBlur={commitSliderEdit}
-                        className="w-full accent-[#ffc247] cursor-pointer"
-                      />
-                    </div>
-                    {!!ent.moveDist && (
-                    <div>
-                      <div className="flex items-center justify-between text-[11px] font-mono-tabular text-[#c9d8f8] mb-1">
-                        <span>Vitesse du rail</span>
-                        <span className="text-[#57d2ff] font-bold">{(ent.moveSpeed ?? 1.57).toFixed(2)}×</span>
-                      </div>
-                      <input
-                        type="range"
-                        aria-label="Vitesse de l’ancre"
-                        min={0.4}
-                        max={3.2}
-                        step={0.1}
-                        value={ent.moveSpeed ?? 1.57}
-                        onPointerDown={beginSliderEdit}
-                        onChange={(e) => previewEntityPatch(ent.id, { moveSpeed: Number(e.target.value) })}
-                        onPointerUp={commitSliderEdit}
-                        onBlur={commitSliderEdit}
-                        className="w-full accent-[#57d2ff] cursor-pointer"
-                      />
-                    </div>
-                    )}
-                  </div>
-                )}
-
-                {isZipTrack && ent && (
-                  <div className="space-y-2.5 pt-2 border-t border-[#222e5c]">
-                    <div>
-                      <div className="flex items-center justify-between text-[11px] font-mono-tabular text-[#c9d8f8] mb-1">
-                        <span>Longueur du rail Zip</span>
-                        <span className="text-[#ffd166] font-bold">
-                          {Math.round(ent.moveDist ?? 5)} cases
-                        </span>
-                      </div>
-                      <input
-                        type="range"
-                        aria-label="Longueur rail Zip-Track"
-                        min={1}
-                        max={12}
-                        step={1}
-                        value={Math.round(ent.moveDist ?? 5)}
-                        onPointerDown={beginSliderEdit}
-                        onChange={(e) => previewEntityPatch(ent.id, { moveDist: Number(e.target.value) })}
-                        onPointerUp={commitSliderEdit}
-                        onBlur={commitSliderEdit}
-                        className="w-full accent-[#ffd166] cursor-pointer"
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {isHoverArc && ent && (
-                  <div className="space-y-2.5 pt-2 border-t border-[#222e5c]">
-                    <div>
-                      <div className="flex items-center justify-between text-[11px] font-mono-tabular text-[#c9d8f8] mb-1">
-                        <span>Angle d’Arc</span>
-                        <span className="text-[#38f9d7] font-bold">
-                          {Math.round(ent.arcDeg ?? 150)}°{(ent.arcDeg ?? 150) >= 360 ? ' (Orbite)' : ''}
-                        </span>
-                      </div>
-                      <input
-                        type="range"
-                        aria-label="Angle d'Arc Hover"
-                        min={15}
-                        max={360}
-                        step={5}
-                        value={ent.arcDeg ?? 150}
-                        onPointerDown={beginSliderEdit}
-                        onChange={(e) => previewEntityPatch(ent.id, { arcDeg: Number(e.target.value) })}
-                        onPointerUp={commitSliderEdit}
-                        onBlur={commitSliderEdit}
-                        className="w-full accent-[#38f9d7] cursor-pointer"
-                      />
-                      <div className="grid grid-cols-4 gap-1 mt-1.5">
-                        {[90, 150, 180, 360].map((degPreset) => (
-                          <button
-                            key={degPreset}
-                            type="button"
-                            onClick={() => patchEntityCommit(ent.id, { arcDeg: degPreset })}
-                            className={`py-1 rounded text-[10px] font-mono-tabular border cursor-pointer ${
-                              Math.round(ent.arcDeg ?? 150) === degPreset
-                                ? 'bg-[#38f9d7] border-[#38f9d7] text-[#07131e] font-bold'
-                                : 'bg-[#121a38] border-[#2c386e] text-[#a9bce6] hover:text-white'
-                            }`}
-                          >
-                            {degPreset === 360 ? '360° ↻' : `${degPreset}°`}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div>
-                      <div className="flex items-center justify-between text-[11px] font-mono-tabular text-[#c9d8f8] mb-1">
-                        <span>Rayon</span>
-                        <span className="text-[#8affc8] font-bold">
-                          {(ent.arcRadius ?? 2.2).toFixed(2)} cases
-                        </span>
-                      </div>
-                      <input
-                        type="range"
-                        aria-label="Rayon Hover Arc"
-                        min={0.4}
-                        max={10}
-                        step={0.1}
-                        value={ent.arcRadius ?? 2.2}
-                        onPointerDown={beginSliderEdit}
-                        onChange={(e) => previewEntityPatch(ent.id, { arcRadius: Number(e.target.value) })}
-                        onPointerUp={commitSliderEdit}
-                        onBlur={commitSliderEdit}
-                        className="w-full accent-[#8affc8] cursor-pointer"
-                      />
-                    </div>
-
-                    <div>
-                      <div className="flex items-center justify-between text-[11px] font-mono-tabular text-[#c9d8f8] mb-1">
-                        <span>Vitesse</span>
-                        <span className="text-[#8affc8] font-bold">
-                          {(ent.moveSpeed ?? 1.2).toFixed(2)}×
-                        </span>
-                      </div>
-                      <input
-                        type="range"
-                        aria-label="Vitesse Hover Arc"
-                        min={0.1}
-                        max={6}
-                        step={0.05}
-                        value={ent.moveSpeed ?? 1.2}
-                        onPointerDown={beginSliderEdit}
-                        onChange={(e) => previewEntityPatch(ent.id, { moveSpeed: Number(e.target.value) })}
-                        onPointerUp={commitSliderEdit}
-                        onBlur={commitSliderEdit}
-                        className="w-full accent-[#38f9d7] cursor-pointer"
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {(isRotatableEnt || isTube || hasRotatableTile) && !isLockedCell && (
-                  <div className="pt-2 border-t border-[#222e5c]">
-                    <div className="text-[11px] font-mono-tabular text-[#c9d8f8] mb-1.5">
-                      {isHoverArc ? 'Direction de l’arc' : 'Orientation'}
-                    </div>
-                    <div className="grid grid-cols-4 gap-1">
-                      {([0, 1, 2, 3] as Rotation[]).map((rotVal) => {
-                        const curRot = ent && isRotatableEnt ? ((ent.rotation ?? 0) as Rotation) : tileRot;
-                        const active = curRot === rotVal;
-                        const labels = isHoverArc ? ['↓ 0°', '← 90°', '↑ 180°', '→ 270°'] : ['↑ 0°', '→ 90°', '↓ 180°', '← 270°'];
-                        return (
-                          <button
-                            key={rotVal}
-                            type="button"
-                            onClick={() => setCellRotation(rotVal)}
-                            className={`py-1 rounded text-[10px] font-mono-tabular border cursor-pointer ${
-                              active
-                                ? 'bg-[#8affc8] border-[#8affc8] text-[#07131e] font-bold'
-                                : 'bg-[#121a38] border-[#2c386e] text-[#a9bce6] hover:text-white'
-                            }`}
-                          >
-                            {labels[rotVal]}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-
-                {(tile === TileType.CONVEY_L || tile === TileType.CONVEY_R) && !isLockedCell && (
-                  <div className="pt-2 border-t border-[#222e5c]">
-                    <div className="text-[11px] font-mono-tabular text-[#c9d8f8] mb-1.5">Sens du convoyeur</div>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const next = cloneLevel(level);
-                          next.tiles[sr][sc] = TileType.CONVEY_L;
-                          commitLevel(next);
-                        }}
-                        className={`py-1 rounded text-[11px] font-mono-tabular border cursor-pointer ${
-                          tile === TileType.CONVEY_L
-                            ? 'bg-[#ff9f43] border-[#ff9f43] text-[#07131e] font-bold'
-                            : 'bg-[#121a38] border-[#2c386e] text-[#a9bce6]'
-                        }`}
-                      >
-                        ← Gauche
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const next = cloneLevel(level);
-                          next.tiles[sr][sc] = TileType.CONVEY_R;
-                          commitLevel(next);
-                        }}
-                        className={`py-1 rounded text-[11px] font-mono-tabular border cursor-pointer ${
-                          tile === TileType.CONVEY_R
-                            ? 'bg-[#ff9f43] border-[#ff9f43] text-[#07131e] font-bold'
-                            : 'bg-[#121a38] border-[#2c386e] text-[#a9bce6]'
-                        }`}
-                      >
-                        Droite →
-                      </button>
-                    </div>
-                    <div className="text-[11px] font-mono-tabular text-[#c9d8f8] mt-2.5 mb-1.5">Vitesse du tapis</div>
-                    <ConveyorSpeedPicker
-                      code={conveyorSpeedCode(level.rotations?.[sr]?.[sc])}
-                      disabled={isLockedCell}
-                      onPick={(code) => {
-                        if (isLockedCell) return;
-                        const next = cloneLevel(level);
-                        next.rotations![sr][sc] = withConveyorSpeed(next.rotations![sr][sc], code);
-                        next.updatedAt = Date.now();
-                        audioEngine.tubeRotate();
-                        commitLevel(next);
-                      }}
-                    />
-                  </div>
-                )}
-
-                {(tile === TileType.WIND || tile === TileType.CRYO_PISTON) && (
-                  <div className="pt-2 border-t border-[#222e5c]">
-                    <div className="text-[11px] font-mono-tabular text-[#c9d8f8] mb-1.5">
-                      {tile === TileType.WIND ? 'Portée du vent' : 'Blocs de glace'}
-                    </div>
-                    <ReachPicker
-                      spec={reachSpec(tile)!}
-                      value={tileReach(tile, level.rotations?.[sr]?.[sc])}
-                      unit={tile === TileType.WIND ? 'pousse' : 'glace'}
-                      disabled={isLockedCell}
-                      onPick={(n) => {
-                        if (isLockedCell) return;
-                        const next = cloneLevel(level);
-                        next.rotations![sr][sc] = withReach(tile, next.rotations![sr][sc], n);
-                        next.updatedAt = Date.now();
-                        audioEngine.tubeRotate();
-                        commitLevel(next);
-                      }}
-                    />
-                  </div>
-                )}
-
-                {ent && ent.kind === 'ability_pickup' && (
-                  <div className="pt-2 border-t border-[#222e5c]">
-                    <label className="block text-[11px] font-mono-tabular text-[#c9d8f8] mb-1">
-                      Module débloqué
-                      <select
-                        value={ent.abilityKey ?? 'gravityFlip'}
-                        onChange={(e) => patchEntityCommit(ent.id, { abilityKey: e.target.value as AbilityKey })}
-                        className="mt-1 w-full h-8 px-2 rounded bg-[#070b18] border border-[#2d3869] text-[11px] text-white"
-                      >
-                        <option value="gravityFlip">Gravity Flip [F]</option>
-                        <option value="dash">Phase Dash [Shift]</option>
-                        <option value="doubleJump">Air Boost [Space]</option>
-                        <option value="magnet">Magnet Beam [X/V]</option>
-                        <option value="freeze">Cryo Freeze [E]</option>
-                        <option value="slowTime">Slow Time [Q/A]</option>
-                        <option value="hacking">Neural Hack [H]</option>
-                      </select>
-                    </label>
-                  </div>
-                )}
-
-                {ent && ent.kind === 'story_trigger' && workingWorld && (
-                  <div className="pt-2 border-t border-[#222e5c] space-y-2">
-                    <label className="block text-[11px] font-mono-tabular text-[#c9d8f8]">
-                      Cinématique liée
-                      <select
-                        value={ent.cutsceneId ?? ''}
-                        onChange={(e) => patchEntityCommit(ent.id, { cutsceneId: e.target.value || undefined })}
-                        className="mt-1 w-full h-8 px-2 rounded bg-[#070b18] border border-[#2d3869] text-[11px] text-white"
-                      >
-                        <option value="">-- Choisir une Cutscene --</option>
-                        {workingWorld.cutscenes.map((cs) => (
-                          <option key={cs.id} value={cs.id}>{cs.title}</option>
-                        ))}
-                      </select>
-                    </label>
-                  </div>
-                )}
-
-                {!isEmpty && !isLockedCell && (
-                  <div className="pt-2 border-t border-[#222e5c] flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const next = eraseCellAt(level, sc, sr, allowBorder);
-                        commitLevel(next);
-                        audioEngine.editorErase();
-                      }}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 rounded bg-[#2a1324] border border-[#ff3e7f]/60 text-[#ffb0ca] hover:bg-[#3b1932] text-[11px] font-mono-tabular cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      Effacer la case
-                    </button>
-                  </div>
-                )}
-              </div>
-            );
-          })()}
-
-          {/* AUTO-SHOWN BRUSH PARAMETER PANEL (immediately when selecting a parameterized palette item) */}
-          {!selectedCell &&
-            !brushPanelDismissed &&
-            tool !== 'select' &&
-            tool !== 'erase' &&
-            tool !== 'rotate' &&
-            itemHasParams(selectedItem) && (
-              <div
-                data-testid="editor-brush-params-panel"
-                className="absolute top-3 right-3 z-20 w-76 max-h-[calc(100%-6rem)] overflow-y-auto gp-scroll p-3.5 rounded-xl bg-[#0c132b]/95 border border-[#8affc8]/65 shadow-2xl space-y-3 text-xs animate-gp-modal-in"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="text-[10px] font-mono-tabular uppercase tracking-wider text-[#8affc8]">
-                      Paramètres pinceau
-                    </div>
-                    <div className="font-display font-bold text-sm text-white truncate">{selectedItem.label}</div>
-                  </div>
-                  <button
-                    type="button"
-                    aria-label="Fermer les paramètres"
-                    onClick={() => setBrushPanelDismissed(true)}
-                    className="w-6 h-6 flex items-center justify-center rounded bg-[#141d3d] border border-[#2d3b70] text-[#9bb0dc] hover:text-white cursor-pointer shrink-0"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-
-                {(selectedItem.entityKind === 'plat_h' || selectedItem.entityKind === 'plat_v') && (
-                  <div className="space-y-2.5 pt-2 border-t border-[#222e5c]">
-                    <div>
-                      <div className="flex items-center justify-between text-[11px] font-mono-tabular text-[#c9d8f8] mb-1">
-                        <span>Distance ({selectedItem.entityKind === 'plat_h' ? 'Horiz.' : 'Vert.'})</span>
-                        <span className="text-[#8affc8] font-bold">{brushMoveDist.toFixed(2)} cases</span>
-                      </div>
-                      <input
-                        type="range"
-                        aria-label="Distance pinceau Hover"
-                        min={0.2}
-                        max={12}
-                        step={0.1}
-                        value={brushMoveDist}
-                        onChange={(e) => setBrushMoveDist(Number(e.target.value))}
-                        className="w-full accent-[#8affc8] cursor-pointer"
-                      />
-                    </div>
-                    <div>
-                      <div className="flex items-center justify-between text-[11px] font-mono-tabular text-[#c9d8f8] mb-1">
-                        <span>Vitesse</span>
-                        <span className="text-[#8affc8] font-bold">{brushMoveSpeed.toFixed(2)}×</span>
-                      </div>
-                      <input
-                        type="range"
-                        aria-label="Vitesse pinceau Hover"
-                        min={0.1}
-                        max={6}
-                        step={0.05}
-                        value={brushMoveSpeed}
-                        onChange={(e) => setBrushMoveSpeed(Number(e.target.value))}
-                        className="w-full accent-[#38f9d7] cursor-pointer"
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {selectedItem.entityKind === 'zip_track' && (
-                  <div className="space-y-2.5 pt-2 border-t border-[#222e5c]">
-                    <div>
-                      <div className="flex items-center justify-between text-[11px] font-mono-tabular text-[#c9d8f8] mb-1">
-                        <span>Longueur du rail Zip</span>
-                        <span className="text-[#ffd166] font-bold">{Math.round(brushMoveDist)} cases</span>
-                      </div>
-                      <input
-                        type="range"
-                        aria-label="Longueur rail pinceau Zip-Track"
-                        min={1}
-                        max={12}
-                        step={1}
-                        value={Math.max(1, Math.round(brushMoveDist))}
-                        onChange={(e) => setBrushMoveDist(Number(e.target.value))}
-                        className="w-full accent-[#ffd166] cursor-pointer"
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {selectedItem.entityKind === 'plat_arc' && (
-                  <div className="space-y-2.5 pt-2 border-t border-[#222e5c]">
-                    <div>
-                      <div className="flex items-center justify-between text-[11px] font-mono-tabular text-[#c9d8f8] mb-1">
-                        <span>Angle d’Arc</span>
-                        <span className="text-[#38f9d7] font-bold">
-                          {Math.round(brushArcDeg)}°{brushArcDeg >= 360 ? ' (Orbite)' : ''}
-                        </span>
-                      </div>
-                      <input
-                        type="range"
-                        aria-label="Angle d'Arc pinceau"
-                        min={15}
-                        max={360}
-                        step={5}
-                        value={brushArcDeg}
-                        onChange={(e) => setBrushArcDeg(Number(e.target.value))}
-                        className="w-full accent-[#38f9d7] cursor-pointer"
-                      />
-                      <div className="grid grid-cols-4 gap-1 mt-1.5">
-                        {[90, 150, 180, 360].map((degPreset) => (
-                          <button
-                            key={degPreset}
-                            type="button"
-                            onClick={() => setBrushArcDeg(degPreset)}
-                            className={`py-1 rounded text-[10px] font-mono-tabular border cursor-pointer ${
-                              Math.round(brushArcDeg) === degPreset
-                                ? 'bg-[#38f9d7] border-[#38f9d7] text-[#07131e] font-bold'
-                                : 'bg-[#121a38] border-[#2c386e] text-[#a9bce6] hover:text-white'
-                            }`}
-                          >
-                            {degPreset === 360 ? '360° ↻' : `${degPreset}°`}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                    <div>
-                      <div className="flex items-center justify-between text-[11px] font-mono-tabular text-[#c9d8f8] mb-1">
-                        <span>Rayon</span>
-                        <span className="text-[#8affc8] font-bold">{brushArcRadius.toFixed(2)} cases</span>
-                      </div>
-                      <input
-                        type="range"
-                        aria-label="Rayon pinceau Hover Arc"
-                        min={0.4}
-                        max={10}
-                        step={0.1}
-                        value={brushArcRadius}
-                        onChange={(e) => setBrushArcRadius(Number(e.target.value))}
-                        className="w-full accent-[#8affc8] cursor-pointer"
-                      />
-                    </div>
-                    <div>
-                      <div className="flex items-center justify-between text-[11px] font-mono-tabular text-[#c9d8f8] mb-1">
-                        <span>Vitesse</span>
-                        <span className="text-[#8affc8] font-bold">{brushMoveSpeed.toFixed(2)}×</span>
-                      </div>
-                      <input
-                        type="range"
-                        aria-label="Vitesse pinceau Hover Arc"
-                        min={0.1}
-                        max={6}
-                        step={0.05}
-                        value={brushMoveSpeed}
-                        onChange={(e) => setBrushMoveSpeed(Number(e.target.value))}
-                        className="w-full accent-[#38f9d7] cursor-pointer"
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {isPortalBrush && (() => {
-                  // How the portals of the chosen channel link, where the next one will go.
-                  const scope = portalBrush.world
-                    ? (worldPortalNet?.nodes ?? []).filter((n) => n.settings.world)
-                    : levelPortalNetwork(level).nodes.filter((n) => !n.settings.world);
-                  const same = scope.filter((n) => n.settings.channel === portalBrush.channel);
-                  const name = PORTAL_CHANNELS[portalBrush.channel].name;
-                  return (
-                    <div className="space-y-2 pt-2 border-t border-[#222e5c]">
-                      <PortalSettingsControls value={portalBrush} onChange={setPortalBrush} />
-                      <p className="text-[10px] text-[#a9bce6] leading-snug">
-                        <span className="text-[#c9d8f8]">
-                          {portalBrush.world ? 'Dans le monde' : 'Dans cette salle'} : {same.length} portail{same.length > 1 ? 's' : ''} {name}
-                          {portalBrush.world ? ' de monde' : ''}.
-                        </span>{' '}
-                        {portalLoopSummary(same.length, same.filter((n) => !n.settings.exitOnly).length)}
-                      </p>
-                    </div>
-                  );
-                })()}
-
-                {selectedItem.rotatable &&
-                  selectedItem.tileType !== TileType.CONVEY_L &&
-                  selectedItem.tileType !== TileType.CONVEY_R && (
-                    <div className="pt-2 border-t border-[#222e5c]">
-                      <div className="text-[11px] font-mono-tabular text-[#c9d8f8] mb-1.5">
-                        {selectedItem.entityKind === 'plat_arc' ? 'Direction de l’arc [R]' : 'Orientation [R]'}
-                      </div>
-                      <div className="grid grid-cols-4 gap-1">
-                        {([0, 1, 2, 3] as Rotation[]).map((rotVal) => {
-                          const active = brushRotation === rotVal;
-                          const labels =
-                            selectedItem.entityKind === 'plat_arc'
-                              ? ['↓ 0°', '← 90°', '↑ 180°', '→ 270°']
-                              : ['↑ 0°', '→ 90°', '↓ 180°', '← 270°'];
-                          return (
-                            <button
-                              key={rotVal}
-                              type="button"
-                              onClick={() => {
-                                audioEngine.init();
-                                audioEngine.tubeRotate();
-                                setBrushRotation(rotVal);
-                              }}
-                              className={`py-1 rounded text-[10px] font-mono-tabular border cursor-pointer ${
-                                active
-                                  ? 'bg-[#8affc8] border-[#8affc8] text-[#07131e] font-bold'
-                                  : 'bg-[#121a38] border-[#2c386e] text-[#a9bce6] hover:text-white'
-                              }`}
-                            >
-                              {labels[rotVal]}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-
-                {(selectedItem.tileType === TileType.CONVEY_L || selectedItem.tileType === TileType.CONVEY_R) && (
-                  <div className="pt-2 border-t border-[#222e5c]">
-                    <div className="text-[11px] font-mono-tabular text-[#c9d8f8] mb-1.5">Sens du convoyeur</div>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedId('tile_convey_l')}
-                        className={`py-1 rounded text-[11px] font-mono-tabular border cursor-pointer ${
-                          selectedItem.tileType === TileType.CONVEY_L
-                            ? 'bg-[#ff9f43] border-[#ff9f43] text-[#07131e] font-bold'
-                            : 'bg-[#121a38] border-[#2c386e] text-[#a9bce6]'
-                        }`}
-                      >
-                        ← Gauche
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedId('tile_convey_r')}
-                        className={`py-1 rounded text-[11px] font-mono-tabular border cursor-pointer ${
-                          selectedItem.tileType === TileType.CONVEY_R
-                            ? 'bg-[#ff9f43] border-[#ff9f43] text-[#07131e] font-bold'
-                            : 'bg-[#121a38] border-[#2c386e] text-[#a9bce6]'
-                        }`}
-                      >
-                        Droite →
-                      </button>
-                    </div>
-                    <div className="text-[11px] font-mono-tabular text-[#c9d8f8] mt-2.5 mb-1.5">Vitesse du tapis</div>
-                    <ConveyorSpeedPicker code={conveyorBrushSpeed} onPick={setConveyorBrushSpeed} />
-                  </div>
-                )}
-
-                {(selectedItem.tileType === TileType.WIND || selectedItem.tileType === TileType.CRYO_PISTON) && selectedItem.layer === 'tile' && (
-                  <div className="space-y-1.5 pt-2 border-t border-[#222e5c]">
-                    <div className="text-[11px] font-mono-tabular text-[#c9d8f8]">
-                      {selectedItem.tileType === TileType.WIND ? 'Portée du vent' : 'Blocs de glace'}
-                    </div>
-                    <ReachPicker
-                      spec={selectedItem.tileType === TileType.WIND ? WIND_REACH : PISTON_REACH}
-                      value={selectedItem.tileType === TileType.WIND ? windBrushReach : pistonBrushReach}
-                      unit={selectedItem.tileType === TileType.WIND ? 'pousse' : 'glace'}
-                      onPick={(n) => {
-                        audioEngine.init();
-                        audioEngine.tubeRotate();
-                        if (selectedItem.tileType === TileType.WIND) setWindBrushReach(n);
-                        else setPistonBrushReach(n);
-                      }}
-                    />
-                  </div>
-                )}
-
-                <p className="text-[10px] text-[#8d9ec9] leading-snug pt-1 border-t border-[#222e5c]">
-                  Réglez avant de poser, ou cliquez molette sur la carte pour inspecter un bloc existant.
-                </p>
+            {statusNotice && (
+              <div role="status" className="absolute top-3 left-1/2 -translate-x-1/2 z-30 max-w-[80%] px-4 py-2 rounded-lg bg-[#141d3e] ring-1 ring-[#94aae6]/25 shadow-[0_10px_30px_rgba(0,0,0,0.5)] text-[13px] leading-[18px] text-[#eaf1ff] pointer-events-none">
+                {statusNotice}
               </div>
             )}
 
-          {/* SMART SEAMLESS NEIGHBORS & STORY TRIGGERS STRIP */}
-          {workingWorld && (
-            <div className="absolute bottom-10 right-3 z-20 flex flex-col items-end gap-2 max-w-lg pointer-events-auto">
-              {selectedSpecial && selectedSpecial.kind === 'story_trigger' && (
-                <div className="w-80 p-3 rounded-xl bg-[#0c132b]/95 border border-[#c08bff]/80 shadow-2xl space-y-2 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="font-display font-bold text-[#c08bff] flex items-center gap-1.5">
-                      <Film className="w-3.5 h-3.5" />
-                      Story Trigger ({selectedSpecial.col}, {selectedSpecial.row})
-                    </span>
-                    <button type="button" onClick={() => setSelectedLinkEntId(null)} className="text-[#8d9ec9] hover:text-white cursor-pointer">
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                  <select
-                    value={selectedSpecial.cutsceneId ?? ''}
-                    onChange={(e) => {
-                      const csId = e.target.value;
-                      commitLevel({
-                        ...level,
-                        entities: level.entities.map((ent) =>
-                          ent.id === selectedSpecial.id ? { ...ent, cutsceneId: csId || undefined } : ent
-                        ),
-                      });
-                    }}
-                    className="w-full h-8 px-2 rounded bg-[#070b18] border border-[#2d3869] text-[11px] text-white"
-                  >
-                    <option value="">-- Choisir une Cutscene --</option>
-                    {workingWorld.cutscenes.map((cs) => (
-                      <option key={cs.id} value={cs.id}>{cs.title}</option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    onClick={() => setStudioView('atlas')}
-                    className="w-full py-1.5 rounded bg-[#231942] border border-[#c08bff] text-[#e7d1ff] font-display font-semibold text-[11px] hover:bg-[#31225d] cursor-pointer"
-                  >
-                    Éditer les répliques dans World Studio →
-                  </button>
-                </div>
-              )}
+            {tool === 'select' && area && !floating && (
+              <SelectionBar
+                barRef={barRef}
+                onRotate={single && chosenItem && (hasSettings(chosenItem) && (chosenItem.rotatable ?? false)) ? turnInHand : undefined}
+                onCopy={copyChosen}
+                onDuplicate={duplicateChosen}
+                onMirror={single ? undefined : mirrorChosen}
+                onFill={single ? undefined : fillChosen}
+                fillName={shortName(selectedItem)}
+                onPlayHere={single && level.tiles[single.row]?.[single.col] === TileType.AIR ? () => playFrom(single) : undefined}
+                onDelete={eraseChosen}
+              />
+            )}
 
-              {(() => {
-                // Previous / next in the world's order (across chapter airlocks too) sit in a row of their
-                // own at the bottom right, with a fixed width: they never move, so they can be clicked
-                // again and again. The rest (border sync, other touching rooms, story links) goes above.
-                const nav = roomNavigation(workingWorld, level.id);
-                const shortName = (name: string) => (name.includes('—') ? name.split('—').slice(1).join('—').trim() : name);
-                const go = (id: string) => loadRoomIntoEditor(workingWorld, id, true);
-                const chipCls =
-                  'px-2 py-0.5 rounded bg-[#142042] border border-[#57d2ff]/50 text-[10px] font-mono-tabular text-[#c8eaff] hover:border-[#8affc8] cursor-pointer max-w-[170px] truncate';
-                const stepCls =
-                  'w-[150px] h-7 inline-flex items-center gap-1.5 px-2 rounded bg-[#142042] border border-[#57d2ff]/50 text-[11px] font-mono-tabular text-[#c8eaff] hover:border-[#8affc8] hover:bg-[#1b2c58] cursor-pointer select-none disabled:opacity-35 disabled:cursor-default disabled:hover:border-[#57d2ff]/50 disabled:hover:bg-[#142042]';
-                const hasExtras = currentNeighbors.length > 0 || nav.others.length > 0 || specialLinks.length > 0;
-                return (
-                  <>
-                    {hasExtras && (
-                      <div className="flex flex-wrap items-center justify-end gap-1.5 bg-[#0b1024]/92 border border-[#2c386e] px-2.5 py-1.5 rounded-lg shadow-lg">
-                        {currentNeighbors.length > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              handleApplyWorldChange(autoAlignNeighborBorders(workingWorld, level.id));
-                              flashNotice('Passages ouverts vers les salles voisines');
-                            }}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#112936] border border-[#38f9d7]/60 text-[10px] font-mono-tabular text-[#38f9d7] hover:bg-[#193b4d] cursor-pointer"
-                          >
-                            <Sparkles className="w-3 h-3" />
-                            Ouvrir les passages
-                          </button>
-                        )}
-                        {nav.others.map((nb) => (
-                          <button key={nb.roomId} type="button" title={nb.name} onClick={() => go(nb.roomId)} className={chipCls}>
-                            {nb.dir ? ROOM_NAV_ARROW[nb.dir] : '⇢'} {shortName(nb.name)}
-                          </button>
-                        ))}
-                        {specialLinks.map((ent) => {
-                          const active = selectedLinkEntId === ent.id;
-                          return (
-                            <button
-                              key={ent.id}
-                              type="button"
-                              onClick={() => setSelectedLinkEntId(active ? null : ent.id)}
-                              className={`px-2 py-0.5 rounded text-[10px] font-mono-tabular border cursor-pointer ${
-                                active
-                                  ? 'bg-[#8affc8] border-[#8affc8] text-[#07131e] font-bold'
-                                  : 'bg-[#1c1336] border-[#c08bff]/60 text-[#e7d1ff]'
-                              }`}
-                            >
-                              Scène ({ent.col},{ent.row})
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                    <div className="flex items-center gap-1.5 bg-[#0b1024]/92 border border-[#2c386e] p-1.5 rounded-lg shadow-lg">
-                      {padConnected && (() => {
-                        const h = editorPadHintLabels(padFamily);
-                        return (
-                          <span
-                            className="px-1.5 py-0.5 rounded bg-[#142047] border border-[#3a4d8f] text-[10px] font-mono-tabular font-bold text-[#8affc8] shrink-0"
-                            title="Changer de salle avec la manette"
-                          >
-                            {h.hub} · {h.undo}/{h.redo}
-                          </span>
-                        );
-                      })()}
-                      <button
-                        type="button"
-                        data-room-nav="prev"
-                        disabled={!nav.prev}
-                        title={nav.prev ? `Salle précédente : ${nav.prev.name}` : 'Première salle'}
-                        onClick={() => nav.prev && go(nav.prev.roomId)}
-                        className={stepCls}
-                      >
-                        <span className="shrink-0 text-[#57d2ff]">‹</span>
-                        <span className="truncate">{nav.prev ? shortName(nav.prev.name) : 'Précédente'}</span>
-                      </button>
-                      <button
-                        type="button"
-                        data-room-nav="next"
-                        disabled={!nav.next}
-                        title={nav.next ? `Salle suivante : ${nav.next.name}` : 'Dernière salle'}
-                        onClick={() => nav.next && go(nav.next.roomId)}
-                        className={`${stepCls} justify-end`}
-                      >
-                        <span className="truncate">{nav.next ? shortName(nav.next.name) : 'Suivante'}</span>
-                        <span className="shrink-0 text-[#57d2ff]">›</span>
-                      </button>
-                    </div>
-                  </>
-                );
-              })()}
-            </div>
-          )}
+            {showInspector && single && (
+              <Inspector
+                level={level}
+                col={single.col}
+                row={single.row}
+                side={panelSide}
+                world={workingWorld}
+                worldPortals={worldPortalNet}
+                shortName={roomShortName}
+                onCommit={commitLevel}
+                onSlide={previewLevel}
+                onSlideEnd={commitSliderEdit}
+                onOpenMap={() => setStudioView('atlas')}
+                onNotice={flashNotice}
+                onClose={() => setArea(null)}
+              />
+            )}
 
-          {/* BOTTOM STATUS & VALIDATION BAR */}
-          <div className="absolute bottom-0 inset-x-0 h-8 px-3 bg-[#0b1024]/95 border-t border-[#26305c] flex items-center justify-between gap-3 text-[11px] font-mono-tabular text-[#95a8d4]">
-            <div className="flex items-center gap-2.5 min-w-0 truncate">
-              <span ref={hoverCoordElRef} className="shrink-0">Case : --, --</span>
-              <span aria-hidden="true" className="shrink-0">·</span>
-              <span className="shrink-0">
-                {level.cols}×{level.rows}
-              </span>
-              {padConnected ? (
-                (() => {
-                  const h = editorPadHintLabels(padFamily);
-                  return (
-                    <span className="inline-flex items-center gap-1.5 text-[#a8c0f0] truncate">
-                      <button
-                        type="button"
-                        data-editor-open-palette="true"
-                        onClick={() => {
-                          setHubTab('blocks');
-                          setPadMode('hub');
-                        }}
-                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#142947] border border-[#38f9d7]/70 text-[10px] font-bold uppercase text-[#8affc8] cursor-pointer"
-                        title="Ouvrir la palette rapide des blocs"
-                      >
-                        <Gamepad2 className="w-3 h-3" />
-                        {h.palette} Blocs
-                      </button>
-                      <button
-                        type="button"
-                        data-editor-open-hub="true"
-                        onClick={() => {
-                          setHubTab('worlds');
-                          setPadMode('hub');
-                        }}
-                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#142047] border border-[#4b59a5] text-[10px] font-bold uppercase text-[#c9d8f8] cursor-pointer"
-                        title="Ouvrir le menu rapide (Outils, Salles, Mondes, Paramètres)"
-                      >
-                        {h.hub} {workingWorld ? 'Salles' : 'Menu'}
-                      </button>
-                      <span className="hidden lg:inline text-[#8da3d4] truncate">
-                        {`${h.paint} Poser · ${h.erase} Gomme · ${h.rotate} Pivoter · ${h.prevTool}/${h.nextTool} Outil · ${h.undo}/${h.redo} Annul. · ${h.play} Tester`}
-                      </span>
-                    </span>
-                  );
-                })()
-              ) : (
-                <span className="hidden xl:inline text-[#6e82b5] truncate">
-                  · [S] Sélection / Paramètres · [R] Pivoter · Clic droit Gomme · Clic molette / Espace+Glisser Caméra · Molette Zoom
-                </span>
-              )}
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0">
-              {validationIssues.length === 0 ? (
-                <span className="inline-flex items-center gap-1 text-[#8affc8]">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  Valide
-                </span>
-              ) : (
-                <span
-                  className={`inline-flex items-center gap-1 ${
-                    hasErrors ? 'text-[#ff6a98]' : 'text-[#ffd166]'
-                  }`}
-                >
-                  <AlertTriangle className="w-3.5 h-3.5" />
-                  {validationIssues[0].message}
-                </span>
-              )}
-            </div>
+            {settingsOpen && !showInspector && (
+              <RoomSettings
+                level={level}
+                onCommit={commitLevel}
+                onHint={(text) => setHistory((h) => ({ ...h, present: { ...h.present, hint: text } }))}
+                onApplyStyleToAll={workingWorld && !campaignMode ? styleEveryRoom : undefined}
+                onResize={applyResize}
+                around={around}
+                onGoTo={goTo}
+                onOpenPassages={
+                  workingWorld
+                    ? () => {
+                        handleApplyWorldChange(autoAlignNeighborBorders(workingWorld, level.id));
+                        flashNotice('Les passages vers les salles voisines sont ouverts');
+                      }
+                    : undefined
+                }
+                onShowCell={(col, row) => {
+                  setTool('select');
+                  showCell(col, row);
+                  setSelectedCell({ col, row });
+                }}
+                sceneTitle={(id) => workingWorld?.cutscenes.find((c) => c.id === id)?.title ?? 'Sans scène pour l’instant'}
+                showPlaces={showMpPreview}
+                onShowPlaces={() => setShowMpPreview((v) => !v)}
+                onPlayTogether={() => openMpLobby('room', level.id)}
+                onClose={() => setSettingsOpen(false)}
+              />
+            )}
           </div>
+
+          <StatusBar
+            hint={
+              padConnected ? (
+                <PadHints
+                  family={padFamily}
+                  inWorld={workingWorld !== null}
+                  onHub={(tab) => {
+                    setHubTab(tab);
+                    setPadMode('hub');
+                  }}
+                />
+              ) : (
+                hint
+              )
+            }
+            coordRef={hoverCoordElRef}
+            size={`${level.cols} × ${level.rows}`}
+            issues={validationIssues}
+            zoom={zoom}
+            onZoom={zoomAt}
+            onFit={fitView}
+          />
         </div>
       </div>
 
-      {/* JSON IMPORT / EXPORT MODAL */}
-      {jsonModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#060916]/86 p-4">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Level JSON Export and Import"
-            className="w-full max-w-2xl rounded-xl bg-[#0e142d] border border-[#4b59a5] p-5 shadow-2xl"
-          >
-            <div className="flex items-center justify-between mb-3">
-              <h2 className="font-display text-lg font-bold text-white">Code de la salle : copier ou importer</h2>
-              <button
-                type="button"
-                aria-label="Fermer"
-                onClick={() => setJsonModalOpen(false)}
-                className="w-8 h-8 flex items-center justify-center rounded-md bg-[#161e40] border border-[#34427a] text-[#c5d4f5] hover:text-white cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <p className="text-xs text-[#9bb0dc] mb-3">
-              Copie ou télécharge ce code pour garder ou partager la salle. Pour en importer une, colle son code ici puis clique sur « Importer ».
-            </p>
-
-            <textarea
-              aria-label="Code de la salle"
-              value={jsonText}
-              onChange={(e) => {
-                setJsonText(e.target.value);
-                setJsonError(null);
-              }}
-              rows={12}
-              className="w-full p-3 rounded-lg bg-[#070b1a] border border-[#2d3869] text-xs font-mono-tabular text-[#d9e8ff] focus:outline-none focus:border-[#8affc8]"
-            />
-
-            {jsonError && (
-              <div className="mt-2 text-xs text-[#ff6a98] font-mono-tabular">
-                Import impossible : {jsonError}
-              </div>
-            )}
-
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleCopyJson}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-[#162044] border border-[#3d4c8a] text-xs font-display font-semibold uppercase text-white hover:border-[#8affc8] cursor-pointer"
-                >
-                  <Copy className="w-3.5 h-3.5" />
-                  Copier
-                </button>
-                <button
-                  type="button"
-                  onClick={handleDownloadJson}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-[#162044] border border-[#3d4c8a] text-xs font-display font-semibold uppercase text-white hover:border-[#8affc8] cursor-pointer"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  Télécharger
-                </button>
-              </div>
-              <button
-                type="button"
-                onClick={handleImportJson}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#8affc8] text-[#07131e] text-xs font-display font-bold uppercase hover:bg-[#a6ffd6] cursor-pointer"
-              >
-                <Upload className="w-3.5 h-3.5" />
-                Importer
-              </button>
-            </div>
-          </div>
-        </div>
+      {dialog === 'code' && <CodeDialog level={level} onImport={putContent} onClose={() => setDialog(null)} />}
+      {dialog === 'keys' && <KeysDialog onClose={() => setDialog(null)} />}
+      {dialog === 'from' && (
+        <StartFromDialog
+          mine={customLevels}
+          onEmpty={() => putContent({ ...withStyle(createEmptyLevel(level.name, level.zone, level.cols, level.rows), look), hint: '' }, 'Salle vidée. « Annuler » la fait revenir.')}
+          onPick={(source) => putContent(source.isBuiltIn ? { ...cloneLevel(source), id: `custom_${Date.now().toString(36)}`, isBuiltIn: false } : cloneLevel(source))}
+          onClose={() => setDialog(null)}
+        />
       )}
 
       {mpLobbyOpen && (
@@ -4398,7 +2419,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
           initialTab="publish"
           onPlayLevel={(shared) => onPlayTest(shared)}
           onImportToEditor={(shared, code) => {
-            commitLevel(shared);
+            putContent(shared);
             flashNotice(`Code importé : ${code}`);
           }}
           onPlayWorld={onPlaySharedWorld}
@@ -4406,7 +2427,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
           onClose={() => setShareModalOpen(false)}
         />
       )}
-      {studioView === 'room' && padMode === 'hub' && !jsonModalOpen && !shareModalOpen && !mpLobbyOpen && (
+      {studioView === 'room' && padMode === 'hub' && dialog === null && !shareModalOpen && !mpLobbyOpen && (
         <EditorQuickHub
           tab={hubTab}
           onChangeTab={setHubTab}
@@ -4415,7 +2436,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
           onChangeCategory={setCategory}
           selectedId={selectedId}
           recentIds={recentItemIds}
-          renderPaletteIcon={(item) => <BlockIcon item={item} level={level} fallback={<PaletteIcon item={item} />} />}
+          renderPaletteIcon={(item) => <BlockIcon item={item} level={level} />}
           onPickItem={(item) => {
             selectPaletteItem(item);
             setCategory(item.category);
@@ -4439,8 +2460,8 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
           }}
           canUndo={history.past.length > 0}
           canRedo={history.future.length > 0}
-          onUndo={() => setHistory((h) => undoHistory(h))}
-          onRedo={() => setHistory((h) => redoHistory(h))}
+          onUndo={undo}
+          onRedo={redo}
           onFitView={fitView}
           onPlayRoom={handlePlayTestClick}
           onPlayWorld={
@@ -4454,10 +2475,11 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
           onOpenMulti={() => openMpLobby('room', level.id)}
           onSave={handleSave}
           onOpenShare={() => openShareFor('level')}
-          onOpenJson={openJsonModal}
+          onOpenJson={() => setDialog('code')}
           onOpenAtlas={() => setStudioView('atlas')}
           onOpenFullSettings={() => {
-            setSidebarTab('settings');
+            setSettingsOpen(true);
+            setArea(null);
             setPadMode('menu');
           }}
           onExit={handleExitClick}
@@ -4504,100 +2526,20 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
   );
 };
 
-/** The belt speeds of a conveyor (studio brush and inspector). */
-function ConveyorSpeedPicker({ code, onPick, disabled = false }: { code: number; onPick: (code: number) => void; disabled?: boolean }) {
+/** With a gamepad in hand, the line under the room says what its buttons do. */
+const PadHints: React.FC<{ family: PadFamily; inWorld: boolean; onHub: (tab: EditorHubTab) => void }> = ({ family, inWorld, onHub }) => {
+  const h = editorPadHintLabels(family);
+  const button = 'h-7 px-2 inline-flex items-center gap-1.5 rounded-md bg-[#1c2850] text-[#eaf1ff] cursor-pointer hover:bg-[#26356a]';
   return (
-    <div className="grid grid-cols-5 gap-1" role="radiogroup" aria-label="Vitesse du tapis">
-      {CONVEYOR_SPEEDS.map((s) => {
-        const active = s.code === code;
-        return (
-          <button
-            key={s.code}
-            type="button"
-            role="radio"
-            aria-checked={active}
-            disabled={disabled}
-            title={`${s.label} : ${s.mult}× la vitesse normale`}
-            onClick={() => onPick(s.code)}
-            className={`py-1 rounded text-[10px] font-mono-tabular border cursor-pointer disabled:cursor-default disabled:opacity-50 leading-tight ${
-              active ? 'bg-[#ff9f43] border-[#ff9f43] text-[#07131e] font-bold' : 'bg-[#121a38] border-[#2c386e] text-[#a9bce6] hover:text-white'
-            }`}
-          >
-            {s.label}
-            <span className="block text-[9px] opacity-80">{s.mult}×</span>
-          </button>
-        );
-      })}
-    </div>
+    <span className="flex items-center gap-2">
+      <button type="button" data-editor-open-palette="true" onClick={() => onHub('blocks')} className={button}>
+        <Gamepad2 className="w-4 h-4" />
+        {h.palette} Blocs
+      </button>
+      <button type="button" data-editor-open-hub="true" onClick={() => onHub('worlds')} className={button}>
+        {h.hub} {inWorld ? 'Salles' : 'Menu'}
+      </button>
+      <span className="truncate">{`${h.paint} poser, ${h.erase} effacer, ${h.rotate} tourner, ${h.prevTool}/${h.nextTool} outil, ${h.undo}/${h.redo} annuler, ${h.play} jouer`}</span>
+    </span>
   );
-}
-
-/**
- * Reach of a wind turbine or cryo piston (studio brush and inspector): − / + around the count, and a
- * strip of blocks to click (lit up to the reach). The default reach is marked.
- */
-function ReachPicker({
-  spec,
-  value,
-  unit,
-  onPick,
-  disabled = false,
-}: {
-  spec: ReachSpec;
-  value: number;
-  unit: 'pousse' | 'glace';
-  onPick: (n: number) => void;
-  disabled?: boolean;
-}) {
-  const accent = unit === 'pousse' ? '#7dd3fc' : '#bae6fd';
-  const step = (d: number) => {
-    const n = Math.max(spec.min, Math.min(spec.max, value + d));
-    if (n !== value) onPick(n);
-  };
-  const btn =
-    'w-7 h-7 rounded border text-[14px] font-bold cursor-pointer disabled:cursor-default disabled:opacity-40 bg-[#121a38] border-[#2c386e] text-[#a9bce6] hover:text-white';
-  const cells = Array.from({ length: spec.max - spec.min + 1 }, (_, i) => spec.min + i);
-  return (
-    <div className="space-y-1.5">
-      <div className="flex items-center gap-1.5">
-        <button type="button" className={btn} disabled={disabled || value <= spec.min} onClick={() => step(-1)} aria-label="Un bloc de moins">
-          −
-        </button>
-        <div className="flex-1 text-center text-[12px] font-mono-tabular text-white" aria-live="polite">
-          <span className="font-bold" style={{ color: accent }}>
-            {value}
-          </span>{' '}
-          {value > 1 ? 'blocs' : 'bloc'}
-          {value === spec.def && <span className="text-[10px] text-[#8d9ec9]"> · par défaut</span>}
-        </div>
-        <button type="button" className={btn} disabled={disabled || value >= spec.max} onClick={() => step(1)} aria-label="Un bloc de plus">
-          +
-        </button>
-      </div>
-      <div className="flex gap-[3px]" role="radiogroup" aria-label={unit === 'pousse' ? 'Portée du vent' : 'Blocs de glace'}>
-        {cells.map((n) => (
-          <button
-            key={n}
-            type="button"
-            role="radio"
-            aria-checked={n === value}
-            disabled={disabled}
-            title={`${n} ${n > 1 ? 'blocs' : 'bloc'}${n === spec.def ? ' (par défaut)' : ''}`}
-            onClick={() => n !== value && onPick(n)}
-            className="flex-1 h-3.5 rounded-[3px] border cursor-pointer disabled:cursor-default"
-            style={{
-              background: n <= value ? accent : '#121a38',
-              borderColor: n === spec.def ? '#ffffff88' : n <= value ? accent : '#2c386e',
-              opacity: n <= value ? 0.35 + 0.65 * (n / value) : 1,
-            }}
-          />
-        ))}
-      </div>
-      <p className="text-[10px] text-[#8d9ec9] leading-snug">
-        {unit === 'pousse'
-          ? 'Nombre de blocs devant la turbine où le vent pousse Nova.'
-          : 'Nombre de blocs de glace que le piston fait sortir avec Cryo [E].'}
-      </p>
-    </div>
-  );
-}
+};

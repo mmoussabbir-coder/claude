@@ -1,8 +1,9 @@
-// Portal settings in the studio: channel (colour + symbol), exit only, world portal. Used by the
-// Portail brush panel and by the cell inspector of a placed portal.
+// Portal settings in the editor: colour (and its sign), exit only, world portal. The same for the portal about to be
+// placed and for one already in the room.
 
 import { PORTAL_CHANNELS } from '../game/portals';
 import { portalSymbolSvgPath } from '../game/renderer/portalSymbols';
+import { DIM, INK, Switch } from './atlas/ui';
 
 export interface PortalBrushSettings {
   channel: number;
@@ -30,74 +31,43 @@ export function PortalChannelSwatch({ channel, size = 18, hollow = false }: { ch
 interface Props {
   value: PortalBrushSettings;
   onChange: (next: PortalBrushSettings) => void;
-  disabled?: boolean;
 }
 
-export function PortalSettingsControls({ value, onChange, disabled = false }: Props) {
-  const style = PORTAL_CHANNELS[value.channel];
-  const toggle = (key: 'exitOnly' | 'world', label: string, hint: string) => {
-    const on = value[key];
-    return (
-      <button
-        type="button"
-        disabled={disabled}
-        aria-pressed={on}
-        onClick={() => onChange({ ...value, [key]: !on })}
-        title={hint}
-        className={`w-full flex items-start gap-2 px-2 py-1.5 rounded border text-left cursor-pointer disabled:cursor-default disabled:opacity-50 ${
-          on ? 'bg-[#13283a] border-[#8affc8]/70 text-white' : 'bg-[#121a38] border-[#2c386e] text-[#a9bce6] hover:text-white'
-        }`}
-      >
-        <span
-          className={`mt-0.5 w-3.5 h-3.5 shrink-0 rounded-sm border flex items-center justify-center text-[9px] font-bold ${
-            on ? 'bg-[#8affc8] border-[#8affc8] text-[#07131e]' : 'border-[#4a5a92]'
-          }`}
-        >
-          {on ? '✓' : ''}
-        </span>
-        <span className="min-w-0">
-          <span className="block text-[11px] font-mono-tabular">{label}</span>
-          <span className="block text-[10px] text-[#8d9ec9] leading-snug">{hint}</span>
-        </span>
-      </button>
-    );
-  };
-
+export function PortalSettingsControls({ value, onChange }: Props) {
+  const toggle = (key: 'exitOnly' | 'world', label: string, hint: string) => (
+    <div className="flex items-start justify-between gap-3">
+      <span className="min-w-0">
+        <span className={`block text-[13px] ${INK}`}>{label}</span>
+        <span className={`block text-[12px] leading-4 ${DIM}`}>{hint}</span>
+      </span>
+      <Switch on={value[key]} label={label} onChange={(on) => onChange({ ...value, [key]: on })} />
+    </div>
+  );
   return (
-    <div className="space-y-2">
+    <div className="space-y-3">
       <div>
-        <div className="flex items-center justify-between text-[11px] font-mono-tabular text-[#c9d8f8] mb-1.5">
-          <span>Canal [C]</span>
-          <span className="font-bold" style={{ color: style.primary }}>
-            {style.name}
-          </span>
+        <div className={`mb-1.5 text-[12px] ${DIM}`}>
+          Couleur : <span className={INK}>{PORTAL_CHANNELS[value.channel].name}</span>
         </div>
-        <div className="grid grid-cols-8 gap-1" role="radiogroup" aria-label="Canal du portail">
-          {PORTAL_CHANNELS.map((ch, i) => {
-            const active = i === value.channel;
-            return (
-              <button
-                key={ch.name}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                aria-label={`Canal ${ch.name}`}
-                title={`Canal ${ch.name}`}
-                disabled={disabled}
-                onClick={() => onChange({ ...value, channel: i })}
-                className={`h-7 flex items-center justify-center rounded border cursor-pointer disabled:cursor-default ${
-                  active ? 'bg-[#1b2650]' : 'bg-[#0e1530] border-[#2c386e] hover:bg-[#162048]'
-                }`}
-                style={active ? { borderColor: ch.primary, boxShadow: `0 0 0 1px ${ch.primary}` } : undefined}
-              >
-                <PortalChannelSwatch channel={i} size={18} />
-              </button>
-            );
-          })}
+        <div className="grid grid-cols-8 gap-1" role="radiogroup" aria-label="Couleur du portail">
+          {PORTAL_CHANNELS.map((ch, i) => (
+            <button
+              key={ch.name}
+              type="button"
+              role="radio"
+              aria-checked={i === value.channel}
+              aria-label={ch.name}
+              title={ch.name}
+              onClick={() => onChange({ ...value, channel: i })}
+              className={`h-8 grid place-items-center rounded-lg cursor-pointer focus-visible:outline-2 focus-visible:outline-[#8affc8] ${i === value.channel ? 'bg-[#22305f] ring-2 ring-[#8affc8]' : 'hover:bg-[#172144]'}`}
+            >
+              <PortalChannelSwatch channel={i} size={20} />
+            </button>
+          ))}
         </div>
       </div>
-      {toggle('exitOnly', 'Sortie seule', 'On peut y arriver, jamais y entrer : pour un trajet à sens unique.')}
-      {toggle('world', 'Portail de monde', 'Relié aux portails de monde du même canal dans toutes les salles, pas seulement celle-ci.')}
+      {toggle('exitOnly', 'Sortie seule', 'On en sort, on n’y entre pas.')}
+      {toggle('world', 'Relié aux autres salles', 'Mène aux portails de cette couleur dans tout le monde.')}
     </div>
   );
 }

@@ -2135,7 +2135,8 @@ export default function App() {
   const handlePlayTestFromEditor = useCallback(
     (
       lvl: LevelData,
-      mpTest?: { mode: 'coop' | 'race'; count?: number; slots?: PlayerSlotConfig[]; solidPlayers: boolean; chainedPlayers?: boolean }
+      mpTest?: { mode: 'coop' | 'race'; count?: number; slots?: PlayerSlotConfig[]; solidPlayers: boolean; chainedPlayers?: boolean },
+      from?: { col: number; row: number }
     ) => {
       audioEngine.init();
       setEditorLevel(cloneLevel(lvl));
@@ -2147,7 +2148,10 @@ export default function App() {
       setWorldMapOpen(false);
       resetSplitInputs();
       rendererRef.current?.invalidateWorldCaches();
-      const prepared = withEntranceSpawn(lvl);
+      // "Play from here": the player starts on that cell, in this try only.
+      const prepared = from
+        ? { ...lvl, entities: [...lvl.entities.filter((e) => e.kind !== 'spawn'), { id: 'try_from_here', kind: 'spawn' as const, ...from }] }
+        : withEntranceSpawn(lvl);
       const slots =
         mpTest?.slots && mpTest.slots.length >= 2
           ? mpTest.slots.map((s, idx) => ({ ...s, index: idx }))

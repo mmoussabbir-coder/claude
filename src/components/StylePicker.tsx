@@ -61,20 +61,19 @@ export const StylePicker: React.FC<StylePickerProps> = ({ level, onChange, onApp
   const pictures = useRoomPictures(level);
   return (
     <div data-testid="style-picker">
-      <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-[#90a3d1] mb-2">Style de la salle</div>
+      <div className="text-[12px] text-[#9dadd6] mb-1.5">Style</div>
       <div className="grid grid-cols-2 gap-2">
         {GAME_STYLES.map((style) => (
           <button
             key={style}
             type="button"
             aria-pressed={worn === style}
+            title={STYLE_NAMES[style].about}
             onClick={() => {
               audioEngine.previewStyle(style);
               if (worn !== style) onChange({ ...withStyle(level, style), updatedAt: Date.now() });
             }}
-            className={`rounded-lg border-2 overflow-hidden text-left cursor-pointer bg-[#0f1633] ${
-              worn === style ? 'border-[#8affc8]' : 'border-[#26356b] hover:border-[#4b59a5]'
-            }`}
+            className={`rounded-lg text-[13px] text-center cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8affc8] ${worn === style ? 'text-white font-semibold' : 'text-[#c0cdf0] hover:text-white'}`}
           >
             <canvas
               ref={(el) => {
@@ -82,83 +81,17 @@ export const StylePicker: React.FC<StylePickerProps> = ({ level, onChange, onApp
               }}
               width={480}
               height={270}
-              className="block w-full aspect-video bg-[#0a1024]"
+              className={`block w-full aspect-video rounded-lg mb-1 bg-[#0a1024] ${worn === style ? 'ring-2 ring-[#8affc8]' : 'ring-1 ring-[#94aae6]/20'}`}
             />
-            <span className="block px-2 pt-1.5 text-xs font-display font-semibold text-white">{STYLE_NAMES[style].name}</span>
-            <span className="block px-2 pb-1.5 text-[10px] leading-snug text-[#a9bce6]">{STYLE_NAMES[style].about}</span>
+            {STYLE_NAMES[style].name}
           </button>
         ))}
       </div>
       {onApplyToAll && (
-        <button
-          type="button"
-          onClick={() => onApplyToAll(worn)}
-          className="mt-2 h-8 w-full rounded-lg border border-[#26356b] bg-[#0f1633] text-xs font-display font-semibold text-[#cfe0ff] hover:border-[#8affc8] cursor-pointer"
-        >
+        <button type="button" onClick={() => onApplyToAll(worn)} className="mt-3 h-9 w-full rounded-lg bg-[#1c2850] text-[13px] font-semibold text-[#eaf1ff] hover:bg-[#26356a] cursor-pointer">
           Mettre « {STYLE_NAMES[worn].name} » dans toutes les salles
         </button>
       )}
-    </div>
-  );
-};
-
-/** A sign for each look, readable at the size of a button. */
-const SIGNS: Record<GameStyle, React.ReactNode> = {
-  theatre: (
-    <>
-      <rect width="24" height="18" fill="#3f6d86" />
-      <circle cx="12" cy="9" r="6" fill="#a9cbd2" />
-      <path d="M0 0H8Q6 9 0 14ZM24 0H16Q18 9 24 14Z" fill="#b8322c" />
-      <rect y="14" width="24" height="4" fill="#d9d5c8" />
-    </>
-  ),
-  affiche: (
-    <>
-      <rect width="24" height="18" fill="#bfe3d2" />
-      <circle cx="16" cy="8" r="6" fill="#f3a3bb" />
-      <path d="M0 13H10V9H15V13H24V18H0Z" fill="#103733" />
-    </>
-  ),
-  encre: (
-    <>
-      <rect width="24" height="18" fill="#ded8c8" />
-      <path d="M3 5L9 2M3 8L12 3M4 10L13 5" stroke="#1a1718" strokeWidth="1" />
-      <path d="M0 13L7 12.4L9 9L15 9.6L17 13L24 12.5V18H0Z" fill="#15121a" />
-    </>
-  ),
-  neon: (
-    <>
-      <rect width="24" height="18" fill="#0b1030" />
-      <path d="M0 13H9V9H16V13H24" fill="none" stroke="#8affc8" strokeWidth="1.8" />
-      <circle cx="18" cy="5" r="1.8" fill="#ff4fa0" />
-    </>
-  ),
-};
-
-/** The four looks in one row, for the bar above the room. */
-export const StyleSwitch: React.FC<Pick<StylePickerProps, 'level' | 'onChange'>> = ({ level, onChange }) => {
-  const worn = styleOfRoom(level);
-  return (
-    <div data-testid="style-switch" role="group" aria-label="Style" className="flex items-center gap-1.5 h-8 px-1.5 rounded-md bg-[#080c1d] border border-[#2a3463]">
-      <span className="hidden xl:inline text-[11px] font-mono-tabular text-[#9bb0dc]">Style</span>
-      {GAME_STYLES.map((style) => (
-        <button
-          key={style}
-          type="button"
-          aria-label={`Style ${STYLE_NAMES[style].name}`}
-          title={`Style ${STYLE_NAMES[style].name} : ${STYLE_NAMES[style].about}`}
-          aria-pressed={worn === style}
-          onClick={() => {
-            audioEngine.previewStyle(style);
-            if (worn !== style) onChange({ ...withStyle(level, style), updatedAt: Date.now() });
-          }}
-          className={`rounded overflow-hidden cursor-pointer ring-2 ${worn === style ? 'ring-[#8affc8]' : 'ring-transparent opacity-60 hover:opacity-100'}`}
-        >
-          <svg viewBox="0 0 24 18" className="block w-6 h-[18px]" aria-hidden="true">
-            {SIGNS[style]}
-          </svg>
-        </button>
-      ))}
     </div>
   );
 };

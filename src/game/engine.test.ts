@@ -2146,13 +2146,13 @@ test('Level Editor places Pendulum V-18, Glaive R-29, and Dredge D-30 with rotat
   assert.equal(pickPaletteIdAt(lvl, 11, 9, PALETTE_ITEMS), 'ent_glaive');
   assert.equal(pickPaletteIdAt(lvl, 16, 9, PALETTE_ITEMS), 'ent_dredge');
 
-  // Rotate dredge
+  // Rotate dredge: it only knows the floor (0) and the ceiling (2)
   const rotRes = rotateCellAt(lvl, 16, 9);
   assert.equal(rotRes.rotated, true);
   lvl = rotRes.level;
   const dredgeEnt = lvl.entities.find((e) => e.kind === 'dredge');
   assert.ok(dredgeEnt);
-  assert.equal(dredgeEnt.rotation, 1);
+  assert.equal(dredgeEnt.rotation, 2);
 
   // Round-trip JSON v2
   const raw = serializeLevelJson(lvl);
@@ -2161,7 +2161,7 @@ test('Level Editor places Pendulum V-18, Glaive R-29, and Dredge D-30 with rotat
   if (parsed.ok) {
     assert.ok(parsed.level.entities.some((e) => e.kind === 'pendulum'));
     assert.ok(parsed.level.entities.some((e) => e.kind === 'glaive' && e.rotation === 2));
-    assert.ok(parsed.level.entities.some((e) => e.kind === 'dredge' && e.rotation === 1));
+    assert.ok(parsed.level.entities.some((e) => e.kind === 'dredge' && e.rotation === 2));
   }
 
   // Campaign levels must validate with 0 errors and include all 3 Wave 2 enemies
