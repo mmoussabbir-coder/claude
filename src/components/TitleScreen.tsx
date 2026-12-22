@@ -281,7 +281,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                     onClick={onOpenSaveSlots}
                     className="text-[11px] font-display font-semibold tracking-[0.12em] uppercase text-[#8affc8]/85 hover:text-[#8affc8] transition-colors cursor-pointer whitespace-nowrap"
                   >
-                    {lang === 'fr' ? `Saves (${saveCount})` : `Saves (${saveCount})`}
+                    {lang === 'fr' ? `Sauvegardes (${saveCount})` : `Saves (${saveCount})`}
                   </button>
                 )}
               </div>

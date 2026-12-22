@@ -114,6 +114,7 @@ import {
   summarizeChapters,
 } from './game/chapterStats';
 import { ChapterClearedPill, ChapterSelect } from './components/ChapterScreens';
+import { STATS_ARE_COPIED } from './components/ExportStatsButton';
 import { EndingCreditsModal } from './components/EndingCreditsModal';
 import { DemoEndModal } from './components/DemoEndModal';
 import { FULL_GAME_CHAPTERS, IS_DEMO } from './game/demo';
@@ -1424,16 +1425,29 @@ export default function App() {
     [activeWorld, launchWorldSession]
   );
 
-  /** Downloads deaths and time per room as a CSV file (playtest feedback). */
-  const handleExportChapterStats = useCallback(() => {
+  /**
+   * Deaths and time per room (playtest feedback): a CSV file, or the same text copied when the game runs inside
+   * another page, where a browser blocks downloads. Returns whether it was done.
+   */
+  const handleExportChapterStats = useCallback(async (): Promise<boolean> => {
     const save = loadMetroidvaniaSave(activeWorld.id);
-    if (!save) return;
-    const blob = new Blob([exportRoomStatsCsv(activeWorld, save)], { type: 'text/csv;charset=utf-8' });
+    if (!save) return false;
+    const csv = exportRoomStatsCsv(activeWorld, save);
+    if (STATS_ARE_COPIED) {
+      try {
+        await navigator.clipboard.writeText(csv);
+        return true;
+      } catch {
+        return false;
+      }
+    }
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = `gravity-protocol-test-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     window.setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    return true;
   }, [activeWorld]);
 
   const flushCampaignSave = useCallback(() => {

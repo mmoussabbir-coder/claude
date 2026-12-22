@@ -5,6 +5,7 @@ import { formatDuration } from '../game/chapterStats';
 import { FULL_GAME_CHAPTERS, STEAM_PAGE_URL } from '../game/demo';
 import { pick, t, useLang } from '../game/i18n';
 import { ZONES } from '../game/types';
+import { ExportStatsButton } from './ExportStatsButton';
 
 interface DemoEndModalProps {
   totalTime: number;
@@ -13,7 +14,7 @@ interface DemoEndModalProps {
   totalShardsMax: number;
   lastChapter: number;
   onReplayChapter: () => void;
-  onExport?: () => void;
+  onExport?: () => Promise<boolean>;
   onReturnTitle: () => void;
 }
 
@@ -126,9 +127,7 @@ export const DemoEndModal: React.FC<DemoEndModalProps> = ({
           {onExport && (
             <div className="ml-auto flex items-center gap-3 max-w-md">
               <span className="text-xs text-right text-[#8395c4] leading-snug">{t('demo.feedback')}</span>
-              <button type="button" onClick={onExport} className={`${quiet} shrink-0`}>
-                {t('chapter.export')}
-              </button>
+              <ExportStatsButton onExport={onExport} className={`${quiet} shrink-0`} />
             </div>
           )}
         </div>

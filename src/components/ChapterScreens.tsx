@@ -3,6 +3,7 @@
 
 import React, { useEffect, useRef } from 'react';
 import { CircleCheck, Clock, Languages, Lock, Skull, Sparkles, Trophy, X } from 'lucide-react';
+import { ExportStatsButton } from './ExportStatsButton';
 import { ZONES } from '../game/types';
 import { LANGUAGES, setLang, t, useLang, zoneLabel } from '../game/i18n';
 import { ChapterClearInfo, ChapterSummary, formatDuration } from '../game/chapterStats';
@@ -95,7 +96,7 @@ interface ChapterSelectProps {
   onPick: (index: number) => void;
   onClose: () => void;
   /** Present when there are room stats to export. */
-  onExport?: () => void;
+  onExport?: () => Promise<boolean>;
   /** Demo: how many chapters only the full game has. */
   moreChapters?: number;
 }
@@ -218,13 +219,7 @@ export const ChapterSelect: React.FC<ChapterSelectProps> = ({ chapters, currentI
         {onExport && (
           <div className="flex items-center justify-between gap-3 px-6 py-3 border-t border-[#25305c]">
             <span className="text-[11px] text-[#7f90bd]">{t('chapter.exportHelp')}</span>
-            <button
-              type="button"
-              onClick={onExport}
-              className="h-8 px-3 rounded-md border border-[#323e73] text-[#a9bbe3] hover:text-white hover:border-[#8affc8] text-xs font-bold cursor-pointer whitespace-nowrap"
-            >
-              {t('chapter.export')}
-            </button>
+            <ExportStatsButton onExport={onExport} className="h-8 px-3 rounded-md border border-[#323e73] text-[#a9bbe3] hover:text-white hover:border-[#8affc8] text-xs font-bold cursor-pointer whitespace-nowrap" />
           </div>
         )}
       </div>
