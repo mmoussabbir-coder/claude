@@ -19,7 +19,7 @@ let painter: GravityRenderer | null = null;
 const pictureRenderer = (): GravityRenderer => (painter ??= new GravityRenderer());
 
 /** Draws the room, as it is now, in each look: one picture at a time, and only once the hand has stopped. */
-function useRoomPictures(level: LevelData) {
+export function useRoomPictures(level: LevelData) {
   const canvases = useRef<Partial<Record<GameStyle, HTMLCanvasElement | null>>>({});
   const fresh = useRef(true);
   useEffect(() => {

@@ -2063,6 +2063,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
         if (
           studioViewRef.current === 'atlas' &&
           !padModalOpenRef.current &&
+          !document.querySelector('[data-atlas-layer]') &&
           (pad.prevItemEdge || pad.nextItemEdge || pad.undoEdge || pad.redoEdge)
         ) {
           const dir = pad.nextItemEdge || pad.redoEdge ? 'next' : 'prev';
@@ -2081,7 +2082,9 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
           return;
         }
         // In Atlas view with no dialog open, do NOT let B accidentally exit back to Title screen!
-        const safeBack = studioViewRef.current === 'atlas' && !padModalOpenRef.current ? false : pad.eraseEdge;
+        // (B still closes a menu or a window of the Atlas: those listen to Escape.)
+        const atlasLayer = document.querySelector('[data-atlas-layer]') !== null;
+        const safeBack = studioViewRef.current === 'atlas' && !padModalOpenRef.current ? pad.eraseEdge && atlasLayer : pad.eraseEdge;
         nav.update(
           {
             up: pad.dpadUp || pad.ly < -0.45,
@@ -2393,7 +2396,8 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
 
   return (
     <div className="fixed inset-0 z-30 flex flex-col bg-[#080c1c] text-[#edf6ff]">
-      {/* UNIFIED TOP EDITOR TOOLBAR */}
+      {/* UNIFIED TOP EDITOR TOOLBAR (the Atlas brings its own) */}
+      {studioView === 'room' && (
       <header className="h-13 shrink-0 px-2.5 bg-[#0c1228] border-b border-[#26305c] flex items-center justify-between gap-2 overflow-hidden">
         {/* Left: Back + Name + Undo/Redo */}
         <div className="flex items-center gap-1.5 shrink-0">
@@ -2445,8 +2449,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
           )}
         </div>
 
-        {/* Center: 6 Drawing Tools + Brush Rotation + Overlays (Room mode only) */}
-        {studioView === 'room' ? (
+        {/* Center: 6 Drawing Tools + Brush Rotation + Overlays */}
         <div className="flex items-center gap-1 shrink-0">
           <div className="flex items-center p-0.5 rounded-md bg-[#080c1d] border border-[#2a3463]">
             {(
@@ -2596,27 +2599,17 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
             </button>
           </div>
         </div>
-        ) : (
-          <div className="text-xs font-mono-tabular text-[#8d9ec9] truncate">
-            Atelier Monde — Atlas &amp; Cinématiques
-          </div>
-        )}
 
         {/* Right: World Atlas toggle, Save, JSON, Play */}
         <div className="flex items-center gap-1 shrink-0">
           {workingWorld && (
             <button
               type="button"
-              data-start={studioView === 'atlas' ? 'true' : undefined}
-              onClick={() => setStudioView((v) => (v === 'atlas' ? 'room' : 'atlas'))}
-              className={`inline-flex items-center gap-1 px-2 h-8 rounded-md border text-[11px] font-display font-bold uppercase tracking-wider cursor-pointer whitespace-nowrap ${
-                studioView === 'atlas'
-                  ? 'bg-[#8affc8] border-[#8affc8] text-[#07131e]'
-                  : 'bg-[#132245] border-[#38f9d7]/70 text-[#38f9d7] hover:bg-[#193060]'
-              }`}
+              onClick={() => setStudioView('atlas')}
+              className="inline-flex items-center gap-1 px-2 h-8 rounded-md border text-[11px] font-display font-bold uppercase tracking-wider cursor-pointer whitespace-nowrap bg-[#132245] border-[#38f9d7]/70 text-[#38f9d7] hover:bg-[#193060]"
             >
               <Compass className="w-3.5 h-3.5" />
-              {studioView === 'atlas' ? 'Éditer Salle' : 'Atlas'}
+              Atlas
             </button>
           )}
 
@@ -2673,26 +2666,9 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
             </>
           )}
 
-          {studioView === 'atlas' && workingWorld && (
-            <button
-              type="button"
-              onClick={() => openShareFor('world')}
-              title="Partager ce monde dans la communauté (GW-XXXXXX)"
-              className="inline-flex items-center gap-1 px-2 h-8 rounded-md bg-[#241c3d] border border-[#facc15]/70 text-[11px] font-display font-semibold uppercase tracking-wider text-[#ffe784] hover:border-[#facc15] hover:text-white cursor-pointer whitespace-nowrap"
-            >
-              <Share2 className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Partager</span>
-            </button>
-          )}
-
           <button
             type="button"
-            onClick={() =>
-              openMpLobby(
-                studioView === 'atlas' && workingWorld ? 'world' : 'room',
-                studioView === 'atlas' && workingWorld ? workingWorld.startRoomId : level.id
-              )
-            }
+            onClick={() => openMpLobby('room', level.id)}
             title="Configurer les joueurs (couleurs & manettes/clavier) et tester en multijoueur"
             className={`inline-flex items-center gap-1 px-2 h-8 rounded-md border text-[11px] font-display font-bold uppercase tracking-wider cursor-pointer whitespace-nowrap ${
               mpLobbyOpen
@@ -2736,6 +2712,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
           )}
         </div>
       </header>
+      )}
 
       {/* WORLD ATLAS STUDIO VIEW */}
       {workingWorld && studioView === 'atlas' && (
@@ -2744,7 +2721,8 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
           currentRoomId={level.id}
           customLevels={customLevels}
           onChangeWorld={handleApplyWorldChange}
-          onSelectRoom={(roomId, openRoom) => loadRoomIntoEditor(workingWorld, roomId, Boolean(openRoom))}
+          onBack={handleExitClick}
+          onSelectRoom={(roomId, openRoom, from) => loadRoomIntoEditor(from ?? workingWorld, roomId, Boolean(openRoom))}
           onSaveWorld={handleSave}
           onPlayWorldFrom={(roomId) => {
             saveWorldNow(true);
