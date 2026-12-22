@@ -25,6 +25,8 @@ import { drawContour } from './outline';
 import { SCENERY_ZONES } from './scenery';
 import { drawPlayerAura, drawWorldAmbientLightning } from './atmosphere';
 import { drawFreezeField, drawThawBadge } from './freezeField';
+import { drawSpark, guestOf } from './company';
+import { markOf, tintOf } from './players';
 
 export function drawWorldPass3(this: GravityRenderer, 
   c: CanvasRenderingContext2D,
@@ -416,6 +418,11 @@ export function drawWorldPass3(this: GravityRenderer,
     const living = sim.livingPlayers();
     if (sim.chainedPlayers) {
       const MAX_LEN = 260;
+      // Brass on the stage, black offcuts on the posters. Never red there: a tie holds, it does not kill.
+      const [slack, tight, taut, other, inside] =
+        this.look === 'theatre' ? ['#c79a4b', '#e9c57c', '#fff3d2', '#f6dc9c', '#17151a']
+        : this.look === 'affiche' ? ['#15100f', '#15100f', '#15100f', '#15100f', '#ffffff']
+        : ['#8affc8', '#facc15', '#ff4d5a', '#dbeafe', 'rgba(11, 16, 36, 0.7)'];
       for (let i = 0; i < living.length - 1; i++) {
         const a = living[i];
         const b = living[i + 1];
@@ -427,7 +434,7 @@ export function drawWorldPass3(this: GravityRenderer,
         const sag = Math.max(0, 1 - tension) * 34;
         const mx = (a.x + b.x) * 0.5;
         const my = (a.y + b.y) * 0.5 + sag;
-        const chainColor = tension > 0.92 ? '#ff4d5a' : tension > 0.72 ? '#facc15' : '#8affc8';
+        const chainColor = tension > 0.92 ? taut : tension > 0.72 ? tight : slack;
         const linkCount = Math.max(5, Math.min(20, Math.round(dist / 16)));
         c.save();
         // Subtle glow backing line when taut
@@ -453,9 +460,9 @@ export function drawWorldPass3(this: GravityRenderer,
           c.save();
           c.translate(lx, ly);
           c.rotate(ang);
-          c.strokeStyle = k % 2 === 0 ? chainColor : '#dbeafe';
+          c.strokeStyle = k % 2 === 0 ? chainColor : other;
           c.lineWidth = 2.4;
-          c.fillStyle = 'rgba(11, 16, 36, 0.7)';
+          c.fillStyle = inside;
           c.beginPath();
           c.ellipse(0, 0, 7.5, k % 2 === 0 ? 3.8 : 2.1, 0, 0, Math.PI * 2);
           c.fill();
@@ -480,8 +487,8 @@ export function drawWorldPass3(this: GravityRenderer,
           if (dist > 230 || dist < 12) continue;
           const alpha = Math.max(0, 1 - dist / 230) * 0.58;
           const grad = c.createLinearGradient(a.x, a.y, b.x, b.y);
-          grad.addColorStop(0, a.colorHex || '#57d2ff');
-          grad.addColorStop(1, b.colorHex || '#8affc8');
+          grad.addColorStop(0, tintOf(a) || '#57d2ff');
+          grad.addColorStop(1, tintOf(b) || '#8affc8');
           const mx = (a.x + b.x) * 0.5;
           const my = (a.y + b.y) * 0.5 + Math.sin(sim.worldTime * 7 + i + j) * 8;
           c.save();
@@ -835,7 +842,7 @@ export function drawWorldPass3(this: GravityRenderer,
       c.lineCap = 'round';
       for (let i = 0; i < pts.length - 1; i++) {
         const frac = 1 - i / (pts.length - 1);
-        c.strokeStyle = sim.players.length > 1 ? pl.colorHex : '#38f9d7';
+        c.strokeStyle = sim.players.length > 1 ? tintOf(pl) : '#38f9d7';
         c.globalAlpha = 0.72 * frac;
         c.lineWidth = Math.max(1.5, 13 * frac);
         c.beginPath();
@@ -1207,7 +1214,7 @@ export function drawWorldPass3(this: GravityRenderer,
       const ringA = (1 - p.shadowBlend) * 0.6;
       c.save();
       c.translate(p.x, p.y + 18);
-      c.strokeStyle = isMp ? p.colorHex : theme.accent;
+      c.strokeStyle = isMp ? tintOf(p) : theme.accent;
       c.globalAlpha = ringA;
       c.lineWidth = 1.8;
       c.beginPath();
@@ -1334,7 +1341,7 @@ export function drawWorldPass3(this: GravityRenderer,
       c.save();
       c.translate(p.x, p.y + p.gravDir * (p.h * 0.55 + prog * 8));
       if (p.gravDir === -1) c.scale(1, -1);
-      c.strokeStyle = isMp ? p.colorHex : '#38f9d7';
+      c.strokeStyle = isMp ? tintOf(p) : '#38f9d7';
       c.globalAlpha = alpha * 0.92;
       c.lineWidth = 6 * (1 - prog * 0.5);
       c.lineCap = 'round';
@@ -1371,7 +1378,7 @@ export function drawWorldPass3(this: GravityRenderer,
     if (this.look !== 'affiche' && p.wallSlideDir !== 0) {
       c.save();
       const wx = p.x + p.wallSlideDir * (p.w * 0.5 + 1);
-      c.strokeStyle = isMp ? p.colorHex : this.look === 'theatre' ? 'rgba(255,248,230,0.8)' : '#8affc8';
+      c.strokeStyle = isMp ? tintOf(p) : this.look === 'theatre' ? 'rgba(255,248,230,0.8)' : '#8affc8';
       c.globalAlpha = 0.72;
       c.lineWidth = 2.4;
       c.beginPath();
@@ -1691,7 +1698,8 @@ export function drawPlayerLayer(this: GravityRenderer, c: CanvasRenderingContext
   for (const ai of sim.afterimages) {
     if (this.look === 'theatre') {
       // cut-outs of her, left behind in the air
-      handOfSim(sim).drawNova(c, sim, sim.player, ai.x, ai.y, ai.facing, ai.flip, ai.tilt, '#f6ecd4', ai.alpha * 0.75);
+      const by = sim.players.find((q) => q.playerIndex === ai.player) ?? sim.player;
+      handOfSim(sim).drawNova(c, sim, by, ai.x, ai.y, ai.facing, ai.flip, ai.tilt, markOf(by)?.ink ?? '#f6ecd4', ai.alpha * 0.75);
       continue;
     }
     this.drawRobot7Parts(c, sim, theme, ai.x, ai.y, ai.facing, ai.flip, ai.tilt, true, ai.alpha, ai.tint);
@@ -1700,7 +1708,8 @@ export function drawPlayerLayer(this: GravityRenderer, c: CanvasRenderingContext
   if (sim.celesteRespawn && this.look === 'theatre') {
     // Death: the strings are cut and the parts fall (see Stagehand). Return: a new one is let down.
     const cr = sim.celesteRespawn;
-    if (cr.phase === 'reform') handOfSim(sim).drawLowered(c, sim, cr.targetX, cr.targetY, sim.player.facing, cr.targetGravDir, clamp(cr.timer / Math.max(0.01, cr.duration), 0, 1));
+    const u = clamp(cr.timer / Math.max(0.01, cr.duration), 0, 1);
+    if (cr.phase === 'reform') for (const pl of sim.players) handOfSim(sim).drawLowered(c, sim, isMp ? pl.x : cr.targetX, isMp ? pl.y : cr.targetY, pl.facing, cr.targetGravDir, u, pl);
     return;
   }
   if (sim.celesteRespawn) {
@@ -1749,13 +1758,23 @@ export function drawPlayerLayer(this: GravityRenderer, c: CanvasRenderingContext
   }
 
   for (const p of sim.players) {
+    const mark = this.look === 'theatre' ? markOf(p) : null;
+    if (mark && p.bubbleRespawn) {
+      handOfSim(sim).drawWaiting(c, sim, p, mark);
+      continue;
+    }
+    if (mark && p.teslaSurf) {
+      updateTeslaForm(sim, p);
+      drawSpark(c, 'theatre', p, mark, sim.worldTime);
+      continue;
+    }
     if (p.bubbleRespawn) {
       const b = p.bubbleRespawn;
       const bob = Math.sin(sim.worldTime * 5 + p.playerIndex) * 3;
       const bx = p.x;
       const by = p.y + bob;
       const pulse = 1 + Math.sin(sim.worldTime * 7) * 0.05;
-      const col = p.colorHex || '#38f9d7';
+      const col = tintOf(p) || '#38f9d7';
 
       // Curled miniature Nova suspended inside the rescue bubble
       c.save();
@@ -1805,7 +1824,7 @@ export function drawPlayerLayer(this: GravityRenderer, c: CanvasRenderingContext
       const px = sim.exitPoint.x;
       const py = sim.exitPoint.y - 52;
       c.save();
-      c.strokeStyle = isMp ? p.colorHex : theme.accent;
+      c.strokeStyle = isMp ? tintOf(p) : theme.accent;
       c.globalAlpha = 0.85 * (1 - u * 0.4);
       c.lineWidth = 2.6;
       c.beginPath();
@@ -1844,10 +1863,10 @@ export function drawPlayerLayer(this: GravityRenderer, c: CanvasRenderingContext
     }
 
     // Subtle P1..P4 identification tag above head in multiplayer
-    if (isMp && !sim.victoryAscension) {
+    if (isMp && !sim.victoryAscension && !mark) {
       const tagY = p.y - 44;
       const tag = `P${p.playerIndex + 1}`;
-      const col = p.colorHex || '#38f9d7';
+      const col = tintOf(p) || '#38f9d7';
       c.save();
       c.font = '800 10px "JetBrains Mono", monospace';
       c.textAlign = 'center';
@@ -1868,6 +1887,12 @@ export function drawPlayerLayer(this: GravityRenderer, c: CanvasRenderingContext
   // Render live remote online multiplayer peers (WebSocket interpolated snapshots)
   if (this.remotePeers && this.remotePeers.length > 0) {
     for (const peer of this.remotePeers) {
+      if (this.look === 'theatre') {
+        const g = guestOf(sim, peer);
+        if (peer.inBubble) handOfSim(sim).drawWaiting(c, sim, g, markOf(g));
+        else handOfSim(sim).drawNova(c, sim, g, g.x, g.y, g.facing, g.visualFlip, g.tiltAngle, null, 1);
+        continue;
+      }
       const col = peer.colorHex || '#57d2ff';
       c.save();
       if (peer.inBubble) {

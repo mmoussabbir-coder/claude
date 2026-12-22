@@ -5,6 +5,7 @@ import { GameSimulation } from '../simulation';
 import { TILE_SIZE } from '../types';
 import type { GravityRenderer } from '../renderer';
 import { clamp } from './helpers';
+import { noteFont, tintOf } from './players';
 
 export function drawNeuralHackWorldFX(this: GravityRenderer, c: CanvasRenderingContext2D, sim: GameSimulation): void {
   const t = sim.worldTime;
@@ -114,7 +115,7 @@ export function drawNeuralHackWorldFX(this: GravityRenderer, c: CanvasRenderingC
       c.lineWidth = 1.2;
       c.strokeRect(-24, -46, 48, 14);
       c.fillStyle = '#8affef';
-      c.font = 'bold 9px "JetBrains Mono", monospace';
+      c.font = noteFont(this.look, 9);
       c.textAlign = 'center';
       c.textBaseline = 'middle';
       c.fillText('AEGIS', 0, -39);
@@ -149,7 +150,7 @@ export function drawNeuralHackWorldFX(this: GravityRenderer, c: CanvasRenderingC
       c.lineWidth = 1.2;
       c.strokeRect(-20, -45, 40, 14);
       c.fillStyle = '#ffd166';
-      c.font = 'bold 9px "JetBrains Mono", monospace';
+      c.font = noteFont(this.look, 9);
       c.textAlign = 'center';
       c.textBaseline = 'middle';
       c.fillText('STUN', 0, -38);
@@ -184,7 +185,7 @@ export function drawNeuralHackWorldFX(this: GravityRenderer, c: CanvasRenderingC
     if (p.hackedEnemyId !== null || p.hackCandidateId === null) continue;
     const cand = sim.enemies.find((en) => en.id === p.hackCandidateId && en.alive);
     if (!cand || isEnemyHackedByAny(cand.id)) continue;
-    const col = isMulti ? p.colorHex || '#38f9d7' : '#38f9d7';
+    const col = isMulti ? tintOf(p) || '#38f9d7' : '#38f9d7';
     const pulse = Math.sin(t * 10) * 2.5;
     const r = cand.radius + 16 + pulse;
     const arm = 9;
@@ -230,7 +231,7 @@ export function drawNeuralHackWorldFX(this: GravityRenderer, c: CanvasRenderingC
     c.lineWidth = 1.4;
     c.strokeRect(-tagW * 0.5, tagY - 8, tagW, 16);
     c.fillStyle = '#e6fffb';
-    c.font = 'bold 10px "JetBrains Mono", monospace';
+    c.font = noteFont(this.look, 10);
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     c.fillText(tag, 0, tagY + 0.5);
@@ -243,7 +244,7 @@ export function drawNeuralHackWorldFX(this: GravityRenderer, c: CanvasRenderingC
     if (p.hackedEnemyId === null) continue;
     const controlled = sim.enemies.find((en) => en.id === p.hackedEnemyId && en.alive);
     if (!controlled) continue;
-    const accent = isMulti ? p.colorHex || '#38f9d7' : '#38f9d7';
+    const accent = isMulti ? tintOf(p) || '#38f9d7' : '#38f9d7';
     const danger = p.hackBodyDanger;
     const linkColor = danger ? (Math.sin(t * 22) > 0 ? '#ff3e7f' : '#ffb703') : accent;
     const batRatio = clamp(p.hackBattery / Math.max(0.01, sim.hackMaxBattery), 0, 1);
@@ -275,7 +276,7 @@ export function drawNeuralHackWorldFX(this: GravityRenderer, c: CanvasRenderingC
     c.lineWidth = 1.3;
     c.strokeRect(-bTagW * 0.5, -49, bTagW, 15);
     c.fillStyle = danger ? '#ffd4e4' : '#8affc8';
-    c.font = 'bold 9px "JetBrains Mono", monospace';
+    c.font = noteFont(this.look, 9);
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     c.fillText(bTagText, 0, -41.5);
@@ -473,7 +474,7 @@ export function drawNeuralHackWorldFX(this: GravityRenderer, c: CanvasRenderingC
         c.lineWidth = 1.2;
         c.strokeRect(-16, -ringR - 17, 32, 13);
         c.fillStyle = '#e6fffb';
-        c.font = 'bold 9px "JetBrains Mono", monospace';
+        c.font = noteFont(this.look, 9);
         c.textAlign = 'center';
         c.textBaseline = 'middle';
         c.fillText(`P${pi + 1}`, 0, -ringR - 10.5);
@@ -498,7 +499,7 @@ export function drawNeuralHackScreenHUD(this: GravityRenderer,
   if (hackingEntries.length === 0) return;
 
   const anyDanger = hackingEntries.some(({ pl }) => pl.hackBodyDanger);
-  const frameCol = anyDanger ? '#ff3e7f' : hackingEntries.length === 1 && isMulti ? (hackingEntries[0].pl.colorHex || '#38f9d7') : '#38f9d7';
+  const frameCol = anyDanger ? '#ff3e7f' : hackingEntries.length === 1 && isMulti ? (tintOf(hackingEntries[0].pl) || '#38f9d7') : '#38f9d7';
 
   // Subtle viewport corner framing (signals neural remote perspective)
   c.save();
@@ -532,7 +533,7 @@ export function drawNeuralHackScreenHUD(this: GravityRenderer,
     const clampedX = clamp(bx, margin, viewW - margin);
     const clampedY = clamp(by, margin + 44, viewH - margin - 44);
     const ang = Math.atan2(by - clampedY, bx - clampedX);
-    const badgeCol = danger ? '#ff3e7f' : isMulti ? (pl.colorHex || '#38f9d7') : '#38f9d7';
+    const badgeCol = danger ? '#ff3e7f' : isMulti ? (tintOf(pl) || '#38f9d7') : '#38f9d7';
 
     c.save();
     c.translate(clampedX, clampedY);
@@ -560,7 +561,7 @@ export function drawNeuralHackScreenHUD(this: GravityRenderer,
     c.lineWidth = 1.8;
     c.strokeRect(-w * 0.5, -12, w, 24);
     c.fillStyle = danger ? '#ffe0ec' : '#e6fffb';
-    c.font = 'bold 10px "JetBrains Mono", monospace';
+    c.font = noteFont(this.look, 10);
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     c.fillText(label, 0, 0.5);

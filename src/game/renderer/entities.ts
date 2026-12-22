@@ -13,6 +13,7 @@ import type { GravityRenderer } from '../renderer';
 import { handOfSim } from './theatre/stage';
 import { clamp } from './helpers';
 import { A, artA, drawNovaA } from './artA';
+import { tintOf } from './players';
 
 export function drawDashCrystalVisual(this: GravityRenderer, 
   c: CanvasRenderingContext2D,
@@ -983,7 +984,7 @@ function drawRobotBody(this: GravityRenderer,
   const hullCol = isGhost ? (tint ?? theme.accent) : p.hitFlash > 0 ? '#ffffff' : '#e6f2ff';
   const shadeCol = isGhost ? (tint ?? '#4be3b2') : '#899bc9';
   const darkCol = isGhost ? (tint ?? '#2a8f7a') : '#1d2448';
-  const baseAccent = isMp ? p.colorHex : theme.accent;
+  const baseAccent = isMp ? tintOf(p) : theme.accent;
   const accent = isGhost && tint ? tint : p.freezeTimer > 0 ? '#7ff0ff' : p.slowTimer > 0 ? '#c4b5fd' : baseAccent;
   const bootFlame = isDblJumpAnim
     ? (1 - dblProg) * (11 + Math.sin(sim.worldTime * 55) * 3)
@@ -1159,7 +1160,7 @@ function drawRobotBody(this: GravityRenderer,
   c.roundRect(-13, -11, 26, 20, 9);
   c.fill();
   if (!isGhost) {
-    c.strokeStyle = isMp ? p.colorHex : '#28365e';
+    c.strokeStyle = isMp ? tintOf(p) : '#28365e';
     c.lineWidth = isMp ? 1.8 : 1.2;
     c.stroke();
   }

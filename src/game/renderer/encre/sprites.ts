@@ -10,6 +10,9 @@ export function useInk(ink: string): void {
   inkOf = ink;
 }
 
+/** Words drawn before their type had arrived are drawn again. */
+export const dropSprites = (): void => kept.clear();
+
 /**
  * Draws the picture `key` with its origin at (x, y). The picture covers (-ox, -oy, w, h) around that origin.
  * `draw` runs once per key.

@@ -4,7 +4,9 @@
 // once it is spent; the end of the loose stroke is dipped in white while she holds a gravity flip.
 
 import type { GameSimulation, PlayerState } from '../../simulation';
-import { arcPts, curvePts, INK, noise1, Rng, strokePath, WHITE, type Ctx, type Pt } from './ink';
+import type { PlayerMark } from '../players';
+import { hairOf, tress } from './hair';
+import { arcPts, curvePts, INK, noise1, PRINT, Rng, strokePath, WHITE, type Ctx, type Pt } from './ink';
 
 /** Her head alone, for the counter, the map and the portraits. Box 43 x 36, eyes at (27.4, 24) and (36.2, 24). */
 export const NOVA_HEAD =
@@ -40,6 +42,8 @@ export interface Pose {
   eyes?: 'open' | 'shut' | 'wide' | 'slit' | 'cross';
   wall?: number;
   hang?: { x: number; y: number };
+  /** Who she is, when several play: her haircut, and the gouache of her dungarees and scarf. */
+  mark?: PlayerMark | null;
 }
 
 /** What the renderer remembers about each Nova between frames: the bend of the loose stroke, the rope. */
@@ -248,19 +252,13 @@ export function drawNova(c: Ctx, x: number, y: number, pose: Pose, paper: string
   const RISE: Pt[] = [[1, -5], [-1, -13], [-8, -18], [-16, -13], [-17.5, -1], [-23.5, 9]];
   const spine = curvePts(REST.map((q, i) => mixTo(mixTo(mixTo(q, RISE[i], rise), FALL[i], fall), BACK[i], back)).map(([a, b]) => [hx + a, hy + b] as Pt), 30);
   const half = (u: number) => 5.4 * Math.pow(1 - u, 0.8) * (0.72 + 0.9 * u) + 0.35;
-  const side = (o: number): Pt[] =>
-    spine.map((q, i) => {
-      const a = spine[Math.max(0, i - 1)];
-      const b = spine[Math.min(spine.length - 1, i + 1)];
-      const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-      const w = half(i / (spine.length - 1)) * o;
-      return [q[0] - ((b[1] - a[1]) / d) * w, q[1] + ((b[0] - a[0]) / d) * w] as Pt;
-    });
-  const lock = J([...side(1), ...side(-1).reverse()], take, 0.5, 131, 0.2);
+  const slot = pose.mark?.slot ?? 0;
+  const cut = slot ? hairOf(slot, hx, hy, { back, fall, rise, swing, dash: state === 'dash' }) : null;
+  const locks = (cut ? cut.behind : [tress(spine, half)]).map((q) => J(q, take, 0.5, 131, 0.2));
   // Two hairs of the brush that did not follow the others.
   const from = spine[Math.floor(spine.length * 0.6)];
   const end = spine[spine.length - 1];
-  const hairs: Pt[][] = [[from, [(from[0] + end[0]) / 2 + 2.5, (from[1] + end[1]) / 2 + 2], [end[0] + 5, end[1] + 3.5]]];
+  const hairs: Pt[][] = cut ? [] : [[from, [(from[0] + end[0]) / 2 + 2.5, (from[1] + end[1]) / 2 + 2], [end[0] + 5, end[1] + 3.5]]];
 
   // Arms: rolled sleeves of ink, thicker at the hand.
   const sh = 1 + bob;
@@ -288,14 +286,14 @@ export function drawNova(c: Ctx, x: number, y: number, pose: Pose, paper: string
     c.beginPath();
     for (const l of [...legs, ...arms]) strokePath(c, l, 5, r, { taper: 0, wob: 0 });
     c.fill();
-    for (const q of [bib, head, lock]) fillPts(c, q, pose.flat);
+    for (const q of [bib, head, ...locks]) fillPts(c, q, pose.flat);
     c.restore();
     return;
   }
   if (pose.line || drawn < 1) {
     // Sketch: strokes in the order a hand would put them down.
     const col = pose.line ?? K;
-    const all: Array<[Pt[], number]> = [[[...lock.slice(9, -9), ...head.slice(2, 44).reverse()], 2.6], [[...bib, bib[0]], 2.4], [trouser(legs[0]), 2.2], [trouser(legs[1]), 2.2], [arms[0], 3.2], [arms[1], 3.2]];
+    const all: Array<[Pt[], number]> = [...(cut ? [...locks.map((q): [Pt[], number] => [[...q, q[0]], 2.6]), [head, 2.6] as [Pt[], number]] : [[[...locks[0].slice(9, -9), ...head.slice(2, 44).reverse()], 2.6] as [Pt[], number]]), [[...bib, bib[0]], 2.4], [trouser(legs[0]), 2.2], [trouser(legs[1]), 2.2], [arms[0], 3.2], [arms[1], 3.2]];
     const k = drawn * all.length * 1.02;
     c.fillStyle = col;
     c.beginPath();
@@ -320,7 +318,7 @@ export function drawNova(c: Ctx, x: number, y: number, pose: Pose, paper: string
   c.lineJoin = 'round';
   c.lineCap = 'round';
   c.beginPath();
-  for (const pts of [bib, head, lock]) {
+  for (const pts of [bib, head, ...locks]) {
     c.moveTo(pts[0][0], pts[0][1]);
     for (const q of pts) c.lineTo(q[0], q[1]);
     c.closePath();
@@ -331,7 +329,11 @@ export function drawNova(c: Ctx, x: number, y: number, pose: Pose, paper: string
   }
   c.stroke();
 
-  const cloth = pose.dash ? WH : paper;
+  const who = pose.mark;
+  const cloth = !pose.dash ? paper : who ? who.ink : WH;
+  // Seams and pocket show on any gouache; the hatching of a spent dash keeps her colour.
+  const seam = who && pose.dash ? who.on : K;
+  const spent = who && !who.pale ? who.ink : K;
   const boot = (l: Pt[]) => {
     c.save();
     c.translate(l[2][0], l[2][1]);
@@ -349,6 +351,9 @@ export function drawNova(c: Ctx, x: number, y: number, pose: Pose, paper: string
     c.fillStyle = K;
     c.beginPath();
     strokePath(c, t, 2.3, r, { taper: 0, wob: 0.2, vary: 0.3 });
+    c.fill();
+    c.fillStyle = spent;
+    c.beginPath();
     if (!pose.dash) for (const u of [0.35, 0.65]) strokePath(c, [[t[2][0] + (l[2][0] - l[0][0]) * u * 0.6, t[2][1] + 7 * u], [t[2][0] + 5 + (l[2][0] - l[0][0]) * u * 0.6, t[2][1] + 7 * u - 3]], 1.3, r, { taper: 0.3 });
     c.fill();
   };
@@ -378,9 +383,15 @@ export function drawNova(c: Ctx, x: number, y: number, pose: Pose, paper: string
   // Seat and bib are one piece with the legs: only the sides and the top are inked.
   strokePath(c, [bib[6], bib[7], bib[8], bib[0]], 2.4, r, { taper: 0, wob: 0.2, vary: 0.3 });
   strokePath(c, [bib[1], bib[2], bib[3], bib[4]], 2.4, r, { taper: 0, wob: 0.2, vary: 0.3 });
+  c.fill();
+  c.fillStyle = seam;
+  c.beginPath();
   strokePath(c, [[0.4, 9.6 + bob], [0.2, 15]], 1.7, r, { taper: 0.1, wob: 0.2 });
   // The big pocket on her thigh.
   strokePath(c, [[3.6, 9.2 + bob], [3.8, 13.2 + bob], [8.4, 12.8 + bob]], 1.6, r, { taper: 0, wob: 0.2 });
+  c.fill();
+  c.fillStyle = spent;
+  c.beginPath();
   if (!pose.dash) for (let i = 0; i < 4; i++) strokePath(c, [[-5 + i * 4, 12.6 + bob], [-3 + i * 4, 8.6 + bob]], 1.3, r, { taper: 0.3 });
   c.fill();
   // The rope: slung over one shoulder, coiled at the hip.
@@ -395,7 +406,21 @@ export function drawNova(c: Ctx, x: number, y: number, pose: Pose, paper: string
     }
   }
 
-  fillPts(c, lock, K);
+  if (who) {
+    // Her scarf: always in her colour, whatever the dash. One end flies behind.
+    const end: Pt[] = curvePts([[-5, 0.5 + bob], [-13 - back * 5, 1 + bob - fall * 5 - back * 2], [-20 - back * 9 + swing, 6 + bob - fall * 16 - back * 7 + rise * 4]], 10);
+    const band: Pt[] = curvePts([[-7.5, -1.4 + bob], [1, 2.2 + bob], [9.4, -1.4 + bob]], 10);
+    for (const [q, w] of [[end, (u: number) => 2.4 + u * 1.8], [band, () => 2.7]] as const) {
+      const strip = tress(q, w);
+      fillPts(c, strip, who.ink);
+      c.fillStyle = K;
+      c.beginPath();
+      strokePath(c, [...strip, strip[0]], 2.1, r, { taper: 0, wob: 0.2, vary: 0.2 });
+      c.fill();
+    }
+  }
+  for (const q of locks) fillPts(c, q, K);
+  c.fillStyle = K;
   c.beginPath();
   for (const h of hairs) strokePath(c, curvePts(h, 8), 2.6, r, { taper: 0, taperEnd: 0.8, wob: 0.2 });
   c.fill();
@@ -407,14 +432,13 @@ export function drawNova(c: Ctx, x: number, y: number, pose: Pose, paper: string
   fillPts(c, J([[hx - 8, hy - 1], [hx - 7, hy - 8], [hx + 4, hy - 9.5], [hx + 12.6, hy - 5], [hx + 13, hy - 0.8], [hx + 9.6, hy - 3.2], [hx + 5.4, hy - 4.4], [hx + 2.6, hy - 1.8], [hx - 0.6, hy - 3.6], [hx - 4, hy + 1.4]], take, 0.35, 95), K);
   if (pose.charge) {
     // A gravity flip held: the end of the brush has been dipped in white.
-    const n = spine.length;
-    const k0 = Math.floor(n * 0.42);
-    const wet = [...side(0.95).slice(k0), ...side(-0.95).slice(k0).reverse()];
-    fillPts(c, wet, WH);
-    c.fillStyle = K;
-    c.beginPath();
-    strokePath(c, [...wet, wet[0]], 2.4, r, { taper: 0, wob: 0.2 });
-    c.fill();
+    for (const wet of cut ? cut.tips : [tress(spine, (u) => half(u) * 0.95, Math.floor(spine.length * 0.42))]) {
+      fillPts(c, wet, WH);
+      c.fillStyle = K;
+      c.beginPath();
+      strokePath(c, [...wet, wet[0]], 2.4, r, { taper: 0, wob: 0.2 });
+      c.fill();
+    }
   }
   // The light on the blot.
   c.fillStyle = WH;
@@ -455,6 +479,48 @@ export function drawNova(c: Ctx, x: number, y: number, pose: Pose, paper: string
     }
   }
   arm(arms[1]);
+  c.restore();
+}
+
+/** Her number, written on a dab of her gouache: the note the illustrator leaves beside each figure. */
+export function drawDab(c: Ctx, mark: PlayerMark, x: number, y: number, size = 1, paper: string | null = null): void {
+  c.save();
+  c.translate(x, y);
+  c.scale(size, size);
+  const r = new Rng(mark.slot * 7 + 3);
+  const rag: Pt[] = [[-12, -7.5], [-4, -9.6], [6, -8.6], [12.4, -9], [13.4, -2], [12, 5], [13, 8.4], [3, 9.2], [-7, 8.2], [-13.4, 9.2], [-12.4, 1]];
+  if (paper) {
+    c.strokeStyle = paper;
+    c.lineWidth = 8;
+    c.lineJoin = 'round';
+    c.beginPath();
+    rag.forEach((q, i) => (i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1])));
+    c.closePath();
+    c.stroke();
+  }
+  fillPts(c, rag, mark.ink);
+  c.fillStyle = INK;
+  c.beginPath();
+  strokePath(c, [...rag, rag[0]], 2.1, r, { taper: 0, wob: 0.5, vary: 0.5 });
+  c.fill();
+  c.fillStyle = mark.on;
+  c.strokeStyle = mark.on;
+  c.lineWidth = 1.1;
+  c.font = `21px ${PRINT}`;
+  c.textAlign = 'center';
+  c.textBaseline = 'alphabetic';
+  c.fillText(mark.n, 0, 7);
+  c.strokeText(mark.n, 0, 7);
+  c.restore();
+}
+
+/** Her head alone, face on, in her haircut (counter, lobby, map). About 44 wide at size 1. */
+export function drawHead(c: Ctx, mark: PlayerMark, x: number, y: number, size: number, paper: string): void {
+  const pose: Pose = { facing: 1, flip: 1, tilt: 0, state: 'idle', run: 0, vx: 0, vy: 0, sx: 1, sy: 1, dash: true, charge: false, time: 0, take: 0, mark };
+  c.save();
+  c.translate(x, y);
+  c.scale(size, size);
+  drawNova(c, 2, 12, pose, paper);
   c.restore();
 }
 

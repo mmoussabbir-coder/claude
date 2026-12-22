@@ -14,6 +14,12 @@
 - **Type.** Climate Crisis, one alphabet cast five times, each more worn: the type wears with the chapters and with each room's spoiled copies. B612, drawn for aircraft screens, for everything to be read. Both under the Open Font License.
 - **Nova.** A washer for a head; its hole slides to where she looks and is her whole face (it shuts and opens on return). Cut-paper coat, two strips for legs, a stores tag on a string.
 
+## Several players
+
+Player 1 alone keeps the round head. In company each head is a different machine part (washer, gear, square plate, wing nut, flange with three ears, wheel with a cross, nut, half round) in her ink, with her number cut in it.
+
+Who is who is decided in one place, `src/game/renderer/players.ts` (shape and number by slot, ink by chosen colour), for the game, the HUD, the lobbies, the results and the map. Numbers rise above the heads only when players hide each other, and wait at the edge of the screen for those out of view. `players.test.ts` checks that the inks stay apart, also for the colour-blind.
+
 ## Why it fits the story
 
 Nova is a unit among units (N-0 left, N-7 wakes). A print run says it without a line: same plate, another copy, never quite in register. The rooms are built from the same parts box she came from. The last chapter's poster gives N-0 back her place, printed four metres high in two pale inks, holding the rope of the last ship.

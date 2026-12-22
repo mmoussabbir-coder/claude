@@ -20,7 +20,11 @@ import { MAX_ONLINE_PLAYERS, normalizeRoomCode, type OnlineGameMode, type Online
 import { formatShareCode, normalizeShareCode } from '../game/shareCode';
 import { fetchSharedLevelByCode } from '../game/sharedLevelsApi';
 import type { LevelData } from '../game/types';
+import { campaignStyle, styleOfRoom } from '../game/style';
+import { castOf } from '../game/renderer/players';
+import { groundOf } from '../game/renderer/playerFigures';
 import { MP_COLOR_PALETTE } from './MultiplayerJoinModal';
+import { ColourPicker, PlayerFigure } from './PlayerToken';
 
 interface OnlineLobbyModalProps {
   chapters: ChapterInfo[];
@@ -74,6 +78,13 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, on
   }, [onClose]);
 
   const selfPlayer = room?.players.find((p) => p.id === selfId) ?? null;
+  // Everybody is shown as she will be drawn in the chapter, or the level, chosen for the room.
+  const chapter = chapters.find((c) => c.index === (room?.chapterIndex ?? chapterIndex));
+  const custom = room ? room.customLevel ?? null : loadedCustom?.level ?? null;
+  const look = custom ? styleOfRoom(custom) : (chapter && campaignStyle(chapter.firstRoomId)) ?? 'neon';
+  const ground = groundOf(look, custom ?? (chapter ? { id: chapter.firstRoomId, zone: chapter.zone } : null));
+  const cast = castOf(look, (room?.players ?? []).map((p) => ({ slot: p.slotIndex, colorHex: p.colorHex })));
+  const taken = new Map((room?.players ?? []).filter((p) => p.id !== selfId).map((p) => [p.colorHex.toLowerCase(), p.slotIndex]));
   const isHost = Boolean(selfPlayer?.isHost);
 
   const handleLoadSharedForRoom = async () => {
@@ -222,20 +233,11 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, on
                   <div className="text-[11px] font-mono-tabular uppercase tracking-normal text-ui-dim mb-1.5">
                     {fr ? 'Couleur (10 choix)' : 'Color (10 choices)'}
                   </div>
-                  <div className="grid grid-cols-5 gap-2 place-items-center">
-                    {MP_COLOR_PALETTE.map((c) => (
-                      <button
-                        key={c.hex}
-                        type="button"
-                        onClick={() => setColorHex(c.hex)}
-                        aria-label={c.label}
-                        title={c.label}
-                        className={`w-6 h-6 rounded-full cursor-pointer transition-transform ${
-                          colorHex === c.hex ? 'scale-110 ring-2 ring-white' : 'opacity-80 hover:opacity-100'
-                        }`}
-                        style={{ backgroundColor: c.hex }}
-                      />
-                    ))}
+                  <div className="flex items-center gap-4">
+                    <div className="rounded-ui" style={{ backgroundColor: ground }}>
+                      <PlayerFigure look={look} mark={castOf(look, [{ slot: 0, colorHex }]).get(0)!} w={70} h={80} />
+                    </div>
+                    <ColourPicker look={look} value={colorHex} onPick={setColorHex} className="flex-1" />
                   </div>
                 </div>
               </div>
@@ -392,7 +394,7 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, on
               {/* Player Slots */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                 {Array.from({ length: MAX_ONLINE_PLAYERS }, (_, idx) => {
-                  const pl = room.players[idx];
+                  const pl = room.players.find((q) => q.slotIndex === idx);
                   if (!pl) {
                     return (
                       <div
@@ -407,14 +409,13 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, on
                   return (
                     <div
                       key={pl.id}
-                      className="rounded-ui border p-3 bg-ui-card space-y-2 min-h-[82px]"
-                      style={{ borderColor: pl.colorHex }}
+                      className={`rounded-ui border p-3 bg-ui-card space-y-2 min-h-[82px] ${isMe ? 'border-ui-accent' : 'border-ui-line'}`}
                     >
+                      <div className="flex justify-center rounded-ui" style={{ backgroundColor: ground }}>
+                        <PlayerFigure look={look} mark={cast.get(idx)!} w={76} h={84} className={pl.connected ? '' : 'opacity-40'} />
+                      </div>
                       <div className="flex items-center justify-between gap-1">
-                        <span
-                          className="px-1.5 py-0.5 rounded-ui text-[10px] font-mono-tabular font-bold text-ui-on"
-                          style={{ backgroundColor: pl.colorHex }}
-                        >
+                        <span className="text-xs font-mono-tabular font-bold text-ui-ink">
                           P{idx + 1} {isMe ? (fr ? '(toi)' : '(you)') : ''}
                         </span>
                         {pl.isHost && <Crown className="w-3.5 h-3.5 text-ui-ink" />}
@@ -436,23 +437,7 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, on
                   <span className="text-[11px] font-mono-tabular uppercase tracking-normal text-ui-dim">
                     {fr ? 'Ma couleur :' : 'My color:'}
                   </span>
-                  <div className="flex flex-wrap items-center gap-2">
-                    {MP_COLOR_PALETTE.map((c) => (
-                      <button
-                        key={c.hex}
-                        type="button"
-                        onClick={() => onlineClient.updatePlayer({ colorHex: c.hex })}
-                        aria-label={c.label}
-                        title={c.label}
-                        className={`w-6 h-6 rounded-full cursor-pointer transition-transform ${
-                          selfPlayer.colorHex.toLowerCase() === c.hex.toLowerCase()
-                            ? 'scale-110 ring-2 ring-white'
-                            : 'opacity-80 hover:opacity-100'
-                        }`}
-                        style={{ backgroundColor: c.hex }}
-                      />
-                    ))}
-                  </div>
+                  <ColourPicker look={look} value={selfPlayer.colorHex} taken={taken} onPick={(hex) => onlineClient.updatePlayer({ colorHex: hex })} />
                 </div>
               )}
 

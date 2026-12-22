@@ -1,8 +1,11 @@
 import React from 'react';
-import { Award, Play, RotateCcw, Trophy, Users } from 'lucide-react';
+import { Play, RotateCcw, Trophy, Users } from 'lucide-react';
 import { formatDuration } from '../game/chapterStats';
 import { t, useLang } from '../game/i18n';
 import type { HudPlayerBadge } from '../game/types';
+import { castOf } from '../game/renderer/players';
+import { PlayerFigure, PlayerToken } from './PlayerToken';
+import { useStyle } from './styles/look';
 
 interface RaceSummaryModalProps {
   chapterIndex: number;
@@ -26,6 +29,8 @@ export const RaceSummaryModal: React.FC<RaceSummaryModalProps> = ({
   onReturnTitle,
 }) => {
   useLang();
+  const look = useStyle();
+  const cast = castOf(look, players.map((p) => ({ slot: p.index, colorHex: p.colorHex })));
 
   const ranked = [...players].sort((a, b) => {
     const aFin = a.raceFinishTime ?? Infinity;
@@ -42,25 +47,22 @@ export const RaceSummaryModal: React.FC<RaceSummaryModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label={t('race.title')}
-        className="w-full max-w-lg rounded-ui bg-ui-panel border-2 border-ui-line p-6 animate-gp-modal-in"
+        className="w-full max-w-lg rounded-ui bg-ui-panel border-2 border-ui-line p-5 animate-gp-modal-in"
       >
-        <div className="text-center mb-5">
-          <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-ui-solid/15 border border-ui-line text-ui-ink mb-2">
-            <Trophy className="w-6 h-6" />
+        <div className="flex items-center gap-5 mb-4">
+          {winner && <PlayerFigure look={look} mark={cast.get(winner.index)!} w={84} h={108} />}
+          <div className="min-w-0">
+            <h2 className="font-display text-2xl font-bold text-ui-ink tracking-normal">{t('race.title')}</h2>
+            <p className="text-xs font-mono-tabular text-ui-dim mt-0.5">
+              {t('race.subtitle', { n: chapterIndex, time: formatDuration(elapsedTime) })}
+            </p>
+            {winner && (
+              <p className="inline-flex items-center gap-2 mt-2 font-display font-bold text-lg text-ui-ink">
+                <Trophy className="w-5 h-5 shrink-0" />
+                {t('race.winnerBanner', { n: winner.index + 1 })}
+              </p>
+            )}
           </div>
-          <h2 className="font-display text-2xl font-bold text-ui-ink tracking-normal">{t('race.title')}</h2>
-          <p className="text-xs font-mono-tabular text-ui-dim mt-0.5">
-            {t('race.subtitle', { n: chapterIndex, time: formatDuration(elapsedTime) })}
-          </p>
-          {winner && (
-            <div
-              className="inline-flex items-center gap-2 mt-3 px-4 py-1.5 rounded-full font-display font-bold text-sm text-ui-on"
-              style={{ backgroundColor: winner.colorHex }}
-            >
-              <Award className="w-4 h-4" />
-              {t('race.winnerBanner', { n: winner.index + 1 })}
-            </div>
-          )}
         </div>
 
         {/* Standings Table */}
@@ -71,16 +73,16 @@ export const RaceSummaryModal: React.FC<RaceSummaryModalProps> = ({
             <span className="text-right">{t('race.roomsWon')}</span>
             <span className="text-right">{t('race.deaths')}</span>
           </div>
-          <div className="max-h-[42vh] overflow-y-auto gp-scroll">
+          <div className="max-h-[40vh] overflow-y-auto gp-scroll">
             {ranked.map((pl, rankIdx) => (
               <div
                 key={pl.index}
-                className="grid grid-cols-4 items-center px-3.5 py-2 text-sm font-mono-tabular border-b last:border-b-0 border-ui-line"
+                className="grid grid-cols-4 items-center px-3.5 py-0.5 text-sm font-mono-tabular border-b last:border-b-0 border-ui-line"
               >
                 <span className="font-bold text-ui-ink">#{rankIdx + 1}</span>
                 <span className="inline-flex items-center gap-2 font-bold text-ui-ink">
-                  <span className="w-3 h-3 rounded-full" style={{ backgroundColor: pl.colorHex }} />
-                  P{pl.index + 1}
+                  <PlayerToken look={look} mark={cast.get(pl.index)!} size={30} />
+                  {look !== 'neon' && `P${pl.index + 1}`}
                 </span>
                 <span className="text-right font-bold text-ui-accent">{pl.raceRoomWins}</span>
                 <span className="text-right text-ui-ink">{pl.deaths ?? 0}</span>

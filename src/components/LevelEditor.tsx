@@ -4324,6 +4324,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
           initialConfig={{ ...mpDraftConfig, mode: mpTestMode, solidPlayers: mpTestSolid, chainedPlayers: mpTestChained }}
           keyboardLayout={keyboardLayout}
           hideChapterPick
+          look={styleOfRoom(level)}
           targetLabel={mpLobbyScope === 'world' && workingWorld ? workingWorld.name : level.name}
           scopeToggle={
             workingWorld && onPlayWorldFromRoom

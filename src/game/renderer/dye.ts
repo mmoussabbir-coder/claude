@@ -2,6 +2,7 @@
 // drawing is dyed: each neon colour becomes the ink that says the same thing there (danger, use, body, light).
 
 import type { GameStyle } from '../style';
+import { isSomebodys } from './players';
 
 interface Inks {
   /** Dark bodies, from the darkest up. */
@@ -27,7 +28,7 @@ export const SHARED_DRAWINGS = [
   'drawEnemyEntity', 'drawPlateVisual', 'drawCrateVisual', 'drawZipTrackVisual', 'drawGrappleNodeVisual', 'drawRoomDoorPortal',
   'drawCarriedTubeAndGhost', 'drawAbilityCapsule', 'drawExitPortal', 'drawWiringLayer', 'drawBridgeDeckTile', 'drawConveyorTile',
   'drawPortalTile', 'drawTeslaNodeTile', 'drawCryoPistonTile', 'drawCryoPistonShaft', 'drawKineticMemTile', 'drawElectroWallTile',
-  'drawLaserGateTile', 'drawEGateTile', 'drawBridgeBeamTile', 'drawKeyDoorTile',
+  'drawLaserGateTile', 'drawEGateTile', 'drawBridgeBeamTile', 'drawKeyDoorTile', 'drawNeuralHackWorldFX', 'drawNeuralHackScreenHUD',
 ] as const;
 
 type Rgba = [number, number, number, number];
@@ -68,6 +69,7 @@ export function dyed(css: string, look: Exclude<GameStyle, 'neon'>): string {
 
 const cache = new Map<string, string>();
 const inkOf = (css: string, look: Exclude<GameStyle, 'neon'>): string => {
+  if (isSomebodys(css)) return css;
   const key = look[0] + css;
   let ink = cache.get(key);
   if (ink === undefined) {

@@ -6,6 +6,7 @@ import type { GameSimulation } from '../simulation';
 import type { GravityRenderer } from '../renderer';
 import { TILE_SIZE, TileType } from '../types';
 import { clamp } from './helpers';
+import { tintOf } from './players';
 
 function detectArtMode(): boolean {
   try {
@@ -1015,7 +1016,7 @@ export function drawNovaAEmissive(c: CanvasRenderingContext2D, sim: GameSimulati
   }
   const hx = p.x + p.facing * 6 * NOVA_SCALE;
   const hy = p.y + (23 - (23 + 8) * NOVA_SCALE) * p.visualFlip;
-  c.fillStyle = sim.players.length > 1 ? p.colorHex : A.amber;
+  c.fillStyle = sim.players.length > 1 ? tintOf(p) : A.amber;
   c.beginPath();
   c.arc(hx, hy, 6, 0, Math.PI * 2);
   c.fill();

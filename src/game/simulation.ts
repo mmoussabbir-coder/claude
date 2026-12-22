@@ -171,6 +171,8 @@ export interface Afterimage {
   tilt: number;
   alpha: number;
   tint?: string;
+  /** Whose it is, for the drawing. */
+  player?: number;
 }
 
 export interface VerletNode {
@@ -1855,7 +1857,7 @@ export class GameSimulation {
             cp.state = cmd.action === 'dash' ? 'dash' : 'run';
             cp.runCycle += dt * Math.abs(cp.vx) * 0.048;
             if (cmd.action === 'dash') {
-              this.afterimages.push({ x: cp.x, y: cp.y, alpha: 0.7, flip: cp.visualFlip, facing: cp.facing, tilt: cp.tiltAngle });
+              this.afterimages.push({ x: cp.x, y: cp.y, alpha: 0.7, flip: cp.visualFlip, facing: cp.facing, tilt: cp.tiltAngle, player: cp.playerIndex });
             }
           } else {
             cp.vx = 0;
@@ -2198,6 +2200,7 @@ export class GameSimulation {
     if (p.slingshotTimer <= 0 && p.dashTimer <= 0 && p.slowTimer > 0 && Math.hypot(p.vx, p.vy) > 130 && Math.random() < 0.35) {
       this.afterimages.push({
         x: p.x,
+        player: p.playerIndex,
         y: p.y,
         facing: p.facing,
         flip: p.visualFlip,
@@ -2353,6 +2356,7 @@ export class GameSimulation {
       if (Math.random() < 0.85) {
         this.afterimages.push({
           x: p.x,
+          player: p.playerIndex,
           y: p.y,
           facing: p.facing,
           flip: p.visualFlip,
@@ -2404,6 +2408,7 @@ export class GameSimulation {
         if (Math.random() < 0.8) {
           this.afterimages.push({
             x: p.x,
+            player: p.playerIndex,
             y: p.y,
             facing: p.facing,
             flip: p.visualFlip,

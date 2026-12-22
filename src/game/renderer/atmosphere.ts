@@ -4,6 +4,7 @@
 import type { GameSimulation, PlayerState } from '../simulation';
 import { TILE_SIZE, TileType, WireType, ZoneId, ZoneTheme } from '../types';
 import { clamp } from './helpers';
+import { tintOf } from './players';
 
 function hash01(n: number): number {
   const s = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
@@ -256,7 +257,7 @@ export function drawPlayerAura(
       : p.dashTimer > 0
       ? '#38f9d7'
       : isMp
-      ? p.colorHex || theme.accent
+      ? tintOf(p) || theme.accent
       : p.gravDir === -1
       ? '#c08bff'
       : theme.accent;

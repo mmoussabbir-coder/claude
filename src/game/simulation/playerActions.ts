@@ -293,6 +293,7 @@ export function triggerChronoSnap(this: GameSimulation, playerIndex?: number): b
   for (let i = 0; i < steps; i++) {
     const f = i / steps;
     this.afterimages.push({
+      player: p.playerIndex,
       x: p.x + (anchor.x - p.x) * f,
       y: p.y + (anchor.y - p.y) * f,
       facing: p.facing,
