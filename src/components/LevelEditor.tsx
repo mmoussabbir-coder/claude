@@ -184,10 +184,10 @@ const readPlainView = (): boolean => {
 
 const CATEGORIES: Array<{ id: PaletteCategory; label: string }> = [
   { id: 'terrain', label: 'Terrain' },
-  { id: 'hazards', label: 'Hazards' },
-  { id: 'wiring', label: 'Wiring' },
-  { id: 'objects', label: 'Objects' },
-  { id: 'enemies', label: 'Enemies' },
+  { id: 'hazards', label: 'Dangers' },
+  { id: 'wiring', label: 'Courant' },
+  { id: 'objects', label: 'Objets' },
+  { id: 'enemies', label: 'Ennemis' },
 ];
 
 const PaletteIcon: React.FC<{ item: PaletteItem }> = ({ item }) => {
@@ -1061,7 +1061,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
     if (cell.col === hoverRef.current.col && cell.row === hoverRef.current.row) return;
     hoverRef.current = cell;
     if (hoverCoordElRef.current) {
-      hoverCoordElRef.current.textContent = cell.col >= 0 ? `Cell: ${cell.col}, ${cell.row}` : 'Cell: --, --';
+      hoverCoordElRef.current.textContent = cell.col >= 0 ? `Case : ${cell.col}, ${cell.row}` : 'Case : --, --';
     }
   };
 
@@ -1484,9 +1484,9 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
         commitLevel(res.level);
         cacheVersionRef.current += 1;
         audioEngine.tubeRotate();
-        flashNotice(`Rotated ${res.label}`);
+        flashNotice(`Pivoté : ${res.label}`);
       } else {
-        flashNotice('Select a rotatable tile, electric tube, or entity');
+        flashNotice('Rien à tourner ici');
       }
       return;
     }
@@ -1686,7 +1686,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
       const savedW = onSaveWorld(workingWorld);
       setWorkingWorld(savedW);
       savedPrintRef.current = worldPrint(savedW);
-      flashNotice(campaignMode ? 'Salle enregistrée dans la campagne' : `Saved World "${savedW.name}"`);
+      flashNotice(campaignMode ? 'Salle enregistrée dans la campagne' : `Monde « ${savedW.name} » enregistré`);
       return;
     }
     const saved = onSaveLevel(level);
@@ -2380,9 +2380,9 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
   const handleCopyJson = async () => {
     try {
       await navigator.clipboard.writeText(serializeLevelJson(level));
-      flashNotice('Level JSON copied to clipboard');
+      flashNotice('Code de la salle copié');
     } catch {
-      flashNotice('Select and copy JSON from the text box');
+      flashNotice('Copie impossible : sélectionne le texte à la main');
     }
   };
 
@@ -2474,11 +2474,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
               >
                 <Icon className="w-3.5 h-3.5" />
                 <span className="hidden min-[1860px]:inline">
-                  {tId === 'select'
-                    ? 'Sélect.'
-                    : tId === 'eyedropper'
-                    ? 'Pipette'
-                    : tId[0].toUpperCase() + tId.slice(1)}
+                  {title.split(/ [/[]/)[0]}
                 </span>
               </button>
             ))}
@@ -2868,7 +2864,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
               {/* Zone Theme Picker */}
               <div>
                 <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-[#90a3d1] mb-2">
-                  Zone Theme
+                  Ambiance de la salle
                 </div>
                 <div className="grid grid-cols-1 gap-1.5">
                   {ZONE_LIST.map((z) => {
@@ -2898,11 +2894,11 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
               {/* Grid Dimensions */}
               <div className="pt-3 border-t border-[#222c56]">
                 <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-[#90a3d1] mb-2">
-                  Grid Dimensions
+                  Taille de la salle
                 </div>
                 <div className="grid grid-cols-2 gap-2 mb-2">
                   <label className="text-[11px] text-[#9bb0dc] flex flex-col gap-1">
-                    Width ({MIN_COLS}-{MAX_COLS})
+                    Largeur ({MIN_COLS}-{MAX_COLS})
                     <input
                       type="number"
                       min={MIN_COLS}
@@ -2913,7 +2909,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
                     />
                   </label>
                   <label className="text-[11px] text-[#9bb0dc] flex flex-col gap-1">
-                    Height ({MIN_ROWS}-{MAX_ROWS})
+                    Hauteur ({MIN_ROWS}-{MAX_ROWS})
                     <input
                       type="number"
                       min={MIN_ROWS}
@@ -2930,7 +2926,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
                   onClick={() => setResizeAsk({ x: 'right', y: 'bottom' })}
                   className="w-full py-1.5 rounded-md bg-[#18234a] border border-[#3f4e8c] text-xs font-display font-semibold uppercase tracking-wider text-white hover:border-[#8affc8] cursor-pointer"
                 >
-                  Apply Resize
+                  Changer la taille
                 </button>
                 {resizeAsk && (() => {
                   const cols = Math.max(MIN_COLS, Math.min(MAX_COLS, Math.round(resizeCols)));
@@ -3036,18 +3032,18 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
               {/* Abilities */}
               <div className="pt-3 border-t border-[#222c56]">
                 <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-[#90a3d1] mb-2">
-                  Enabled Abilities
+                  Pouvoirs du joueur
                 </div>
                 <div className="space-y-1.5 text-xs">
                   {(
                     [
-                      ['gravityFlip', 'Gravity Flip [F]'],
-                      ['dash', 'Dash [Shift]'],
-                      ['freeze', 'Cryo Freeze [E]'],
-                      ['slowTime', 'Slow Time [Q]'],
-                      ['magnet', 'Magnet Beam [X / V]'],
-                      ['doubleJump', 'Air Boost [Space]'],
-                      ['hacking', 'Neural Hack [H]'],
+                      ['gravityFlip', 'Inversion de gravité [F]'],
+                      ['dash', 'Dash [Maj]'],
+                      ['freeze', 'Gel [E]'],
+                      ['slowTime', 'Ralenti [Q]'],
+                      ['magnet', 'Aimant [X / V]'],
+                      ['doubleJump', 'Double saut [Espace]'],
+                      ['hacking', 'Piratage [H]'],
                     ] as const
                   ).map(([key, label]) => (
                     <label key={key} className="flex items-center gap-2 cursor-pointer text-[#d2dffb]">
@@ -3135,7 +3131,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
               {/* Level Hint */}
               <div className="pt-3 border-t border-[#222c56]">
                 <label className="block text-[11px] font-mono-tabular uppercase tracking-wider text-[#90a3d1] mb-1.5">
-                  Player Hint
+                  Conseil au joueur
                   <textarea
                     rows={2}
                     value={level.hint}
@@ -3174,7 +3170,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
                       remix.name = `${cl.name.split('—')[1]?.trim() || cl.name} Remix`;
                       remix.isBuiltIn = false;
                       commitLevel(remix);
-                      flashNotice(`Loaded template: ${cl.name}`);
+                      flashNotice(`Modèle chargé : ${cl.name}`);
                     }}
                     className="w-full py-1.5 px-3 rounded-md bg-[#121936] border border-[#26305c] text-xs text-left text-[#a9bce6] hover:border-[#8affc8] hover:text-white cursor-pointer truncate"
                   >
@@ -3184,7 +3180,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
                 {customLevels.length > 0 && (
                   <div className="pt-2 space-y-1.5">
                     <div className="text-[10px] font-mono-tabular uppercase text-[#57d2ff]">
-                      Saved Custom Levels
+                      Mes salles enregistrées
                     </div>
                     {customLevels.map((cl) => (
                       <button
@@ -3192,11 +3188,11 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
                         type="button"
                         onClick={() => {
                           commitLevel(cloneLevel(cl));
-                          flashNotice(`Loaded "${cl.name}"`);
+                          flashNotice(`« ${cl.name} » chargé`);
                         }}
                         className="w-full py-1.5 px-3 rounded-md bg-[#13203b] border border-[#2f4575] text-xs text-left text-[#d7ebff] hover:border-[#57d2ff] cursor-pointer truncate"
                       >
-                        Load: {cl.name}
+                        Charger : {cl.name}
                       </button>
                     ))}
                   </div>
@@ -4170,12 +4166,12 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
                             type="button"
                             onClick={() => {
                               handleApplyWorldChange(autoAlignNeighborBorders(workingWorld, level.id));
-                              flashNotice('Synchronized open walls with neighbors!');
+                              flashNotice('Passages ouverts vers les salles voisines');
                             }}
                             className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#112936] border border-[#38f9d7]/60 text-[10px] font-mono-tabular text-[#38f9d7] hover:bg-[#193b4d] cursor-pointer"
                           >
                             <Sparkles className="w-3 h-3" />
-                            Sync Borders
+                            Ouvrir les passages
                           </button>
                         )}
                         {nav.others.map((nb) => (
@@ -4246,7 +4242,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
           {/* BOTTOM STATUS & VALIDATION BAR */}
           <div className="absolute bottom-0 inset-x-0 h-8 px-3 bg-[#0b1024]/95 border-t border-[#26305c] flex items-center justify-between gap-3 text-[11px] font-mono-tabular text-[#95a8d4]">
             <div className="flex items-center gap-2.5 min-w-0 truncate">
-              <span ref={hoverCoordElRef} className="shrink-0">Cell: --, --</span>
+              <span ref={hoverCoordElRef} className="shrink-0">Case : --, --</span>
               <span aria-hidden="true" className="shrink-0">·</span>
               <span className="shrink-0">
                 {level.cols}×{level.rows}
@@ -4325,10 +4321,10 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
             className="w-full max-w-2xl rounded-xl bg-[#0e142d] border border-[#4b59a5] p-5 shadow-2xl"
           >
             <div className="flex items-center justify-between mb-3">
-              <h2 className="font-display text-lg font-bold text-white">Level JSON Export &amp; Import</h2>
+              <h2 className="font-display text-lg font-bold text-white">Code de la salle : copier ou importer</h2>
               <button
                 type="button"
-                aria-label="Close JSON modal"
+                aria-label="Fermer"
                 onClick={() => setJsonModalOpen(false)}
                 className="w-8 h-8 flex items-center justify-center rounded-md bg-[#161e40] border border-[#34427a] text-[#c5d4f5] hover:text-white cursor-pointer"
               >
@@ -4337,11 +4333,11 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
             </div>
 
             <p className="text-xs text-[#9bb0dc] mb-3">
-              Copy or download this sector JSON to share it, or paste a sector JSON below and click Import.
+              Copie ou télécharge ce code pour garder ou partager la salle. Pour en importer une, colle son code ici puis clique sur « Importer ».
             </p>
 
             <textarea
-              aria-label="Level JSON payload"
+              aria-label="Code de la salle"
               value={jsonText}
               onChange={(e) => {
                 setJsonText(e.target.value);
@@ -4353,7 +4349,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
 
             {jsonError && (
               <div className="mt-2 text-xs text-[#ff6a98] font-mono-tabular">
-                Import error: {jsonError}
+                Import impossible : {jsonError}
               </div>
             )}
 
@@ -4365,7 +4361,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-[#162044] border border-[#3d4c8a] text-xs font-display font-semibold uppercase text-white hover:border-[#8affc8] cursor-pointer"
                 >
                   <Copy className="w-3.5 h-3.5" />
-                  Copy JSON
+                  Copier
                 </button>
                 <button
                   type="button"
@@ -4373,7 +4369,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-[#162044] border border-[#3d4c8a] text-xs font-display font-semibold uppercase text-white hover:border-[#8affc8] cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  Download .json
+                  Télécharger
                 </button>
               </div>
               <button
@@ -4382,7 +4378,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#8affc8] text-[#07131e] text-xs font-display font-bold uppercase hover:bg-[#a6ffd6] cursor-pointer"
               >
                 <Upload className="w-3.5 h-3.5" />
-                Import JSON
+                Importer
               </button>
             </div>
           </div>

@@ -392,7 +392,7 @@ test('Game world edits: cutscenes, start room and rewritten texts are kept, also
 test('Game world: every room passes the editor checks, and a JSON export of the game imports back', () => {
   const world = createProtocolWorld();
   for (const { level } of world.rooms) {
-    const errors = validateLevel(level).filter((i) => i.severity === 'error' && /dimensions/i.test(i.message));
+    const errors = validateLevel(level).filter((i) => i.severity === 'error' && /taille de la salle/i.test(i.message));
     assert.deepEqual(errors, [], `${level.id} (${level.cols}×${level.rows}) is refused by the editor`);
   }
   const back = parseWorldJson(serializeWorldJson(world));
@@ -405,8 +405,8 @@ test('Game world: every room passes the editor checks, and a JSON export of the 
   const noStartSpawn = createProtocolWorld();
   const start = noStartSpawn.rooms.find((r) => r.level.id === noStartSpawn.startRoomId)!;
   start.level.entities = start.level.entities.filter((e) => e.kind !== 'spawn');
-  assert.ok(validateWorld(noStartSpawn).some((i) => i.severity === 'error' && /Start room/.test(i.message)), 'the start room still needs one');
-  assert.ok(validateLevel(world.rooms[1].level).some((i) => /Spawn/.test(i.message)), 'a lone level still needs one');
+  assert.ok(validateWorld(noStartSpawn).some((i) => i.severity === 'error' && /salle de départ/.test(i.message)), 'the start room still needs one');
+  assert.ok(validateLevel(world.rooms[1].level).some((i) => /départ du joueur/.test(i.message)), 'a lone level still needs one');
 
   // Testing such a room alone: Nova comes in at the entrance, on a safe floor.
   for (const { level } of world.rooms) {

@@ -191,17 +191,17 @@ test('World portals link rooms: the same channel in another room of the world', 
 test('Studio: new portals are numbered in placement order, and the room is checked per channel', () => {
   const lvl = roomWith([{ col: 6, channel: 1 }]);
   const issues = validateLevel(lvl, { inWorld: true }).map((i) => i.message);
-  assert.ok(issues.some((m) => m.includes(PORTAL_CHANNELS[1].name) && m.includes('no partner')), 'a lone Magenta portal is reported');
+  assert.ok(issues.some((m) => m.includes(PORTAL_CHANNELS[1].name) && m.includes('est seul')), 'a lone Magenta portal is reported');
   const paired = roomWith([
     { col: 6, channel: 1 },
     { col: 18, channel: 1 },
   ]);
-  assert.ok(!validateLevel(paired, { inWorld: true }).some((i) => i.message.includes('portal')), 'a pair is fine');
+  assert.ok(!validateLevel(paired, { inWorld: true }).some((i) => i.message.includes('portail')), 'a pair is fine');
   const allExits = roomWith([
     { col: 6, channel: 2, exitOnly: true },
     { col: 18, channel: 2, exitOnly: true },
   ]);
-  assert.ok(validateLevel(allExits, { inWorld: true }).some((i) => i.message.includes('exit-only')));
+  assert.ok(validateLevel(allExits, { inWorld: true }).some((i) => i.message.includes('tous des sorties')));
   const places = collectPortals(paired.tiles, paired.rotations, { id: null, index: 0, col0: 0, row0: 0, cols: 30, rows: 12 }).map((n) => n.settings.place);
   assert.deepEqual(places, [1, 2]);
   // A network over several rooms keeps each room's loops apart.
