@@ -93,12 +93,11 @@ export const DemoEndModal: React.FC<DemoEndModalProps> = ({
                 alt=""
                 width={480}
                 height={270}
-                className="block w-full aspect-[2/1] object-cover border-b-2"
-                style={{ borderColor: ZONES[c.zone].accent }}
+                className="block w-full aspect-[2/1] object-cover border-b border-ui-line"
               />
               <div className="px-3 py-2.5">
                 <h3 className="font-display text-sm font-bold text-ui-ink leading-tight">
-                  <span className="mr-1.5" style={{ color: ZONES[c.zone].accent }}>{c.index}</span>
+                  <span className="mr-1.5 text-ui-accent">{c.index}</span>
                   {pick(c.title)}
                 </h3>
                 <p className="mt-1 text-xs text-ui-dim leading-snug">{t(`demo.ch${c.index}`)}</p>
