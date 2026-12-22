@@ -78,7 +78,7 @@ function buildEdges(sim: GameSimulation, c0: number, r0: number, c1: number, r1:
 const flatCol = (c: number) => Math.floor((c + 2) / 5);
 const flatRow = (c: number, r: number) => Math.floor((r + Math.floor(hash(flatCol(c), 3) * 4)) / 4);
 
-function paintFace(g: Ctx, sim: GameSimulation, c0: number, r0: number, c1: number, r1: number): void {
+export function paintFace(g: Ctx, sim: GameSimulation, c0: number, r0: number, c1: number, r1: number): void {
   const tiles = sim.tiles;
   const at = (c: number, r: number) => tiles[r]?.[c];
   const card = (c: number, r: number) => isCard(at(c, r));
@@ -166,7 +166,7 @@ function paintFace(g: Ctx, sim: GameSimulation, c0: number, r0: number, c1: numb
 
 /* --------------------------------------------------------------- glass */
 
-function paintGlass(g: Ctx, sim: GameSimulation, c0: number, r0: number, c1: number, r1: number): void {
+export function paintGlass(g: Ctx, sim: GameSimulation, c0: number, r0: number, c1: number, r1: number): void {
   const at = (c: number, r: number) => sim.tiles[r]?.[c];
   const glass = (c: number, r: number) => isGlass(at(c, r));
   g.save();
@@ -263,7 +263,7 @@ export function getChunk(sim: GameSimulation, cc: number, cr: number): Chunk {
 /* ------------------------------------------------------- the depth of the box */
 
 /** How bright each of the four faces is for a house light at `up` (1: above, -1: below) and `side` (-1..1, from the left). */
-function tones(gel: Gel, up: number): [string, string, string, string] {
+export function tones(gel: Gel, up: number): [string, string, string, string] {
   const lit = mix(gel.card, '#ffffff', 0.35);
   const low = mix(gel.cardShade, gel.shade, 0.62);
   const u = (up + 1) / 2;

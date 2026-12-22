@@ -119,7 +119,7 @@ function drawSpoiled(c: Ctx, s: Sheet): void {
 const SPOILED: Pose = { ...STAND, gx: 0, gy: 0, headX: 3, headY: -14, hbx: -15, hfx: 13, hby: 9, hfy: 8, f1x: -11, f2x: 8, f1y: 21, f2y: 17, bend: 0.4 };
 
 /** Zero gravity and moving air: flat ink over the cells they fill. */
-function drawFields(c: Ctx, sim: GameSimulation, v: View): void {
+export function drawFields(c: Ctx, sim: GameSimulation, v: View): void {
   const k = inks();
   const t = sim.worldTime;
   const reach = 12;
