@@ -4,7 +4,6 @@ import { Clock, Heart, RotateCcw, Skull, Sparkles } from 'lucide-react';
 import { formatDuration } from '../game/chapterStats';
 import { FULL_GAME_CHAPTERS, STEAM_PAGE_URL } from '../game/demo';
 import { pick, t, useLang } from '../game/i18n';
-import { ZONES } from '../game/types';
 import { ExportStatsButton } from './ExportStatsButton';
 
 interface DemoEndModalProps {
