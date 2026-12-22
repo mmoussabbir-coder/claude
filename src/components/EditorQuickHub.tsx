@@ -20,6 +20,7 @@ import {
   Share2,
   Sliders,
   Square,
+  Shapes,
   Sun,
   Undo2,
   Users,
@@ -110,10 +111,13 @@ interface EditorQuickHubProps {
   showGrid: boolean;
   showWiring: boolean;
   showLighting: boolean;
+  /** The room in plain blocks; undefined when it already is (first look). */
+  plainView?: boolean;
   showMpPreview: boolean;
   onToggleGrid: () => void;
   onToggleWiring: () => void;
   onToggleLighting: () => void;
+  onTogglePlainView: () => void;
   onToggleMpPreview: () => void;
   stylePicker: React.ReactNode;
   onSetZone: (zone: ZoneId) => void;
@@ -158,10 +162,12 @@ export const EditorQuickHub: React.FC<EditorQuickHubProps> = ({
   showGrid,
   showWiring,
   showLighting,
+  plainView,
   showMpPreview,
   onToggleGrid,
   onToggleWiring,
   onToggleLighting,
+  onTogglePlainView,
   onToggleMpPreview,
   stylePicker,
   onSetZone,
@@ -691,13 +697,13 @@ export const EditorQuickHub: React.FC<EditorQuickHubProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={onToggleLighting}
+                    onClick={plainView === undefined ? onToggleLighting : onTogglePlainView}
                     className={`h-10 px-3 rounded-xl border text-xs font-display font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
-                      showLighting ? 'bg-[#172840] border-[#8affc8] text-[#8affc8]' : 'bg-[#0f1633] border-[#293870] text-[#9eb2de]'
+                      (plainView ?? showLighting) ? 'bg-[#172840] border-[#8affc8] text-[#8affc8]' : 'bg-[#0f1633] border-[#293870] text-[#9eb2de]'
                     }`}
                   >
-                    <Sun className="w-3.5 h-3.5" />
-                    Lumières 2D
+                    {plainView === undefined ? <Sun className="w-3.5 h-3.5" /> : <Shapes className="w-3.5 h-3.5" />}
+                    {plainView === undefined ? 'Lumières 2D' : 'Vue simple'}
                   </button>
                   <button
                     type="button"

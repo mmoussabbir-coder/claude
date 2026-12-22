@@ -1,7 +1,5 @@
 import React, { useEffect, useRef } from 'react';
 import { GravityRenderer } from '../game/renderer';
-import { GameSimulation } from '../game/simulation';
-import { cloneLevel } from '../game/levelSchema';
 import { GAME_STYLES, styleOfRoom, withStyle, type GameStyle } from '../game/style';
 import type { LevelData } from '../game/types';
 
@@ -12,44 +10,39 @@ export const STYLE_NAMES: Record<GameStyle, { name: string; about: string }> = {
   neon: { name: 'Néon', about: 'Le premier style du jeu' },
 };
 
-const VIEW_W = 1280;
-const VIEW_H = 720;
-const FLAGS = { parallax: true, autoTile: true, lightmap: true, emissive: true, foreground: true, grayscale: false, screenShake: false };
+/** Part of the room shown in the pictures, in cells. */
+const VIEW_COLS = 20;
+const VIEW_ROWS = 11.25;
+const TILE_PX = 24;
 
-/** Draws the room, as it is now, in each look: one picture at a time so that the editor never stops. */
+let painter: GravityRenderer | null = null;
+const pictureRenderer = (): GravityRenderer => (painter ??= new GravityRenderer());
+
+/** Draws the room, as it is now, in each look: one picture at a time, and only once the hand has stopped. */
 function useRoomPictures(level: LevelData) {
   const canvases = useRef<Partial<Record<GameStyle, HTMLCanvasElement | null>>>({});
+  const fresh = useRef(true);
   useEffect(() => {
-    let timer = 0;
-    let sim: GameSimulation | null = null;
-    const rd = new GravityRenderer();
     const sheet = document.createElement('canvas');
-    sheet.width = VIEW_W;
-    sheet.height = VIEW_H;
     const todo = [...GAME_STYLES];
+    let timer = 0;
     const step = () => {
       const style = todo.shift();
       const small = style && canvases.current[style]?.getContext('2d');
-      const ctx = sheet.getContext('2d', { alpha: false });
-      if (!style || !small || !ctx) return;
-      try {
-        if (!sim) {
-          sim = new GameSimulation(cloneLevel(level));
-          sim.camera.w = VIEW_W;
-          sim.camera.h = VIEW_H;
-          sim.snapCamera();
-        }
-        rd.wear(style);
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
-        rd.renderSimulation(ctx, sim, VIEW_W, VIEW_H, FLAGS);
-        small.imageSmoothingQuality = 'high';
-        small.drawImage(sheet, 0, 0, small.canvas.width, small.canvas.height);
-      } catch {
-        // A half-built room may not run yet: its buttons keep their names.
-      }
-      timer = window.setTimeout(step, 30);
+      if (!style || !small) return;
+      pictureRenderer().renderRoomPreviewToCanvas(sheet, withStyle(level, style), TILE_PX);
+      // Around the place where Nova starts.
+      const px = sheet.width / level.cols;
+      const cols = Math.min(VIEW_COLS, level.cols, (level.rows * VIEW_COLS) / VIEW_ROWS);
+      const rows = (cols * VIEW_ROWS) / VIEW_COLS;
+      const start = level.entities.find((e) => e.kind === 'spawn') ?? { col: level.cols / 2, row: level.rows / 2 };
+      const at = (mid: number, size: number, all: number) => Math.max(0, Math.min(all - size, mid - size / 2));
+      small.imageSmoothingQuality = 'high';
+      small.drawImage(sheet, at(start.col, cols, level.cols) * px, at(start.row, rows, level.rows) * px, cols * px, rows * px, 0, 0, small.canvas.width, small.canvas.height);
+      timer = window.setTimeout(step, 40);
     };
-    timer = window.setTimeout(step, 250);
+    timer = window.setTimeout(step, fresh.current ? 60 : 900);
+    fresh.current = false;
     return () => window.clearTimeout(timer);
   }, [level]);
   return canvases;
@@ -92,7 +85,6 @@ export const StylePicker: React.FC<StylePickerProps> = ({ level, onChange, onApp
           </button>
         ))}
       </div>
-      <p className="mt-2 text-[10.5px] leading-snug text-[#8d9ec9]">Le style se voit quand tu joues la salle. L’éditeur garde ses couleurs pour que tu voies bien les blocs.</p>
       {onApplyToAll && (
         <button
           type="button"
@@ -102,6 +94,64 @@ export const StylePicker: React.FC<StylePickerProps> = ({ level, onChange, onApp
           Mettre « {STYLE_NAMES[worn].name} » dans toutes les salles
         </button>
       )}
+    </div>
+  );
+};
+
+/** A sign for each look, readable at the size of a button. */
+const SIGNS: Record<GameStyle, React.ReactNode> = {
+  theatre: (
+    <>
+      <rect width="24" height="18" fill="#3f6d86" />
+      <circle cx="12" cy="9" r="6" fill="#a9cbd2" />
+      <path d="M0 0H8Q6 9 0 14ZM24 0H16Q18 9 24 14Z" fill="#b8322c" />
+      <rect y="14" width="24" height="4" fill="#d9d5c8" />
+    </>
+  ),
+  affiche: (
+    <>
+      <rect width="24" height="18" fill="#bfe3d2" />
+      <circle cx="16" cy="8" r="6" fill="#f3a3bb" />
+      <path d="M0 13H10V9H15V13H24V18H0Z" fill="#103733" />
+    </>
+  ),
+  encre: (
+    <>
+      <rect width="24" height="18" fill="#ded8c8" />
+      <path d="M3 5L9 2M3 8L12 3M4 10L13 5" stroke="#1a1718" strokeWidth="1" />
+      <path d="M0 13L7 12.4L9 9L15 9.6L17 13L24 12.5V18H0Z" fill="#15121a" />
+    </>
+  ),
+  neon: (
+    <>
+      <rect width="24" height="18" fill="#0b1030" />
+      <path d="M0 13H9V9H16V13H24" fill="none" stroke="#8affc8" strokeWidth="1.8" />
+      <circle cx="18" cy="5" r="1.8" fill="#ff4fa0" />
+    </>
+  ),
+};
+
+/** The four looks in one row, for the bar above the room. */
+export const StyleSwitch: React.FC<Pick<StylePickerProps, 'level' | 'onChange'>> = ({ level, onChange }) => {
+  const worn = styleOfRoom(level);
+  return (
+    <div data-testid="style-switch" role="group" aria-label="Style" className="flex items-center gap-1.5 h-8 px-1.5 rounded-md bg-[#080c1d] border border-[#2a3463]">
+      <span className="hidden xl:inline text-[11px] font-mono-tabular text-[#9bb0dc]">Style</span>
+      {GAME_STYLES.map((style) => (
+        <button
+          key={style}
+          type="button"
+          aria-label={`Style ${STYLE_NAMES[style].name}`}
+          title={`Style ${STYLE_NAMES[style].name} : ${STYLE_NAMES[style].about}`}
+          aria-pressed={worn === style}
+          onClick={() => worn !== style && onChange({ ...withStyle(level, style), updatedAt: Date.now() })}
+          className={`rounded overflow-hidden cursor-pointer ring-2 ${worn === style ? 'ring-[#8affc8]' : 'ring-transparent opacity-60 hover:opacity-100'}`}
+        >
+          <svg viewBox="0 0 24 18" className="block w-6 h-[18px]" aria-hidden="true">
+            {SIGNS[style]}
+          </svg>
+        </button>
+      ))}
     </div>
   );
 };

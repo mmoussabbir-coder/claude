@@ -74,9 +74,16 @@ function distanceField(g: Grid, a: Area): { at: (x: number, y: number) => number
   };
 }
 
-/** The black masses, the small rooms inside them, the ice and the spikes. `c` is in area pixels. */
-export function* bakeWalls(c: Ctx, g: Grid, a: Area, page: Page): Generator<void> {
+/**
+ * The black masses, the small rooms inside them, the ice and the spikes. `c` is in area pixels.
+ * `still`: each piece is drawn from its own place, so that changing one cell leaves the rest of the wall as it was
+ * (the level editor draws a wall again after every change).
+ */
+export function* bakeWalls(c: Ctx, g: Grid, a: Area, page: Page, still = false): Generator<void> {
   const r = new Rng('w' + a.id);
+  const pin = (x: number, y: number, kind: number) => {
+    if (still) r.pin(x, y, kind);
+  };
   const at = (col: number, row: number) => tileAt(g, a.col0 + col, a.row0 + row);
 
   // 1. Black.
@@ -106,6 +113,7 @@ export function* bakeWalls(c: Ctx, g: Grid, a: Area, page: Page): Generator<void
         if (s && run < 0) run = col;
         if (!s && run >= 0) {
           const y = up ? row * T + 2.2 : (row + 1) * T - 2.2;
+          pin(run, row, up ? 0 : 1);
           edge(run * T, y, col * T, y);
           run = -1;
         }
@@ -119,6 +127,7 @@ export function* bakeWalls(c: Ctx, g: Grid, a: Area, page: Page): Generator<void
         if (s && run < 0) run = row;
         if (!s && run >= 0) {
           const x = left ? col * T + 2.2 : (col + 1) * T - 2.2;
+          pin(col, run, left ? 2 : 3);
           edge(x, run * T, x, row * T);
           run = -1;
         }
@@ -126,7 +135,7 @@ export function* bakeWalls(c: Ctx, g: Grid, a: Area, page: Page): Generator<void
     }
   c.fill();
   yield;
-  liner(c, g, a, page, r);
+  liner(c, g, a, page, r, pin);
   yield;
 
   // 3. Small rooms where the wall is thick enough to keep a black band all round them. Half-tile grid,
@@ -139,11 +148,13 @@ export function* bakeWalls(c: Ctx, g: Grid, a: Area, page: Page): Generator<void
   const taken = new Uint8Array(nc * nr);
   const free = (u: number, v: number) => u >= 0 && v >= 0 && u < nc && v < nr && !taken[v * nc + u] && df.at((u + 0.5) * U, (v + 0.5) * U) > 34 && df.at(u * U + 3, v * U + 3) > 17 && df.at((u + 1) * U - 3, (v + 1) * U - 3) > 17 && df.at((u + 1) * U - 3, v * U + 3) > 17 && df.at(u * U + 3, (v + 1) * U - 3) > 17;
   const chambers: Array<{ x: number; y: number; w: number; h: number; lit: number }> = [];
+  pin(0, 0, 4);
   const seed = r.int(0, 9999);
   // Rooms gather in parts of the wall and leave the rest black: a mass needs somewhere to be only a mass.
   for (let v = 0; v < nr; v++)
     for (let u = 0; u < nc; u++) {
       if (!free(u, v)) continue;
+      pin(u, v, 5);
       const wMax = r.int(3, 9);
       let w = 1;
       while (w < wMax && free(u + w, v)) w++;
@@ -164,30 +175,38 @@ export function* bakeWalls(c: Ctx, g: Grid, a: Area, page: Page): Generator<void
     }
 
   // 4. The matter of the wall itself: a few engraved lines left in reserve, only deep inside.
+  pin(0, 0, 6);
   yield* matter(c, a, page, df, r);
   for (const k of chambers) {
     c.fillStyle = page.ink;
     c.fillRect(k.x - 9, k.y - 9, k.w + 18, k.h + 18);
   }
   for (const k of chambers) {
+    pin(k.x, k.y, 7);
     drawChamber(c, page, a.zone, k.x, k.y, k.w, k.h, k.lit, r);
     yield;
   }
 
   // 5. Ice, then spikes on top.
-  drawIce(c, g, a, page, r);
+  drawIce(c, g, a, page, r, pin);
   yield;
   for (let row = 0; row < a.rows; row++)
-    for (let col = 0; col < a.cols; col++) if (at(col, row) === TileType.SPIKE) drawSpike(c, col * T, row * T, (g.rot[a.row0 + row]?.[a.col0 + col] ?? 0) & 3, r);
+    for (let col = 0; col < a.cols; col++) if (at(col, row) === TileType.SPIKE) {
+      pin(col, row, 9);
+      drawSpike(c, col * T, row * T, (g.rot[a.row0 + row]?.[a.col0 + col] ?? 0) & 3, r);
+    }
 }
 
+type Pin = (x: number, y: number, kind: number) => void;
+
 /** A second, thin line kept in reserve just inside the cut: the skin of the station. It breaks where it likes. */
-function liner(c: Ctx, g: Grid, a: Area, page: Page, r: Rng): void {
+function liner(c: Ctx, g: Grid, a: Area, page: Page, r: Rng, pin: Pin): void {
   const at = (col: number, row: number) => isMass(tileAt(g, a.col0 + col, a.row0 + row));
   const IN = 11;
   c.fillStyle = page.reserveDim;
   c.beginPath();
   const put = (x0: number, y0: number, x1: number, y1: number) => {
+    pin(x0, y0, x0 === x1 ? 11 : 10);
     const L = Math.hypot(x1 - x0, y1 - y0);
     let d = 0;
     while (d < L) {
@@ -254,7 +273,7 @@ function* matter(c: Ctx, a: Area, page: Page, df: { at: (x: number, y: number) =
 }
 
 /** Ice holds and does not grip: bare pale paper behind a heavy contour, with the slip of light down it. */
-function drawIce(c: Ctx, g: Grid, a: Area, page: Page, r: Rng): void {
+function drawIce(c: Ctx, g: Grid, a: Area, page: Page, r: Rng, pin: Pin): void {
   const at = (col: number, row: number) => tileAt(g, a.col0 + col, a.row0 + row);
   const ice = (col: number, row: number) => at(col, row) === TileType.ICE;
   const seen = new Set<number>();
@@ -270,6 +289,7 @@ function drawIce(c: Ctx, g: Grid, a: Area, page: Page, r: Rng): void {
       };
       while (full(h)) h++;
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) seen.add((row + y) * 1000 + col + x);
+      pin(col, row, 8);
       const x = col * T;
       const y = row * T;
       const W = w * T;

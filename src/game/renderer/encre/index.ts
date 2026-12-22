@@ -42,6 +42,11 @@ function loadHands(): void {
     if (l.every((f) => f.length > 0)) hands = 1;
   });
 }
+/** 1 once the notes can be written. */
+export function handsReady(): number {
+  loadHands();
+  return hands;
+}
 let frameNo = 0;
 
 const sheet = (w: number, h: number, k: number): [HTMLCanvasElement, Ctx] => {

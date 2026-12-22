@@ -26,6 +26,9 @@ whenType(() => {
   typeEpoch = 1;
 });
 
+/** 1 once the big letters can be printed. */
+export const typeReady = (): number => typeEpoch;
+
 /** Copies spoiled in each room this session: they wear its type and stay on its sheet as pale prints. */
 export interface Spoiled { x: number; y: number; flip: number; facing: number; n: number }
 const spoiledIn = new Map<string, Spoiled[]>();
@@ -42,7 +45,8 @@ export const titleOf = (name: string): string => (name.split(' — ').pop() ?? n
 
 const isGround = (t: number | undefined): boolean => t === undefined || t === TileType.SOLID || t === TileType.STICKY;
 
-function roomOf(sim: GameSimulation, g: ContinuousRoomRegion): Room {
+/** What the press must know of a room; `sheet` is its place in the world. */
+export function roomOf(sim: GameSimulation, g: Pick<ContinuousRoomRegion, 'id' | 'name' | 'zone' | 'localCol0' | 'localRow0' | 'cols' | 'rows'>, sheet: number): Room {
   let c0 = g.cols;
   let r0 = g.rows;
   let c1 = 0;
@@ -57,11 +61,11 @@ function roomOf(sim: GameSimulation, g: ContinuousRoomRegion): Room {
     }
   }
   if (c1 <= c0) [c0, r0, c1, r1] = [0, 0, g.cols, g.rows];
-  return { id: g.id, title: titleOf(g.name), letter: letterOf(g.id, g.zone), cols: g.cols, rows: g.rows, sheet: sim.continuousRegions.indexOf(g) + 1, free: { c0, r0, c1, r1 } };
+  return { id: g.id, title: titleOf(g.name), letter: letterOf(g.id, g.zone), cols: g.cols, rows: g.rows, sheet, free: { c0, r0, c1, r1 } };
 }
 
 /** Largest rectangle of plain wall, at least 3 tiles by 2: room for a painted number. */
-function widestWall(sim: GameSimulation, g: { c0: number; r0: number; cols: number; rows: number }): { c: number; r: number; w: number; h: number } | null {
+export function widestWall(sim: GameSimulation, g: { c0: number; r0: number; cols: number; rows: number }): { c: number; r: number; w: number; h: number } | null {
   const heights = new Array<number>(g.cols).fill(0);
   let best: { c: number; r: number; w: number; h: number; score: number } | null = null;
   for (let r = 0; r < g.rows; r++) {
@@ -135,7 +139,7 @@ function printIce(g: Ctx, sim: GameSimulation, box: { c0: number; r0: number; co
   g.restore();
 }
 
-function printWalls(g: Ctx, sim: GameSimulation, box: { c0: number; r0: number; cols: number; rows: number }, room: Room | null, inks: Inks, wear: number): void {
+export function printWalls(g: Ctx, sim: GameSimulation, box: { c0: number; r0: number; cols: number; rows: number }, room: Room | null, inks: Inks, wear: number): void {
   const ground = groundPath(sim, box, true);
   g.fillStyle = inks.key;
   g.fill(ground);
@@ -156,7 +160,7 @@ function printWalls(g: Ctx, sim: GameSimulation, box: { c0: number; r0: number; 
 }
 
 function* printSheet(sim: GameSimulation, g: ContinuousRoomRegion, scale: number, key: string): Generator<void, Sheet> {
-  const room = roomOf(sim, g);
+  const room = roomOf(sim, g, sim.continuousRegions.indexOf(g) + 1);
   const inks = inksOf(room.letter);
   const wear = wearOf(room.letter, spoiledOf(g.id).length);
   const press = new Press(g.cols * T, g.rows * T, scale, wear);

@@ -2761,7 +2761,7 @@ export function drawSpecialTilesRange(this: GravityRenderer,
 }
 
 /** What ends a wind stream when the room starts (blocks solid at that moment), and a piston's ice. */
-const WIND_STOPS: ReadonlySet<number> = new Set([
+export const WIND_STOPS: ReadonlySet<number> = new Set([
   TileType.SOLID,
   TileType.ICE,
   TileType.WIND,
@@ -2774,7 +2774,7 @@ const WIND_STOPS: ReadonlySet<number> = new Set([
   TileType.E_GATE,
   TileType.SWITCH_A,
 ]);
-const PISTON_STOPS: ReadonlySet<number> = new Set([
+export const PISTON_STOPS: ReadonlySet<number> = new Set([
   TileType.SOLID,
   TileType.ICE,
   TileType.CRACK,
@@ -2785,7 +2785,7 @@ const PISTON_STOPS: ReadonlySet<number> = new Set([
 ]);
 
 /** Cells a turbine or piston at (col, row) really covers in the studio: its reach, cut by a wall. */
-function studioReachCells(tiles: number[][], col: number, row: number, rot: Rotation, reach: number, stops: ReadonlySet<number>): number {
+export function studioReachCells(tiles: number[][], col: number, row: number, rot: Rotation, reach: number, stops: ReadonlySet<number>): number {
   const [dx, dy] = ([[0, -1], [1, 0], [0, 1], [-1, 0]] as const)[rot & 3];
   let n = 0;
   for (let s = 1; s <= reach; s++) {
@@ -2800,14 +2800,16 @@ function studioReachCells(tiles: number[][], col: number, row: number, rot: Rota
  * Studio outline of a turbine's stream: a dashed lane over the cells it reaches, with the count at
  * its end ("4", or "2/4" when a wall cuts it short).
  */
-function drawStudioReachPreview(
+export function drawStudioReachPreview(
   ctx: CanvasRenderingContext2D,
   col: number,
   row: number,
   rot: Rotation,
   cells: number,
   reach: number,
-  rgb: string
+  rgb: string,
+  /** On a paper that is not dark: the lane is drawn on a dark line. */
+  onPaper = false
 ): void {
   const [dx, dy] = ([[0, -1], [1, 0], [0, 1], [-1, 0]] as const)[rot & 3];
   const T = TILE_SIZE;
@@ -2824,6 +2826,14 @@ function drawStudioReachPreview(
     ctx.beginPath();
     ctx.roundRect(x + 6, y + 6, w - 12, h - 12, 8);
     ctx.fill();
+    if (onPaper) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(12, 14, 24, 0.8)';
+      ctx.lineWidth = 4.5;
+      ctx.stroke();
+      ctx.restore();
+      ctx.strokeStyle = `rgb(${rgb})`;
+    }
     ctx.stroke();
     ctx.setLineDash([]);
   }
