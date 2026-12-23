@@ -7,6 +7,7 @@ import type { GameSimulation } from '../../simulation';
 import { TILE_SIZE, TileType, type Rotation, type StoryProp, type ZoneTheme } from '../../types';
 import { t as tr } from '../../i18n';
 import { clamp } from '../helpers';
+import { drawLetter, drawTicket } from '../letters';
 import { windStreamCells } from '../precisionFx';
 import { hash, sprite, type Ctx } from './bake';
 import { BRASS, BRASS_DARK, BRASS_LIGHT, INK, RED, RED_DARK, RED_LIGHT, WOOD, WOOD_DARK, mix, rgba } from './gels';
@@ -594,7 +595,7 @@ export function drawGravChargeCue(this: GravityRenderer, c: C, sim: GameSimulati
   }
 }
 
-/** A star cut out of tin, with a light behind it: it fell from N-0's sky. */
+/** An admission ticket on its thread, with a light behind it; the key; a card from S. */
 export function drawShardOrKeyVisual(this: GravityRenderer, c: C, cx: number, cy: number, kind: 'shard' | 'mega_shard' | 'key', time: number, phase: number): void {
   if (kind === 'key') {
     c.save();
@@ -620,7 +621,11 @@ export function drawShardOrKeyVisual(this: GravityRenderer, c: C, cx: number, cy
     c.restore();
     return;
   }
-  const s = kind === 'mega_shard' ? 1.6 : 1.12;
+  if (kind === 'mega_shard') {
+    thread(c, cx, cy - 14, 0, 0.6);
+    return drawLetter(c, cx, cy, time);
+  }
+  const s = 1;
   thread(c, cx, cy - 16 * s, 0, 0.6);
   c.save();
   c.translate(cx, cy);
@@ -630,35 +635,7 @@ export function drawShardOrKeyVisual(this: GravityRenderer, c: C, cx: number, cy
   glow.addColorStop(1, 'rgba(255,220,150,0)');
   c.fillStyle = glow;
   c.fillRect(-34, -34, 68, 68);
-  const w = Math.cos(time * 1.3 + phase);
-  c.scale(Math.abs(w) * 0.6 + 0.4, 1);
-  const R = [18, 10, 14, 10];
-  c.lineJoin = 'round';
-  const star = () => {
-    c.beginPath();
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2 - Math.PI / 2;
-      const r = i % 2 ? 4.6 : R[(i / 2) % 4];
-      c.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-    }
-    c.closePath();
-  };
-  star();
-  c.strokeStyle = INK;
-  c.lineWidth = 3.6;
-  c.stroke();
-  c.fillStyle = '#fff4d4';
-  c.fill();
-  c.fillStyle = 'rgba(190,130,50,0.55)';
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2 - Math.PI / 2;
-    const r = R[i % 4];
-    c.beginPath();
-    c.moveTo(0, 0);
-    c.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-    c.lineTo(Math.cos(a + Math.PI / 8) * 4.6, Math.sin(a + Math.PI / 8) * 4.6);
-    c.fill();
-  }
+  drawTicket(c, 0, 0, time + phase, { paper: '#fff1cc', ink: INK, band: '#c0341f' });
   c.restore();
 }
 

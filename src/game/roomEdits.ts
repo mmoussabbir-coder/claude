@@ -9,7 +9,8 @@
 // - cutscenes you changed or added replace the game's, cutscenes you deleted are left out;
 // - the start room, if you moved it.
 
-import type { CutsceneSequence, LevelData, WorldCodeBase, WorldData, WorldRoom } from './types';
+import { isCritter } from './simulation/critters';
+import type { CutsceneSequence, LevelData, PlacedEntity, WorldCodeBase, WorldData, WorldRoom } from './types';
 import { mirrorSaveToPlatform } from './platform';
 
 const STORAGE_KEY = 'gravity_protocol_room_edits_v1';
@@ -211,6 +212,31 @@ export function applyRoomEdits(world: WorldData): WorldData {
   if (edits.startRoomId && world.rooms.some((r) => r.level.id === edits.startRoomId)) world.startRoomId = edits.startRoomId;
   return applyTextEdits(world);
 }
+
+/**
+ * Rooms you had redrawn in an earlier campaign and that this one uses again under the same id: your drawing is kept
+ * (walls, traps, objects), with the story and the tickets of this campaign on top. Only when the room still has its
+ * size and its ways in and out. A room you have redrawn in this campaign since then goes first.
+ */
+export function carryRoomEdits(world: WorldData, from: readonly string[]): WorldData {
+  const store = readStore();
+  const own = store[world.id]?.rooms ?? {};
+  world.rooms = world.rooms.map((game) => {
+    const id = game.level.id;
+    const mine = own[id] ? undefined : from.map((w) => store[w]?.rooms?.[id]).find((r) => r?.level?.tiles);
+    if (!mine || mine.level.cols !== game.level.cols || mine.level.rows !== game.level.rows) return game;
+    const edges = (l: LevelData) => l.tiles.map((row) => [row[0] === 0, row[l.cols - 1] === 0].join()).join('|');
+    if (edges(mine.level) !== edges(game.level)) return game;
+    const old = copy(mine.level);
+    const kept = old.entities.filter((e) => e.kind !== 'story_trigger' && e.kind !== 'spawn');
+    const free = (e: PlacedEntity) => old.tiles[e.row]?.[e.col] === 0 && !kept.some((k) => k.col === e.col && k.row === e.row);
+    const added = game.level.entities.filter((e) => e.kind === 'story_trigger' || e.kind === 'spawn' || ((e.kind === 'shard' || isCritter(e.kind)) && free(e)));
+    const { name, hint, zone, style, abilities, precision } = game.level;
+    return { ...game, level: { ...old, name, hint, zone, style, abilities, precision, entities: [...kept, ...added] } };
+  });
+  return world;
+}
+
 /**
  * Compares the edited world with the game's version and stores what differs (replacing the previous
  * edits of that world). Returns how many things differ, or -1 if the browser refused to store them.

@@ -6,7 +6,9 @@
 import type { WorldData, ZoneId } from '../types';
 import { getLang, type Lang } from '../i18n';
 import { DEMO_CHAPTERS, IS_DEMO } from '../demo';
-import { applyRoomEdits, applyTextEdits, codeBaseOf } from '../roomEdits';
+import { beasts } from './draw';
+import { BEASTS, TICKETS } from './furnishings';
+import { applyRoomEdits, applyTextEdits, carryRoomEdits, codeBaseOf } from '../roomEdits';
 import { attachStory, buildStoryCutscene, compileAsciiRoom, type AsciiRoom, type StoryDef } from '../worlds/asciiRooms';
 import { CH1_ROOMS, CH2_ROOMS, CH3_ROOMS, CH4_ROOMS } from '../worlds/protocolRooms';
 import { CH5_ROOMS } from '../worlds/foundryRooms';
@@ -72,7 +74,10 @@ function layout(chapters: readonly CampaignChapter[]): Placed[] {
       const inRow = opening(base.map, 0);
       const outRow = opening(base.map, 1);
       const y = i === 0 && j === 0 ? 0 : floor - inRow;
-      out.push({ room: { ...(base as AsciiRoom), name: def.name[0], hint: def.hint?.[0], x, y }, zone: ch.zone });
+      const id = idOf(def);
+      const extra = [...((base as AsciiRoom).extra ?? []), ...(BEASTS[id] ? beasts(BEASTS[id]) : [])];
+      if (TICKETS[id]) extra.push({ kind: 'shard', col: TICKETS[id][0], row: TICKETS[id][1], rotation: 0 });
+      out.push({ room: { ...(base as AsciiRoom), extra, name: def.name[0], hint: def.hint?.[0], x, y }, zone: ch.zone });
       x += base.map[0].length;
       floor = y + outRow;
     });
@@ -120,9 +125,12 @@ export function createCampaign(demo = IS_DEMO): WorldData {
   return label(attachStory(world, storyOf(demo), SPEAKERS));
 }
 
+/** Where rooms were redrawn before this story: they come back with the drawing the player gave them. */
+const FORMER_CAMPAIGNS = ['world_protocol_c1'];
+
 /** The campaign as the player gets it: the game's rooms with their own room edits laid over them. */
 export function loadCampaign(): WorldData {
-  const game = createCampaign();
+  const game = carryRoomEdits(createCampaign(), FORMER_CAMPAIGNS);
   const codeBase = codeBaseOf(game);
   const world = applyRoomEdits(game);
   world.codeBase = codeBase;

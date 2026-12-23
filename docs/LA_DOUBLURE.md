@@ -131,7 +131,7 @@ et un ans, à Trieste. « On voit de la lumière dessous la porte. » Train de 2
 - [x] G. Ennemis : la mite (la ruée la brûle et revient), le sac (tampon, encrier), les ciseaux (tremplin quand ils
   sont plantés), le pâté (saute quand on saute) ; les poursuites. Les anciens ennemis ne sont dans aucune salle du jeu.
 - [x] H. Billets et cartes : ce qu'ils ouvrent
-- [ ] I. Musique : le motif des trois coups
+- [x] I. Musique : le motif des trois coups
 - [ ] J. Tests, versions jouables, compte rendu honnête
 
 L'ancien jeu (Gravity Protocol, 204 salles) reste entier sur la branche `main`.

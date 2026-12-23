@@ -5,7 +5,7 @@ import { padKeyCap } from '../../../game/controls';
 import { t } from '../../../game/i18n';
 import { PlayerToken } from '../../PlayerToken';
 import type { SoloHudProps } from '../types';
-import { StarMark } from './parts';
+import { TicketMark } from './parts';
 
 const VitalitySocket: React.FC<{ filled: boolean; dangerPulse?: boolean; healPop?: boolean }> = ({
   filled,
@@ -100,7 +100,7 @@ export const StageHud: React.FC<SoloHudProps> = ({ hud, padInfo, dashRatio, free
               )}
               <div className="th-hung" style={{ ['--s' as string]: '20px', ['--a' as string]: '-0.6deg' }} aria-label={`${t('hud.shards')} ${hud.shardsCollected}/${hud.shardsTotal}`}>
                 <div className={`th-tag flex items-center gap-1.5 text-[34px] ${shardPop ? 'animate-gp-pop-bump' : ''}`}>
-                  <StarMark className="w-6 h-6 text-[#b87412]" />
+                  <TicketMark className="w-6 h-6 text-[#b87412]" />
                   {hud.shardsCollected}<span className="text-[22px] opacity-65">/{hud.shardsTotal}</span>
                 </div>
               </div>

@@ -17,6 +17,8 @@ export interface Chase {
   x: number;
   speed: number;
   on: boolean;
+  /** It has shown itself since somebody came in: the music keeps running through the falls. */
+  woken: boolean;
   /** When it woke. */
   t0: number;
   deaths: number;
@@ -41,6 +43,7 @@ export function addChase(this: GameSimulation, e: PlacedEntity): void {
     x: left - START,
     speed: Math.max(1, Math.min(9, Number(e.moveSpeed ?? CHASE_SPEED))) * T,
     on: false,
+    woken: false,
     t0: 0,
     deaths: 0,
   });
@@ -54,10 +57,12 @@ export function updateChases(this: GameSimulation, dt: number): void {
       ch.on = false;
       ch.x = ch.left - START;
     }
+    if (!inside.length && !this.celesteRespawn) ch.woken = false;
     if (!inside.length || this.celesteRespawn) continue;
     if (!ch.on) {
       if (!inside.some((p) => p.x > ch.mark)) continue;
       ch.on = true;
+      ch.woken = true;
       ch.t0 = this.worldTime;
       ch.deaths = this.deaths;
       this.audio?.alarmPing();
@@ -72,4 +77,11 @@ export function updateChases(this: GameSimulation, dt: number): void {
     if (Math.floor(ch.x / 72) !== Math.floor((ch.x - ch.speed * dt) / 72)) this.audio?.crumbleShake();
     for (const p of inside) if (p.x - 10 < ch.x) this.damagePlayer(true, p);
   }
+}
+
+/** What the music should know: 0 nothing, 1 something runs after her or stands in her way, 2 the end of a confrontation. */
+export function tension(this: GameSimulation): 0 | 1 | 2 {
+  const duel = this.duels.find((d) => d.on && !d.beaten);
+  if (duel) return duel.hits * 3 >= duel.marks.length * 2 ? 2 : 1;
+  return this.chases.some((c) => c.woken) ? 1 : 0;
 }

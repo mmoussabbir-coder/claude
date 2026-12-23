@@ -4322,6 +4322,18 @@ export class GameSimulation {
     this.camera.y += (targetY - this.camera.y) * Math.min(1, dt * yFollowRate);
   }
 
+  /** The mechanical boss of an old room, when she is in there with it. */
+  public bossAround() {
+    return this.enemies.find(
+      (e) =>
+        e.kind === 'boss' &&
+        e.alive &&
+        (this.continuousRegions.length === 0 ||
+          this.entityOriginRoom[e.id] === this.currentRegionId ||
+          Math.hypot(e.x - this.player.x, e.y - this.player.y) < 1200)
+    );
+  }
+
   public getHudSnapshot(): HudSnapshot {
     let shardsTotal = 0;
     let shardsCollected = 0;
@@ -4332,14 +4344,7 @@ export class GameSimulation {
         if (col.collected) shardsCollected++;
       }
     }
-    const bossEnt = this.enemies.find(
-      (e) =>
-        e.kind === 'boss' &&
-        e.alive &&
-        (this.continuousRegions.length === 0 ||
-          this.entityOriginRoom[e.id] === this.currentRegionId ||
-          Math.hypot(e.x - this.player.x, e.y - this.player.y) < 1200)
-    );
+    const bossEnt = this.bossAround();
 
     return {
       score: Math.round(this.score),

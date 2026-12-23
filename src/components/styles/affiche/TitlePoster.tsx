@@ -65,10 +65,10 @@ function paint(c: Ctx, w: number, h: number, copy: number, look: { x: number; y:
   c.textAlign = 'center';
   c.textBaseline = 'alphabetic';
   const ty = floor - 66 * s;
-  c.fillText('N-0', at(0), ty);
-  c.fillText('N-5', at(1), ty);
-  c.fillText('N-6', at(2), ty);
-  c.fillText(copy > 1 ? `N-7 N°${copy}` : 'N-7', at(3) + step * 0.1, ty - 3 * s);
+  // The understudies before her, and tonight's.
+  const now = Math.max(4, copy);
+  for (let i = 0; i < 3; i++) c.fillText(`N° ${now - 3 + i}`, at(i), ty);
+  c.fillText(`N° ${now}`, at(3) + step * 0.1, ty - 3 * s);
 }
 
 export const TitlePoster: React.FC<{ copy: number }> = ({ copy }) => {

@@ -5,7 +5,7 @@ import { LANGUAGES, setLang, t, useLang } from '../../../game/i18n';
 import { formatDuration, type ChapterClearInfo } from '../../../game/chapterStats';
 import type { SoloHudProps } from '../types';
 import { PlayerToken } from '../../PlayerToken';
-import { Brush, DraftCount, InkButton, StarGlyph } from './ink';
+import { Brush, DraftCount, InkButton, TicketGlyph } from './ink';
 
 export const LanguageSwitch: React.FC = () => {
   const lang = useLang();
@@ -38,7 +38,7 @@ export const InkHud: React.FC<SoloHudProps> = ({ hud, time, score, shardPop, sco
       )}
       {hud.shardsTotal > 0 && (
         <span className={`inline-flex items-end gap-1.5 pb-1 ${shardPop ? 'animate-gp-pop-bump' : ''}`} aria-label={t('hud.shards')}>
-          <StarGlyph className="h-[25px] w-auto" />
+          <TicketGlyph className="h-[25px] w-auto" />
           {hud.shardsCollected}/{hud.shardsTotal}
         </span>
       )}
@@ -65,7 +65,7 @@ export const InkCleared: React.FC<{ info: ChapterClearInfo }> = ({ info }) => (
         <DraftCount deaths={info.deaths} />
         <span className="text-[20px] pb-1">{formatDuration(info.time)}</span>
         <span className="inline-flex items-end gap-1.5 text-[20px] pb-1">
-          <StarGlyph />
+          <TicketGlyph />
           {info.shards}/{info.shardsTotal}
         </span>
         {info.bestTime !== null && <span className="text-[18px] pb-1">{info.newBest ? t('chapter.newBest') : formatDuration(info.bestTime)}</span>}

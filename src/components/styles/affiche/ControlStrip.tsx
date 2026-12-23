@@ -28,12 +28,12 @@ const Patch: React.FC<{ label: string; cap: string; ratio: number; on?: boolean;
   );
 };
 
-/** Washers: found, or still a hole in the sheet. */
-const Washers: React.FC<{ got: number; total: number }> = ({ got, total }) =>
+/** Tickets: found, or still to be found. */
+const Tickets: React.FC<{ got: number; total: number }> = ({ got, total }) =>
   total > 0 && total <= 13 ? (
-    <svg width={total * 11 + 1} height="12" aria-hidden="true">
+    <svg width={total * 15 + 1} height="12" aria-hidden="true">
       {Array.from({ length: total }, (_, i) => (
-        <circle key={i} cx={6 + i * 11} cy="6" r="3.4" fill="none" stroke={i < got ? BLUE : '#cfc6b2'} strokeWidth="3" />
+        <path key={i} transform={`translate(${i * 15})`} d="M0 2H13V4.4A1.6 1.6 0 0 0 13 7.6V10H0V7.6A1.6 1.6 0 0 0 0 4.4Z" fill={i < got ? BLUE : '#cfc6b2'} />
       ))}
     </svg>
   ) : (
@@ -68,7 +68,7 @@ export const ControlStrip: React.FC<{
       <div className="flex flex-col justify-center gap-[5px] pl-1 pr-3" style={{ background: PAPER }}>
         <span className="text-[13px] font-bold tabular-nums leading-none" aria-label={t('hud.timeAria')}>{time}</span>
         <span className="flex items-center" aria-label={`${t('hud.shards')} ${hud.shardsCollected}/${hud.shardsTotal}`}>
-          <Washers got={hud.shardsCollected} total={hud.shardsTotal} />
+          <Tickets got={hud.shardsCollected} total={hud.shardsTotal} />
         </span>
       </div>
       {!hud.precision && (

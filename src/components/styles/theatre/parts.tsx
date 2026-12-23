@@ -5,10 +5,10 @@ import { Languages } from 'lucide-react';
 import { LANGUAGES, setLang, t, useLang } from '../../../game/i18n';
 import { formatDuration, type ChapterClearInfo } from '../../../game/chapterStats';
 
-/** The tin star of N-0's sky, small. */
-export const StarMark: React.FC<{ className?: string }> = ({ className = 'w-[0.8em] h-[0.8em]' }) => (
-  <svg viewBox="-20 -20 40 40" className={className} aria-hidden="true">
-    <path d="M0-19 3-6 11-11 6-3 16 0 6 3 11 11 3 6 0 19-3 6-11 11-6 3-16 0-6-3-11-11-3-6Z" fill="currentColor" />
+/** An admission ticket, small. */
+export const TicketMark: React.FC<{ className?: string }> = ({ className = 'w-[0.8em] h-[0.8em]' }) => (
+  <svg viewBox="0 0 30 30" className={className} aria-hidden="true">
+    <path d="M1 6H29V11.6A3.4 3.4 0 0 0 29 18.4V24H1V18.4A3.4 3.4 0 0 0 1 11.6ZM20.6 8.4V11H22.4V8.4ZM20.6 13.6V16.4H22.4V13.6ZM20.6 19V21.6H22.4V19ZM11 9.4 12.5 13.2 16.6 13.5 13.4 16.1 14.5 20.1 11 17.9 7.5 20.1 8.6 16.1 5.4 13.5 9.5 13.2Z" fill="currentColor" fillRule="evenodd" />
   </svg>
 );
 
@@ -50,7 +50,7 @@ export const StageCleared: React.FC<{ info: ChapterClearInfo }> = ({ info }) => 
           <span aria-label={t('hud.deathsAria', { n: info.deaths })}>{t('look.who')} {t('look.numero')} {info.deaths + 1}</span>
           <span>{formatDuration(info.time)}</span>
           <span className="inline-flex items-baseline gap-1.5" style={{ color: allShards ? '#a8691a' : undefined }}>
-            <StarMark />
+            <TicketMark />
             {info.shards}/{info.shardsTotal}
           </span>
           {info.bestTime !== null && (

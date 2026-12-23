@@ -3,7 +3,7 @@
 
 import { drawFolk, isFolk } from '../folk';
 import { drawKeepsake } from '../precisionFx';
-import { drawLetter } from '../letters';
+import { drawLetter, drawTicket } from '../letters';
 import type { GameSimulation } from '../../simulation';
 import type { GravityRenderer } from '../../renderer';
 import { conveyorSpeed } from '../../conveyors';
@@ -191,7 +191,7 @@ export function drawObjects(rd: GravityRenderer, c: Ctx, sim: GameSimulation, p:
   threadPowers(ENCRE_POWERS, c, sim);
   for (const s of sim.collectibles) if (!s.collected && s.kind === 'key' && seen(s.x, s.y)) doorKey(c, s.x, s.y + Math.sin(time * 2.2 + s.phase) * 4);
   for (const s of sim.collectibles) if (!s.collected && s.kind === 'mega_shard' && seen(s.x, s.y)) drawLetter(c, s.x, s.y, time);
-  for (const s of sim.collectibles) if (!s.collected && s.kind === 'shard' && seen(s.x, s.y)) shard(c, p, s.x, s.y + (s.carriedByEnemyId ? 0 : Math.sin(time * 2.2 + s.phase) * 4), time, s.phase, 1);
+  for (const s of sim.collectibles) if (!s.collected && s.kind === 'shard' && seen(s.x, s.y)) drawTicket(c, s.x, s.y + (s.carriedByEnemyId ? 0 : Math.sin(time * 2.2 + s.phase) * 4), time + s.phase, { paper: WHITE, ink: INK, band: '#d9261c' });
   for (const ap of sim.abilityPickups) if (!ap.collected && seen(ap.x, ap.y)) gift(c, p, ap.x, ap.y + Math.sin(time * 2 + ap.phase) * 4, time);
   if (sim.hasExit && seen(sim.exitPoint.x, sim.exitPoint.y)) well(c, p, sim.exitPoint.x, sim.exitPoint.y - 50, 40, 56, time);
   airlocks(c, sim, v, time);
@@ -973,26 +973,6 @@ function lantern(c: Ctx, p: Page, x: number, y: number, on: boolean, time: numbe
 }
 
 /** A splinter of the false sky she lit for the crew: a star cut out of paper. */
-export function shard(c: Ctx, p: Page, x: number, y: number, time: number, phase: number, s = 1): void {
-  c.save();
-  c.translate(x, y);
-  c.scale(s, s);
-  sprite(c, `shard${take(time, phase * 5)}${s}${p.paper}`, 0, 0, 34, 34, 68, 68, (k, r) => {
-    const pts: Pt[] = [];
-    for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * 6.283 - 1.42;
-      const d = i % 2 ? 9 : 22 + (i === 0 ? 5 : 0);
-      pts.push([Math.cos(a) * d, Math.sin(a) * d]);
-    }
-    shape(k, pts, WHITE, 4, INK, r, 0.7);
-    k.fillStyle = INK;
-    k.beginPath();
-    strokePath(k, [[2, -24], [0, 0], [13, 18]], 1.6, r, { taper: 0.1 });
-    k.fill();
-  });
-  c.restore();
-}
-
 function gift(c: Ctx, p: Page, x: number, y: number, time: number): void {
   sprite(c, `gift${take(time, 1)}${p.paper}`, x, y, 50, 50, 100, 100, (k, r) => {
     shape(k, arcPts(0, 0, 32, 32, 0, 6.1, 24), WHITE, 5, INK, r);

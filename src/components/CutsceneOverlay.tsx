@@ -307,8 +307,8 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
   for (const s of sequence.steps.slice(0, stepIdx + 1)) if (s.type === 'tableau') picture = TABLEAUX.find((n) => n === s.picture) ?? null;
 
 
-  // Nobody talks over her: the box goes to the top when she is low on the screen.
-  const high = Boolean(sim && !picture && step.type === 'dialogue' && !bubbleMode && worldToScreen(sim, sim.player.x, sim.player.y, window.innerWidth, window.innerHeight, getViewScale()).y > window.innerHeight * 0.56);
+  // Nobody talks over her: the box goes to the top when she is low on the screen, or in the picture.
+  const high = (step.type === 'dialogue' && (picture === 'rue' || picture === 'porte')) || Boolean(sim && !picture && step.type === 'dialogue' && !bubbleMode && worldToScreen(sim, sim.player.x, sim.player.y, window.innerWidth, window.innerHeight, getViewScale()).y > window.innerHeight * 0.56);
 
   const panStyle =
     step.type === 'media_image'

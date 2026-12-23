@@ -26,9 +26,9 @@ const Head: React.FC = () => (
   </svg>
 );
 
-export const StarGlyph: React.FC<{ className?: string }> = ({ className = 'h-6 w-auto' }) => (
+export const TicketGlyph: React.FC<{ className?: string }> = ({ className = 'h-6 w-auto' }) => (
   <svg viewBox="0 0 30 30" className={className} aria-hidden="true">
-    <path d="M14 1 18.6 10.6 29 11.4 21.4 18.6 24 29 14.6 23.4 5.4 28.4 7.6 18 1 11 11 10.2Z" fill="currentColor" />
+    <path d="M1 6H29V11.6A3.4 3.4 0 0 0 29 18.4V24H1V18.4A3.4 3.4 0 0 0 1 11.6ZM20.6 8.4V11H22.4V8.4ZM20.6 13.6V16.4H22.4V13.6ZM20.6 19V21.6H22.4V19ZM11 9.4 12.5 13.2 16.6 13.5 13.4 16.1 14.5 20.1 11 17.9 7.5 20.1 8.6 16.1 5.4 13.5 9.5 13.2Z" fill="currentColor" fillRule="evenodd" transform="rotate(-8 15 15)" />
   </svg>
 );
 

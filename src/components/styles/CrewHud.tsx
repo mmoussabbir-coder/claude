@@ -8,8 +8,8 @@ import type { HudPlayerBadge, HudSnapshot } from '../../game/types';
 import { t } from '../../game/i18n';
 import { castOf, type PlayerMark } from '../../game/renderer/players';
 import { PlayerToken } from '../PlayerToken';
-import { Brush, StarGlyph } from './encre/ink';
-import { StarMark } from './theatre/parts';
+import { Brush, TicketGlyph } from './encre/ink';
+import { TicketMark } from './theatre/parts';
 
 type Printed = Exclude<GameStyle, 'neon'>;
 
@@ -71,7 +71,7 @@ export const CrewHud: React.FC<{ look: Printed; hud: HudSnapshot; score: number;
       {!hud.precision && <span aria-label={t('hud.score')}>{score}</span>}
       {hud.shardsTotal > 0 && (
         <span className={`inline-flex items-center gap-1 ${shardPop ? 'animate-gp-pop-bump' : ''}`} aria-label={`${t('hud.shards')} ${hud.shardsCollected}/${hud.shardsTotal}`}>
-          {look === 'encre' ? <StarGlyph className="h-[19px] w-auto" /> : look === 'theatre' ? <StarMark className="w-5 h-5 text-[#b87412]" /> : <svg viewBox="0 0 12 12" className="w-3.5 h-3.5" aria-hidden="true"><circle cx="6" cy="6" r="3.9" fill="none" stroke="#1b35ff" strokeWidth="3.4" /></svg>}
+          {look === 'encre' ? <TicketGlyph className="h-[19px] w-auto" /> : look === 'theatre' ? <TicketMark className="w-5 h-5 text-[#b87412]" /> : <TicketMark className="w-5 h-5 text-[#1b35ff]" />}
           {hud.shardsCollected}/{hud.shardsTotal}
         </span>
       )}

@@ -23,17 +23,17 @@ export interface MusicManifest {
 const ZONE_CUES: Partial<Record<ZoneId, string>> = { 0: 'ch1', 1: 'ch2', 3: 'ch3' };
 
 /** Quiet rooms where the chapter theme gives way to the rest theme. */
-const REST_ROOMS = new Set(['pw_d11_repos', 'pw_d19_repos', 'pw_e5_repos', 'pw_e7d_veille']);
+const REST_ROOMS = new Set(['pw_d11_repos', 'pw_d19_repos', 'pw_e5_repos', 'pw_e7d_veille', 'pw_f54_rue', 'pw_g54_fumoir', 'pw_l52_souffleuse', 'pw_m53_page', 'pw_n53_porte']);
 
-/** The room of the Heart has its own theme. */
-const HEART_ROOMS = new Set(['pw_e8_coeur']);
+/** Rooms where somebody is found out: the slow theme. */
+const HEART_ROOMS = new Set(['pw_e8_coeur', 'pw_i53_regie', 'pw_j53_affiche', 'pw_k53_manuscrit']);
 
 export function musicCueFor(screen: 'title' | 'play' | 'ending', zone: ZoneId, roomId: string | null): string | null {
   if (screen === 'title') return 'menu';
   if (screen === 'ending') return 'ending';
   if (roomId && HEART_ROOMS.has(roomId)) return 'heart';
   if (roomId && REST_ROOMS.has(roomId)) return 'rest';
-  if (roomId && (roomId.startsWith('pw_i') || roomId.startsWith('pw_fin_'))) return 'finale';
+  if (roomId && (roomId.startsWith('pw_i') || roomId === 'pw_n52_traversee' || roomId.startsWith('pw_fin_'))) return 'finale';
   return ZONE_CUES[zone] ?? null;
 }
 

@@ -5,6 +5,7 @@ import test from 'node:test';
 import { applyRoomEdits, codeBaseOf, staleRoomEditsOf, storeRoomEdits } from './roomEdits';
 import { TileType, type WorldRoom } from './types';
 import { createProtocolWorld, loadCampaignWorld } from './worlds/protocolWorld';
+import { createCampaign, loadCampaign } from './doublure/campaign';
 import { compileWorldToContinuousPlayfield } from './worldSchema';
 
 const KEY = 'gravity_protocol_room_edits_v1';
@@ -85,5 +86,29 @@ test('A saved room follows the game when the game moves it; a real edit next to 
     storeRoomEdits(createProtocolWorld(), edited);
     const stored = JSON.parse(mem.get(KEY)!)[game.id];
     assert.deepEqual(stored.basePos[edited.rooms[2].level.id], [game.rooms[2].worldCol, game.rooms[2].worldRow]);
+  });
+});
+
+test('A room redrawn in the former campaign comes back in La Doublure, with its new story; not if its ways in changed', () => {
+  withStorage((mem) => {
+    const before = createProtocolWorld();
+    const pick = (id: string) => JSON.parse(JSON.stringify(before.rooms.find((r) => r.level.id === id)!)) as WorldRoom;
+    const mine = pick('pw_f8_slalom');
+    const [c, r] = [4, 1];
+    mine.level.tiles[r][c] = TileType.ICE;
+    const shut = pick('pw_h1_lisiere');
+    for (const row of shut.level.tiles) row[0] = TileType.SOLID;
+    mem.set(KEY, JSON.stringify({ [before.id]: { rooms: { [mine.level.id]: mine, [shut.level.id]: shut }, removed: [] } }));
+
+    const game = createCampaign();
+    const world = loadCampaign();
+    const at = (w: typeof world, id: string) => w.rooms.find((q) => q.level.id === id)!;
+    const room = at(world, 'pw_f8_slalom');
+    assert.equal(room.level.tiles[r][c], TileType.ICE);
+    assert.equal(room.level.name, at(game, 'pw_f8_slalom').level.name);
+    assert.deepEqual([room.worldCol, room.worldRow], [at(game, 'pw_f8_slalom').worldCol, at(game, 'pw_f8_slalom').worldRow]);
+    const told = (w: typeof world) => at(w, 'pw_f8_slalom').level.entities.filter((e) => e.kind === 'story_trigger').map((e) => e.id);
+    assert.deepEqual(told(world), told(game));
+    assert.deepEqual(at(world, 'pw_h1_lisiere').level.tiles, at(game, 'pw_h1_lisiere').level.tiles);
   });
 });

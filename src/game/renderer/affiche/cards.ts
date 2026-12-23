@@ -1,7 +1,7 @@
 // The opening of a chapter: its poster comes down over the screen, and goes up as soon as she moves.
 
 import type { GameSimulation } from '../../simulation';
-import { sectorLabel } from '../../i18n';
+import { pick, sectorLabel } from '../../i18n';
 import { WHITE, chapterNumber, clamp01, inksOf, chapterOf, noticeFont, typeFont, canvas, T, type Ctx } from './ink';
 import { CAP_HEIGHT, Press } from './press';
 import { bearing, fan, fins, flange, gear, shackle, stamp, strip, washer } from './parts';
@@ -85,9 +85,9 @@ function build(sim: GameSimulation, letter: string, w: number, h: number, a: num
   g.font = typeFont((size * T) / CAP_HEIGHT, 0);
   g.fillText(name, 0.85 * T, base * T);
   g.font = noticeFont(0.42 * T);
-  g.fillText('ATELIER DE LA STATION HELIOS-7', 0.9 * T, 15.65 * T);
+  g.fillText(pick(['THÉÂTRE LE CONTREPOIDS', 'LE CONTREPOIDS THEATRE']), 0.9 * T, 15.65 * T);
   g.textAlign = 'right';
-  g.fillText(`TIRAGE : ${sim.deaths + 1}`, (cols - 0.9) * T, 15.65 * T);
+  g.fillText(pick([`DOUBLURE N° ${sim.deaths + 1}`, `UNDERSTUDY NO. ${sim.deaths + 1}`]), (cols - 0.9) * T, 15.65 * T);
   return cv;
 }
 

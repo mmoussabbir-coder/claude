@@ -154,13 +154,30 @@ const HEART: Piece = {
   form: ['A', 'B', 'A'],
 };
 
+/** The last crossing: the theme of the whole game, at last in major and at a run. */
+const CROSSING: Piece = {
+  title: 'Tenez la corde', tonic: 67, mode: 'major', bpm: 138, meter: 4, rubato: 0.08,
+  sections: {
+    run: { chords: 'vi | vi | IV | V', dyn: [0.75, 1], parts: [{ i: 'hammer', p: "R' . R r . R R . | R' . R r . R . U", div: 2, lo: 31, v: 0.62 }, { i: 'hammer', p: 'a b c b d c b c', div: 2, lo: 62, v: 0.36 }, { i: 'nib', d: '7.4.7.44', div: 2, v: 0.38 }, { i: 'skin', d: '8..5..4.', div: 2, v: 0.5 }] },
+    hope: {
+      chords: 'I | V/7 | vi | IV | I/5 | IV | V7s4:2,V7:2 | I', dyn: [0.95, 1.1],
+      parts: [{ i: 'cello', m: "5,:1 1 2 3 | 7,:1 1:3 | 1:1 2 3 5 | 6:3 5:.5 4 | 5:2 3 | 6:2 1':1 6 | 5:2 4 | 3:3 .:1", up: 0, v: 0.7 }, { i: 'piano', m: "5,:1 1 2 3 | 7,:1 1:3 | 1:1 2 3 5 | 6:3 5:.5 4 | 5:2 3 | 6:2 1':1 6 | 5:2 4 | 3:3 .:1", up: 12, v: 0.46 }, { i: 'hammer', p: "R' . F r . F r F", div: 2, lo: 36, v: 0.62 }, { i: 'hammer', p: '. a b c d c b a', div: 2, lo: 62, v: 0.34 }, { i: 'skin', d: '9..6..6.', div: 2, v: 0.56 }, { i: 'nib', d: '6.4.6.44', div: 2, v: 0.32 }],
+    },
+    doubt: {
+      chords: 'ii7 | ii7 | iv | iv | I/5 | I/5 | V7 | V7', dyn: [0.8, 1.1],
+      parts: [{ i: 'cello', m: "4:2 6 | 1':3 6:1 | b6:4 | 4:2 b6 | 5:4 | 3:2 5 | 2:2 4 | 7:4", up: 0, v: 0.64, swell: true }, { i: 'hammer', p: 'a b c d a b c d', div: 2, lo: 57, v: 0.42 }, { i: 'hammer', p: "R' . . R . . R .", div: 2, lo: 31, v: 0.64 }, { i: 'skin', d: '8..8..8.|8.8.8.88', div: 2, v: 0.54 }],
+    },
+  },
+  form: ['run', 'hope', 'doubt', 'hope', 'run', 'doubt', 'hope'],
+};
+
 export const ENCRE_MUSIC: LookMusic = {
   title: TITLE,
   ending: ENDING,
   boss: BOSS,
   rest: REST,
   heart: HEART,
-  finale: vary(ROPES, { title: 'Avant de larguer', tonic: 64, bpm: 78, form: ['verse', 'open', 'alone', 'open2', 'verse', 'open2', 'far'] }),
+  finale: CROSSING,
   0: vary(ICE, { title: 'Deux falaises', tonic: 62, bpm: 60, form: ['first', 'third', 'page', 'second', 'held', 'third', 'first'] }),
   1: vary(ORRERY, { title: 'Le pendule', tonic: 64, bpm: 126, form: ['turn', 'canon', 'A', 'still', 'B', 'A', 'canon'], add: [{ i: 'clock', d: '4..3.', v: 0.34 }], addTo: ['turn', 'A', 'canon'] }),
   2: ICE,

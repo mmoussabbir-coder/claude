@@ -57,7 +57,7 @@ export const PIECE_LEVEL: Readonly<Record<string, Readonly<Record<string, number
     "Plus vieux que la station": 1.5,
     "Encre rouge": -0.7,
     "La dernière corde": 0.7,
-    "Avant de larguer": 1.5,
+    "Tenez la corde": -2.6,
     "La main qui corrige": 2.9,
     "La cuisine derrière le mur": 6.9,
     "Première page": 2.4,

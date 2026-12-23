@@ -4,11 +4,20 @@ import React, { useEffect, useRef, useState } from 'react';
 export const RoomHint: React.FC<{ room: string; hint: string; deaths: number; look: string }> = ({ room, hint, deaths, look }) => {
   const [shown, setShown] = useState(false);
   const from = useRef(deaths);
+  const last = useRef('');
   useEffect(() => {
     from.current = deaths;
-    setShown(Boolean(hint));
-    const id = window.setTimeout(() => setShown(false), 7500);
-    return () => window.clearTimeout(id);
+    // A new chapter has its poster first.
+    const chapter = room.split(' — ')[0];
+    const late = look === 'affiche' && chapter !== last.current ? 3400 : 0;
+    last.current = chapter;
+    setShown(Boolean(hint) && !late);
+    const on = window.setTimeout(() => setShown(Boolean(hint)), late);
+    const off = window.setTimeout(() => setShown(false), late + 7500);
+    return () => {
+      window.clearTimeout(on);
+      window.clearTimeout(off);
+    };
     // A new room only: falling must not start it again each time.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [room, hint]);

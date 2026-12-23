@@ -56,7 +56,7 @@ export const ChapterClearedPill: React.FC<{ info: ChapterClearInfo; onDone: () =
   if (style === 'encre') return <InkCleared info={info} />;
   const allShards = info.shardsTotal > 0 && info.shards === info.shardsTotal;
   return (
-    <div className="fixed inset-x-0 bottom-0 z-[45] flex justify-center pointer-events-none select-none" aria-live="polite">
+    <div className="fixed inset-x-0 top-0 z-[45] flex justify-center pointer-events-none select-none" aria-live="polite">
       <div
         className="flex items-center gap-5 px-5 h-11 bg-ui-sheet animate-gp-card-in"
         style={{ animationDelay: '2900ms' }}

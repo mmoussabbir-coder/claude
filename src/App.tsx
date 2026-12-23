@@ -39,7 +39,7 @@ import { PAGES } from './game/renderer/encre/ink';
 import { renderTitle } from './game/renderer/encre/title';
 import { campaignStyle, styleOfRoom, type GameStyle } from './game/style';
 import { useStyle, wearStyle } from './components/styles/look';
-import { StarMark } from './components/styles/theatre/parts';
+import { TicketMark } from './components/styles/theatre/parts';
 import { GameSimulation, InputState } from './game/simulation';
 import {
   createSaveSlot,
@@ -1235,9 +1235,14 @@ export default function App() {
         const live = curMode === 'playing' && !activeCutsceneRef.current && !worldMapOpenRef.current;
         if (curMode === 'title' || curMode === 'playing' || curMode === 'paused') {
           const campaign = playKindRef.current === 'world' || curMode === 'title';
-          audioEngine.setMusicCue(campaign ? musicCueFor(curMode === 'title' ? 'title' : 'play', sim.level.zone, sim.currentRegionId) : null);
+          const cue = campaign ? musicCueFor(curMode === 'title' ? 'title' : 'play', sim.level.zone, sim.currentRegionId) : null;
+          audioEngine.setMusicCue(cue);
           if (Math.abs(sim.player.vx) > 40 || !sim.player.grounded) lastMovedAt = now;
           audioEngine.setMusicIntensity(now - lastMovedAt < 2500 ? 1 : 0.3);
+          // The last crossing has a music of its own.
+          const danger = curMode === 'title' || cue === 'finale' ? 0 : sim.tension();
+          const boss = curMode === 'title' ? null : sim.bossAround();
+          audioEngine.setGameplayState(sim.player.slowTimer > 0 && curMode !== 'title', danger > 0 || Boolean(boss), danger === 2 || Boolean(boss?.overdrive));
         }
         audioEngine.updateWorld(rawDt, sim.level.zone, live ? rendererRef.current!.collectAudioFrame(sim) : null, live);
       }
@@ -1282,11 +1287,6 @@ export default function App() {
           setHud(snap);
           if (sim.sideTurns > 0) unlockAchievement('ACH_FIRST_FLIP');
           if (snap.shardsCollected > 0) unlockAchievement('ACH_FIRST_SHARD');
-          audioEngine.setGameplayState(
-            snap.slowActive > 0,
-            Boolean(snap.boss),
-            Boolean(snap.boss?.overdrive)
-          );
         }
         if (sim.toastMessage !== lastToast) {
           lastToast = sim.toastMessage;
@@ -2575,7 +2575,7 @@ export default function App() {
         );
       })()}
 
-      {mode === 'playing' && chapterClear && <ChapterClearedPill info={chapterClear} onDone={() => setChapterClear(null)} />}
+      {mode === 'playing' && chapterClear && !activeCutscene && <ChapterClearedPill info={chapterClear} onDone={() => setChapterClear(null)} />}
 
       {/* GAMEPLAY HUD + PAUSE / VICTORY / DEFEAT MODALS */}
       {((mode === 'playing' || mode === 'paused') || (mode === 'gameover' && !campaignEndingOpen && !raceSummary)) && (() => {
@@ -2897,7 +2897,7 @@ export default function App() {
           data-testid="achievement-toast"
           className={`ui-achievement fixed right-5 bottom-5 z-[60] flex items-center gap-3 px-4 py-3 rounded-ui bg-ui-sheet text-ui-ink pointer-events-none ${style === 'neon' ? 'animate-gp-toast-in' : 'animate-gp-card-in'}`}
         >
-          <StarMark className="w-9 h-9 shrink-0 text-ui-accent" />
+          <TicketMark className="w-9 h-9 shrink-0 text-ui-accent" />
           <div className="text-left">
             <div className="text-[11px]">{lang === 'fr' ? 'Succès débloqué' : 'Achievement unlocked'}</div>
             <div className="text-sm font-display font-bold">{unlockedAchievement.title[lang]}</div>
