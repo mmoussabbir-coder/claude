@@ -462,33 +462,25 @@ export function collectSimLights(this: GravityRenderer,
       continue;
     }
     if (e.kind === 'tether') {
-      const col = e.state === 'rupture' ? '#38f9d7' : e.state === 'guillotine' ? '#ff2a85' : '#e040fb';
-      this.pushLight(e.x, e.y, 165, col, e.state === 'rupture' ? 0.62 : 0.54);
+      const col = e.state === 'turn' ? '#ff2a85' : '#e040fb';
+      this.pushLight(e.x, e.y, 165, col, 0.54);
       for (const nd of e.tetherNodes) {
-        this.pushLight(nd.x, nd.y, 92, col, e.state === 'rupture' ? 0.58 : 0.42);
+        this.pushLight(nd.x, nd.y, 92, col, 0.42);
       }
       continue;
     }
     if (e.kind === 'lattice') {
-      const relay = e.latticeShards[e.latticeRelayIdx];
-      if (relay?.alive) {
-        this.pushLight(relay.x, relay.y, 150, '#38f9d7', 0.66);
-      }
-      this.pushLight(e.x, e.y, 130, e.latticePhase === 'strike' ? '#ff2a85' : '#e040fb', 0.44);
+      this.pushLight(e.x, e.y, 130, e.latticePhase === 'strike' ? '#38f9d7' : '#e040fb', 0.5);
       continue;
     }
     if (e.kind === 'horizon') {
-      const inv = e.horizonInvertedTimer > 0;
-      const gateLocked = e.state === 'telegraph' || e.horizonGateLockedTimer > 0;
-      this.pushLight(e.x, e.y, e.horizonFieldR * 1.35, inv ? '#ff2a85' : '#e040fb', inv ? 0.62 : 0.48);
-      const gx = e.x + Math.cos(e.horizonGateAngle) * e.horizonFieldR;
-      const gy = e.y + Math.sin(e.horizonGateAngle) * e.horizonFieldR;
-      this.pushLight(gx, gy, 115, gateLocked ? '#ff2a85' : '#38f9d7', 0.64);
+      this.pushLight(e.x, e.y, e.horizonFieldR * 1.35, '#e040fb', 0.48);
+      this.pushLight(e.x + Math.cos(e.horizonGateAngle) * 34, e.y + Math.sin(e.horizonGateAngle) * 34, 100, '#38f9d7', 0.6);
       continue;
     }
     if (e.kind === 'shooter') {
       const isCool = e.shooterCoolingMix > 0.3;
-      const isHot = e.state === 'lock' || (e.state === 'burst' && e.shooterCoolingTimer <= 0);
+      const isHot = e.state === 'lock' || e.state === 'burst';
       this.pushLight(
         e.x,
         e.y,
@@ -510,7 +502,7 @@ export function collectSimLights(this: GravityRenderer,
       (e.kind === 'cutter' && e.state === 'overheat') ||
       (e.kind === 'coil' && e.state === 'anchored')
         ? '#38f9d7'
-        : (e.kind === 'turret' && e.hp <= 1) ||
+        : (e.kind === 'turret' && e.state === 'telegraph') ||
           (e.kind === 'alarm' && e.state === 'lock') ||
           (e.kind === 'magnet' && e.state === 'attract') ||
           (e.kind === 'cutter' && (e.state === 'arm' || e.state === 'slash')) ||

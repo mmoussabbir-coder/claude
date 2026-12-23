@@ -678,8 +678,6 @@ export function loadLevel(this: GameSimulation, level: LevelData, fullReset = tr
         this.enemies.push(this.makeEnemy({
           id: e.id,
           kind: 'turret',
-          hp: 2,
-          maxHp: 2,
           x: tx,
           y: ty,
           baseX: tx,
@@ -752,8 +750,6 @@ export function loadLevel(this: GameSimulation, level: LevelData, fullReset = tr
         this.enemies.push(this.makeEnemy({
           id: e.id,
           kind: 'shooter',
-          hp: 2,
-          maxHp: 2,
           x: cx,
           y: floorY - 30,
           baseX: cx,
@@ -926,16 +922,14 @@ export function loadLevel(this: GameSimulation, level: LevelData, fullReset = tr
         this.enemies.push(this.makeEnemy({
           id: e.id,
           kind: 'tether',
-          hp: 3,
-          maxHp: 3,
           x: cx,
           y: cy,
           baseX: cx,
           baseY: cy,
           floorY,
           radius: 26,
-          state: 'sweep',
-          timer: 1.5,
+          state: 'rest',
+          timer: 0,
           tetherNodes,
           tetherCordActive: true,
         }));
@@ -966,8 +960,6 @@ export function loadLevel(this: GameSimulation, level: LevelData, fullReset = tr
         this.enemies.push(this.makeEnemy({
           id: e.id,
           kind: 'lattice',
-          hp: 4,
-          maxHp: 4,
           x: cx,
           y: cy,
           baseX: cx,
@@ -993,8 +985,6 @@ export function loadLevel(this: GameSimulation, level: LevelData, fullReset = tr
         this.enemies.push(this.makeEnemy({
           id: e.id,
           kind: 'horizon',
-          hp: 3,
-          maxHp: 3,
           x: cx,
           y: cy,
           baseX: cx,
@@ -1064,15 +1054,13 @@ export function loadLevel(this: GameSimulation, level: LevelData, fullReset = tr
         this.enemies.push(this.makeEnemy({
           id: e.id,
           kind: 'pendulum',
-          hp: 4,
-          maxHp: 4,
           x: cx,
           y: pivotY,
           baseX: cx,
           baseY: pivotY,
           floorY: localFloorY,
           radius: 26,
-          state: 'oscillate',
+          state: 'swing',
           timer: 0,
           pendCeilY: ceilY,
           pendPivotY: pivotY,
@@ -1081,7 +1069,6 @@ export function loadLevel(this: GameSimulation, level: LevelData, fullReset = tr
           pendBaseArmLen: initArm,
           pendTargetArmLen: initArm,
           pendTheta: 0.48,
-          pendAttackCd: 1.05,
         }));
         break;
       }
@@ -1120,8 +1107,6 @@ export function loadLevel(this: GameSimulation, level: LevelData, fullReset = tr
         this.enemies.push(this.makeEnemy({
           id: e.id,
           kind: 'glaive',
-          hp: 4,
-          maxHp: 4,
           x: cx,
           y: spawnY,
           baseX: cx,
@@ -1190,8 +1175,6 @@ export function loadLevel(this: GameSimulation, level: LevelData, fullReset = tr
         this.enemies.push(this.makeEnemy({
           id: e.id,
           kind: 'dredge',
-          hp: 4,
-          maxHp: 4,
           x: cx,
           y: subY,
           baseX: cx,
@@ -1245,6 +1228,7 @@ export function loadLevel(this: GameSimulation, level: LevelData, fullReset = tr
     }
   }
 
+  this.enemyStarts = structuredClone(this.enemies);
   if (worldOpts?.roomDelta?.defeatedBoss) {
     this.enemies = this.enemies.filter((en) => en.kind !== 'boss');
   }

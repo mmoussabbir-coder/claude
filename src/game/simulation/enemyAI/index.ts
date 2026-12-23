@@ -1,5 +1,4 @@
 // Dispatches each enemy to the update function of its kind.
-// Returns true when the shared steps (conveyor push, contact damage) must be skipped.
 
 import type { GameSimulation, EnemyEntity } from '../../simulation';
 import { updateSentinel } from './sentinel';
@@ -24,7 +23,7 @@ import { updatePendulum } from './pendulum';
 import { updateGlaive } from './glaive';
 import { updateDredge } from './dredge';
 
-export function updateEnemyBehavior(this: GameSimulation, e: EnemyEntity, dt: number, isAlerted: boolean): boolean {
+export function updateEnemyBehavior(this: GameSimulation, e: EnemyEntity, dt: number, isAlerted: boolean): void {
   switch (e.kind) {
     case 'sentinel':
       return updateSentinel.call(this, e, dt, isAlerted);
@@ -69,6 +68,6 @@ export function updateEnemyBehavior(this: GameSimulation, e: EnemyEntity, dt: nu
     case 'dredge':
       return updateDredge.call(this, e, dt, isAlerted);
     default:
-      return false;
+      return;
   }
 }

@@ -1,36 +1,39 @@
-// AI and behaviour of the "sentinel" enemy.
-// Returns true when the shared steps (conveyor push, contact damage) must be skipped.
+// How the "sentinel" enemy moves and attacks. What touches it, and what a dash does to it, is in zones.ts.
 
-import { TILE_SIZE, TileType } from '../../types';
-import type { GameSimulation, EnemyEntity } from '../../simulation';
+import type { EnemyEntity, GameSimulation } from '../../simulation';
+import { calm, haste, warned, wayAhead } from './common';
 
-export function updateSentinel(this: GameSimulation, e: EnemyEntity, dt: number, isAlerted: boolean): boolean {
-  // Unit S-04: Hovering magnetic glider — sprints straight to Alarm-announced position!
-  const baseSpd = Math.abs(e.vx) || 85;
-  if (isAlerted && Math.abs(e.alertTargetX - e.x) > 18) {
-    const wantDir = e.alertTargetX >= e.x ? 1 : -1;
-    e.vx = wantDir * baseSpd;
-    e.facing = wantDir;
+const WALK = 85;
+const RUSH = 340;
+const WARNING = 0.45;
+
+/** Goes to and fro on the ground. Sees her straight ahead: takes its run, rushes to the end of the ground, and is out of breath. */
+export function updateSentinel(this: GameSimulation, e: EnemyEntity, dt: number, alerted: boolean): void {
+  const p = this.nearestLivingPlayer(e.x, e.y);
+  if (e.state === 'windup') {
+    if (warned(e, dt * haste(alerted), WARNING)) calm(e, 'charge', 0);
+    return;
   }
-  const moveMul = isAlerted ? 1.85 : 1;
-  const nextX = e.x + e.vx * moveMul * dt;
-  const aheadCol = Math.floor((nextX + Math.sign(e.vx) * 22) / TILE_SIZE);
-  const curRow = Math.floor(e.y / TILE_SIZE);
-  const aheadTile = this.tiles[curRow]?.[aheadCol] ?? TileType.SOLID;
-  const hazardAhead =
-    aheadTile === TileType.SPIKE ||
-    aheadTile === TileType.PLASMA ||
-    aheadTile === TileType.WATER ||
-    aheadTile === TileType.LASER_GATE;
-  const floorBelow = this.isTileSolid(aheadCol, curRow + 1, true);
-  const wallAhead = this.isTileSolid(aheadCol, curRow, false);
-  if (wallAhead || hazardAhead || !floorBelow) {
-    if (!isAlerted) {
-      e.vx *= -1;
-      e.facing = e.vx > 0 ? 1 : -1;
+  if (e.state === 'tired') {
+    e.timer -= dt;
+    if (e.timer <= 0) {
+      calm(e, 'active', 0);
+      e.facing = e.facing === 1 ? -1 : 1;
     }
-  } else {
-    e.x = nextX;
+    return;
   }
-  return false;
+  const rush = e.state === 'charge';
+  if (!rush && alerted && Math.abs(e.alertTargetX - e.x) > 18) e.facing = e.alertTargetX >= e.x ? 1 : -1;
+  const speed = rush ? RUSH : WALK * (alerted ? 1.85 : 1);
+  if (wayAhead(this, e.x + e.facing * speed * dt, e, e.facing, 22)) e.x += e.facing * speed * dt;
+  else if (rush) calm(e, 'tired', 0.75);
+  else if (!alerted) e.facing = e.facing === 1 ? -1 : 1;
+  e.vx = e.facing * speed;
+  if (rush || e.state !== 'active') return;
+  const dx = (p.x - e.x) * e.facing;
+  if (dx > 24 && dx < 270 && Math.abs(p.y - e.y) < 52 && this.hasLineOfSight(e.x, e.y, p.x, p.y)) {
+    e.state = 'windup';
+    e.timer = WARNING;
+    this.audio?.blinkerPing();
+  }
 }

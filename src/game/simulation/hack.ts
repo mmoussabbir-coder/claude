@@ -4,6 +4,7 @@
 import { Rotation, TILE_SIZE, TileType, WireType } from '../types';
 import type { GameSimulation, InputState, EnemyEntity } from '../simulation';
 import { clamp } from './helpers';
+import { restState } from './enemyAI/common';
 
 export function isHackableKind(this: GameSimulation, kind: EnemyEntity['kind']): boolean {
   return (
@@ -78,8 +79,6 @@ export function isEnemyHackable(this: GameSimulation, e: EnemyEntity): boolean {
     case 'dredge':
       return (
         e.state === 'breach' ||
-        e.state === 'frozen_air' ||
-        e.state === 'stun_recover' ||
         e.hackCyanWindowTimer > 0
       );
     case 'alarm':
@@ -93,7 +92,7 @@ export function isEnemyHackable(this: GameSimulation, e: EnemyEntity): boolean {
     case 'cutter':
       return e.state === 'overheat' || e.hackCyanWindowTimer > 0;
     case 'glaive':
-      return e.state === 'stun' || e.glaiveBoomerangs.some((b) => b.isCyan) || e.hackCyanWindowTimer > 0;
+      return e.glaiveBoomerangs.some((b) => b.isCyan) || e.hackCyanWindowTimer > 0;
     case 'coil':
       return e.state === 'anchored' || e.hackCyanWindowTimer > 0;
     case 'horizon':
@@ -218,12 +217,7 @@ export function triggerHack(this: GameSimulation, input?: InputState, playerInde
   p.slingshotTimer = 0;
 
   // Cleanly reset enemy's hostile attack states on hijack
-  best.state =
-    best.kind === 'manta' || best.kind === 'dredge'
-      ? 'swim'
-      : best.kind === 'glaive'
-      ? 'ready'
-      : 'active';
+  best.state = restState(best.kind);
   best.chargeAmt = 0;
   best.timer = best.kind === 'jumper' || best.kind === 'magnet' ? 0 : 0.8;
   best.vx = 0;
@@ -288,14 +282,7 @@ export function ejectHack(this: GameSimulation, reason: 'manual' | 'battery' | '
     }
     controlled.vx = 0;
     controlled.vy = 0;
-    controlled.state =
-      controlled.kind === 'manta' || controlled.kind === 'dredge'
-        ? 'swim'
-        : controlled.kind === 'turret'
-        ? 'cooldown'
-        : controlled.kind === 'glaive'
-        ? 'ready'
-        : 'active';
+    controlled.state = restState(controlled.kind);
     controlled.chargeAmt = 0;
     controlled.shooterLaserStart = null;
     controlled.shooterLaserEnd = null;

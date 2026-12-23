@@ -630,24 +630,18 @@ export interface EnemyEntity {
     | 'coil'
     | 'strike'
     | 'anchored'
-    | 'sweep'
-    | 'scissor'
-    | 'guillotine'
-    | 'rupture'
+    | 'tired'
+    | 'rest'
+    | 'turn'
+    | 'swing'
     | 'pylon_tele'
     | 'pylon_barrage'
-    | 'oscillate'
-    | 'zenith'
-    | 'stall'
-    | 'hit'
     | 'ready'
     | 'windup'
-    | 'guiding'
-    | 'stun'
-    | 'frozen_air'
-    | 'magnet_slam'
-    | 'stun_recover';
+    | 'guiding';
   timer: number;
+  /** Seconds of cold left on it: it does nothing, hurts nobody and breaks at the first dash. */
+  frozenLeft: number;
   fireCooldown: number;
   chargeAmt: number;
   scaleX: number;
@@ -1290,6 +1284,8 @@ export class GameSimulation {
   }
   cryoPistonSfxCd = 0;
   public enemies: EnemyEntity[] = [];
+  /** As the room placed them: what a new try gives back. */
+  public enemyStarts: EnemyEntity[] = [];
   conveyorCarriedEnemies = new Set<string>();
   public projectiles: Projectile[] = [];
   public collectibles: Collectible[] = [];
@@ -1685,6 +1681,7 @@ export class GameSimulation {
             this.restoreGlass();
             // A wall broken in a wrong try stands again: a choice that can't be undone stays a choice, not a dead end.
             this.restoreCracksSinceAnchor();
+            this.resetEnemies();
             // Respawning onto a selector does not fire it: step off first.
             this.switchContact = true;
             for (const dc of this.dashCrystals) {
@@ -3003,67 +3000,6 @@ export class GameSimulation {
             pr.vx += (dx / dist) * 1100 * dt;
             pr.vy += (dy / dist) * 1100 * dt;
             if (!p.magnetTarget) p.magnetTarget = { x: pr.x, y: pr.y };
-          }
-        }
-      }
-      // Magnet Combat Synergy: Catapult R-29 Cyan/Frozen Boomerangs, Slam Frozen D-30 Dredge, & Launch Frozen Depth Mines!
-      for (const e of this.enemies) {
-        if (!e.alive) continue;
-        if (e.kind === 'glaive') {
-          for (const bm of e.glaiveBoomerangs) {
-            if (
-              (bm.state === 'FROZEN' || bm.state === 'APEX' || (bm.state === 'RETURN' && bm.isCyan)) &&
-              Math.hypot(bm.x - p.x, bm.y - p.y) <= 340
-            ) {
-              const bdx = e.x - bm.x;
-              const bdy = e.y - bm.y;
-              const blen = Math.hypot(bdx, bdy) || 1;
-              bm.state = 'DEFLECTED';
-              bm.isCyan = true;
-              bm.vx = (bdx / blen) * 1240;
-              bm.vy = (bdy / blen) * 1240;
-              bm.life = 1.05;
-              bm.trail = [{ x: bm.x, y: bm.y }];
-              p.magnetTarget = { x: bm.x, y: bm.y };
-              this.trauma = Math.min(1, this.trauma + 0.32);
-              this.audio?.glaiveDeflect();
-              this.addShockwave(bm.x, bm.y, 68, '#38f9d7', 420);
-              this.spawnParticles(bm.x, bm.y, 18, '#38f9d7', 230, 0.36, 3.4, 0);
-              this.showToast('MAGNO-RETOUR ! Boomerang renvoyé sur R-29 GLAIVE !');
-            }
-          }
-        } else if (e.kind === 'dredge') {
-          if (e.state === 'frozen_air' && Math.hypot(e.x - p.x, e.y - p.y) <= 380) {
-            e.state = 'magnet_slam';
-            const slamDown = e.dredgeOppSurfaceY === null || Math.abs(e.y - e.dredgeSurfaceY) <= Math.abs(e.y - e.dredgeOppSurfaceY);
-            e.dredgeSlamDirY = slamDown ? (e.dredgeSurfaceY >= e.y ? 1 : -1) : (e.dredgeOppSurfaceY! >= e.y ? 1 : -1);
-            e.vx = 0;
-            e.vy = e.dredgeSlamDirY * 1280;
-            e.dredgeAngle = e.dredgeSlamDirY > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
-            e.dredgeTrail = [{ x: e.x, y: e.y }];
-            p.magnetTarget = { x: e.x, y: e.y };
-            this.trauma = Math.min(1, this.trauma + 0.36);
-            this.audio?.magnetPulse(false);
-            this.addShockwave(e.x, e.y, 82, '#38f9d7', 440);
-            this.showToast('ÉCRASEMENT MAGNÉTIQUE sur D-30 DREDGE !');
-          } else {
-            for (const m of e.dredgeMines) {
-              if (m.state === 'FROZEN' && Math.hypot(m.x - p.x, m.y - p.y) <= 360) {
-                const mdx = e.x - m.x;
-                const mdy = e.y - m.y;
-                const mlen = Math.hypot(mdx, mdy) || 1;
-                m.state = 'MAGNETIZED';
-                m.vx = (mdx / mlen) * 1140;
-                m.vy = (mdy / mlen) * 1140;
-                m.life = 1.0;
-                m.trail = [{ x: m.x, y: m.y }];
-                p.magnetTarget = { x: m.x, y: m.y };
-                this.trauma = Math.min(1, this.trauma + 0.28);
-                this.audio?.magnetPulse(false);
-                this.addShockwave(m.x, m.y, 64, '#38f9d7', 400);
-                this.showToast('TORPILLE CYAN lancée sur D-30 DREDGE !');
-              }
-            }
           }
         }
       }

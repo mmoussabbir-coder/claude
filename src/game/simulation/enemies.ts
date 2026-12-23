@@ -3,12 +3,22 @@
 
 import { TILE_SIZE, TileType, WireType, ZONES } from '../types';
 import { CONVEYOR_BASE_SPEED } from '../conveyors';
-import type { GameSimulation, Shockwave, EnemyEntity } from '../simulation';
+import type { GameSimulation, PlayerState, EnemyEntity } from '../simulation';
 import { updateEnemyBehavior } from './enemyAI';
+import { destroyEnemy, parryDash, restState } from './enemyAI/common';
+import { zonesOf } from './enemyAI/zones';
 import { clamp } from './helpers';
 
+/** Hurt by something else than a dash: a landing, a bounce, an enemy she drives. */
 export function damageHostileEnemy(this: GameSimulation, target: EnemyEntity, dmg: number, dirX: number, label: string): void {
   if (!target.alive || target.invulnTimer > 0) return;
+  // From above, armour holds: she only bounces on it.
+  if ((label === 'POGO' || label === 'SLAM') && target.frozenLeft <= 0 && zonesOf(target, this.player).every((z) => z.dash !== 'kill')) {
+    target.blockFlash = 0.34;
+    target.blockRipple = 1;
+    this.audio?.armoredParry();
+    return;
+  }
   target.hp -= dmg;
   target.hitFlash = 0.22;
   target.invulnTimer = 0.28;
@@ -18,21 +28,35 @@ export function damageHostileEnemy(this: GameSimulation, target: EnemyEntity, dm
     this.audio?.hurt();
     this.addShockwave(target.x, target.y, 76, '#38f9d7', 380);
     this.spawnParticles(target.x, target.y, 14, '#38f9d7', 210, 0.36, 3.4, 80, 'shard');
-    this.addFloatingText(target.x, target.y - 24, `-${dmg}`, '#38f9d7', 1.0);
     return;
   }
   target.alive = false;
   target.koTimer = target.kind === 'boss' ? 0.85 : 0.36;
   target.vx = dirX * 260;
   target.vy = -180;
-  const pts = target.kind === 'boss' ? 1200 : 250;
-  this.score += pts;
+  this.score += target.kind === 'boss' ? 2000 : 300;
   this.audio?.destroy();
   this.addShockwave(target.x, target.y, 108, '#38f9d7', 440);
   this.spawnEnemyExplosion(target.x, target.y, '#38f9d7', '#e879f9', target.kind === 'boss');
-  this.addFloatingText(target.x, target.y - 28, `+${pts}`, '#38f9d7', 1.15);
   this.trauma = Math.min(1, this.trauma + 0.35);
-  this.showToast(`${label} — Hostile unit neutralized! (+250)`);
+  if (target.kind === 'boss') openTheWay(this);
+}
+
+/** The guardian is down: every switch of the room turns on. */
+function openTheWay(sim: GameSimulation): void {
+  for (let r = 0; r < sim.level.rows; r++) for (let c = 0; c < sim.level.cols; c++) if (sim.wires[r][c] === WireType.SWITCH) sim.activeSwitches.add(r * sim.level.cols + c);
+  sim.recomputeWiring();
+  sim.showToast('Le gardien est vaincu : la sortie est ouverte.');
+}
+
+/** A new try in a room of precision: they are back where they were. A beaten guardian and a cleaned cable stay so. */
+export function resetEnemies(this: GameSimulation): void {
+  for (const start of this.enemyStarts) {
+    const e = this.enemies.find((x) => x.id === start.id);
+    if (!e || this.players.some((pl) => pl.hackedEnemyId === e.id)) continue;
+    if (!e.alive && (e.kind === 'boss' || e.kind === 'parasite')) continue;
+    Object.assign(e, structuredClone(start));
+  }
 }
 
 export function makeEnemy(this: GameSimulation, 
@@ -247,6 +271,7 @@ export function makeEnemy(this: GameSimulation,
     shooterBolts: [],
     shooterRings: [],
     shooterMist: [],
+    frozenLeft: 0,
     hackStunTimer: 0,
     hackCyanWindowTimer: 0,
     hackScanCooldown: 1.4 + Math.random() * 1.1,
@@ -335,8 +360,6 @@ export function applyConveyorToEnemy(this: GameSimulation, e: EnemyEntity, dt: n
 }
 
 export function updateEnemies(this: GameSimulation, dt: number): void {
-  const p = this.player;
-  const edt = dt;
   const camCenterX = this.camera.x + this.camera.w * 0.5;
   const camCenterY = this.camera.y + this.camera.h * 0.5;
   const activeHalfW = this.camera.w * 0.5 + 880;
@@ -386,8 +409,19 @@ export function updateEnemies(this: GameSimulation, dt: number): void {
     }
 
     // Skip hostile AI & contact damage for the actively hacked unit
+    e.frozenLeft = 0;
     if (isHackedByAny) {
       continue;
+    }
+
+    // The cold holds it: it does nothing, hurts nobody, and a dash breaks it. The guardian does not feel it.
+    if (e.kind !== 'boss' && e.shieldBulwarkTimer <= 0) {
+      e.frozenLeft = this.freezeLeftAt(e.x, e.y);
+      for (const z of zonesOf(e, e)) e.frozenLeft = Math.max(e.frozenLeft, this.freezeLeftAt(z.x2 === undefined ? z.x : (z.x + z.x2) / 2, z.y2 === undefined ? z.y : (z.y + z.y2) / 2));
+      if (e.frozenLeft > 0) {
+        touchEnemy(this, e);
+        continue;
+      }
     }
 
     // Deployed Friendly Shield SH-05 Aegis Bulwark (14s persistent cover + mirror barrier + anti-spike platform!)
@@ -416,6 +450,7 @@ export function updateEnemies(this: GameSimulation, dt: number): void {
     // Metroidvania-friendly 2.5s overload stun after Neural Hack eject
     if (e.hackStunTimer > 0) {
       e.hackStunTimer = Math.max(0, e.hackStunTimer - dt);
+      if (e.hackStunTimer === 0) e.state = restState(e.kind);
       e.vx *= Math.exp(-dt * 8);
       if (
         e.kind !== 'drone' &&
@@ -476,316 +511,76 @@ export function updateEnemies(this: GameSimulation, dt: number): void {
       }
     }
 
-    if (updateEnemyBehavior.call(this, e, dt, isAlerted)) continue;
-
+    updateEnemyBehavior.call(this, e, dt, isAlerted);
+    if (!e.alive) continue;
     // Apply belt carry to any grounded hostile enemy standing on a Conveyor
-    this.applyConveyorToEnemy(e, edt);
+    this.applyConveyorToEnemy(e, dt);
+    touchEnemy(this, e);
+  }
+}
 
-    // Player collision with enemy across all living players (including multi-segment hit check for W-15 Coil)
-    for (const p of this.livingPlayers()) {
-      if (!e.alive) break;
-      let hitEnemy = Math.hypot(p.x - e.x, p.y - e.y) < e.radius + 17;
-      let coilHitSegIdx = 0;
-      if (e.kind === 'coil' && e.coilSegs.length === 5) {
-        hitEnemy = false;
-        let bestDist = Infinity;
-        for (let i = 0; i < e.coilSegs.length; i++) {
-          const segR = i === 0 ? 18 : i === 4 ? 14 : 15;
-          const d = Math.hypot(p.x - e.coilSegs[i].x, p.y - e.coilSegs[i].y);
-          if (d < segR + 16 && d < bestDist) {
-            bestDist = d;
-            hitEnemy = true;
-            coilHitSegIdx = i;
-          }
-        }
-      }
-      if (!hitEnemy) continue;
-
-      if (p.dashTimer > 0) {
-        // 1. Armored Deflection Checks
-        const deflectDash = (fxX: number, fxColor: string, toastMsg: string) => {
-          const away = p.x >= e.x ? 1 : -1;
-          p.dashTimer = 0;
-          p.vx = away * 320;
-          p.vy = -210;
-          p.invuln = Math.max(p.invuln, 0.42);
-          e.blockFlash = 0.34;
-          e.blockRipple = 1.0;
-          this.hitstop = 0.045;
-          this.trauma = Math.min(1, this.trauma + 0.35);
-          this.audio?.armoredParry();
-          this.addShockwave(fxX, e.y, 82, fxColor, 380);
-          this.spawnParticles(fxX, e.y, 16, fxColor, 220, 0.35, 3.4, 40);
-          this.showToast(toastMsg);
-        };
-
-        if (e.kind === 'shield') {
-          const frontHit = (p.x - e.x) * e.facing > -6 && e.aegisPower > 0.35;
-          if (frontHit) {
-            deflectDash(e.x + e.facing * 20, '#e879f9', 'Blocked by SH-05 Aegis! Flank from behind to shatter');
-            break;
-          }
-        } else if (e.kind === 'magnet' && e.state !== 'repulse') {
-          deflectDash(e.x, '#f472b6', 'BLINDÉ — Dash M-11 Magnet when its cyan dipole opens!');
-          break;
-        } else if (e.kind === 'manta' && e.state !== 'breach' && e.state !== 'cooling') {
-          deflectDash(e.x, '#e879f9', 'BLINDÉ — Strike H-12 Manta mid-breach or during cyan cooling!');
-          break;
-        } else if (e.kind === 'cutter' && e.state !== 'overheat') {
-          deflectDash(e.x, '#ff2e97', 'BLINDÉ — Dash C-13 Cutter when its blades splay open (cyan overheat)!');
-          break;
-        } else if (e.kind === 'lens' && e.state !== 'overheat') {
-          deflectDash(e.x, '#67f2e8', 'BLINDÉ — Strike L-14 Lens when its cyan prism core opens!');
-          break;
-        } else if (e.kind === 'coil' && e.state !== 'anchored' && coilHitSegIdx < 3) {
-          deflectDash(e.x, '#c06cff', 'BLINDÉ — Hit W-15 Coil cyan tail or strike while anchored!');
-          break;
-        } else if (e.kind === 'boss' && e.state !== 'overheat') {
-          deflectDash(e.x, '#ff2a78', 'BLINDÉ — Strike Sentinel Prime Ω-01 when its cyan Core opens!');
-          break;
-        }
-
-        // 2. Multi-HP Damage Handling (Turret T-03 2-HP, Shooter R-08 2-HP w/ Cooling CRIT, & Boss Ω-01 6-HP)
-        if (e.invulnTimer > 0) continue;
-        const isShooterCoolCrit = e.kind === 'shooter' && e.shooterCoolingTimer > 0.05;
-        e.hp -= isShooterCoolCrit ? 2 : 1;
-        if (e.hp > 0) {
-          e.hitFlash = e.kind === 'shooter' ? 1.0 : 0.18;
-          e.invulnTimer = e.kind === 'boss' ? 0.55 : 0.32;
-          e.recoil = 1;
-          p.dashTimer = 0;
-          const away = p.x >= e.x ? 1 : -1;
-          p.vx = e.kind === 'boss' ? away * 290 : -(p.dashDirX || p.facing) * 190;
-          p.vy = -200;
-          p.invuln = Math.max(p.invuln, e.kind === 'boss' ? 0.65 : 0.45);
-          this.hitstop = e.kind === 'boss' ? 0.09 : e.kind === 'shooter' ? 0.045 : 0.06;
-          this.trauma = Math.min(1, this.trauma + (e.kind === 'boss' ? 0.68 : 0.45));
-          if (e.kind === 'boss') {
-            const enteringOverdrive = !e.overdrive && e.hp <= 3;
-            e.overdrive = e.hp <= 3;
-            e.timer = Math.min(e.timer, 0.22);
-            e.bossComboLeft = e.overdrive ? 3 : 2;
-            const shiftSide = p.x >= e.baseX ? -1 : 1;
-            e.bossAnchorX = clamp(
-              e.baseX + shiftSide * 145,
-              TILE_SIZE * 2.5,
-              this.level.cols * TILE_SIZE - TILE_SIZE * 2.5
-            );
-            this.enemyWaves.push({
-              x: e.x,
-              y: e.y,
-              r: 28,
-              maxR: 220,
-              color: enteringOverdrive ? '#ff2a78' : '#38f9d7',
-              speed: 440,
-              alpha: 0.9,
-              pushForce: 340,
-              lethal: false,
-            });
-            this.audio?.bossHit();
-            this.addShockwave(e.x, e.y, 170, enteringOverdrive ? '#ff2a78' : '#38f9d7', 480);
-            this.spawnParticles(e.x, e.y, 28, '#38f9d7', 260, 0.5, 4.2, 60);
-            this.spawnParticles(e.x, e.y, 16, '#ff2a78', 220, 0.45, 3.6, 80);
-            this.showToast(
-              enteringOverdrive
-                ? 'SENTINEL PRIME Ω-01 — PHASE 2 OVERDRIVE ENGAGED! (3/6 HP)'
-                : `SENTINEL PRIME Core Strike! (${e.hp}/${e.maxHp} HP)`
-            );
-          } else if (e.kind === 'shooter') {
-            const pushDir = p.dashDirX !== 0 ? Math.sign(p.dashDirX) : -e.facing;
-            e.state = 'hit';
-            e.timer = 0.52;
-            e.shooterCoolingTimer = 0;
-            e.shooterChromaticTimer = 0.16;
-            e.shooterKnockVx = pushDir * 155;
-            e.shooterBodyPitchVel -= 4.8 * e.facing * pushDir;
-            e.shooterHoverVel -= 34;
-            e.shooterShellSplitVel += 88;
-            e.shooterRailSpreadVel += 26;
-            for (let ri = 0; ri < 3; ri++) {
-              e.shooterRailRecoilVel[ri] += 75 + ri * 16;
-            }
-            this.audio?.shooterHit(false);
-            this.addShockwave(e.x, e.y, 92, '#e879f9', 380);
-            this.spawnParticles(e.x, e.y, 12, '#38f6d2', 180, 0.36, 3.0, 180);
-            this.spawnParticles(e.x, e.y, 12, '#f054ff', 195, 0.38, 3.2, 180);
-            this.showToast('R-08 Shooter damaged (1/2 HP) — Dash during cyan cool for CRIT!');
-          } else {
-            this.audio?.hurt();
-            this.addShockwave(e.x, e.y, 88, '#ff2266', 380);
-            this.spawnParticles(e.x, e.y, 18, '#ff2266', 230, 0.42, 3.6, 120);
-            this.showToast('T-03 Turret damaged (1 HP left) — Dash again to destroy!');
-          }
-          break;
-        }
-
-        // 3. Enemy / Boss Neutralized!
-        e.alive = false;
-        e.koTimer = e.kind === 'boss' ? 0.85 : 0.36;
-        e.hitFlash = 0.16;
-        if (e.kind === 'shooter') {
-          e.shooterChromaticTimer = 0.16;
-          e.shooterShellSplitVel += 95;
-          e.shooterRailSpreadVel += 28;
-          e.shooterLaserStart = null;
-          e.shooterLaserEnd = null;
-          if (isShooterCoolCrit) {
-            p.dashCd = 0;
-          }
-        }
-        e.vx = p.dashDirX * (e.kind === 'boss' ? 120 : 280);
-        e.vy = e.kind === 'boss' ? -90 : -190;
-        const isGuardBreak = e.kind === 'shield';
-        const isBlinkerCrit = e.kind === 'blinker' && e.vulnTimer > 0;
-        const isAlarmCrit = e.kind === 'alarm' && e.state === 'alarm';
-        const isCoilTailCrit = e.kind === 'coil' && e.state !== 'anchored' && coilHitSegIdx >= 3;
-        const isBossKO = e.kind === 'boss';
-        this.hitstop = isBossKO
-          ? 0.14
-          : e.kind === 'parasite' || isGuardBreak || isCoilTailCrit || isShooterCoolCrit
-          ? 0.085
-          : 0.055;
-        this.trauma = Math.min(1, this.trauma + (isBossKO ? 1.0 : isGuardBreak || isShooterCoolCrit ? 0.78 : 0.62));
-        const pts = isBossKO
-          ? 2000
-          : e.kind === 'parasite' || isAlarmCrit || isCoilTailCrit
-          ? 500
-          : isBlinkerCrit ||
-            isShooterCoolCrit ||
-            e.kind === 'magnet' ||
-            e.kind === 'manta' ||
-            e.kind === 'cutter' ||
-            e.kind === 'lens' ||
-            e.kind === 'coil'
-          ? 450
-          : isGuardBreak
-          ? 400
-          : e.kind === 'turret' || e.kind === 'alarm' || e.kind === 'shooter'
-          ? 350
-          : e.kind === 'blinker'
-          ? 300
-          : e.kind === 'jumper' || e.kind === 'drone'
-          ? 250
-          : 200;
-        this.score += pts;
-        if (e.kind === 'shooter') {
-          this.audio?.shooterHit(isShooterCoolCrit);
-        }
-        this.audio?.destroy();
-        if (e.kind === 'parasite' || isBossKO) this.audio?.powerUp();
-
-        if (isBossKO) {
-          for (let r = 0; r < this.level.rows; r++) {
-            for (let c = 0; c < this.level.cols; c++) {
-              if (this.wires[r][c] === WireType.SWITCH) {
-                this.activeSwitches.add(r * this.level.cols + c);
-              }
-            }
-          }
-          this.recomputeWiring();
-          this.enemyWaves = [];
-          this.projectiles = [];
-          this.chromaticFlash = 0.9;
-          this.addShockwave(e.x, e.y, 340, '#38f9d7', 620);
-          this.addShockwave(e.x, e.y, 260, '#ff2a78', 480);
-          this.spawnEnemyExplosion(e.x, e.y, '#38f9d7', '#ff2a78', true);
-          this.addFloatingText(e.x, e.y - 44, '+2000!', '#38f9d7', 1.45);
-          this.showToast('SENTINEL PRIME Ω-01 DEFEATED! Exit Gate Energized! (+2000)');
-        } else {
-          this.chromaticFlash = Math.max(this.chromaticFlash, 0.25);
-          this.addShockwave(
-            e.x,
-            e.y,
-            e.kind === 'parasite' ? 240 : isGuardBreak || isShooterCoolCrit ? 165 : 120,
-            isGuardBreak ||
-              isBlinkerCrit ||
-              isShooterCoolCrit ||
-              isAlarmCrit ||
-              e.kind === 'magnet' ||
-              e.kind === 'manta' ||
-              e.kind === 'cutter' ||
-              e.kind === 'lens' ||
-              e.kind === 'coil'
-              ? '#4ef2d2'
-              : '#e879f9',
-            480
-          );
-          this.spawnEnemyExplosion(e.x, e.y, '#e879f9', '#4ef2d2', false);
-          this.addFloatingText(e.x, e.y - 26, `+${pts}`, '#4ef2d2', 1.15);
-          this.showToast(
-            e.kind === 'parasite'
-              ? 'P-06 Wire Parasite cleared — BFS power restored! (+500)'
-              : isGuardBreak
-              ? 'SH-05 Aegis shattered — Rear Core KO! (+400)'
-              : isBlinkerCrit
-              ? 'B-07 Phase Window Critical KO! (+450)'
-              : isShooterCoolCrit
-              ? 'R-08 Cooling Window CRIT KO! Dash Reset (+450)'
-              : e.kind === 'shooter'
-              ? 'R-08 Tri-Rail Shooter Neutralized! (+350)'
-              : isAlarmCrit
-              ? 'A-10 Acoustic Core Silenced! Critical KO (+500)'
-              : isCoilTailCrit
-              ? 'W-15 Coil Tail Critical KO! (+500)'
-              : e.kind === 'cutter'
-              ? 'C-13 Cutter Core Shattered! (+450)'
-              : e.kind === 'lens'
-              ? 'L-14 Lens Prism Shattered! (+450)'
-              : e.kind === 'coil'
-              ? 'W-15 Coil Harpoon Neutralized! (+450)'
-              : e.kind === 'magnet'
-              ? 'M-11 Dipole Shattered! (+450)'
-              : e.kind === 'manta'
-              ? 'H-12 Manta Neutralized! (+450)'
-              : `${e.kind.toUpperCase()} neutralized! (+${pts})`
-          );
-        }
-        break;
-      } else {
-        if ((e.kind === 'coil' && e.state === 'coil') || e.returnGraceTimer > 0) {
-          continue;
-        }
-        const hitSrcX = e.kind === 'coil' && e.coilSegs.length === 5 ? e.coilSegs[coilHitSegIdx].x : e.x;
-        const hitSrcY = e.kind === 'coil' && e.coilSegs.length === 5 ? e.coilSegs[coilHitSegIdx].y : e.y;
-        if (!this.hasLineOfSight(hitSrcX, hitSrcY, p.x, p.y)) {
-          continue;
-        }
-        const hpBefore = p.hp;
-        this.damagePlayer(false, p);
-        if (e.kind === 'shield' && !this.celesteRespawn && !p.bubbleRespawn && this.outcome === 'none') {
-          const pushDir = Math.abs(p.x - e.x) > 4 ? (p.x >= e.x ? 1 : -1) : e.facing;
-          p.vx = pushDir * 440;
-          p.vy = -245 * p.gravDir;
-          p.grounded = false;
-          p.bounceLockTimer = Math.max(p.bounceLockTimer, 0.22);
-          if (p.hp < hpBefore || e.recoil <= 0) {
-            e.recoil = 0.65;
-            e.blockFlash = 0.26;
-            e.blockRipple = 1.0;
-            this.audio?.armoredParry();
-            this.addShockwave(e.x + e.facing * 18, e.y, 76, '#e879f9', 360);
-            this.spawnParticles(e.x + e.facing * 18, e.y, 12, '#e879f9', 190, 0.34, 3.2, 40);
-          }
-        } else if (e.kind === 'magnet' && e.state === 'attract') {
-          const away = p.x >= e.x ? 1 : -1;
-          p.vx = away * 360;
-          p.vy = -220 * p.gravDir;
-          p.grounded = false;
-          e.state = 'active';
-          e.timer = 1.45;
-          this.addShockwave(e.x, e.y, 88, '#ff2a85', 380);
-        } else if (e.kind === 'coil' && e.state === 'strike') {
-          e.state = 'active';
-          e.timer = 1.05;
-          e.returnGraceTimer = 0.65;
-          e.vx = 0;
-          e.vy = 0;
-          e.strikeTarget = null;
-          e.anchorPoint = null;
-        }
+/** Someone touches it: a dash destroys it or meets armour, anything else hurts her. */
+function touchEnemy(sim: GameSimulation, e: EnemyEntity): void {
+  const frozen = e.frozenLeft > 0;
+  for (const p of sim.livingPlayers()) {
+    const dashing = p.dashTimer > 0 || p.slamming;
+    // A dash catches from a little further than a touch hurts: near misses are in her favour.
+    const reach = dashing ? 18 : 13;
+    let best: 'kill' | 'armour' | 'hurt' | null = null;
+    let at = { x: e.x, y: e.y };
+    for (const z of zonesOf(e, p)) {
+      const d = z.x2 === undefined || z.y2 === undefined ? Math.hypot(p.x - z.x, p.y - z.y) : sim.distPointToSegment(p.x, p.y, z.x, z.y, z.x2, z.y2);
+      if (d > z.r + reach) continue;
+      const what = dashing ? (frozen && z.dash !== 'pass' ? 'kill' : z.dash) : z.hurts && !frozen ? 'hurt' : 'pass';
+      if (what === 'pass' || best === 'kill') continue;
+      if (what === 'kill' || best === null) {
+        best = what;
+        at = { x: z.x, y: z.y };
       }
     }
+    if (best === null || e.invulnTimer > 0) continue;
+    if (best === 'hurt') {
+      if (e.returnGraceTimer <= 0 && sim.hasLineOfSight(at.x, at.y, p.x, p.y)) sim.damagePlayer(false, p);
+      continue;
+    }
+    const slam = p.slamming;
+    p.slamming = false;
+    if (best === 'armour') parryDash(sim, e, p, at.x, at.y);
+    else if (e.kind === 'boss' && e.hp > 1) wearDownBoss(sim, e, p);
+    else {
+      destroyEnemy(sim, e, p);
+      if (e.kind === 'boss') openTheWay(sim);
+      if (slam) p.vy = -420 * p.gravDir;
+      return;
+    }
+    return;
   }
+}
+
+/** The guardian takes a blow: one life less, both are thrown apart. Down to half, it gets angry. */
+function wearDownBoss(sim: GameSimulation, e: EnemyEntity, p: PlayerState): void {
+  e.hp -= 1;
+  e.hitFlash = 0.18;
+  e.invulnTimer = 0.55;
+  e.recoil = 1;
+  p.dashTimer = 0;
+  p.vx = (p.x >= e.x ? 1 : -1) * 290;
+  p.vy = -200 * p.gravDir;
+  p.invuln = Math.max(p.invuln, 0.65);
+  sim.refillDash(true, p);
+  p.dashCd = 0;
+  sim.hitstop = 0.09;
+  sim.trauma = Math.min(1, sim.trauma + 0.68);
+  const angry = !e.overdrive && e.hp <= 3;
+  e.overdrive = e.hp <= 3;
+  e.timer = Math.min(e.timer, 0.22);
+  e.bossComboLeft = e.overdrive ? 3 : 2;
+  e.bossAnchorX = clamp(e.baseX + (p.x >= e.baseX ? -145 : 145), TILE_SIZE * 2.5, (sim.level.cols - 2.5) * TILE_SIZE);
+  sim.enemyWaves.push({ x: e.x, y: e.y, r: 28, maxR: 220, color: angry ? '#ff2a78' : '#38f9d7', speed: 440, alpha: 0.9, pushForce: 340, lethal: false });
+  sim.audio?.bossHit();
+  sim.addShockwave(e.x, e.y, 170, angry ? '#ff2a78' : '#38f9d7', 480);
+  sim.spawnParticles(e.x, e.y, 28, '#38f9d7', 260, 0.5, 4.2, 60);
+  if (angry) sim.showToast('Le gardien se met en colère.');
 }
 
 export function updateProjectiles(this: GameSimulation, dt: number): void {

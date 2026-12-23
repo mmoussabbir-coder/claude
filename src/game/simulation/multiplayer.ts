@@ -470,6 +470,7 @@ export function runStepMulti(
         if (this.level.precision) {
           this.setSwitchStateQuiet(this.anchorSwitchOn);
           this.restoreGlass();
+          this.resetEnemies();
           this.switchContact = true;
           for (const dc of this.dashCrystals) {
             dc.active = true;

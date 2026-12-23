@@ -1,13 +1,14 @@
-// AI and behaviour of the "magnet" enemy.
-// Returns true when the shared steps (conveyor push, contact damage) must be skipped.
+// How the "magnet" enemy moves and attacks. What touches it, and what a dash does to it, is in zones.ts.
 
 import { TILE_SIZE } from '../../types';
 import type { GameSimulation, EnemyEntity } from '../../simulation';
 import { clamp } from '../helpers';
 
-export function updateMagnet(this: GameSimulation, e: EnemyEntity, dt: number, isAlerted: boolean): boolean {
+const PULL = 1.75;
+
+export function updateMagnet(this: GameSimulation, e: EnemyEntity, dt: number, isAlerted: boolean): void {
   const p = this.nearestLivingPlayer(e.x, e.y);
-  // Unit M-11: Dipole Magnet — Balanced 440px Pull -> Repulse Blast -> Generous 1.25s Cyan Counter Window
+  // Draws her in (and the crates), then blows everything away. It is the pull that kills: it brings her onto the spikes, or onto itself.
   e.rotorAngle += dt * (e.state === 'attract' ? 8.0 : e.state === 'repulse' ? 1.5 : 2.6);
   e.ringAngle2 -= dt * (e.state === 'attract' ? 6.4 : 2.0);
   const dx = p.x - e.x;
@@ -43,18 +44,17 @@ export function updateMagnet(this: GameSimulation, e: EnemyEntity, dt: number, i
     e.timer -= dt;
     if (e.timer <= 0 && dist < detectRange && (isAlerted || this.hasLineOfSight(e.x, e.y, p.x, p.y))) {
       e.state = 'attract';
-      e.timer = 1.75;
+      e.timer = PULL;
       if (dist < 680) this.audio?.magnetPull();
     }
   } else if (e.state === 'attract') {
     e.shellOpen += (-5 - e.shellOpen) * Math.min(1, dt * 10);
     e.timer -= dt;
-    // Emit inward magnetic spark stream toward dipole core (only with LOS!)
+    e.chargeAmt = Math.min(1, 1 - e.timer / PULL);
     const hasLosMag = this.hasLineOfSight(e.x, e.y, p.x, p.y);
     if (dist < 440 && hasLosMag && Math.random() < 0.55) {
       this.spawnParticles(p.x, p.y, 1, '#ff2a85', 145, 0.25, 3.0, 0);
     }
-    // Pull nearby undocked crates smoothly toward M-11
     for (const cr of this.crates) {
       if (cr.dockedPlateId) continue;
       const cdx = cr.x - e.x;
@@ -67,10 +67,10 @@ export function updateMagnet(this: GameSimulation, e: EnemyEntity, dt: number, i
       }
     }
     if (e.timer <= 0) {
+      e.chargeAmt = 0;
       if (dist < 480 && (isAlerted || hasLosMag)) {
         e.state = 'repulse';
-        e.timer = 1.25; // Fair cyan counter-Dash window!
-        // Moderate radial magnetic repulse blast pushes player back without excessive knockback
+        e.timer = 1.25;
         if (dist < 290 && hasLosMag && p.dashTimer <= 0 && p.slingshotTimer <= 0) {
           const dSafe = Math.max(1, dist);
           const blast = clamp(1.12 - dist / 340, 0.48, 1.0);
@@ -102,13 +102,11 @@ export function updateMagnet(this: GameSimulation, e: EnemyEntity, dt: number, i
         this.spawnParticles(e.x, e.y, 20, '#38f9d7', 230, 0.42, 3.4, 0);
         if (dist < 680) this.audio?.magnetRepulse();
       } else {
-        // Player stayed outside engagement range -> reset armored cleanly
         e.state = 'active';
         e.timer = 1.55;
       }
     }
   } else if (e.state === 'repulse') {
-    // Depolarized open cyan dipole core! Counter-Dash punish window!
     e.shellOpen += (12 - e.shellOpen) * Math.min(1, dt * 13);
     e.timer -= dt;
     if (e.timer <= 0) {
@@ -116,5 +114,4 @@ export function updateMagnet(this: GameSimulation, e: EnemyEntity, dt: number, i
       e.timer = 1.75;
     }
   }
-  return false;
 }

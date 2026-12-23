@@ -1,12 +1,14 @@
-// AI and behaviour of the "coil" enemy.
-// Returns true when the shared steps (conveyor push, contact damage) must be skipped.
+// How the "coil" enemy moves and attacks. What touches it, and what a dash does to it, is in zones.ts.
 
 import { TILE_SIZE } from '../../types';
 import type { GameSimulation, EnemyEntity } from '../../simulation';
 
-export function updateCoil(this: GameSimulation, e: EnemyEntity, dt: number, isAlerted: boolean): boolean {
+/** The aim follows her, then no longer moves for the last part. */
+const WARNING = 0.85;
+
+export function updateCoil(this: GameSimulation, e: EnemyEntity, dt: number, isAlerted: boolean): void {
   const p = this.nearestLivingPlayer(e.x, e.y);
-  // Unit W-15: Serpentine Harpoon — 2x Detection (700px) · 0.40s Track + 0.36s HARD LOCK · 1160px/s Wall-Only Strike!
+  // Swims in the air, aims, then throws itself in a straight line to the first wall and stays stuck in it.
   const dx = p.x - e.x;
   const dy = p.y - e.y;
   const dist = Math.hypot(dx, dy);
@@ -47,13 +49,17 @@ export function updateCoil(this: GameSimulation, e: EnemyEntity, dt: number, isA
     e.aimLocked = false;
     if (e.ribbon.length > 0) e.ribbon.pop();
     const tMove = this.worldTime * 2.5 + e.baseX * 0.01;
-    const targetX = isAlerted ? e.alertTargetX : e.baseX + Math.sin(tMove) * 140;
-    const targetY = isAlerted ? e.alertTargetY : e.baseY + Math.sin(tMove * 2.1) * 40;
-    const returnCap = e.returnGraceTimer > 0 ? 170 : isAlerted ? 220 : 185;
+    // After a strike it goes back along its own line, then on with its round: any other way could be blocked.
+    const back = e.breachTarget;
+    if (back && Math.hypot(back.startX - e.x, back.startY - e.y) < 12) e.breachTarget = null;
+    const targetX = back ? back.startX : isAlerted ? e.alertTargetX : e.baseX + Math.sin(tMove) * 140;
+    const targetY = back ? back.startY : isAlerted ? e.alertTargetY : e.baseY + Math.sin(tMove * 2.1) * 40;
+    const returnCap = back ? 260 : isAlerted ? 220 : 185;
     const [nextX, nextY] = this.moveTowards2D(e.x, e.y, targetX, targetY, 3.8, returnCap, dt);
     const prevX = e.x;
     const prevY = e.y;
-    if (this.movePosSlide(e, nextX, nextY, 14)) {
+    if (back) Object.assign(e, { x: nextX, y: nextY });
+    if (back || this.movePosSlide(e, nextX, nextY, 14)) {
       if (Math.hypot(e.x - prevX, e.y - prevY) > 0.1) {
         e.coilSegs[0].ang = Math.atan2(e.y - prevY, e.x - prevX);
       }
@@ -61,9 +67,9 @@ export function updateCoil(this: GameSimulation, e: EnemyEntity, dt: number, isA
     solveChain(21, 0.32);
 
     e.timer -= dt;
-    if (e.timer <= 0 && e.returnGraceTimer <= 0 && dist < (isAlerted ? 860 : 700) && (isAlerted || this.hasLineOfSight(e.x, e.y, p.x, p.y))) {
+    if (e.timer <= 0 && !back && dist < (isAlerted ? 700 : 480) && (isAlerted || this.hasLineOfSight(e.x, e.y, p.x, p.y))) {
       e.state = 'coil';
-      e.timer = 0.76; // 0.40s aim tracking -> 0.36s HARD LOCK before 1160px/s harpoon launch!
+      e.timer = WARNING;
       e.aimLocked = false;
       e.strikeAngle = Math.atan2(dy, dx);
       const ray = this.raycastSolid(e.x, e.y, e.strikeAngle, 1400);
@@ -72,7 +78,6 @@ export function updateCoil(this: GameSimulation, e: EnemyEntity, dt: number, isA
       if (dist < 820) this.audio?.coilTension();
     }
   } else if (e.state === 'coil') {
-    // Track player only while timer > 0.36; freeze strikeAngle & strikeTarget for final 0.36s!
     if (e.timer > 0.36) {
       e.strikeAngle = Math.atan2(dy, dx);
       const ray = this.raycastSolid(e.x, e.y, e.strikeAngle, 1400);
@@ -82,7 +87,7 @@ export function updateCoil(this: GameSimulation, e: EnemyEntity, dt: number, isA
       if (dist < 820) this.audio?.blinkerPing();
     }
     e.coilSegs[0].ang = e.strikeAngle;
-    // Compress body into a taut S-spring behind prow (vibrates rapidly when hard-locked!)
+    // The body folds up behind the head, and trembles once the aim is set
     const bx = -Math.cos(e.strikeAngle);
     const by = -Math.sin(e.strikeAngle);
     const px = -by;
@@ -99,10 +104,12 @@ export function updateCoil(this: GameSimulation, e: EnemyEntity, dt: number, isA
       e.coilSegs[i].ang = Math.atan2(e.coilSegs[i - 1].y - e.coilSegs[i].y, e.coilSegs[i - 1].x - e.coilSegs[i].x);
     }
     e.timer -= dt;
+    e.chargeAmt = Math.min(1, 1 - e.timer / WARNING);
     if (e.timer <= 0) {
+      e.chargeAmt = 0;
       e.state = 'strike';
+      e.breachTarget = { startX: e.x, startY: e.y, x: e.x, y: e.y };
       e.aimLocked = false;
-      e.timer = 4.0; // Safety ceiling only — strike continues until SOLID wall/floor impact!
       e.vx = Math.cos(e.strikeAngle) * 1160;
       e.vy = Math.sin(e.strikeAngle) * 1160;
       e.ribbon = [{ x: e.x, y: e.y }];
@@ -189,5 +196,4 @@ export function updateCoil(this: GameSimulation, e: EnemyEntity, dt: number, isA
       e.anchorPoint = null;
     }
   }
-  return false;
 }

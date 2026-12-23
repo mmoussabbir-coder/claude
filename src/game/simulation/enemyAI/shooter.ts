@@ -1,16 +1,19 @@
-// AI and behaviour of the "shooter" enemy.
-// Returns true when the shared steps (conveyor push, contact damage) must be skipped.
+// How the "shooter" enemy moves and attacks. What touches it, and what a dash does to it, is in zones.ts.
 
 import { TILE_SIZE } from '../../types';
 import { getShooterPivot, getShooterRailMuzzle } from '../../enemyRendererWave2';
-import type { GameSimulation, Shockwave, EnemyEntity } from '../../simulation';
+import type { GameSimulation, EnemyEntity } from '../../simulation';
 import { clamp } from '../helpers';
+import { calm } from './common';
 
-export function updateShooter(this: GameSimulation, e: EnemyEntity, dt: number, isAlerted: boolean): boolean {
+/** Aims, the aim stops moving, then three shots one after the other along the line it showed. */
+const WARNING = 0.8;
+const LOCK = 0.28;
+const REST = 1.1;
+
+export function updateShooter(this: GameSimulation, e: EnemyEntity, dt: number, isAlerted: boolean): void {
   const p = this.nearestLivingPlayer(e.x, e.y);
-  // Unit R-08 · THE SHOOTER (Artilleur Tri-Rail):
-  // Patrols floor -> Lock (0.65s dashed laser) -> 3-shot staggered Tri-Rail Burst (140ms) -> 0.85s Mint-Cyan Cooling CRIT window!
-  const edt = dt * (this.isFrozenAt(e.x, e.y) ? 0.35 : 1);
+  const edt = dt;
   const piv = getShooterPivot(e.x, e.floorY, e.shooterHoverY);
   const dxP = p.x - piv.x;
   const dyP = p.y - piv.y;
@@ -26,21 +29,7 @@ export function updateShooter(this: GameSimulation, e: EnemyEntity, dt: number, 
     e.shooterRailFlash[ri] = Math.max(0, e.shooterRailFlash[ri] - edt * 8.5);
   }
 
-  // Knockback motion decay (clamped safely against walls & ledges)
-  if (Math.abs(e.shooterKnockVx) > 2) {
-    const knX = e.x + e.shooterKnockVx * edt;
-    const knSideCol = Math.floor((knX + Math.sign(e.shooterKnockVx) * 20) / TILE_SIZE);
-    const knRow = Math.floor((e.floorY - 22) / TILE_SIZE);
-    const knFloorRow = Math.floor((e.floorY + 6) / TILE_SIZE);
-    if (!this.isTileSolid(knSideCol, knRow, false) && this.isTileSolid(knSideCol, knFloorRow, true)) {
-      e.x = knX;
-    }
-    e.shooterKnockVx *= Math.exp(-edt * 8.5);
-  } else {
-    e.shooterKnockVx = 0;
-  }
-
-  // Post-Salvo 0.85s Mint-Cyan Cooling Window + Rising Thermal Mist Wisps
+  // After the shots it rests, and smokes
   if (e.shooterCoolingTimer > 0) {
     e.shooterCoolingTimer = Math.max(0, e.shooterCoolingTimer - edt);
     e.shooterMistCd -= edt;
@@ -88,122 +77,104 @@ export function updateShooter(this: GameSimulation, e: EnemyEntity, dt: number, 
     tgtBodyPitch = 0.045;
     e.shooterIdleScanTimer -= edt;
     if (e.shooterIdleScanTimer <= 0) {
-      e.shooterIdleScanTimer = 1.9 + Math.random() * 2.2;
-      e.shooterIdleGoalY = (Math.random() - 0.5) * 0.22;
+      e.shooterIdleScanTimer = 2.4;
+      e.shooterIdleGoalY = e.shooterIdleGoalY > 0 ? -0.1 : 0.1;
     }
     // Detect player inside corridor range with clear line of sight & engage VISÉE (lock)
     if (distP < detectRange && Math.abs(dyP) < 250 && this.hasLineOfSight(piv.x, piv.y, p.x, p.y)) {
       if (Math.abs(dxP) > 10) e.facing = dxP >= 0 ? 1 : -1;
       e.state = 'lock';
-      e.timer = 0.65;
+      e.timer = WARNING;
       e.shooterCoolingTimer = 0;
       e.shooterRailSpreadVel += 12;
       if (distP < 680) this.audio?.shooterLock();
     }
   } else if (e.state === 'lock') {
-    trackPlayer = true;
-    if (Math.abs(dxP) > 16) e.facing = dxP >= 0 ? 1 : -1;
+    trackPlayer = e.timer > LOCK;
+    if (!trackPlayer && !e.aimLocked) {
+      e.aimLocked = true;
+      this.audio?.blinkerPing();
+    }
+    e.chargeAmt = clamp(1 - e.timer / WARNING, 0, 1);
+    if (trackPlayer && Math.abs(dxP) > 16) e.facing = dxP >= 0 ? 1 : -1;
     tgtSpread = 1.0;
     tgtRailEnergy = 0.82;
     tgtSlit = 0.86;
     tgtHover = 7.4 + Math.sin(this.worldTime * 5.2) * 0.7;
     e.timer -= edt;
-    if (distP > detectRange + 150 || !this.hasLineOfSight(piv.x, piv.y, p.x, p.y)) {
-      e.state = 'idle';
+    if (trackPlayer && (distP > detectRange + 150 || !this.hasLineOfSight(piv.x, piv.y, p.x, p.y))) {
+      calm(e, 'idle', 0);
     } else if (e.timer <= 0) {
       e.state = 'burst';
+      e.chargeAmt = 0;
+      e.aimLocked = false;
       e.shooterBurstStep = 0;
       e.shooterBurstTimer = 0.04;
       e.shooterRailSpreadVel += 14;
     }
   } else if (e.state === 'burst') {
-    if (e.shooterCoolingTimer > 0) {
-      // 0.85s Mint-Cyan Thermal Cooling Window (CRIT opening!)
-      tgtSpread = 0.62;
-      tgtRailEnergy = 0;
-      tgtSlit = 0.14;
-      tgtHover = 8.4 + Math.sin(this.worldTime * 3.0) * 0.9;
-      if (e.shooterCoolingTimer <= 0.01) {
-        if (distP < detectRange + 60 && Math.abs(dyP) < 270 && this.hasLineOfSight(piv.x, piv.y, p.x, p.y)) {
-          if (Math.abs(dxP) > 14) e.facing = dxP >= 0 ? 1 : -1;
-          e.state = 'lock';
-          e.timer = 0.65;
-          e.shooterRailSpreadVel += 12;
-          if (distP < 680) this.audio?.shooterLock();
-        } else {
-          e.state = 'idle';
-        }
-      }
-    } else {
-      trackPlayer = true;
-      tgtSpread = 1.0;
-      tgtRailEnergy = 1.0;
-      tgtSlit = 0.95;
-      tgtHover = 7.0;
-      e.shooterBurstTimer -= edt;
-      if (e.shooterBurstTimer <= 0) {
-        const railIdx = (e.shooterBurstStep % 3) as 0 | 1 | 2;
-        const m = getShooterRailMuzzle(
-          e.x,
-          e.floorY,
-          e.shooterHoverY,
-          e.facing,
-          e.shooterAimPitch,
-          e.shooterBodyPitch,
-          e.shooterRailSpread,
-          e.shooterRailRecoil,
-          railIdx
-        );
-        const boltSpeed = 415;
-        e.shooterBolts.push({
-          x: m.x,
-          y: m.y,
-          vx: Math.cos(m.ang) * boltSpeed,
-          vy: Math.sin(m.ang) * boltSpeed,
-          ang: m.ang,
-          life: 1.5,
-          trail: [{ x: m.x, y: m.y }],
-        });
-        // Independent damped spring kickback on the fired rail + body counter-recoil
-        e.shooterRailRecoil[railIdx] = 6.4;
-        e.shooterRailRecoilVel[railIdx] = 42;
-        e.shooterRailFlash[railIdx] = 1.0;
-        e.shooterEyeFlare = 1.0;
-        e.shooterCushionMagenta = 1.0;
-        e.shooterBodyPitchVel -= 2.4;
-        e.shooterHoverVel -= 18;
-        e.shooterRings.push({
-          x: m.x,
-          y: m.y,
-          ang: m.ang,
-          r: 2.2,
-          maxR: 13.5,
-          alpha: 0.95,
-        });
-        this.spawnParticles(e.x - e.facing * 4, e.floorY - 1.5, 3, '#f0abfc', 85, 0.24, 1.8, 95);
-        if (distP < 720) this.audio?.shooterShot(railIdx);
+    tgtSpread = 1.0;
+    tgtRailEnergy = 1.0;
+    tgtSlit = 0.95;
+    tgtHover = 7.0;
+    e.shooterBurstTimer -= edt;
+    if (e.shooterBurstTimer <= 0) {
+      const railIdx = (e.shooterBurstStep % 3) as 0 | 1 | 2;
+      const m = getShooterRailMuzzle(
+        e.x,
+        e.floorY,
+        e.shooterHoverY,
+        e.facing,
+        e.shooterAimPitch,
+        e.shooterBodyPitch,
+        e.shooterRailSpread,
+        e.shooterRailRecoil,
+        railIdx
+      );
+      const boltSpeed = 415;
+      e.shooterBolts.push({
+        x: m.x,
+        y: m.y,
+        vx: Math.cos(m.ang) * boltSpeed,
+        vy: Math.sin(m.ang) * boltSpeed,
+        ang: m.ang,
+        life: 1.5,
+        trail: [{ x: m.x, y: m.y }],
+      });
+      e.shooterRailRecoil[railIdx] = 6.4;
+      e.shooterRailRecoilVel[railIdx] = 42;
+      e.shooterRailFlash[railIdx] = 1.0;
+      e.shooterEyeFlare = 1.0;
+      e.shooterCushionMagenta = 1.0;
+      e.shooterBodyPitchVel -= 2.4;
+      e.shooterHoverVel -= 18;
+      e.shooterRings.push({
+        x: m.x,
+        y: m.y,
+        ang: m.ang,
+        r: 2.2,
+        maxR: 13.5,
+        alpha: 0.95,
+      });
+      this.spawnParticles(e.x - e.facing * 4, e.floorY - 1.5, 3, '#f0abfc', 85, 0.24, 1.8, 95);
+      if (distP < 720) this.audio?.shooterShot(railIdx);
 
-        e.shooterBurstStep++;
-        if (e.shooterBurstStep >= 3) {
-          e.shooterCoolingTimer = 0.85;
-          e.shooterBurstStep = 0;
-          e.shooterBurstTimer = 0.42;
-          if (distP < 720) this.audio?.shooterCool();
-        } else {
-          e.shooterBurstTimer = 0.14; // Exact 140ms stagger Top -> Mid -> Bot
-        }
+      e.shooterBurstStep++;
+      if (e.shooterBurstStep >= 3) {
+        e.state = 'cooling';
+        e.shooterCoolingTimer = REST;
+        e.shooterBurstStep = 0;
+        e.shooterBurstTimer = 0.42;
+        if (distP < 720) this.audio?.shooterCool();
+      } else {
+        e.shooterBurstTimer = 0.14;
       }
     }
-  } else if (e.state === 'hit') {
-    e.timer -= edt;
-    const decay = Math.exp(-Math.max(0, 0.52 - e.timer) * 3.0);
-    tgtSpread = 1.15 * decay;
-    tgtHover = 9.0;
-    if (e.timer <= 0) {
-      e.state = distP < detectRange ? 'lock' : 'idle';
-      e.timer = 0.65;
-      e.shooterBurstStep = 0;
-    }
+  } else {
+    tgtSpread = 0.62;
+    tgtSlit = 0.14;
+    tgtHover = 8.4 + Math.sin(this.worldTime * 3.0) * 0.9;
+    if (e.shooterCoolingTimer <= 0) calm(e, 'idle', 0);
   }
 
   // Floor patrol with wall + ledge bounds check
@@ -274,7 +245,7 @@ export function updateShooter(this: GameSimulation, e: EnemyEntity, dt: number, 
       e.shooterNextBlink -= edt;
       if (e.shooterNextBlink <= 0) {
         e.shooterBlinkTimer = 0.12;
-        e.shooterNextBlink = 2.6 + Math.random() * 3.0;
+        e.shooterNextBlink = 3.4;
       }
     }
   } else {
@@ -285,7 +256,7 @@ export function updateShooter(this: GameSimulation, e: EnemyEntity, dt: number, 
   e.y = e.floorY - e.shooterHoverY - 22;
 
   // Compute raycast-clipped targeting laser sight during lock & active burst
-  if (e.state === 'lock' || (e.state === 'burst' && e.shooterCoolingTimer <= 0)) {
+  if (e.state === 'lock' || e.state === 'burst') {
     const m = getShooterRailMuzzle(
       e.x,
       e.floorY,
@@ -389,5 +360,4 @@ export function updateShooter(this: GameSimulation, e: EnemyEntity, dt: number, 
     ms.life -= edt;
     if (ms.life <= 0) e.shooterMist.splice(mi, 1);
   }
-  return false;
 }

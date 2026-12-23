@@ -1,20 +1,20 @@
-// AI and behaviour of the "boss" enemy.
-// Returns true when the shared steps (conveyor push, contact damage) must be skipped.
+// How the "boss" enemy moves and attacks. What touches it, and what a dash does to it, is in zones.ts.
 
 import { TILE_SIZE } from '../../types';
-import type { GameSimulation, Shockwave, EnemyEntity } from '../../simulation';
+import type { GameSimulation, EnemyEntity } from '../../simulation';
 import { clamp } from '../helpers';
 
-export function updateBoss(this: GameSimulation, e: EnemyEntity, dt: number, _isAlerted: boolean): boolean {
+export function updateBoss(this: GameSimulation, e: EnemyEntity, dt: number, _isAlerted: boolean): void {
   const p = this.nearestLivingPlayer(e.x, e.y);
-  // BOSS FINAL: SENTINEL PRIME (Unit Ω-01 · 6 HP · Phase 2 Overdrive at ≤ 3 HP)
-  // 3 Attacks: Aimed 820px Sovereign Laser (Bounce in P2) · Twin Pylon Cross-Fire Barrage · Shockwave Slam
-  // Multi-attack combos (2 in P1, 3 in P2) before earned Overheat window + Crit Repositioning!
+  // Three attacks in turn (a beam that sweeps, two turrets that cross their fire, a fall that shakes the floor), two in a row,
+  // three once it is angry; then it opens, and only then can a dash hurt it.
   e.overdrive = e.hp <= 3;
   e.rotorAngle += dt * (e.overdrive ? 4.4 : 2.3);
   const dx = p.x - e.x;
   const dy = p.y - e.y;
   const dist = Math.hypot(dx, dy);
+  const tells: Partial<Record<EnemyEntity['state'], number>> = { beam_tele: 0.56, pylon_tele: 0.68, slam_rise: 0.54 };
+  e.chargeAmt = tells[e.state] ? clamp(1 - e.timer / (tells[e.state] ?? 1), 0, 1) : 0;
   e.beamActive = false;
   e.beamTelegraph = false;
   const finishBossAttack = () => {
@@ -43,29 +43,7 @@ export function updateBoss(this: GameSimulation, e: EnemyEntity, dt: number, _is
     e.y = by;
     e.facing = dx >= 0 ? 1 : -1;
 
-    // Phase 2 Overdrive: twin floating pylons fire pressure plasma darts while hovering
     const bossHasLos = this.hasLineOfSight(e.x, e.y, p.x, p.y);
-    if (e.overdrive && dist < 860 && bossHasLos) {
-      e.fireCooldown -= dt;
-      if (e.fireCooldown <= 0) {
-        e.fireCooldown = 1.35;
-        for (const side of [-1, 1]) {
-          const px = e.x + side * 66;
-          const py = e.y - 26;
-          const a = Math.atan2(p.y - py, p.x - px);
-          this.projectiles.push({
-            x: px,
-            y: py,
-            vx: Math.cos(a) * 390,
-            vy: Math.sin(a) * 390,
-            life: 2.3,
-            radius: 6,
-          });
-        }
-        this.audio?.turretFire();
-      }
-    }
-
     if (dist < 860 && bossHasLos) {
       e.timer -= dt;
       if (e.timer <= 0) {
@@ -257,5 +235,4 @@ export function updateBoss(this: GameSimulation, e: EnemyEntity, dt: number, _is
       e.timer = e.overdrive ? 0.65 : 0.95;
     }
   }
-  return false;
 }

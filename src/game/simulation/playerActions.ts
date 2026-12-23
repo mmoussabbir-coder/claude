@@ -73,21 +73,6 @@ export function triggerFlip(this: GameSimulation, playerIndex?: number): void {
     0,
     'spark'
   );
-
-  // Gravity Synergy: Flipping gravity during Unit V-18 Pendulum FAUCHAGE perturbs its plasma torsion arm!
-  for (const e of this.enemies) {
-    if (!e.alive || e.kind !== 'pendulum' || e.state !== 'sweep' || e.pendPerturbTimer > 0) continue;
-    if (Math.hypot(e.x - this.player.x, e.pendPivotY - this.player.y) <= 680) {
-      e.pendPerturbTimer = 0.28;
-      e.pendOmega *= 0.62;
-      const armL = e.pendBaseArmLen + e.pendArmStretch;
-      const midX = e.x + Math.sin(e.pendTheta) * armL * 0.5;
-      const midY = e.pendPivotY + Math.cos(e.pendTheta) * armL * 0.5;
-      this.spawnParticles(midX, midY, 14, '#38f9d7', 160, 0.34, 3.4, 0);
-      this.audio?.pendulumPerturb();
-      this.showToast('PERTURBATION GRAV. — V-18 Pendulum ralenti !');
-    }
-  }
 }
 
 export function triggerDash(this: GameSimulation, input: InputState, playerIndex?: number): void {
@@ -185,66 +170,7 @@ export function triggerFreeze(this: GameSimulation, playerIndex?: number): void 
   this.audio?.freeze();
   this.addShockwave(this.player.x, this.player.y, FREEZE_RADIUS, '#7ff0ff', 580);
   this.spawnParticles(this.player.x, this.player.y, 26, '#7ff0ff', 220, 0.55, 4.0, 0, 'shard');
-
-  // Cryo Stasis Combat Synergy: Freeze R-29 Glaive Boomerangs / shatter Darts, & Freeze D-30 Dredge mid-breach / Depth Mines!
-  let tacticalMsg: string | null = null;
-  for (const e of this.enemies) {
-    if (!e.alive) continue;
-    if (e.kind === 'glaive') {
-      for (const bm of e.glaiveBoomerangs) {
-        if (
-          bm.state !== 'DELAY' &&
-          bm.state !== 'DEFLECTED' &&
-          bm.state !== 'FROZEN' &&
-          Math.hypot(bm.x - this.player.x, bm.y - this.player.y) <= FREEZE_RADIUS
-        ) {
-          bm.state = 'FROZEN';
-          bm.isCyan = true;
-          bm.freezeTimer = 2.8;
-          bm.freezeMax = 2.8;
-          bm.vx = 0;
-          bm.vy = 0;
-          bm.trail = [];
-          this.addShockwave(bm.x, bm.y, 58, '#38f9d7', 340);
-          this.spawnParticles(bm.x, bm.y, 16, '#38f9d7', 180, 0.4, 3.4, 0);
-          tacticalMsg = 'STASE LAME ! Dash [Shift] ou Magnet [X/V] pour renvoyer sur R-29 !';
-        }
-      }
-      for (let i = e.glaiveDarts.length - 1; i >= 0; i--) {
-        const d = e.glaiveDarts[i];
-        if (Math.hypot(d.x - this.player.x, d.y - this.player.y) <= FREEZE_RADIUS) {
-          this.spawnParticles(d.x, d.y, 8, '#38f9d7', 120, 0.25, 2.8, 0);
-          e.glaiveDarts.splice(i, 1);
-        }
-      }
-    } else if (e.kind === 'dredge') {
-      if (e.state === 'breach' && Math.hypot(e.x - this.player.x, e.y - this.player.y) <= FREEZE_RADIUS) {
-        e.state = 'frozen_air';
-        e.dredgeFreezeTimer = 2.6;
-        e.dredgeFreezeMax = 2.6;
-        e.vx = 0;
-        e.vy = 0;
-        e.dredgeFinVel += 220;
-        e.dredgeTrail = [];
-        this.addShockwave(e.x, e.y, 86, '#38f9d7', 380);
-        this.spawnParticles(e.x, e.y, 24, '#38f9d7', 210, 0.44, 3.8, 0);
-        tacticalMsg = 'D-30 ÉCHOUÉ EN VOL ! Utilisez Magnet [X/V] ou Dash [Shift] !';
-      }
-      for (const m of e.dredgeMines) {
-        if (m.state === 'HOSTILE' && Math.hypot(m.x - this.player.x, m.y - this.player.y) <= FREEZE_RADIUS) {
-          m.state = 'FROZEN';
-          m.freezeTimer = 2.9;
-          m.freezeMax = 2.9;
-          m.vx = 0;
-          m.vy = 0;
-          this.addShockwave(m.x, m.y, 52, '#38f9d7', 320);
-          this.spawnParticles(m.x, m.y, 12, '#38f9d7', 160, 0.34, 3.2, 0);
-          if (!tacticalMsg) tacticalMsg = 'MINE GELÉE ! Utilisez Magnet [X/V] pour torpiller D-30 !';
-        }
-      }
-    }
-  }
-  this.showToast(tacticalMsg ?? 'Gel ! Tout ce qui était près de toi est gelé pendant 6 s');
+  this.showToast('Gel ! Tout ce qui était près de toi est gelé pendant 6 s');
 }
 
 export function triggerSlowTime(this: GameSimulation, playerIndex?: number): void {
