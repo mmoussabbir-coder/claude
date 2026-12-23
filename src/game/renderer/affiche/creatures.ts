@@ -540,7 +540,7 @@ export const AFFICHE_CREATURES: Creatures = {
           at(c, 0, 0, () => {
             c.translate(gap, gap);
             ink(c, P('M3 3H46A46 46 0 0 1 3 46Z'), i > 1 ? BLACK : mid());
-          }, (i * Math.PI) / 2);
+          }, (i * Math.PI) / 2 + Math.PI / 4);
         ink(c, P(`M-42 ${-40 - gap}V${-68 - gap}L-28 ${-54 - gap}L-14 ${-72 - gap}L0 ${-54 - gap}L14 ${-72 - gap}L28 ${-54 - gap}L42 ${-68 - gap}V${-40 - gap}Z`), RED);
         if (open) over(c, round(0, 0, 10), WHITE);
         else {

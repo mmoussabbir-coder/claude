@@ -93,8 +93,7 @@ function outside(c: C, years: number, t: number): void {
   }
   c.restore();
   const b = new Brush(c, 'theatre', undefined, 1.6);
-  b.stroke([1100, 100, 1100, 320], 8, '#221a20', 1);
-  b.stroke([1020, 210, 1180, 210], 8, '#221a20', 1);
+  for (const x of [1074, 1126]) b.stroke([x, 100, x, 320], 7, '#221a20', 1);
   if (day > 0) beam(c, 1100, 210, 70, 760, 830, 170, '255,226,170', 0.24 * day);
 }
 

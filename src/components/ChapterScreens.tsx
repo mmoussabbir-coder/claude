@@ -2,7 +2,7 @@
 // and the FR / EN language switch.
 
 import React, { useEffect, useRef } from 'react';
-import { CircleCheck, Clock, Languages, Lock, Skull, Sparkles, Trophy, X } from 'lucide-react';
+import { CircleCheck, Clock, Languages, Lock, Skull, Ticket, Trophy, X } from 'lucide-react';
 import { InkCleared } from './styles/encre/parts';
 import { StageCleared } from './styles/theatre/parts';
 import { pageOf } from '../game/renderer/encre/ink';
@@ -78,7 +78,7 @@ export const ChapterClearedPill: React.FC<{ info: ChapterClearInfo; onDone: () =
           {formatDuration(info.time)}
         </span>
         <span className="inline-flex items-center gap-1.5 text-sm font-mono-tabular" style={{ color: allShards ? 'var(--ui-accent)' : 'var(--ui-ink)' }}>
-          <Sparkles className="w-3.5 h-3.5 text-ui-dim" />
+          <Ticket className="w-3.5 h-3.5 text-ui-dim" />
           {info.shards}/{info.shardsTotal}
         </span>
         {info.bestTime !== null && (

@@ -52,7 +52,7 @@ function outside(g: C): void {
 function leaf(g: C): void {
   const b = new Brush(g, 'theatre', undefined, 1.8);
   b.solid(mat('#2f6b50'), [0, 0, 480, 0, 480, 634, 0, 634], { shade: 16, rim: 5 });
-  for (const [y, h] of [[44, 230], [318, 262]]) for (const x of [44, 254]) {
+  for (const [y, h] of [[44, 540]]) for (const x of [44, 254]) {
     b.solid(mat('#275a43'), [x, y, x + 182, y, x + 182, y + h, x, y + h], { shade: 7, rim: 0 });
     b.solid(mat('#347657'), [x + 15, y + 15, x + 167, y + 15, x + 167, y + h - 15, x + 15, y + h - 15], { shade: 9, rim: 4 });
   }

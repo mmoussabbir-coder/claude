@@ -42,10 +42,10 @@ export interface DraftTemplate {
   create: () => WorldData;
 }
 
-/** The Labo Cryo, the Glass Cathedral, the old prototype worlds (before the demo campaign) and the small starter, as draft templates. */
+/** The Labo Cryo, the Glasshouse, the old prototype worlds (before the demo campaign) and the small starter, as draft templates. */
 export const DRAFT_TEMPLATES: DraftTemplate[] = [
   { id: 'cryo_lab', label: 'Labo Cryo — apprendre le gel', detail: '16 salles : lac, cascade, rails laser, pistons, vent', create: createCryoLabWorld },
-  { id: 'cathedral', label: 'La Cathédrale de Verre — portails et mémoire', detail: '16 salles : portails, verre, blocs mémoire', create: createCathedralWorld },
+  { id: 'cathedral', label: 'La Verrière — portails et mémoire', detail: '16 salles : portails, verre, blocs mémoire', create: createCathedralWorld },
   { id: 'observatory', label: 'L’Observatoire — les étoiles', detail: '20 salles : étoiles, étoiles mourantes, et tout le reste', create: createObservatoryWorld },
   { id: 'moorings', label: 'Les Amarres — le grappin', detail: '20 salles : crochets, balanciers, chariots, et tout le reste', create: createMooringsWorld },
   { id: 'proto_ch1', label: 'Prototype 1 — Orbital Citadel', detail: '16 salles, boss et énigmes', create: createGrandWorld },

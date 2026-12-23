@@ -200,7 +200,7 @@ export const AFFICHE_MUSIC: LookMusic = {
   5: FOUNDRY,
   6: vary(POWER, { title: 'Haute tension, deuxième encre', tonic: 65, bpm: 116, form: ['low', 'A', 'B', 'A2', 'trip', 'hum', 'A2', 'B', 'A2'] }),
   7: ARCHIVES,
-  8: vary(ENDING, { title: 'La rosace en trois encres', tonic: 62, bpm: 168, form: ['out', 'B', 'A', 'B', 'A', 'out'] }),
+  8: vary(ENDING, { title: 'Le soleil en trois encres', tonic: 62, bpm: 168, form: ['out', 'B', 'A', 'B', 'A', 'out'] }),
   9: vary(NIGHT, { title: 'Encre sous-marine', tonic: 57, bpm: 62, form: ['hole', 'dark', 'A', 'B', 'dark', 'hole', 'B', 'A'] }),
   10: vary(FOUNDRY, { title: 'Manilles', tonic: 62, bpm: 100, form: ['bass', 'A2', 'B', 'cut', 'A', 'half', 'B', 'A2'], swap: { comb: 'horn' } }),
   11: vary(ARCHIVES, { title: 'Roulements en orbite', tonic: 61, bpm: 124, form: ['drawer', 'A', 'B', 'open', 'A2', 'B', 'A'], swap: { horn: 'comb', comb: 'horn' } }),

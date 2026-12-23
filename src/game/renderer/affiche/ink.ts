@@ -49,7 +49,7 @@ export const CHAPTERS: Record<string, Inks> = {
   j: { stock: '#e3d2b0', a: '#d99a86', b: '#b7bf97', ab: '#a87862', w: '#fbf3dd', key: '#3b1f1a', deep: '#533028' },
   // 9 Cryo
   k: { stock: '#d9dfe2', a: '#f3b6c4', b: '#aebfc4', ab: '#b98f9d', w: '#ffffff', key: '#3a4348', deep: '#4d585e' },
-  // 10 Glass Cathedral
+  // 10 Glasshouse
   l: { stock: '#e9a53c', a: '#d9705c', b: '#c9b05a', ab: '#a04f3b', w: '#ffe9b0', key: '#33101f', deep: '#4c1c30' },
   // 11 Observatory
   m: { stock: '#1a2a26', a: '#5a3b4c', b: '#3c5a3f', ab: '#7d7a50', w: '#f4e7c1', key: '#f0b7a4', deep: '#e29c86' },

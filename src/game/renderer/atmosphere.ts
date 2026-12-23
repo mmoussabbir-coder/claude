@@ -88,7 +88,7 @@ export function getLightningPalette(zoneId: ZoneId): { outer: string; core: stri
       return { outer: '#ffc24a', core: '#fff7e0', sky: '#38f9d7' };
     case 7: // Les Archives — pale lamp-gold and ink-violet
       return { outer: '#e8d9a8', core: '#fffdf2', sky: '#a99fd0' };
-    case 8: // Solar Cathedral — gilded amber & honey sunbeam
+    case 8: // Solar Glasshouse — gilded amber & honey sunbeam
       return { outer: '#fbbf24', core: '#fff8dc', sky: '#f59e0b' };
     case 9: // Bio-Abyss — bioluminescent turquoise & coral
       return { outer: '#2ef2d6', core: '#e6fffb', sky: '#ff4fa3' };

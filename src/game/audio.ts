@@ -629,7 +629,7 @@ const BASE_BIOME_PROFILES: Record<Exclude<ZoneId, 6 | 7>, Omit<BiomeMusicProfile
     echoMix: 0.42,
   },
 
-  // 8: SOLAR CATHEDRAL — 16-bar sacred cinematic D Dorian/minor OST (~49s full arc, zero piercing highs)
+  // 8: SOLAR GLASSHOUSE — 16-bar sacred cinematic D Dorian/minor OST (~49s full arc, zero piercing highs)
   // Intro (0-3): Dm9 → Bbmaj7 → C6 → A7sus4 (hushed choir & piano awakening, no drums)
   // Theme A (4-7): Dm → Gm9 → Fmaj7 → C6 (lyrical melody sings, gentle pulse enters)
   // Bridge (8-11): Bbmaj7 → C → Am7 → Dm9 (hopeful lift & counter-melody dialogue)

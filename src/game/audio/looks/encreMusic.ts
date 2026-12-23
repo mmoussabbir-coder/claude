@@ -29,10 +29,10 @@ const ICE: Piece = {
   form2: ['third', 'held', 'second', 'first', 'page', 'third', 'second'],
 };
 
-// ── Chapter 10, La Cathédrale: a chorale (D dorian) ───────────────────────────────────────────────
+// ── Chapter 10, La Verrière: slow chords (D dorian) ───────────────────────────────────────────────
 
 const GLASS: Piece = {
-  title: 'Choral pour une rosace', tonic: 62, mode: 'dorian', bpm: 58, meter: 4, rubato: 0.45,
+  title: 'Lent, pour une vitre', tonic: 62, mode: 'dorian', bpm: 58, meter: 4, rubato: 0.45,
   sections: {
     bells: {
       chords: 'i | bVII | IV | i | bIII | bVII | IV | v', dyn: [0.8, 0.9],
@@ -114,9 +114,9 @@ const ENDING: Piece = {
   sections: {
     ...ROPES.sections,
     home: { chords: 'I | V/7 | vi | IV | I/5 | IV | V7s4:2,V7:2 | I', dyn: [0.85, 1.05], parts: [{ i: 'piano', m: '5,:1 1 2 3 | 7,:4 | 1:3 .:1 | 1:1 4 6 1\' | 5:2 3 | 6:3 1\':1 | 5:2 4 | 3:4', up: 12, v: 0.56 }, { i: 'cello', m: '3:4 | 2:4 | 3:3 1:1 | 6,:4 | 5,:4 | 1:4 | 1:2 7, | 1:4', up: 0, v: 0.54, swell: true }, { i: 'piano', p: 'R F r F b F r F', div: 2, lo: 38, v: 0.44 }] },
-    amen: { chords: 'IV | I | IV | I', dyn: [0.85, 0.6], rit: 0.6, parts: [{ i: 'piano', p: 'x - - -', lo: 62, v: 0.42, roll: 0.1 }, { i: 'piano', p: 'R - - -', lo: 31, v: 0.46 }, { i: 'cello', m: '6,:4 | 5,:4 | 1:4 | ~:4', up: 0, v: 0.42, swell: true }] },
+    close: { chords: 'IV | I | IV | I', dyn: [0.85, 0.6], rit: 0.6, parts: [{ i: 'piano', p: 'x - - -', lo: 62, v: 0.42, roll: 0.1 }, { i: 'piano', p: 'R - - -', lo: 31, v: 0.46 }, { i: 'cello', m: '6,:4 | 5,:4 | 1:4 | ~:4', up: 0, v: 0.42, swell: true }] },
   },
-  form: ['alone', 'home', 'open', 'home', 'open2', 'amen'],
+  form: ['alone', 'home', 'open', 'home', 'open2', 'close'],
 };
 
 const BOSS: Piece = {

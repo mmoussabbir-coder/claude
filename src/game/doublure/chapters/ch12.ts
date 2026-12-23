@@ -136,7 +136,7 @@ export const CHAPTER_12: CampaignChapter = {
         { picture: 'tous', sec: 11 },
         { say: 'anselme', text: ['Mesdames, messieurs, en place. Tenez…', 'Ladies, gentlemen, places. Hold…'] },
         { say: 'falot', text: ['Article 40.', 'Article 40.'] },
-        { say: 'anselme', text: ['Au diable l’article 40.', 'To hell with article 40.'] },
+        { say: 'anselme', text: ['Tant pis pour l’article 40.', 'So much for article 40.'] },
         { say: 'anselme', text: ['Tenez la corde !', 'Hold the rope!'] },
       ],
     },

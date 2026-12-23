@@ -205,7 +205,7 @@ export const SCENE_TIMBRES: Record<MusicScene, SceneTimbreProfile> = {
     ensembleDetune: 8,
     brightnessHz: 10500,
   },
-  // Zone 8: SOLAR CATHEDRAL — warm felt piano, golden choir & gentle low-register brass swells
+  // Zone 8: SOLAR GLASSHOUSE — warm felt piano, golden choir & gentle low-register brass swells
   8: {
     leadInstrument: 'preparedPiano',
     arpInstrument: 'kalimbaSteel',

@@ -37,7 +37,7 @@ test('L’Observatoire: the template is a world of its own, valid, with one exit
   assert.equal(draftFromTemplate('observatory', 5000)!.rooms.length, 20);
 });
 
-test('Chapter 11 — L’Observatoire: after La Cathédrale, in zone 11, and its last room opens on Les Amarres', () => {
+test('Chapter 11 — L’Observatoire: after La Verrière, in zone 11, and its last room opens on Les Amarres', () => {
   const rooms = game.rooms.filter((r) => r.level.id.startsWith('pw_m'));
   assert.deepEqual(rooms.map((r) => r.level.id), CH11_ROOMS.map((r) => r.id));
   const before = roomOf('pw_l16_examen');
@@ -54,7 +54,7 @@ test('Chapter 11 — L’Observatoire: after La Cathédrale, in zone 11, and its
   assert.ok(!game.cutscenes.some((c) => c.id === 'st_c10_finale'), 'and no longer at the end of chapter 10');
 });
 
-test('Chapter 11 — L’Observatoire: walking out of the Rose Window leads to the first star, and walking back leads to it', () => {
+test('Chapter 11 — L’Observatoire: walking out of the Great Pane leads to the first star, and walking back leads to it', () => {
   const level = { ...compiled.level, entities: compiled.level.entities.filter((e) => e.kind !== 'story_trigger') };
   const sim = new GameSimulation(level);
   sim.loadLevel(level, true, { worldMode: true, continuousWorld: { ...compiled, level } });
@@ -74,7 +74,7 @@ test('Chapter 11 — L’Observatoire: walking out of the Rose Window leads to t
   assert.ok(isIn('pw_m1_premiere'), 'she is in the Observatory');
   assert.equal(sim.deaths, 0);
   walk(-1);
-  assert.ok(isIn('pw_l16_examen'), 'she is back in the Rose Window');
+  assert.ok(isIn('pw_l16_examen'), 'she is back in the Great Pane');
 });
 
 for (const def of CH11_ROOMS) {

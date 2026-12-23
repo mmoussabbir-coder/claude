@@ -206,7 +206,7 @@ const box = (w: number, h: number, r: number): Path2D => {
   p.roundRect(-w / 2, -h / 2, w, h, r);
   return p;
 };
-/** The heads by place: washer, gear, square plate, wing, flange with three ears, wheel with a cross, nut, half round. */
+/** The heads by place: washer, gear, square plate, wing, flange with three ears, spool, nut, half round. */
 const PARTS: ReadonlyArray<() => Path2D> = [
   () => turnedPart(() => 16.5),
   () => turnedPart(toothed(7, 14.2, 20)),
@@ -229,8 +229,9 @@ const PARTS: ReadonlyArray<() => Path2D> = [
   }),
   () => {
     const p = new Path2D();
-    p.roundRect(-10.5, -20, 21, 40, 3);
-    p.roundRect(-20, -10.5, 40, 21, 3);
+    p.roundRect(-13, -14, 26, 28, 2);
+    p.roundRect(-20, -20, 40, 10, 3);
+    p.roundRect(-20, 10, 40, 10, 3);
     return p;
   },
   () => turnedPart(polygon(6, 16.6, 0, 1.1)),

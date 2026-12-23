@@ -67,7 +67,7 @@ export const PAGES: Record<ZoneId, Page> = {
   5: page('#d98f5c', '#1b0e0a'), // The Foundry: brick
   6: page('#d8c35a', '#17130b'), // Power Plant: insulating yellow
   7: page('#d6c6a8', '#17120e'), // Archives: kraft
-  8: page('#e6c9a0', '#1a100c'), // Glass Cathedral: honey
+  8: page('#e6c9a0', '#1a100c'), // Glasshouse: honey
   9: page('#86b0a2', '#0c1513'), // The Abyss: sea green
   10: page('#e2b49c', '#1a0f12'), // The Moorings: evening
   11: page('#9f9fbd', '#100f1b'), // Observatory: dusk

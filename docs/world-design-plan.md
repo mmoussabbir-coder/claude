@@ -91,7 +91,7 @@ Ordre proposé pour les prochains chapitres :
 | 7 — La Centrale | Conducteur Tesla | Mag-Grip | pics, passerelles, blocs rythmes |
 | 8 — Les Archives (énigmes) | sélecteurs | fissures | cristaux de dash, (Tesla, gravité à venir) |
 | 9 — Labo Cryo | gel (eau, laser) | Piston cryo | glace, turbines, gravité |
-| 10 — La Cathédrale | Portails (canaux) | Verre, mémoire cinétique | cristal de gravité, pics |
+| 10 — La Verrière | Portails (canaux) | Verre, mémoire cinétique | cristal de gravité, pics |
 | 11 — L'Observatoire | Étoile (bloc nouveau) | Étoile mourante | sélecteurs, portails, rêve, rythme, Tesla, mémoire, gravité |
 | 12 — Les Amarres | Grappin : crochet et balancier | Rail (chariot) | mur électrique, plateformes traversables, fissures, sélecteurs, portails, rêve, rythme, étoile mourante, gravité |
 

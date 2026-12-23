@@ -22,7 +22,7 @@ test('Labo Cryo: the template is the chapter, room for room, with the powers it 
   assert.equal(CRYO_LAB_ROOMS.length, 16);
   assert.equal(world.rooms.length, CRYO_LAB_ROOMS.length);
   // Only two rooms differ: the first (a start point instead of the way in and the freeze module) and the last
-  // (the exit instead of the way on to La Cathédrale).
+  // (the exit instead of the way on to La Verrière).
   for (let i = 1; i < CH9_ROOMS.length - 1; i++) assert.deepEqual(CH9_ROOMS[i].map, CRYO_LAB_ROOMS[i].map);
   assert.deepEqual([world.startAbilities.freeze, world.startAbilities.dash, world.startAbilities.gravityFlip], [true, true, true]);
   const exits = world.rooms.filter((r) => r.level.entities.some((e) => e.kind === 'exit')).map((r) => r.level.id);

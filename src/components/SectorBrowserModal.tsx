@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, Play, Wrench, Trash2, Plus } from 'lucide-react';
+import { X, Play, Wrench, Trash2, Pencil } from 'lucide-react';
 import { LevelData, ZONES } from '../game/types';
 import { LevelRecord } from '../game/storage';
 
@@ -123,7 +123,7 @@ export const SectorBrowserModal: React.FC<SectorBrowserModalProps> = ({
                   onClick={onCreateNewLevel}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-ui bg-ui-panel border border-ui-line text-ui-ink text-xs font-display font-semibold uppercase tracking-normal hover:border-ui-accent cursor-pointer whitespace-nowrap"
                 >
-                  <Plus className="w-3.5 h-3.5" />
+                  <Pencil className="w-3.5 h-3.5" />
                   Nouveau Niveau
                 </button>
               </div>
@@ -139,7 +139,7 @@ export const SectorBrowserModal: React.FC<SectorBrowserModalProps> = ({
                   onClick={onCreateNewLevel}
                   className="inline-flex items-center gap-2 px-4 py-2 rounded-ui bg-ui-accent text-ui-on text-xs font-display font-bold uppercase tracking-normal hover:bg-ui-accent cursor-pointer"
                 >
-                  <Plus className="w-4 h-4" />
+                  <Pencil className="w-4 h-4" />
                   Ouvrir l’Éditeur
                 </button>
               </div>

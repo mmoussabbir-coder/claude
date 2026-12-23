@@ -303,7 +303,7 @@ function sac(c: C, look: GameStyle, k: Critter, sim: GameSimulation): void {
   const lid = moodOf(k, t);
   const l = towards(k, sim);
   if (lid === 'shut' && k.state === 'home') {
-    // Sewn: two crosses.
+    // Sewn: two stitches each.
     for (const s of [-1, 1]) for (const q of [-1, 1]) b.stroke([s * 10 - 5, 1 - q * 5, s * 10 + 5, 1 + q * 5], 2.8, b.dark, 0.6);
   } else for (const s of [-1, 1]) orb(b, s * 10, 1, 7.4, l, lid, s, JUTE, t);
   if (k.state === 'act' || k.state === 'warn') {

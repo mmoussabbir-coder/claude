@@ -1,4 +1,4 @@
-// LA CATHÉDRALE DE VERRE — chapter 10 of the game (zone 8), and a world to start from in the World Studio.
+// LA VERRIÈRE — chapter 10 of the game (zone 8), and a world to start from in the World Studio.
 // Three blocks the campaign had never used: portals, glass and memory blocks. One idea per room:
 //   1  the first portal: in at one side of a wall, out at the other,
 //   2  the fall: the speed of a fall goes through a portal; it becomes a flight over the spikes,
@@ -29,7 +29,7 @@ const ZONE = 8;
 const ROOMS: ChainedRoom[] = [
   {
     id: 'cath_1_premier',
-    name: 'LA CATHÉDRALE — Le Premier Portail',
+    name: 'LA VERRIÈRE — Le Premier Portail',
     hint: 'Entre dans un portail : tu sors par celui de la même couleur.',
     entry: 11,
     exit: 11,
@@ -55,7 +55,7 @@ const ROOMS: ChainedRoom[] = [
   },
   {
     id: 'cath_2_chute',
-    name: 'LA CATHÉDRALE — La Chute',
+    name: 'LA VERRIÈRE — La Chute',
     hint: 'La vitesse de ta chute passe avec toi. Laisse-toi tomber, puis tiens la droite.',
     entry: 5,
     exit: 11,
@@ -83,7 +83,7 @@ const ROOMS: ChainedRoom[] = [
   },
   {
     id: 'cath_3_labyrinthe',
-    name: 'LA CATHÉDRALE — Le Labyrinthe',
+    name: 'LA VERRIÈRE — Le Labyrinthe',
     hint: 'Chaque couleur a son symbole, chaque symbole son jumeau. Regarde avant d’entrer.',
     entry: 13,
     exit: 13,
@@ -109,7 +109,7 @@ const ROOMS: ChainedRoom[] = [
   },
   {
     id: 'cath_4_verre',
-    name: 'LA CATHÉDRALE — Le Sol de Verre',
+    name: 'LA VERRIÈRE — Le Sol de Verre',
     hint: 'Le verre porte celui qui court. Ralentis, et il casse.',
     entry: 11,
     exit: 11,
@@ -134,7 +134,7 @@ const ROOMS: ChainedRoom[] = [
   },
   {
     id: 'cath_5_plafond',
-    name: 'LA CATHÉDRALE — Tomber du Plafond',
+    name: 'LA VERRIÈRE — Tomber du Plafond',
     hint: 'Le portail te lâche du plafond. Vise la terre ferme en tombant.',
     entry: 13,
     exit: 13,
@@ -162,7 +162,7 @@ const ROOMS: ChainedRoom[] = [
   },
   {
     id: 'cath_6_vitrail',
-    name: 'LA CATHÉDRALE — Les Vitraux',
+    name: 'LA VERRIÈRE — Les Vitres',
     hint: 'Un dash traverse le verre. En l’air aussi.',
     entry: 11,
     exit: 11,
@@ -187,7 +187,7 @@ const ROOMS: ChainedRoom[] = [
   },
   {
     id: 'cath_7_fusee',
-    name: 'LA CATHÉDRALE — La Fusée',
+    name: 'LA VERRIÈRE — La Fusée',
     hint: 'Tomber de haut, c’est repartir haut.',
     entry: 5,
     exit: 7,
@@ -217,7 +217,7 @@ const ROOMS: ChainedRoom[] = [
   },
   {
     id: 'cath_8_briser',
-    name: 'LA CATHÉDRALE — Les Étages',
+    name: 'LA VERRIÈRE — Les Étages',
     hint: 'Arrête-toi sur le verre pour passer dessous. Choisis bien où.',
     entry: 4,
     exit: 19,
@@ -248,7 +248,7 @@ const ROOMS: ChainedRoom[] = [
   },
   {
     id: 'cath_9_echo',
-    name: 'LA CATHÉDRALE — L’Écho',
+    name: 'LA VERRIÈRE — L’Écho',
     hint: 'Le bloc mémoire retient ton mouvement et te le rend au bloc suivant. Donne-lui un bel élan.',
     entry: 11,
     exit: 11,
@@ -273,7 +273,7 @@ const ROOMS: ChainedRoom[] = [
   },
   {
     id: 'cath_10_envers',
-    name: 'LA CATHÉDRALE — La Chute à l’Envers',
+    name: 'LA VERRIÈRE — La Chute à l’Envers',
     hint: 'Cristal violet, puis F : tu tombes vers le haut, et le portail t’attend au plafond.',
     entry: 13,
     exit: 13,
@@ -301,7 +301,7 @@ const ROOMS: ChainedRoom[] = [
   },
   {
     id: 'cath_11_elan',
-    name: 'LA CATHÉDRALE — L’Élan',
+    name: 'LA VERRIÈRE — L’Élan',
     hint: 'Trois puits, trois portails : chaque chute ajoute à la précédente. Laisse-toi porter.',
     entry: 8,
     exit: 13,
@@ -329,7 +329,7 @@ const ROOMS: ChainedRoom[] = [
   },
   {
     id: 'cath_12_ricochet',
-    name: 'LA CATHÉDRALE — Les Ricochets',
+    name: 'LA VERRIÈRE — Les Ricochets',
     hint: 'Un seul élan, rejoué de bloc en bloc. Chaque bloc te rend ton dash.',
     entry: 11,
     exit: 11,
@@ -354,7 +354,7 @@ const ROOMS: ChainedRoom[] = [
   },
   {
     id: 'cath_13_souvenir',
-    name: 'LA CATHÉDRALE — Le Mauvais Souvenir',
+    name: 'LA VERRIÈRE — Le Mauvais Souvenir',
     hint: 'Le bloc retient aussi les chutes. Passe-le en montant, ou attends qu’il oublie.',
     entry: 5,
     exit: 13,
@@ -381,8 +381,8 @@ const ROOMS: ChainedRoom[] = [
   },
   {
     id: 'cath_14_plongeon',
-    name: 'LA CATHÉDRALE — Le Plongeon',
-    hint: 'Casse le verre sous tes pieds, tombe, et garde un dash pour le vitrail.',
+    name: 'LA VERRIÈRE — Le Plongeon',
+    hint: 'Casse le verre sous tes pieds, tombe, et garde un dash pour la vitre.',
     entry: 5,
     exit: 12,
     map: [
@@ -409,7 +409,7 @@ const ROOMS: ChainedRoom[] = [
   },
   {
     id: 'cath_15_memoire_chute',
-    name: 'LA CATHÉDRALE — Le Souvenir d’une Chute',
+    name: 'LA VERRIÈRE — Le Souvenir d’une Chute',
     hint: 'Le portail te lance, la mémoire le retient : ce vol-là te servira deux fois.',
     entry: 5,
     exit: 13,
@@ -437,7 +437,7 @@ const ROOMS: ChainedRoom[] = [
   },
   {
     id: 'cath_16_examen',
-    name: 'LA CATHÉDRALE — La Rosace',
+    name: 'LA VERRIÈRE — La Grande Vitre',
     hint: 'Portail, mémoire, verre : une seule envolée.',
     entry: 5,
     exit: 17,
@@ -479,7 +479,7 @@ export const CH10_ROOMS: ChainedRoom[] = ROOMS.map((room, i) => {
   return { ...room, id, map };
 });
 
-export const CH10_LABEL = { fr: 'LA CATHÉDRALE', en: 'THE CATHEDRAL' };
+export const CH10_LABEL = { fr: 'LA VERRIÈRE', en: 'THE GLASSHOUSE' };
 
 export const CH10_LABELS_EN: Record<string, { name: string; hint?: string }> = {
   pw_l1_premier: { name: 'The First Portal', hint: 'Walk into a portal: you come out of the one of the same colour.' },
@@ -487,7 +487,7 @@ export const CH10_LABELS_EN: Record<string, { name: string; hint?: string }> = {
   pw_l3_labyrinthe: { name: 'The Maze', hint: 'Every colour has its symbol, every symbol its twin. Look before you enter.' },
   pw_l4_verre: { name: 'The Glass Floor', hint: 'Glass carries those who run. Slow down, and it breaks.' },
   pw_l5_plafond: { name: 'Falling from the Ceiling', hint: 'The portal drops you from the ceiling. Aim for solid ground as you fall.' },
-  pw_l6_vitrail: { name: 'The Stained Glass', hint: 'A dash goes through glass. In the air, too.' },
+  pw_l6_vitrail: { name: 'The Panes', hint: 'A dash goes through glass. In the air, too.' },
   pw_l7_fusee: { name: 'The Rocket', hint: 'Fall from high up, and you go back up high.' },
   pw_l8_briser: { name: 'The Storeys', hint: 'Stop on the glass to drop through it. Choose the place well.' },
   pw_l9_echo: { name: 'The Echo', hint: 'A memory block keeps your movement and gives it back at the next block. Give it a good one.' },
@@ -495,20 +495,20 @@ export const CH10_LABELS_EN: Record<string, { name: string; hint?: string }> = {
   pw_l11_elan: { name: 'Momentum', hint: 'Three shafts, three portals: each fall adds to the last. Let it carry you.' },
   pw_l12_ricochet: { name: 'Skipping Stones', hint: 'One movement, played back from block to block. Each block gives your dash back.' },
   pw_l13_souvenir: { name: 'The Bad Memory', hint: 'The block remembers falls too. Go through it on the way up, or wait until it forgets.' },
-  pw_l14_plongeon: { name: 'The Plunge', hint: 'Break the glass under your feet, fall, and keep a dash for the stained glass.' },
+  pw_l14_plongeon: { name: 'The Plunge', hint: 'Break the glass under your feet, fall, and keep a dash for the pane.' },
   pw_l15_memoire_chute: { name: 'Memory of a Fall', hint: 'The portal launches you, the memory keeps it: that flight will serve you twice.' },
-  pw_l16_examen: { name: 'The Rose Window', hint: 'Portal, memory, glass: a single flight.' },
+  pw_l16_examen: { name: 'The Great Pane', hint: 'Portal, memory, glass: a single flight.' },
 };
 
 export const CH10_STORY: StoryDef[] = [
   {
     id: 'st_c10_cathedrale',
-    title: ['La Cathédrale de Verre', 'The Glass Cathedral'],
+    title: ['La Verrière', 'The Glasshouse'],
     roomId: 'pw_l1_premier',
     col: 1,
     row: 11,
     beats: [
-      { card: ['CHAPITRE 10', 'CHAPTER 10'], title: ['LA CATHÉDRALE DE VERRE', 'THE GLASS CATHEDRAL'], sub: ['Ici, une chute est un élan', 'Here, a fall is a head start'], zone: ZONE },
+      { card: ['CHAPITRE 10', 'CHAPTER 10'], title: ['LA VERRIÈRE', 'THE GLASSHOUSE'], sub: ['Ici, une chute est un élan', 'Here, a fall is a head start'], zone: ZONE },
       { say: 'perigee', text: ['Des portes sans couloir. Tu entres ici, tu sors là-bas.', 'Doors without a corridor. You go in here, you come out there.'], mood: 'corrupted' },
       { say: 'perigee', text: ['Elles gardent ta vitesse. Alors tombe de haut.', 'They keep your speed. So fall from high up.'], mood: 'corrupted' },
     ] satisfies StoryBeatDef[],
@@ -525,7 +525,7 @@ export function createCathedralWorld(): WorldData {
   const abilities = { gravityFlip: true, dash: true, freeze: true, slowTime: false, magnet: false, doubleJump: false, hacking: false };
   return {
     id: CATHEDRAL_WORLD_ID,
-    name: 'La Cathédrale de Verre',
+    name: 'La Verrière',
     startRoomId: ROOMS[0].id,
     startAbilities: { ...abilities },
     rooms: chainRooms(rooms, 0, 11).map((room) => {

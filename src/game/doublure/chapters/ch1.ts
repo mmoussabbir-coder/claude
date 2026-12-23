@@ -80,8 +80,8 @@ export const CHAPTER_1: CampaignChapter = {
     {
       id: 'pw_c60_facade',
       name: ['La façade', 'The Façade'],
-      hint: ['Saute sur un mur qui n’est là que d’un côté.', 'Jump off a wall that is only there on one side.'],
-      map: draw(`46x20 .0,14,44,16 .1,2,44,16 .10,17,35,18 ^10,18,35,18 ■14,8,15,16 □19,5,20,12 ■24,3,25,9 #29,8,31,19 .32,8,35,18 ^32,18,35,18 #36,8,45,19 .45,5,45,7 o22,3`),
+      hint: ['En bas, les murs sont derrière. En haut, la sortie est devant.', 'Down low, the walls are behind. Up high, the way out is in front.'],
+      map: draw(`46x20 .0,14,44,16 .1,2,44,16 ■8,8,10,13 #15,12,45,19 .18,12,27,14 □18,7,19,11 ■18,2,19,6 #24,5,30,7 #28,8,30,19 □24,8,25,14 □24,2,25,4 #31,8,45,19 .45,5,45,7 o9,6`),
     },
     {
       id: 'pw_c61_magasin',

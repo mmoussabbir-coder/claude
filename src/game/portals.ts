@@ -32,7 +32,7 @@ const PLACE_SHIFT = 8;
 /** Every bit a cell's rotation value may use. */
 const VALUE_MASK = (1 << 13) - 1;
 
-export type PortalSymbol = 'circle' | 'diamond' | 'triangle' | 'square' | 'star' | 'plus' | 'hexagon' | 'crescent';
+export type PortalSymbol = 'circle' | 'diamond' | 'triangle' | 'square' | 'star' | 'hourglass' | 'hexagon' | 'crescent';
 
 export interface PortalChannelStyle {
   /** Name shown in the studio (French UI). */
@@ -50,7 +50,7 @@ export const PORTAL_CHANNELS: readonly PortalChannelStyle[] = [
   { name: 'Ambre', primary: '#ffd166', secondary: '#ffe9a8', deep: '#2e2306', symbol: 'triangle' },
   { name: 'Citron', primary: '#a3e635', secondary: '#d9f99d', deep: '#1a2a06', symbol: 'square' },
   { name: 'Corail', primary: '#ff7a59', secondary: '#ffb199', deep: '#301008', symbol: 'star' },
-  { name: 'Azur', primary: '#5b9dff', secondary: '#a5c8ff', deep: '#081a36', symbol: 'plus' },
+  { name: 'Azur', primary: '#5b9dff', secondary: '#a5c8ff', deep: '#081a36', symbol: 'hourglass' },
   { name: 'Violet', primary: '#a78bfa', secondary: '#d4c6ff', deep: '#180f36', symbol: 'hexagon' },
   { name: 'Nacre', primary: '#e8ecf8', secondary: '#ffffff', deep: '#1c2133', symbol: 'crescent' },
 ];

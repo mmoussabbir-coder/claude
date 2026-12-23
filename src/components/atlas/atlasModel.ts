@@ -41,7 +41,7 @@ const ZONE_NAMES: Record<ZoneId, string> = {
   5: 'Fonderie profonde',
   6: 'La centrale',
   7: 'Les archives',
-  8: 'Cathédrale solaire',
+  8: 'Verrière solaire',
   9: 'Bio-abysse',
   10: 'Viaduc néon',
   11: 'Ruines astrales',

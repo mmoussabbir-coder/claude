@@ -269,7 +269,7 @@ export const THEATRE_MUSIC: LookMusic = {
   5: vary(CORE_PIECE, { title: 'Les vagues rouges', tonic: 64, bpm: 96, swap: { saw: 'mbox' }, form: ['bellows', 'mouth', 'A', 'B', 'A2', 'mouth', 'ember', 'A2'] }),
   6: vary(LAB_PIECE, { title: 'Le jeu d\'orgue', tonic: 67, bpm: 232, swap: { toy: 'pizz' }, form: ['start', 'canon', 'B', 'A2', 'lament', 'A2', 'B', 'canon'], add: [{ i: 'spoon', d: '..4.3..', v: 0.4, need: 0.4 }] }),
   7: vary(FALL, { title: 'La valse poussiéreuse', tonic: 57, bpm: 84, swap: { mbox: 'toy', saw: 'reed' }, shift: { saw: -12 }, form: ['wind', 'alone', 'B', 'A', 'limp', 'A2', 'stop', 'B'] }),
-  8: vary(SKY_PIECE, { title: 'Le vitrail de gélatine', tonic: 62, bpm: 138, swap: { mbox: 'bell' }, form: ['A', 'B', 'A2', 'dark', 'A2'] }),
+  8: vary(SKY_PIECE, { title: 'La vitre de gélatine', tonic: 62, bpm: 138, swap: { mbox: 'bell' }, form: ['A', 'B', 'A2', 'dark', 'A2'] }),
   9: vary(CORE_PIECE, { title: 'Le puits de nuit', tonic: 58, bpm: 76, form: ['ember', 'B', 'A', 'bellows', 'B', 'mouth', 'ember'], shift: { reed: 0 } }),
   10: vary(LAB_PIECE, { title: 'Le cintre', tonic: 65, bpm: 188, form: ['start', 'B', 'A', 'lament', 'A2', 'canon', 'B'] }),
   11: vary(SKY_PIECE, { title: 'Les étoiles de fer-blanc', tonic: 65, bpm: 168, swap: { saw: 'toy', toy: 'mbox' }, form: ['A2', 'B', 'dark', 'A', 'B', 'A2'], shift: { saw: -12 } }),

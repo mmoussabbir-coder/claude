@@ -61,10 +61,10 @@ const SignPortrait: React.FC<{ speaker: CutsceneSpeakerId; mood?: CutsceneMood; 
       )}
       {speaker === 'ai' && (
         <>
-          {/* the wooden cross that holds the strings */}
-          <path d="M6 17 50 11M28 6v18" stroke={ink} strokeWidth="7" strokeLinecap="round" />
-          <path d="M6 17 50 11M28 6v18" stroke={mood === 'alert' ? '#c8281f' : '#c79a4b'} strokeWidth="3" strokeLinecap="round" />
-          <path d="M7 19v33M28 26v26M49 13v39" {...pen} strokeWidth={1.4} />
+          {/* the wooden bar that holds the strings */}
+          <path d="M6 17 50 11" stroke={ink} strokeWidth="7" strokeLinecap="round" />
+          <path d="M6 17 50 11" stroke={mood === 'alert' ? '#c8281f' : '#c79a4b'} strokeWidth="3" strokeLinecap="round" />
+          <path d="M7 19v33M28 16v36M49 13v39" {...pen} strokeWidth={1.4} />
         </>
       )}
       {speaker === 'perigee' && (

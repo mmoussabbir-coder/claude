@@ -59,7 +59,7 @@ ship's hawser. The rooms inside the walls are the crew who left.
 | 7 Power Plant | insulating yellow `#d8c35a` | `#17130b` | columns of insulators |
 | 8 The Archives | kraft `#d6c6a8` | `#17120e` | shelves, drawers |
 | 9 Cryo | frost `#c5d3dc` | `#10141a` | three pods; the middle one is empty |
-| 10 Glass Cathedral | honey `#e6c9a0` | `#1a100c` | a rose window |
+| 10 Glasshouse | honey `#e6c9a0` | `#1a100c` | a rose window |
 | 11 Observatory | dusk `#9f9fbd` | `#100f1b` | an orrery |
 | 12 The Moorings | evening `#e2b49c` | `#1a0f12` | the ship, the sun, N-0 holding the hawser |
 

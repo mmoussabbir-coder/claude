@@ -48,7 +48,6 @@ function town(g: C): void {
         b.solid(mat(blend(col, '#ffe2b0', 0.24)), [px - 6, py - 6, px + 44, py - 6, px + 44, py + 72, px - 6, py + 72], { shade: 2, line: 0.7 });
         b.solid(mat(lit ? '#f8cd6e' : '#16243a'), [px, py, px + 38, py, px + 38, py + 66, px, py + 66], { shade: lit ? 7 : 4, rim: 0, line: 0.6 });
         b.stroke([px + 19, py, px + 19, py + 66], 2.6, lit ? '#6e4a1c' : '#0a1424', 1);
-        b.stroke([px, py + 26, px + 38, py + 26], 2.6, lit ? '#6e4a1c' : '#0a1424', 1);
         const sh = blend(col, seed % 2 ? '#3a5a50' : '#6a3436', 0.7);
         for (const s of [-1, 1]) b.solid(mat(sh), [px + 19 + s * 26, py - 3, px + 19 + s * 44, py - 3, px + 19 + s * 44, py + 69, px + 19 + s * 26, py + 69], { shade: 3, line: 0.8 });
         if (lit && hash(seed + r + k * 9) > 0.7) b.blob(mat('#3a2230'), [px + 9, py + 66, px + 11, py + 44, px + 16, py + 40, px + 14, py + 30, px + 20, py + 23, px + 26, py + 30, px + 24, py + 40, px + 30, py + 45, px + 32, py + 66], { shade: 0, line: 0 });

@@ -181,7 +181,7 @@ const THINGS: Record<string, Thing> = {
   pods: {
     w: 128, h: 118,
     draw: (p, x, y) => {
-      // Marionettes put away for the night, each on its peg, strings wound round the cross.
+      // Marionettes put away for the night, each on its peg, strings wound round the bar.
       const b = new Brush(p.c, 'encre', { ink: p.ink, paper: p.pale }, 1.1);
       const W: Mat = ['#ffffff', 'W', 'p'];
       const K: Mat = ['#000000', 'K', 'k'];

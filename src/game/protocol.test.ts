@@ -35,7 +35,7 @@ function startCampaign(): GameSimulation {
   return sim;
 }
 
-test('Protocol world: 204 precision rooms in 12 chapters (the demo’s 4 + La Fonderie + L’Abîme + La Centrale + Les Archives + Labo Cryo + La Cathédrale + L’Observatoire + Les Amarres), 35 story scenes, no overlaps', () => {
+test('Protocol world: 204 precision rooms in 12 chapters (the demo’s 4 + La Fonderie + L’Abîme + La Centrale + Les Archives + Labo Cryo + La Verrière + L’Observatoire + Les Amarres), 35 story scenes, no overlaps', () => {
   setLang('fr');
   const world = createProtocolWorld();
   assert.equal(world.id, PROTOCOL_WORLD_ID);

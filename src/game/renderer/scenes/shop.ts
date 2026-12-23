@@ -14,10 +14,10 @@ function room(g: C): void {
   for (let i = 0; i < 9; i++) b.solid(mat('#3a4238'), [i * 184 + 10, 596, i * 184 + 168, 596, i * 184 + 168, 730, i * 184 + 10, 730], { shade: 7, rim: 3 });
   // The window on the yard, at night.
   b.solid(mat('#5a4230'), [60, 200, 330, 200, 330, 500, 60, 500], { shade: 9, rim: 3 });
-  for (const [x, y] of [[78, 218], [204, 218], [78, 356], [204, 356]]) fill(g, shades(g, 0, y, 0, y + 124, [[0, '#1b2c44'], [1, '#33506a']]), x, y, 110, 126);
+  for (const x of [78, 160, 242]) fill(g, shades(g, 0, 218, 0, 482, [[0, '#1b2c44'], [1, '#33506a']]), x, 218, 70, 264);
   g.fillStyle = 'rgba(236,240,226,0.9)';
   g.beginPath();
-  g.arc(262, 262, 20, 0, TAU);
+  g.arc(278, 266, 20, 0, TAU);
   g.fill();
   // Patterns pinned up; a poster of hers.
   for (const [x, y, w, h, a, k] of [[1190, 250, 150, 210, 0.04, '#d8c49a'], [1370, 230, 170, 240, -0.03, '#c9b184'], [420, 262, 130, 176, -0.05, '#d8c49a']] as const) {

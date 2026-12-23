@@ -131,7 +131,7 @@ export const ENCRE_CREATURES: Creatures = {
       c.fill();
     }
   },
-  // A cross and rays, scratched where it comes down.
+  // A line and rays, scratched where it comes down.
   spot(c, x, y, up, k, time) {
     at(c, x, y, () => {
       const r = new Rng(take(time, 2) + 9);

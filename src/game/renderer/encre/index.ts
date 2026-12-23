@@ -170,7 +170,7 @@ function nightSky(c: Ctx, g: Grid, a: Area, p: Page): void {
   const area = a.cols * a.rows;
   dots(Math.round(area * 0.5), 0.9, 1.7, p.far);
   dots(Math.round(area * 0.16), 1.6, 2.8, p.ink);
-  // A few that shine: four strokes of the pen.
+  // A few that shine: five short strokes of the pen.
   c.fillStyle = p.ink;
   for (let i = 0; i < area / 70; i++) {
     const x = r.range(1, a.cols - 1) * T;
@@ -178,9 +178,9 @@ function nightSky(c: Ctx, g: Grid, a: Area, p: Page): void {
     if (g.tiles[a.row0 + Math.floor(y / T)]?.[a.col0 + Math.floor(x / T)] === 1) continue;
     const s = r.range(8, 17);
     c.beginPath();
-    for (let q = 0; q < 8; q++) {
-      const d = q % 2 ? s * 0.16 : q % 4 ? s * 0.7 : s;
-      const t = (q / 8) * Math.PI * 2 - Math.PI / 2;
+    for (let q = 0; q < 10; q++) {
+      const d = q % 2 ? s * 0.3 : s * 0.8;
+      const t = (q / 10) * Math.PI * 2 - Math.PI / 2 + s;
       if (q) c.lineTo(x + Math.cos(t) * d, y + Math.sin(t) * d);
       else c.moveTo(x + Math.cos(t) * d, y + Math.sin(t) * d);
     }

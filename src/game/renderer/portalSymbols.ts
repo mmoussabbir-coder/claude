@@ -35,23 +35,15 @@ export function tracePortalSymbol(c: CanvasRenderingContext2D, symbol: PortalSym
       }
       c.closePath();
       break;
-    case 'plus': {
-      const w = r * 0.34;
-      c.moveTo(-w, -r);
-      c.lineTo(w, -r);
-      c.lineTo(w, -w);
-      c.lineTo(r, -w);
-      c.lineTo(r, w);
-      c.lineTo(w, w);
-      c.lineTo(w, r);
-      c.lineTo(-w, r);
-      c.lineTo(-w, w);
-      c.lineTo(-r, w);
-      c.lineTo(-r, -w);
-      c.lineTo(-w, -w);
+    case 'hourglass':
+      c.moveTo(-r * 0.8, -r * 0.92);
+      c.lineTo(r * 0.8, -r * 0.92);
+      c.lineTo(r * 0.2, 0);
+      c.lineTo(r * 0.8, r * 0.92);
+      c.lineTo(-r * 0.8, r * 0.92);
+      c.lineTo(-r * 0.2, 0);
       c.closePath();
       break;
-    }
     case 'hexagon':
       for (let i = 0; i < 6; i++) {
         const a = Math.PI / 6 + (i * Math.PI) / 3;
@@ -82,8 +74,8 @@ export function portalSymbolSvgPath(symbol: PortalSymbol): string {
       return 'M6 6H18V18H6Z';
     case 'star':
       return 'M12 3.5 14.3 9.3 20.5 9.6 15.6 13.4 17.3 19.5 12 16 6.7 19.5 8.4 13.4 3.5 9.6 9.7 9.3Z';
-    case 'plus':
-      return 'M9.5 4H14.5V9.5H20V14.5H14.5V20H9.5V14.5H4V9.5H9.5Z';
+    case 'hourglass':
+      return 'M5.8 4.6H18.2L13.6 12 18.2 19.4H5.8L10.4 12Z';
     case 'hexagon':
       return 'M12 3.8 19.1 7.9V16.1L12 20.2 4.9 16.1V7.9Z';
     case 'crescent':

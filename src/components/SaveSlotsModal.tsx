@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Clock, FolderOpen, Pencil, Play, Plus, Skull, Sparkles, Trash2, Check, X } from 'lucide-react';
+import { Clock, FolderOpen, Pencil, Play, Skull, Ticket, Trash2, Check, X } from 'lucide-react';
 import { countShards } from '../game/chapterStats';
 import { useLang } from '../game/i18n';
 import { MAX_SAVE_SLOTS, type SaveSlotRecord } from '../game/storage';
@@ -258,7 +258,7 @@ export const SaveSlotsModal: React.FC<SaveSlotsModalProps> = ({
                         </span>
                         {shards > 0 && (
                           <span className="inline-flex items-center gap-1 text-ui-accent">
-                            <Sparkles className="w-3 h-3" />
+                            <Ticket className="w-3 h-3" />
                             {shards}
                           </span>
                         )}
@@ -353,7 +353,7 @@ export const SaveSlotsModal: React.FC<SaveSlotsModalProps> = ({
                   : 'bg-ui-panel text-ui-dim cursor-not-allowed'
               }`}
             >
-              <Plus className="w-3.5 h-3.5" />
+              <Play className="w-3.5 h-3.5" />
               {canCreate
                 ? (fr ? 'Nouvelle partie' : 'New save')
                 : (fr ? 'Limite atteinte (6)' : 'Slots full (6)')}

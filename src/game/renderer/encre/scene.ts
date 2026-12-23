@@ -684,11 +684,24 @@ function* notes(o: Room): Generator<void> {
         for (let k = 0; k < 5; k++) line(c, ...q(12 + k * 7, 130 + k * 14), ...q(14 + k * 8, 232 - k * 9), 2, p.wash3, r);
       }
     } else if (kind === 1) {
-      // The dagger.
-      const blade: Pt[] = [[-26, -120], ...curvePts([[-26, -120], [-150, -152], [-176, -108], [-150, -66], [-26, -92]], 8), [-20, 210], [0, 290], [20, 210], ...curvePts([[26, -92], [150, -66], [176, -108], [150, -152], [26, -120]], 8), ...curvePts([[26, -120], [56, -214], [0, -262], [-56, -214], [-26, -120]], 8)];
-      twice(blade, white);
-      hatch(c, 2, -80, 24, 250, 1.4, 9, 5, p.wash3, r, () => 0.9, { step: 14 });
-      line(c, 0, -80, 0, 230, 2.6, F, r);
+      // The pointing hand: see below.
+      const finger = (x: number, top: number, w: number, end: number): Pt[] => [[x - w, top], ...arcPts(x, end - w, w, w * 1.05, Math.PI, 0, 12), [x + w, top]];
+      const thumb: Pt[] = [[-58, -118], [-104, -52], [-138, 34], ...arcPts(-116, 56, 25, 27, Math.PI * 1.1, Math.PI * 0.05, 10), [-72, 6], [-50, -10]];
+      twice(thumb, white);
+      twice(finger(-32, -40, 32, 292), white);
+      const palm: Pt[] = [[-62, -158], [66, -158], [98, -84], [104, 30], [0, 44], [-64, 44], [-70, -84]];
+      twice(palm, white);
+      flat(c, [[-60, 26], [0, 26], [0, 58], [-60, 58]], white);
+      for (const [x, end] of [[84, 104], [52, 118], [20, 122]] as const) shape(c, finger(x, 10, 19, end), white, 4, F, r);
+      flat(c, [[3, -6], [101, -6], [101, 22], [3, 22]], white);
+      const cuff: Pt[] = [[-90, -266], [92, -266], [80, -150], [-78, -150]];
+      twice(cuff, p.wash1);
+      hatch(c, -84, -262, 86, -156, 0.9, 12, 6, p.wash3, r, (x) => (x > 6 ? 0.9 : 0), { step: 16 });
+      for (const y of [-236, -206, -176]) { c.fillStyle = F; c.beginPath(); c.arc(-52, y, 7, 0, 7); c.fill(); }
+      // Folds, the nail, and the shade under the finger.
+      for (const [x0, y0, x1, y1] of [[-56, 96, -12, 98], [-55, 108, -10, 109], [-54, 184, -10, 186], [-53, 195, -9, 196], [10, -60, 34, -88], [40, -56, 60, -80]] as const) line(c, x0, y0, x1, y1, 3, p.wash3, r);
+      shape(c, [[-46, 246], [-18, 246], ...arcPts(-32, 262, 14, 17, 0, Math.PI, 8)], p.wash1, 3, F, r);
+      hatch(c, -20, 60, -2, 240, 0.9, 9, 5, p.wash3, r, () => 0.8, { step: 14 });
     } else if (kind === 2) {
       // The pilcrow: a big belly and two legs.
       const body: Pt[] = [[150, -250], [150, -214], [112, -214], [112, 262], [70, 262], [70, -214], [30, -214], [30, 262], [-12, 262], [-12, 10], ...curvePts([[-12, 10], [-120, -8], [-172, -120], [-120, -232], [-12, -250]], 10)];
@@ -740,7 +753,7 @@ function* sky(o: Room): Generator<void> {
     const q: Pt = [x, H * r.range(0.16, 0.72)];
     if (starry(q[0], q[1])) continue;
     if (last && r.chance(0.82)) for (let u = 0.08; u < 0.9; u += 0.09) line(c, last[0] + (q[0] - last[0]) * u, last[1] + (q[1] - last[1]) * u, last[0] + (q[0] - last[0]) * (u + 0.05), last[1] + (q[1] - last[1]) * (u + 0.05), 2.4, p.wash3, r);
-    shape(c, points(q[0], q[1], r.range(13, 22), 4, 0.36, 0), white, 2.6, p.wash3, r);
+    shape(c, points(q[0], q[1], r.range(13, 22), 5, 0.42, 0), white, 2.6, p.wash3, r);
     last = q;
   }
   yield;

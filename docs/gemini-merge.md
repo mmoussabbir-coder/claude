@@ -38,7 +38,7 @@ It was merged as a three-way merge:
 
 | What | AI Studio | Now |
 | --- | --- | --- |
-| Zones 6 and 7 | Solar Cathedral, Bio-Abyss | La Centrale, Les Archives (ours) |
+| Zones 6 and 7 | Solar Glasshouse, Bio-Abyss | La Centrale, Les Archives (ours) |
 | Its 4 new biomes | zones 6–9 | zones 8–11 (free for editor worlds) |
 | ASCII `:` | horizontal energy gate | Tesla wire (ours); the gate is now `` ` `` |
 

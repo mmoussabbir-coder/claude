@@ -1,6 +1,6 @@
 // The end of the demo: what the player did, and what waits in the full game.
 import React, { useEffect } from 'react';
-import { Clock, Heart, RotateCcw, Skull, Sparkles } from 'lucide-react';
+import { Clock, Heart, RotateCcw, Skull, Ticket } from 'lucide-react';
 import { formatDuration } from '../game/chapterStats';
 import { FULL_GAME_CHAPTERS, STEAM_PAGE_URL } from '../game/demo';
 import { pick, t, useLang } from '../game/i18n';
@@ -44,7 +44,7 @@ export const DemoEndModal: React.FC<DemoEndModalProps> = ({
   const totals = [
     { icon: <Clock className="w-4 h-4 text-ui-dim" />, label: t('ending.totalTime'), value: formatDuration(totalTime) },
     { icon: <Skull className="w-4 h-4 text-ui-red" />, label: t('ending.totalDeaths'), value: String(totalDeaths) },
-    { icon: <Sparkles className="w-4 h-4 text-ui-accent" />, label: t('ending.totalShards'), value: `${totalShards}/${totalShardsMax}` },
+    { icon: <Ticket className="w-4 h-4 text-ui-accent" />, label: t('ending.totalShards'), value: `${totalShards}/${totalShardsMax}` },
   ];
   const quiet =
     'h-10 px-4 inline-flex items-center gap-2 rounded-ui border border-ui-line text-ui-ink hover:border-ui-accent hover:text-ui-accent text-xs font-bold uppercase tracking-normal cursor-pointer';

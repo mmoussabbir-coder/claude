@@ -1,5 +1,5 @@
 // Gravity Protocol — the campaign world of the Windows demo (chapters 1–4, precision rules)
-// Chapters 5 (La Fonderie), 6 (L’Abîme), 7 (La Centrale), 8 (Les Archives), 9 (Labo Cryo), 10 (La Cathédrale),
+// Chapters 5 (La Fonderie), 6 (L’Abîme), 7 (La Centrale), 8 (Les Archives), 9 (Labo Cryo), 10 (La Verrière),
 // 11 (L’Observatoire) and 12 (Les Amarres) are ours, after the demo: see foundryRooms.ts, abyssRooms.ts, centralRooms.ts, archivesRooms.ts,
 // cryoLabWorld.ts, glassCathedralWorld.ts, observatoryWorld.ts,
 // mooringsWorld.ts.
@@ -63,7 +63,7 @@ function layoutRooms(): Array<{ room: AsciiRoom; zone: ZoneId }> {
   // Chapter 10: its entrance lines up with the Exam's way out (row 8). It goes down, room after room.
   const ch10 = chainRooms(CH10_ROOMS, rightEdge(ch9End) + CHAPTER_GAP, ch9End.y + 8);
   const ch10End = lastOf(ch10);
-  // Chapter 11: its entrance lines up with the way out of the Rose Window's last chamber (row 17).
+  // Chapter 11: its entrance lines up with the way out of the Great Pane's last chamber (row 17).
   const ch11 = chainRooms(CH11_ROOMS, rightEdge(ch10End) + CHAPTER_GAP, ch10End.y + 17);
   const ch11End = lastOf(ch11);
   // Chapter 12 climbs about fifty rows: like chapter 9, it starts lower than the room before, so that it never

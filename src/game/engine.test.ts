@@ -3045,9 +3045,9 @@ test('createGrandWorld forms a complete 16-room 6-biome non-linear Citadel with 
     unlockedAbilities: { ...grand.startAbilities },
     playedCutscenes: [],
   });
-  assert.equal(sim.hasExit, true, 'Grand world Boss Cathedral must preserve Exit portal');
+  assert.equal(sim.hasExit, true, 'Grand world Boss Hall must preserve Exit portal');
   assert.ok(sim.enemies.some((e) => e.kind === 'boss'), 'Grand world must spawn Sentinel Prime Boss');
-  assert.equal(sim.getHudSnapshot().boss, null, 'Boss HUD bar stays hidden while Nova is away from Boss Cathedral');
+  assert.equal(sim.getHudSnapshot().boss, null, 'Boss HUD bar stays hidden while Nova is away from Boss Hall');
 
   // Verify [F] Gravity Flip is blocked at start
   sim.triggerFlip();
@@ -3057,7 +3057,7 @@ test('createGrandWorld forms a complete 16-room 6-biome non-linear Citadel with 
   sim.player.x = bossEnt.x + 200;
   sim.player.y = bossEnt.y;
   sim.step(1 / 60, idleInput);
-  assert.ok(sim.getHudSnapshot().boss !== null, 'Boss HUD bar appears upon entering Sovereign Cathedral');
+  assert.ok(sim.getHudSnapshot().boss !== null, 'Boss HUD bar appears upon entering Sovereign Hall');
 });
 
 test('Orbital Citadel 16-room feasibility & anti-cheat verification across key gates, puzzles, and boss lock', () => {

@@ -37,7 +37,7 @@ Nova is a unit among units (N-0 left, N-7 wakes). A print run says it without a 
 | 7 La Centrale | acid yellow-green, orange | bearings, windings |
 | 8 Les Archives | manila, terracotta, sage | perforated strips |
 | 9 Labo Cryo | cold grey, pink, slate | fins, flanges |
-| 10 La Cathédrale | amber, coral, wine | rose-window fans |
+| 10 La Verrière | amber, coral, wine | rose-window fans |
 | 11 L'Observatoire | dark green, salmon walls: a negative | bearings as orbits, halftone stars |
 | 12 Les Amarres | lilac `#cdbbea` / `#ffe08a` / `#efa3b8` / `#f2a66e` / `#2b1645` | shackles, hull, portholes; the most worn type |
 

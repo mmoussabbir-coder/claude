@@ -69,6 +69,8 @@ porte sont signées S.
 - **Suzanne**, soixante-trois ans, un parapluie. On ne la connaît que par ses cartes, jusqu'à la porte.
 
 ## Règles d'écriture
+
+- Rien de religieux : ni croix (y compris une fenêtre, une porte ou une étoile qui en dessine une), ni mot, ni lieu.
 - Des objets, pas des idées : une bobine, une amende, un train, une chaussure. Jamais « mémoire », « écho »,
   « destin », « éternité ».
 - Une réplique = une ligne, parfois deux. On ne s'arrête presque jamais de jouer pour lire.
@@ -90,7 +92,7 @@ Chaque chapitre est une représentation (dehors, une année). Il s'ouvre sur les
 | 7 | 35e | Les Enseignes | affiche | fils électriques | Aveu d'Anselme. |
 | 8 | 36e | Le Guichet | affiche | interrupteurs | **Boss : le Colleur.** Tu es la lampe. |
 | 9 | 37e | La Marge | encre | le buvard (gel) | Qui est B. Corvin ? |
-| 10 | 38e | Les Renvois | encre | portails (*, †, ‡) | Aveu de Miette. |
+| 10 | 38e | Les Renvois | encre | portails (*, ¶, §) | Aveu de Miette. |
 | 11 | 39e | Les Astérisques | encre | étoiles | La page arrachée. **Boss : la Rature.** |
 | 12 | 40e | La Corde | encre, puis tout | la corde (grappin) | La traversée. La porte. |
 

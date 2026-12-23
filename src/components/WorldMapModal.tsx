@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { X, Compass, Sparkles, Skull, Hammer, ZoomIn, ZoomOut, Maximize2, Zap } from 'lucide-react';
+import { X, Compass, Star, Skull, Hammer, ZoomIn, ZoomOut, Maximize2, Zap } from 'lucide-react';
 import { t } from '../game/i18n';
 import { abilityLabel } from '../game/abilityLabels';
 import { AbilityKey, MetroidvaniaSaveState, TileType, WorldData, ZONES } from '../game/types';
@@ -762,7 +762,7 @@ export const WorldMapModal: React.FC<{
           </div>
           <div className="flex items-center gap-3 text-[10px] font-mono-tabular text-ui-dim">
             <span className="inline-flex items-center gap-1"><Zap className="w-3 h-3 text-ui-accent" /> {t('map.legendBeacon')}</span>
-            <span className="inline-flex items-center gap-1"><Sparkles className="w-3 h-3 text-ui-dim" /> {t('map.legendModule')}</span>
+            <span className="inline-flex items-center gap-1"><Star className="w-3 h-3 text-ui-dim" /> {t('map.legendModule')}</span>
             <span className="inline-flex items-center gap-1"><Hammer className="w-3 h-3 text-ui-red" /> {t('map.legendCracked')}</span>
             <span className="inline-flex items-center gap-1"><Skull className="w-3 h-3 text-ui-red" /> {t('map.legendBoss')}</span>
           </div>

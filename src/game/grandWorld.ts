@@ -661,11 +661,11 @@ export function createGrandWorld(): WorldData {
   addEnt(r11, { id: 'g11_sh1', kind: 'shard', col: 6, row: 21 });
   addEnt(r11, { id: 'g11_sh2', kind: 'shard', col: 4, row: 9 });
   addEnt(r11, { id: 'g11_msh', kind: 'mega_shard', col: 3, row: 33 });
-  r11.hint = 'Tour Anti-G : traverse les poches Zero-G en brisant les cloisons [Shift] jusqu’au Sanctuaire au sommet !';
+  r11.hint = 'Tour Anti-G : traverse les poches Zero-G en brisant les cloisons [Shift] jusqu’au Laboratoire au sommet !';
 
-  // R12 (46, 6) 42x18 : Sanctuaire de Gravité — CLIMAX ACTE II : UNLOCK [F] GRAVITY FLIP!
+  // R12 (46, 6) 42x18 : Laboratoire de Gravité — CLIMAX ACTE II : UNLOCK [F] GRAVITY FLIP!
   // Connections: West (col 0, rows 12..15, floor 16 <- R11), East CEILING Exit (col 41, rows 2..5, ceiling deck row 1 -> R13)
-  const r12 = makeRoom('grand_r12_sanctuaire', 'GRAVITY LAB — Sanctuaire de Gravité', 1, 42, 18);
+  const r12 = makeRoom('grand_r12_sanctuaire', 'GRAVITY LAB — Laboratoire de Gravité', 1, 42, 18);
   openWestDoor(r12, 12, 15, 16);
   // East exit is AT THE CEILING (rows 1..5 open flush with row 0 ceiling hull!): cols 25..29 remain OPEN chimney up to row 1,
   // while cols 30..41 form the upper inverted tunnel floor (row 6) above the lower SPIKE pit!
@@ -813,9 +813,9 @@ export function createGrandWorld(): WorldData {
   addEnt(r14, { id: 'g14_msh', kind: 'mega_shard', col: 32, row: 18 });
   r14.hint = 'Prends Neural Hack [H], approche la salle serveurs, pirate le Drone (ou presse [E]/[A/Q]) et active le Switch [C] / tir !';
 
-  // R15 (136, 100) 20x14 : Sanctuaire Avant-Boss — Save #3 + Express Shaft Landing
+  // R15 (136, 100) 20x14 : Refuge Avant-Boss — Save #3 + Express Shaft Landing
   // Connections: Top Express Shaft (cols 11..14 <- R8), West (col 0, rows 8..11, floor 12 -> R16)
-  const r15 = makeRoom('grand_r15_sanctuary', 'ZERO POINT — Sanctuaire du Noyau', 4, 20, 14);
+  const r15 = makeRoom('grand_r15_sanctuary', 'ZERO POINT — Refuge du Noyau', 4, 20, 14);
   openTopShaft(r15, 11, 14);
   openWestDoor(r15, 8, 11, 12);
   // Gentle Zero-G cushion pad breaking Express Shaft fall (also lets Nova fly up with [F] anytime!)
@@ -830,15 +830,15 @@ export function createGrandWorld(): WorldData {
   addEnt(r15, { id: 'g15_sh1', kind: 'shard', col: 4, row: 11 });
   addEnt(r15, { id: 'g15_sh2', kind: 'shard', col: 7, row: 7 });
   addEnt(r15, { id: 'g15_msh', kind: 'mega_shard', col: 4, row: 2 });
-  r15.hint = 'Dernier Sanctuaire (Sauvegarde #3) : préparez-vous avant d’entrer à GAUCHE dans la Cathédrale Souveraine !';
+  r15.hint = 'Dernier Refuge (Sauvegarde #3) : préparez-vous avant d’entrer à GAUCHE dans la Salle Souveraine !';
 
   // =========================================================================
-  // FINALE · THE COLLAPSE (Zone 5 — 1 Boss Cathedral)
+  // FINALE · THE COLLAPSE (Zone 5 — 1 Boss Hall)
   // =========================================================================
 
-  // R16 (86, 100) 50x26 : Cathédrale Souveraine — Sentinel Prime Ω-01 + Anti-Cheat Sealed Exit Gate
+  // R16 (86, 100) 50x26 : Salle Souveraine — Sentinel Prime Ω-01 + Anti-Cheat Sealed Exit Gate
   // Connections: East Balcony (col 49, rows 8..11, balcony floor 12 <- R15); Top (y=100) 100% sealed!
-  const r16 = makeRoom('grand_r16_boss', 'THE COLLAPSE — Cathédrale Souveraine', 5, 50, 26);
+  const r16 = makeRoom('grand_r16_boss', 'THE COLLAPSE — Salle Souveraine', 5, 50, 26);
   openEastDoor(r16, 8, 11, 12);
   // Balcony entry (cols 40..48, row 12) + 3-tile step down/up to main arena floor (row 24)
   fillTiles(r16, 40, 12, 49, 12, TileType.SOLID);
@@ -1012,7 +1012,7 @@ export function createGrandWorld(): WorldData {
     },
     {
       id: 'cs_gravity_unlocked',
-      title: '04 — Sanctuaire de Gravité',
+      title: '04 — Laboratoire de Gravité',
       steps: [
         {
           id: 'c4_1',

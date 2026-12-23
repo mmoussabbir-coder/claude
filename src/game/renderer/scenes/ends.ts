@@ -261,8 +261,8 @@ export function trieste(c: C, t: number, age: number): void {
       b.solid(mat('#1a2344'), [500, 446, 1130, 446, 1130, 530, 500, 530], { shade: 6, rim: 3 });
       g.fillStyle = '#8f9ccc'; g.font = `80px ${FONT}`; g.textAlign = 'center'; g.fillText('TEATRO DELLA BORA', 815, 518);
       for (const s of [-1, 1]) b.solid(mat('#5a2430'), [800 + s * 4, 566, 800 + s * 112, 566, 800 + s * 112, 776, 800 + s * 4, 776], { shade: 9, rim: 3 });
-      for (const s of [-1, 1]) for (const y of [586, 684]) b.solid(mat('#6e2e3a'), [800 + s * 20, y, 800 + s * 96, y, 800 + s * 96, y + 76, 800 + s * 20, y + 76], { shade: 5, rim: 2 });
-      b.stroke([720, 660, 780, 672, 820, 664, 886, 678], 8, '#8a8f9e', 0.9);
+      for (const s of [-1, 1]) b.solid(mat('#6e2e3a'), [800 + s * 20, 586, 800 + s * 96, 586, 800 + s * 96, 760, 800 + s * 20, 760], { shade: 5, rim: 2 });
+      b.stroke([782, 656, 788, 694, 800, 708, 812, 694, 818, 656], 7, '#8a8f9e', 0.9);
       fill(g, shades(g, 0, 780, 0, H, [[0, '#28325a'], [1, '#0c1226']]), 0, 780, W, 120);
       for (let i = 0; i < 40; i++) b.stroke([i * 42, 790 + (i % 4) * 26, i * 42 + 40, 788 + (i % 4) * 26], 2.4, 'rgba(120,140,210,0.3)');
     });

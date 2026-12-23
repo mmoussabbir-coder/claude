@@ -1,4 +1,4 @@
-// La Cathédrale de Verre: chapter 10 of the game, and a world to start from in the World Studio. Every room
+// La Verrière: chapter 10 of the game, and a world to start from in the World Studio. Every room
 // has a recorded path (scripts/solve-rooms.ts cathedral) that must still reach the exit when replayed, and that
 // must fail once the block the room is about is taken away. Also: the portal rules the chapter leans on.
 import test from 'node:test';
@@ -32,7 +32,7 @@ const NEEDS: Record<string, string> = {
   pw_l15_memoire_chute: 'J', pw_l16_examen: 'J',
 };
 
-test('La Cathédrale: the template is a world of its own, valid, with one exit at the end', () => {
+test('La Verrière: the template is a world of its own, valid, with one exit at the end', () => {
   const world = createCathedralWorld();
   assert.equal(world.rooms.length, 16);
   assert.deepEqual(validateWorld(world).filter((i) => i.severity === 'error'), []);
@@ -43,7 +43,7 @@ test('La Cathédrale: the template is a world of its own, valid, with one exit a
   assert.equal(draft.rooms.length, 16);
 });
 
-test('Chapter 10 — La Cathédrale: after the Labo Cryo, in zone 8, and it leads on to L’Observatoire', () => {
+test('Chapter 10 — La Verrière: after the Labo Cryo, in zone 8, and it leads on to L’Observatoire', () => {
   const rooms = game.rooms.filter((r) => r.level.id.startsWith('pw_l'));
   assert.deepEqual(rooms.map((r) => r.level.id), CH10_ROOMS.map((r) => r.id));
   const exam = roomOf('pw_k16_examen');
@@ -54,12 +54,12 @@ test('Chapter 10 — La Cathédrale: after the Labo Cryo, in zone 8, and it lead
   }
   const last = chaptersOf(game)[9];
   assert.deepEqual([last.index, last.firstRoomId], [10, 'pw_l1_premier']);
-  assert.equal(protocolRoomLabel('pw_l9_echo', 'fr')?.name, 'LA CATHÉDRALE — L’Écho');
-  assert.equal(protocolRoomLabel('pw_l9_echo', 'en')?.name, 'THE CATHEDRAL — The Echo');
+  assert.equal(protocolRoomLabel('pw_l9_echo', 'fr')?.name, 'LA VERRIÈRE — L’Écho');
+  assert.equal(protocolRoomLabel('pw_l9_echo', 'en')?.name, 'THE GLASSHOUSE — The Echo');
   assert.ok(!roomOf('pw_l16_examen').level.entities.some((e) => e.kind === 'exit'), 'the last chamber opens on chapter 11');
 });
 
-test('Chapter 10 — La Cathédrale: walking out of the Exam leads to the first portal, and walking back leads to the Exam', () => {
+test('Chapter 10 — La Verrière: walking out of the Exam leads to the first portal, and walking back leads to the Exam', () => {
   const level = { ...compiled.level, entities: compiled.level.entities.filter((e) => e.kind !== 'story_trigger') };
   const sim = new GameSimulation(level);
   sim.loadLevel(level, true, { worldMode: true, continuousWorld: { ...compiled, level } });
@@ -77,14 +77,14 @@ test('Chapter 10 — La Cathédrale: walking out of the Exam leads to the first 
   sim.player.x = sim.player.prevX = (exam.localCol0 + exam.cols - 3) * TILE_SIZE;
   sim.player.y = sim.player.prevY = (exam.localRow0 + 8.6) * TILE_SIZE;
   walk(1);
-  assert.ok(isIn('pw_l1_premier'), 'she is in the Cathedral');
+  assert.ok(isIn('pw_l1_premier'), 'she is in the Glasshouse');
   assert.equal(sim.deaths, 0);
   walk(-1);
   assert.ok(isIn('pw_k16_examen'), 'she is back in the Exam');
 });
 
 for (const def of CH10_ROOMS) {
-  test(`Chapter 10 — La Cathédrale: ${def.id} is beatable in the game${NEEDS[def.id] ? ', and its path fails without its blocks' : ''}`, () => {
+  test(`Chapter 10 — La Verrière: ${def.id} is beatable in the game${NEEDS[def.id] ? ', and its path fails without its blocks' : ''}`, () => {
     const moves = solutions[def.id];
     assert.ok(moves?.length, `no recorded solution for ${def.id}: run scripts/solve-rooms.ts cathedral`);
     assert.equal(replayPath(roomOf(def.id), inGame(def.id), moves), true, `${def.id}: the recorded path no longer reaches the exit`);

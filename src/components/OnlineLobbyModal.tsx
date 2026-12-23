@@ -6,7 +6,7 @@ import {
   Globe,
   LogOut,
   Play,
-  Plus,
+  DoorOpen,
   Trophy,
   Users,
   Wifi,
@@ -248,7 +248,7 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, on
                 <div className="p-4 rounded-ui bg-ui-card border border-ui-accent space-y-3 flex flex-col justify-between">
                   <div className="space-y-3">
                     <div className="font-display text-sm font-bold text-ui-accent uppercase tracking-normal flex items-center gap-1.5">
-                      <Plus className="w-4 h-4" /> {fr ? 'Créer un salon' : 'Create Room'}
+                      <DoorOpen className="w-4 h-4" /> {fr ? 'Créer un salon' : 'Create Room'}
                     </div>
                     <div className="grid grid-cols-2 gap-2">
                       <button

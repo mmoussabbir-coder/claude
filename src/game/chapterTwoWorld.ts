@@ -1325,7 +1325,7 @@ export function createChapterTwoWorld(): WorldData {
   r28.hint = 'Casse des Serveurs : pirate le Drone [H] dans la salle scellée, brise la cloison, branche le Tube [G] dans la prise et active le Switch !';
 
   // =========================================================================
-  // ACTE IV — LA GRANDE SYNTHÈSE & CATHÉDRALE DE L'ARCHITECTE (R29–R32 · Zones 2 & 5)
+  // ACTE IV — LA GRANDE SYNTHÈSE & SALLE DE L'ARCHITECTE (R29–R32 · Zones 2 & 5)
   // =========================================================================
 
   // R29 (46, 0) 42×20 : Écluse de la Manta — HIGH-LEVEL PUZZLE #17 (Submerged Manta Hack + Cryo Freeze + Portal A Crate Drop!)
@@ -1581,7 +1581,7 @@ export function createChapterTwoWorld(): WorldData {
   r35.hint = 'Coffre de l’Écho Magnétique : attire la caisse Zero-G [X/V] sur la plaque pour activer le pont, puis porte le Condensateur chargé [G] jusqu’à la porte Est !';
 
   // R36 (-42, 44) 46×22 : Bastion du Piratage Final — HIGH-LEVEL PUZZLE #20 (Parasite P-06 Surge Hatch + Save #12 before Boss!)
-  // West -> R35 (rows 16..19, floor 20), Bottom -> R32 Boss Cathedral (cols 18..22 = world -24..-20)
+  // West -> R35 (rows 16..19, floor 20), Bottom -> R32 Boss Hall (cols 18..22 = world -24..-20)
   const r36 = makeRoom('c2_r36_neural_bastion', 'THE COLLAPSE — Bastion du Piratage Final', 5, 46, 22);
   openWestDoor(r36, 16, 19, 20);
   openBottomShaft(r36, 18, 22);
@@ -1616,9 +1616,9 @@ export function createChapterTwoWorld(): WorldData {
   addEnt(r36, { id: 'c2_36_msh', kind: 'mega_shard', col: 36, row: 12 });
   r36.hint = 'Bastion du Piratage Final : monte sur le toit de la cuve, pirate le Parasite P-06 [H] et déclenche sa Surcharge pour ouvrir la trappe vers le Boss !';
 
-  // R32 (-48, 66) 52×26 : Cathédrale de l'Architecte — Final Boss (Sentinel Prime Ω-01) + Non-Gravity-Flip Arena + Sealed Exit Core
+  // R32 (-48, 66) 52×26 : Salle de l'Architecte — Final Boss (Sentinel Prime Ω-01) + Non-Gravity-Flip Arena + Sealed Exit Core
   // Top -> R36 (cols 24..28 = world -24..-20)
-  const r32 = makeRoom('c2_r32_architect_cathedral', 'THE COLLAPSE — Cathédrale de l’Architecte', 5, 52, 26);
+  const r32 = makeRoom('c2_r32_architect_cathedral', 'THE COLLAPSE — Salle de l’Architecte', 5, 52, 26);
   openTopShaft(r32, 24, 28);
   hBridgeDeck(r32, 24, 28, 3);
   hBridgeDeck(r32, 24, 28, 7);
@@ -1658,7 +1658,7 @@ export function createChapterTwoWorld(): WorldData {
   addEnt(r32, { id: 'c2_32_sh1', kind: 'shard', col: 11, row: 12 });
   addEnt(r32, { id: 'c2_32_sh2', kind: 'shard', col: 40, row: 12 });
   addEnt(r32, { id: 'c2_32_exit', kind: 'exit', col: 3, row: 23 });
-  r32.hint = 'Cathédrale de l’Architecte : terrasse Sentinel Prime Ω-01 sans inversion de gravité pour libérer le Portail Final !';
+  r32.hint = 'Salle de l’Architecte : terrasse Sentinel Prime Ω-01 sans inversion de gravité pour libérer le Portail Final !';
 
   // =========================================================================
   // CUTSCENES DU CHAPITRE II (Narration complète sur les 4 Actes)
@@ -1840,7 +1840,7 @@ export function createChapterTwoWorld(): WorldData {
     },
     {
       id: 'c2_cs_boss',
-      title: 'Finale Chapitre II · Cathédrale de l’Architecte',
+      title: 'Finale Chapitre II · Salle de l’Architecte',
       steps: [
         {
           id: 'c2_b1',

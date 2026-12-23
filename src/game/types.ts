@@ -199,11 +199,11 @@ export const ZONES: Record<ZoneId, ZoneTheme> = {
     midiRoot: 46,
     bpmMs: 300,
   },
-  // Biomes from the AI Studio version (8 is chapter 10, La Cathédrale; the others are free for worlds made in the editor).
+  // Biomes from the AI Studio version (8 is chapter 10, La Verrière; the others are free for worlds made in the editor).
   8: {
     id: 8,
-    name: 'SOLAR CATHEDRAL',
-    subtitle: 'Golden Stained-Glass Sanctum',
+    name: 'SOLAR GLASSHOUSE',
+    subtitle: 'Golden Glass Hall',
     tint: '#241712',
     voidDeep: '#0d0712',
     wall: '#523c34',

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeftRight, Gamepad2, Keyboard, Link2, Play, Plus, Shield, Trophy, UserMinus, Users, X } from 'lucide-react';
+import { ArrowLeftRight, Gamepad2, Keyboard, Link2, Play, Shield, Trophy, UserMinus, Users, X } from 'lucide-react';
 import {
   KeyboardLayout,
   assignPlayerInputDevice,
@@ -259,7 +259,7 @@ export const MultiplayerJoinModal: React.FC<MultiplayerJoinModalProps> = ({
                           onClick={() => addKbdSlot('kbd_p1')}
                           className="grow py-1.5 px-2.5 rounded-ui bg-ui-panel border border-ui-line text-xs font-mono-tabular text-ui-accent hover:border-ui-accent cursor-pointer inline-flex items-center justify-center gap-1"
                         >
-                          <Plus className="w-3.5 h-3.5" /> {t('mp.addKbdP1')}
+                          <Keyboard className="w-3.5 h-3.5" /> {t('mp.addKbdP1')}
                         </button>
                       )}
                       {!hasKbdP2 && (
@@ -268,7 +268,7 @@ export const MultiplayerJoinModal: React.FC<MultiplayerJoinModalProps> = ({
                           onClick={() => addKbdSlot('kbd_p2')}
                           className="grow py-1.5 px-2.5 rounded-ui bg-ui-panel border border-ui-line text-xs font-mono-tabular text-ui-dim hover:border-ui-accent cursor-pointer inline-flex items-center justify-center gap-1"
                         >
-                          <Plus className="w-3.5 h-3.5" /> {t('mp.addKbdP2')}
+                          <Keyboard className="w-3.5 h-3.5" /> {t('mp.addKbdP2')}
                         </button>
                       )}
                       {unassignedPads.map((pad) => (

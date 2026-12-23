@@ -1,5 +1,5 @@
 // Bespoke architectural & atmospheric parallax worlds for zones 6..9
-// (Solar Cathedral, Bio-Abyss, Neon Overpass, Astral Ruins)
+// (Solar Glasshouse, Bio-Abyss, Neon Overpass, Astral Ruins)
 // plus world-anchored volumetric light beams and neon/shadow fixtures.
 // Pure Canvas 2D renderer module; zero simulation mutation.
 
@@ -28,7 +28,7 @@ export function buildBespokeZoneBackdrop(zoneId: ZoneId, theme: ZoneTheme): Bake
   const mg = mid.getContext('2d')!;
   const ng = near.getContext('2d')!;
 
-  if (zoneId === 8) paintSolarCathedral(fg, mg, ng, theme);
+  if (zoneId === 8) paintSolarGlasshouse(fg, mg, ng, theme);
   else if (zoneId === 9) paintBioAbyss(fg, mg, ng, theme);
   else if (zoneId === 10) paintNeonOverpass(fg, mg, ng, theme);
   else if (zoneId === 11) paintAstralRuins(fg, mg, ng, theme);
@@ -37,9 +37,9 @@ export function buildBespokeZoneBackdrop(zoneId: ZoneId, theme: ZoneTheme): Bake
 }
 
 /* ============================================================================
-   ZONE 6: SOLAR CATHEDRAL — Rose Window, Flying Buttresses & Stained Glass
+   ZONE 6: SOLAR GLASSHOUSE — a low sun behind tall panes
    ============================================================================ */
-function paintSolarCathedral(
+function paintSolarGlasshouse(
   fg: CanvasRenderingContext2D,
   mg: CanvasRenderingContext2D,
   ng: CanvasRenderingContext2D,
@@ -56,7 +56,7 @@ function paintSolarCathedral(
   fg.fillStyle = sky;
   fg.fillRect(0, 0, 1600, 900);
 
-  // Soft golden aura radiating behind the monumental rose window
+  // Soft golden aura radiating from the sun
   const rx = 800;
   const ry = 290;
   const roseGlow = fg.createRadialGradient(rx, ry, 24, rx, ry, 420);
@@ -67,18 +67,14 @@ function paintSolarCathedral(
   fg.fillStyle = roseGlow;
   fg.fillRect(rx - 420, ry - 420, 840, 840);
 
-  // Tall Gothic pointed lancet stained-glass windows flanking the rose window
+  // Tall square-headed panes on either side of the sun
   const lancets = [160, 340, 1260, 1440];
   for (const lx of lancets) {
     const lw = 74;
     const topY = 175 + (lx === 160 || lx === 1440 ? 45 : 0);
     fg.save();
     fg.beginPath();
-    fg.moveTo(lx - lw / 2, 720);
-    fg.lineTo(lx - lw / 2, topY + 60);
-    fg.quadraticCurveTo(lx - lw / 2, topY, lx, topY - 40);
-    fg.quadraticCurveTo(lx + lw / 2, topY, lx + lw / 2, topY + 60);
-    fg.lineTo(lx + lw / 2, 720);
+    fg.rect(lx - lw / 2, topY, lw, 720 - topY);
     fg.closePath();
     const lg = fg.createLinearGradient(lx, topY - 40, lx, 720);
     lg.addColorStop(0, '#ffe49e');
@@ -92,28 +88,26 @@ function paintSolarCathedral(
     fg.strokeStyle = '#180b18';
     fg.lineWidth = 4;
     fg.stroke();
-    // Delicate leaded mullions
+    // Thin bars, upright only.
     fg.lineWidth = 2;
     fg.beginPath();
-    fg.moveTo(lx, topY - 36);
-    fg.lineTo(lx, 720);
-    for (let y = topY + 90; y < 720; y += 84) {
-      fg.moveTo(lx - lw / 2, y);
-      fg.lineTo(lx + lw / 2, y);
+    for (const k of [-1, 1]) {
+      fg.moveTo(lx + (k * lw) / 6, topY);
+      fg.lineTo(lx + (k * lw) / 6, 720);
     }
     fg.stroke();
     fg.restore();
   }
 
-  // Monumental Gothic Rose Window
+  // The sun: a disc behind a round pane, with three rings
   fg.save();
   fg.translate(rx, ry);
   fg.globalAlpha = 0.55;
   const rInner = fg.createRadialGradient(0, 0, 10, 0, 0, 185);
   rInner.addColorStop(0, '#fff7d6');
   rInner.addColorStop(0.36, '#fbbf24');
-  rInner.addColorStop(0.68, '#e11d48');
-  rInner.addColorStop(0.88, '#7e22ce');
+  rInner.addColorStop(0.68, '#f59e0b');
+  rInner.addColorStop(0.88, '#9a3f12');
   rInner.addColorStop(1, '#120618');
   fg.fillStyle = rInner;
   fg.beginPath();
@@ -124,18 +118,6 @@ function paintSolarCathedral(
   fg.lineWidth = 8;
   fg.stroke();
   fg.lineWidth = 3.5;
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2;
-    fg.beginPath();
-    fg.moveTo(Math.cos(a) * 28, Math.sin(a) * 28);
-    fg.lineTo(Math.cos(a) * 184, Math.sin(a) * 184);
-    fg.stroke();
-    const px = Math.cos(a + Math.PI / 12) * 134;
-    const py = Math.sin(a + Math.PI / 12) * 134;
-    fg.beginPath();
-    fg.arc(px, py, 21, 0, Math.PI * 2);
-    fg.stroke();
-  }
   fg.beginPath();
   fg.arc(0, 0, 82, 0, Math.PI * 2);
   fg.stroke();
@@ -164,7 +146,7 @@ function paintSolarCathedral(
   }
   fg.restore();
 
-  // MID: Soaring fluted stone cathedral columns, pointed vaults & hanging brass chandeliers
+  // MID: tall fluted columns, round arches and brass lamps
   mg.clearRect(0, 0, 1600, 900);
   for (let i = 0; i < 4; i++) {
     const cx = i * 400 + 200;
@@ -190,13 +172,12 @@ function paintSolarCathedral(
       mg.stroke();
     }
 
-    // Gothic pointed arch spanning between columns
+    // Round arch between columns
     mg.strokeStyle = '#2a181c';
     mg.lineWidth = 20;
     mg.beginPath();
     mg.moveTo(cx, 320);
-    mg.quadraticCurveTo(cx + 120, 90, cx + 200, 40);
-    mg.quadraticCurveTo(cx + 280, 90, cx + 400, 320);
+    mg.bezierCurveTo(cx + 20, 40, cx + 380, 40, cx + 400, 320);
     mg.stroke();
 
     mg.strokeStyle = theme.wallEdge;
@@ -708,7 +689,7 @@ function paintAstralRuins(
     mg.fillRect(py.x - 68, py.y + py.h - 56, 136, 136);
   }
 
-  // Tall shattered floating temple monoliths
+  // Tall shattered floating monoliths
   const monoXs = [90, 520, 1080, 1510];
   for (let i = 0; i < monoXs.length; i++) {
     const mx = monoXs[i];
@@ -775,7 +756,7 @@ export function drawZoneWorldLightBeams(
   ctx.globalCompositeOperation = 'lighter';
 
   if (style === 'godRays') {
-    // Angled golden stained-glass sunbeams pouring through cathedral arches
+    // Slanting golden light through the panes
     const spacing = 420;
     const parallax = 0.42;
     const start = Math.floor((camX * parallax - 300) / spacing);

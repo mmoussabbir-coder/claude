@@ -142,7 +142,7 @@ export const PaletteIcon: React.FC<{ item: PaletteItem }> = ({ item }) => {
         </>
       )}
       {item.id === 'wire_conduit' && (
-        <path d="M4 14 H24 M14 4 V24" stroke={c} strokeWidth="2.6" />
+        <path d="M4 20 H12 V8 H24" stroke={c} strokeWidth="2.6" />
       )}
       {item.id === 'wire_capacitor' && (
         <rect x="8" y="6" width="12" height="16" rx="2" fill="#172347" stroke={c} strokeWidth="2" />

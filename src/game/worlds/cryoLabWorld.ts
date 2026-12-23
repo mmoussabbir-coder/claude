@@ -514,7 +514,7 @@ export function createCryoLabWorld(): WorldData {
 /* ------------------------------------------------- chapter 9 of the game */
 
 // The same rooms, after Les Archives. The first one is entered from the left, through the airlock from the
-// Reading Room, and holds the freeze module; the last one opens to the right, onto La Cathédrale (chapter 10),
+// Reading Room, and holds the freeze module; the last one opens to the right, onto La Verrière (chapter 10),
 // where the template has its exit.
 
 export const CH9_ROOMS: ChainedRoom[] = CRYO_LAB_ROOMS.map((room, i) => {
