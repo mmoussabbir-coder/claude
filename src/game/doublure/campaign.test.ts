@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
-import { groupChapters } from '../chapterStats';
+import { abilitiesBefore, chaptersOf, groupChapters } from '../chapterStats';
 import { DEMO_CHAPTERS, FULL_GAME_CHAPTERS } from '../demo';
 import { replayPath, type SolverMove } from '../roomSolver';
 import { GameSimulation } from '../simulation';
@@ -118,4 +118,12 @@ test('the end of the demo announces the real chapters of the full game, each wit
     assert.equal(c.title[1].toUpperCase(), CHAPTERS[c.index - 1].title[1]);
     assert.ok(fs.existsSync(new URL(`../../../public/art/demo/ch${c.index}.jpg`, import.meta.url)), `picture of chapter ${c.index}`);
   }
+});
+
+test('starting from a chapter gives what the ones before it give', () => {
+  const at = (n: number) => abilitiesBefore(full, chaptersOf(full).find((c) => c.index === n)!.firstRoomId);
+  assert.deepEqual(at(1), {});
+  assert.equal(at(2).envers, true);
+  assert.equal(at(9).freeze, undefined);
+  assert.equal(at(10).freeze, true);
 });

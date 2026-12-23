@@ -192,9 +192,9 @@ export const ChapterSelect: React.FC<ChapterSelectProps> = ({ chapters, currentI
                       <span className="inline-flex items-center gap-1 text-ui-accent">
                         <CircleCheck className="w-3.5 h-3.5" /> {t('chapter.done')}
                       </span>
-                    ) : (
+                    ) : isCurrent || c.roomsSeen > 0 ? (
                       <span className="text-ui-ink">{t(isCurrent ? 'chapter.inProgress' : 'chapter.started')}</span>
-                    )}
+                    ) : null}
                   </span>
                 </div>
                 <h3 className="font-display text-lg font-bold tracking-normal text-ui-ink mb-3">

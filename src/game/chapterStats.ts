@@ -2,7 +2,7 @@
 // best-run records, and a CSV export for playtest sessions.
 // A chapter is a run of consecutive rooms (in world order) that share a zone.
 
-import type { EntityKind, LevelData, MetroidvaniaSaveState, RoomDeltaState, WorldData, ZoneId } from './types';
+import type { EntityKind, LevelAbilities, LevelData, MetroidvaniaSaveState, RoomDeltaState, WorldData, ZoneId } from './types';
 import { TILE_SIZE, TileType } from './types';
 import { mirrorSaveToPlatform } from './platform';
 
@@ -25,6 +25,25 @@ export interface ChapterRecord {
   bestTime: number;
   bestDeaths: number;
   clears: number;
+}
+
+/** Test versions open every chapter at once (a line in their page sets this). */
+function everyChapterOpen(): boolean {
+  try {
+    return typeof localStorage !== 'undefined' && localStorage.getItem('la_doublure_all_chapters') === '1';
+  } catch {
+    return false;
+  }
+}
+
+/** What she has been given in the rooms before this one, in the order of the world. */
+export function abilitiesBefore(world: WorldData, roomId: string): Partial<LevelAbilities> {
+  const got: Partial<LevelAbilities> = {};
+  for (const { level } of world.rooms) {
+    if (level.id === roomId) break;
+    for (const e of level.entities) if (e.kind === 'ability_pickup' && e.abilityKey) got[e.abilityKey] = true;
+  }
+  return got;
 }
 
 export interface ChapterSummary {
@@ -170,7 +189,7 @@ export function summarizeChapters(
     const shards = save ? countShards(world, save.roomDeltas, chapter.roomIds) : { got: 0, total: countShards(world, {}, chapter.roomIds).total };
     return {
       chapter,
-      unlocked: i === 0 || chapter.roomIds.some((id) => visited.has(id)) || !!records[chapter.index] || !!records[chapter.index - 1],
+      unlocked: i === 0 || everyChapterOpen() || chapter.roomIds.some((id) => visited.has(id)) || !!records[chapter.index] || !!records[chapter.index - 1],
       cleared: !!records[chapter.index] || (next ? next.roomIds.some((id) => visited.has(id)) : false),
       deaths,
       time,

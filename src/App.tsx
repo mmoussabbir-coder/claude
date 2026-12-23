@@ -114,6 +114,7 @@ import { isDevMode } from './game/devMode';
 import { getViewScale, setViewScale, viewScaleFor } from './game/viewScale';
 import {
   accumulateRoomStats,
+  abilitiesBefore,
   buildChapterClear,
   ChapterClearInfo,
   chapterOfRoom,
@@ -1509,6 +1510,7 @@ export default function App() {
       const deaths = base.deaths ?? 0;
       const next: MetroidvaniaSaveState = {
         ...base,
+        unlockedAbilities: { ...base.unlockedAbilities, ...abilitiesBefore(activeWorld, chapter.firstRoomId) },
         currentRoomId: chapter.firstRoomId,
         saveRoomId: chapter.firstRoomId,
         saveSpawnX: spawn.x,
