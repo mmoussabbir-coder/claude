@@ -40,6 +40,8 @@ export interface SolveResult {
   /** Furthest column reached (helps to see where a room blocks). */
   bestCol: number;
   bestRow: number;
+  /** How many of the `via` spots were reached, when it failed. */
+  far?: number;
   ms: number;
 }
 
@@ -64,6 +66,8 @@ export interface SolveOptions {
    */
   worldCol0?: number;
   worldRow0?: number;
+  /** The way through as its author sees it: spots (column, row, side, selector on) to reach one after the other. Guides the search. */
+  via?: ReadonlyArray<readonly [number, number, (0 | 1 | null)?, boolean?]>;
   /** Frames Nova waits at the entrance before the search starts (another arrival time). */
   startDelay?: number;
 }
@@ -256,7 +260,7 @@ function stateKey(sim: GameSimulation, timePhase: boolean, coarse = false): stri
   // Which cracked walls are broken: a room where breaking one is a choice has different states after it.
   let cracks = 0;
   for (const idx of sim.brokenCrackCells) cracks = (cracks + Math.imul(idx + 1, 2654435761)) >>> 0;
-  const phase = timePhase ? Math.floor(sim.elapsedTime / 0.2) % 40 : 0;
+  const phase = sim.duels.some((d) => d.on && !d.beaten) ? Math.floor(sim.worldTime * 5) : timePhase ? Math.floor(sim.elapsedTime / 0.2) % 40 : 0;
   return [
     Math.round(p.x / dx),
     Math.round(p.y / dx),
@@ -514,7 +518,7 @@ export function solveRoom(room: WorldRoom, opts: SolveOptions): SolveResult {
     const onHook = ropeMoves(!!opts.abilities.gravityFlip, false);
     const onSwing = ropeMoves(!!opts.abilities.gravityFlip, true);
     const grabs = ([1, 0, -1] as const).map((dx): SolverMove => ({ dx, dy: 0, jump: 'none', dash: false, flip: false, frames: 5, grab: true }));
-    interface Node { sim: GameSimulation; path: SolverMove[]; frame: number; score: number }
+    interface Node { sim: GameSimulation; path: SolverMove[]; frame: number; score: number; at: number }
     const open: Node[] = [];
     const push = (n: Node) => {
       // Binary heap on score (lower is better).
@@ -561,7 +565,25 @@ export function solveRoom(room: WorldRoom, opts: SolveOptions): SolveResult {
     // The weight is moderate: too high (20) and the search flips at once, the very trap of La Gravité Comptée.
     // A ride, and the launch just after it, also come first: otherwise the many jumps that only look
     // close (falling off a ledge toward the next node, doomed) starve the ride that really gets there.
-    const score = (sim: GameSimulation, path: SolverMove[]) =>
+    const duelScore = (sim: GameSimulation, path: SolverMove[]): number | null => {
+      const d = sim.duels.find((q) => !q.beaten);
+      if (!d) return null;
+      const m = d.marks[d.hits];
+      return path.length * 0.5 + (d.marks.length - d.hits) * 90 + (m ? Math.hypot(sim.player.x - m.x, sim.player.y - m.y) / TILE_SIZE + (m.side < 2 && m.side !== sim.worldSide ? 1 : 0) : 0);
+    };
+    // Guided: tiles left to the next spot, then along all the others.
+    const via = opts.via ?? [];
+    const legs = via.map((v, i) => (i + 1 < via.length ? Math.abs(via[i + 1][0] - v[0]) + Math.abs(via[i + 1][1] - v[1]) + 4 : 0));
+    const after = legs.map((_, i) => legs.slice(i).reduce((a, b) => a + b, 0));
+    const passed = (sim: GameSimulation, at: number): number => {
+      const v = via[at];
+      if (!v) return at;
+      const near = Math.abs(sim.player.x / TILE_SIZE - v[0] - 0.5) < 1.1 && Math.abs(sim.player.y / TILE_SIZE - v[1] - 0.5) < 1.1;
+      return near && (v[2] == null || v[2] === sim.worldSide) && (v[3] === undefined || v[3] === sim.switchBlockOn) ? passed(sim, at + 1) : at;
+    };
+    const score = (sim: GameSimulation, path: SolverMove[], at = 0) =>
+      duelScore(sim, path) ??
+      (at < via.length ? path.length * 0.35 + 60 + after[at] + Math.abs(sim.player.x / TILE_SIZE - via[at][0] - 0.5) + Math.abs(sim.player.y / TILE_SIZE - via[at][1] - 0.5) + (via[at][2] != null && via[at][2] !== sim.worldSide ? 0.6 : 0) + (via[at][3] !== undefined && via[at][3] !== sim.switchBlockOn ? 3 : 0) : null) ??
       path.length * 0.35 +
       fields.distance(sim.switchBlockOn, sim.player.x / TILE_SIZE, sim.player.y / TILE_SIZE, !!sim.teslaSurf) -
       (turns ? path.filter((m) => m.flip).length * -1.2 : (sim.player.gravCharge + path.filter((m) => m.flip).length) * 6) -
@@ -571,10 +593,11 @@ export function solveRoom(room: WorldRoom, opts: SolveOptions): SolveResult {
       // On a rope, the way on is often to swing back first.
       (sim.player.grappleActive ? 6 : 0);
     const seen = new Set<string>([stateKey(start, timePhase, opts.coarse)]);
-    push({ sim: start, path: [], frame: 0, score: score(start, []) });
+    push({ sim: start, path: [], frame: 0, score: score(start, []), at: 0 });
     let explored = 0;
     let bestCol = 0;
     let bestRow = 0;
+    let far = 0;
     while (open.length && explored < maxNodes) {
       const node = pop();
       explored++;
@@ -596,14 +619,16 @@ export function solveRoom(room: WorldRoom, opts: SolveOptions): SolveResult {
         if (sim.outcome === 'victory' || (sim.player.x >= goalX && (exitY === null || Math.abs(sim.player.y - exitY) < TILE_SIZE * 1.5))) {
           return { solved: true, moves: path, seconds: frameRef.f / 60, explored, bestCol, bestRow, ms: Date.now() - t0 };
         }
-        const key = stateKey(sim, timePhase, opts.coarse);
+        const at = passed(sim, node.at);
+        const key = stateKey(sim, timePhase, opts.coarse) + (via.length ? `v${at}` : '');
         if (seen.has(key)) continue;
         seen.add(key);
-        push({ sim, path, frame: frameRef.f, score: score(sim, path) });
+        push({ sim, path, frame: frameRef.f, score: score(sim, path, at), at });
+        if (at > far) far = at;
       }
       trim();
     }
-    return { solved: false, moves: [], seconds: 0, explored, bestCol, bestRow, ms: Date.now() - t0 };
+    return { solved: false, moves: [], seconds: 0, explored, bestCol, bestRow, far, ms: Date.now() - t0 };
   } finally {
     Math.random = realRandom;
   }

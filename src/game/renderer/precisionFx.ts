@@ -168,6 +168,38 @@ export function drawStoryProp(
       c.fillStyle = g;
       c.fillRect(x - 60, y - 110, 120, 120);
     }
+  } else if (prop === 'shoe') {
+    // One red shoe, left where it fell, with the dust all round it.
+    c.translate(x, y);
+    c.scale(1.5, 1.5);
+    const g = c.createRadialGradient(0, -8, 2, 0, -8, 46);
+    g.addColorStop(0, 'rgba(255,226,160,0.32)');
+    g.addColorStop(1, 'rgba(255,226,160,0)');
+    c.fillStyle = g;
+    c.fillRect(-46, -54, 92, 62);
+    c.fillStyle = '#d9261c';
+    c.strokeStyle = '#1b1216';
+    c.lineWidth = 2;
+    c.lineJoin = 'round';
+    c.beginPath();
+    c.moveTo(-15, -17);
+    c.quadraticCurveTo(-18, -5, -15, 0);
+    c.lineTo(-10, 0);
+    c.lineTo(-8, -6);
+    c.quadraticCurveTo(2, -1, 6, 0);
+    c.lineTo(19, 0);
+    c.quadraticCurveTo(22, -7, 11, -9);
+    c.quadraticCurveTo(2, -10, -3, -17);
+    c.quadraticCurveTo(-9, -12, -15, -17);
+    c.closePath();
+    c.fill();
+    c.stroke();
+    c.strokeStyle = '#f4c95a';
+    c.beginPath();
+    c.moveTo(4, -10);
+    c.lineTo(8, -14);
+    c.lineTo(11, -9);
+    c.stroke();
   } else {
     c.translate(x, y - 12);
     c.rotate(-Math.PI / 2 + 0.12);

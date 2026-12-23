@@ -70,6 +70,10 @@ import * as precisionMethods from './simulation/precision';
 import * as sidesMethods from './simulation/sides';
 import * as fallenMethods from './simulation/fallen';
 import type { Fallen } from './simulation/fallen';
+import * as chaseMethods from './simulation/chase';
+import type { Chase } from './simulation/chase';
+import * as duelMethods from './simulation/duels';
+import type { Duel } from './simulation/duels';
 import type { WorldSide } from './simulation/sides';
 import * as multiplayerMethods from './simulation/multiplayer';
 import {
@@ -1039,6 +1043,8 @@ export class GameSimulation {
   /** Those who fell, behind the set, and when they last clapped. */
   public fallen: Fallen[] = [];
   public clapT0 = -9;
+  public chases: Chase[] = [];
+  public duels: Duel[] = [];
   public switchGhostSet = new Set<number>();
   public bounceAnimMap = new Map<number, number>();
   public bridgeSagMap = new Map<number, number>();
@@ -1848,6 +1854,8 @@ export class GameSimulation {
     } else if (!titleDemoMode && this.level.precision && this.outcome === 'none' && !this.cutsceneActive) {
       this.checkPortalEntry();
       this.checkCurtains();
+      this.updateChases(dt);
+      this.updateDuels(dt);
       this.sideDenied = Math.max(0, this.sideDenied - dt);
     }
 
@@ -4415,9 +4423,11 @@ export interface GameSimulation
     MethodsOf<typeof orbitMethods>,
     MethodsOf<typeof sidesMethods>,
     MethodsOf<typeof fallenMethods>,
+    MethodsOf<typeof chaseMethods>,
+    MethodsOf<Pick<typeof duelMethods, 'addDuel' | 'updateDuels'>>,
     MethodsOf<typeof grappleMethods>,
     MethodsOf<typeof collisionMethods>,
     MethodsOf<typeof enemiesMethods>,
     MethodsOf<typeof precisionMethods>,
     MethodsOf<typeof multiplayerMethods> {}
-attachMethods(GameSimulation, [levelLoadingMethods, effectsMethods, playerActionsMethods, hackMethods, tubesMethods, worldMechanicsMethods, orbitMethods, grappleMethods, collisionMethods, enemiesMethods, precisionMethods, sidesMethods, fallenMethods, multiplayerMethods]);
+attachMethods(GameSimulation, [levelLoadingMethods, effectsMethods, playerActionsMethods, hackMethods, tubesMethods, worldMechanicsMethods, orbitMethods, grappleMethods, collisionMethods, enemiesMethods, precisionMethods, sidesMethods, fallenMethods, chaseMethods, { addDuel: duelMethods.addDuel, updateDuels: duelMethods.updateDuels }, multiplayerMethods]);

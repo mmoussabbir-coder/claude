@@ -1,11 +1,12 @@
 // Full pictures of the great moments of the story, drawn on a 1600 × 900 board and set to cover the screen.
 // `age` is the time since the picture came up: some of them change while one looks.
 
+import { SCENES, type Scene } from './scenes';
 import { paintPuppet, REST, SKIN, type Pose } from './theatre/puppet';
 
 type C = CanvasRenderingContext2D;
-export type Tableau = 'salle' | 'carton';
-export const TABLEAUX: readonly Tableau[] = ['salle', 'carton'];
+export type Tableau = 'salle' | 'carton' | Scene;
+export const TABLEAUX: readonly Tableau[] = ['salle', 'carton', ...(Object.keys(SCENES) as Scene[])];
 
 export const BOARD_W = 1600;
 export const BOARD_H = 900;
@@ -36,6 +37,7 @@ export function drawTableau(c: C, name: Tableau, w: number, h: number, t: number
 const PICTURES: Record<Tableau, (c: C, t: number, age: number) => void> = {
   salle: (c, t) => house(c, t, 0),
   carton: (c, t, age) => house(c, t, ease((age - 0.25) / 1.5)),
+  ...SCENES,
 };
 
 /* ------------------------------------------------ the house, seen from the stage */

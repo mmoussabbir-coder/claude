@@ -623,6 +623,8 @@ export function runStepMulti(
   } else if (this.level.precision && this.outcome === 'none' && !this.cutsceneActive) {
     this.checkPortalEntry();
     for (const pl of this.livingPlayers()) this.withPlayer(pl, () => this.checkCurtains());
+    this.updateChases(dt);
+    this.updateDuels(dt);
     this.sideDenied = Math.max(0, this.sideDenied - dt);
   }
 

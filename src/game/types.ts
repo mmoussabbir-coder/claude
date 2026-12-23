@@ -374,6 +374,8 @@ export type EntityKind =
   | 'dash_crystal'
   | 'gravity_crystal'
   | 'grapple_node'
+  | 'chase'
+  | 'duel'
   | 'shard'
   | 'mega_shard'
   | 'key'
@@ -406,7 +408,7 @@ export type AbilityKey = keyof LevelAbilities;
 
 /** Scenery drawn next to a story trigger: Helios terminal, or the carcass of an earlier Nova unit. */
 /** What stands at a story trigger. The people are drawn by renderer/folk.ts. */
-export type StoryProp = 'terminal' | 'nova_carcass' | 'anselme' | 'miette' | 'pelagie' | 'falot' | 'colleur' | 'suzanne' | 'store';
+export type StoryProp = 'terminal' | 'nova_carcass' | 'anselme' | 'miette' | 'pelagie' | 'falot' | 'colleur' | 'suzanne' | 'store' | 'shoe';
 
 export interface PlacedEntity {
   id: string;
@@ -424,6 +426,9 @@ export interface PlacedEntity {
   optional?: boolean;
   /** Story trigger said while one plays on: it goes off as she passes its column, on foot or not. */
   aside?: boolean;
+  /** A confrontation (simulation/duels.ts): with whom, and the marks to reach: columns and rows from here, and side. */
+  duel?: string;
+  marks?: Array<[number, number, 0 | 1 | 2]>;
   moveDist?: number;
   moveSpeed?: number;
   arcDeg?: number;
@@ -564,6 +569,7 @@ export const PALETTE_ITEMS: PaletteItem[] = [
   { id: 'ent_plat_v', label: 'Plateforme mobile ↕', shortDesc: 'Monte et descend. Distance et vitesse réglables', category: 'objects', layer: 'entity', entityKind: 'plat_v', accentColor: '#798ce0' },
   { id: 'ent_plat_arc', label: 'Plateforme mobile en arc', shortDesc: 'Tourne autour d’un point. [R] tourne', category: 'objects', layer: 'entity', entityKind: 'plat_arc', rotatable: true, accentColor: '#38f9d7' },
   { id: 'ent_grapple_node', label: 'Crochet de grappin', shortDesc: '[C] lance la corde. Jaune : te tire. Bleu [R] : te balance, saut pour lâcher. Peut rouler sur un rail', category: 'objects', layer: 'entity', entityKind: 'grapple_node', rotatable: true, accentColor: '#f59e0b' },
+  { id: 'ent_chase', label: 'Poursuite', shortDesc: 'Quand on passe ce repère, le bord gauche de la salle se met à avancer. Vitesse réglable', category: 'objects', layer: 'entity', entityKind: 'chase', accentColor: '#ff5a4f' },
   { id: 'ent_shard', label: 'Éclat', shortDesc: 'À ramasser (+100 points)', category: 'objects', layer: 'entity', entityKind: 'shard', accentColor: '#8affc8' },
   { id: 'ent_dash_crystal', label: 'Cristal de dash', shortDesc: 'Rend le dash en plein saut', category: 'objects', layer: 'entity', entityKind: 'dash_crystal', accentColor: '#38f9d7' },
   { id: 'ent_gravity_crystal', label: 'Cristal de gravité', shortDesc: 'Donne une inversion de gravité', category: 'objects', layer: 'entity', entityKind: 'gravity_crystal', accentColor: '#c084fc' },

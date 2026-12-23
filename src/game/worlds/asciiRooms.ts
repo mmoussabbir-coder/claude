@@ -335,7 +335,8 @@ export function attachStory(world: WorldData, stories: StoryDef[], speakerNames:
   for (const story of stories) {
     const room = world.rooms.find((r) => r.level.id === story.roomId);
     if (!room) throw new Error(`story: room ${story.roomId} not found`);
-    room.level.entities.push({
+    // Off the map (col -1): nothing to walk past, the end of a confrontation calls it.
+    if (story.col >= 0) room.level.entities.push({
       id: `${story.id}_trigger`,
       kind: 'story_trigger',
       col: story.col,

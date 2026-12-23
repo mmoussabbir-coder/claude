@@ -287,6 +287,12 @@ export const PaletteIcon: React.FC<{ item: PaletteItem }> = ({ item }) => {
           <path d="M15 7 L10 15 H14 L13 21 L18 13 H14 Z" fill="#ffd166" />
         </>
       )}
+      {item.id === 'ent_chase' && (
+        <>
+          <rect x="3" y="4" width="9" height="20" fill={c} />
+          <path d="M15 9 L21 14 L15 19 M20 9 L26 14 L20 19" fill="none" stroke={c} strokeWidth="2" />
+        </>
+      )}
       {item.id === 'ent_grapple_node' && (
         <>
           <circle cx="14" cy="14" r="8" fill="none" stroke={c} strokeWidth="1.8" strokeDasharray="5 3" />

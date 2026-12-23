@@ -33,6 +33,7 @@ export const MOVES: Partial<Record<NonNullable<PaletteItem['entityKind']>, MoveR
   plat_v: { dist: { label: 'Distance de chaque côté', min: 0.2, max: 12, step: 0.1, def: 1.85 }, speed: { min: 0.1, max: 6, step: 0.05, def: 1.05 } },
   zip_track: { dist: { label: 'Longueur du rail', min: 1, max: 12, step: 1, def: 5 } },
   plat_arc: { speed: { min: 0.1, max: 6, step: 0.05, def: 1.2 } },
+  chase: { speed: { min: 2, max: 7, step: 0.1, def: 4.1 } },
   grapple_node: { dist: { label: 'Rail de chaque côté', min: 0, max: 12, step: 0.5, def: 0, zero: 'ne bouge pas' }, speed: { min: 0.4, max: 3.2, step: 0.1, def: 1.57 } },
 };
 

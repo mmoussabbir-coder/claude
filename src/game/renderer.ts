@@ -1,3 +1,5 @@
+import { drawChases } from './renderer/chase';
+import { drawDuels } from './renderer/duels';
 import { GameSimulation } from './simulation';
 import {
   EdgeNeighborRoom,
@@ -262,7 +264,24 @@ export class GravityRenderer {
   /* =========================================================================
      GAMEPLAY RENDER ENTRYPOINT (ALL 6 PASSES)
      ========================================================================= */
-  public renderSimulation(
+  /** One frame of the game: the look's picture, then what runs after her, over everything. */
+  public renderSimulation(ctx: CanvasRenderingContext2D, sim: GameSimulation, viewW: number, viewH: number, flags: RenderPipelineFlags): void {
+    this.renderLook(ctx, sim, viewW, viewH, flags);
+    if (!sim.chases.some((q) => q.on) && !sim.duels.length) return;
+    const z = clamp(sim.cameraZoom || 1, 0.65, 2.0);
+    const w = viewW / z;
+    const h = viewH / z;
+    const x = sim.camera.x + (viewW - w) * 0.5;
+    const y = sim.camera.y + (viewH - h) * 0.5;
+    ctx.save();
+    ctx.scale(z, z);
+    ctx.translate(-x, -y);
+    drawDuels(this.look, ctx, sim);
+    drawChases(this.look, ctx, sim, x, y, w, h);
+    ctx.restore();
+  }
+
+  private renderLook(
     ctx: CanvasRenderingContext2D,
     sim: GameSimulation,
     viewW: number,

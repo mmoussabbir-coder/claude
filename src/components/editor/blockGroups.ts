@@ -97,7 +97,7 @@ export const BLOCK_GROUPS: readonly BlockGroup[] = [
   {
     category: 'objects',
     title: 'Plateformes et grappin',
-    blocks: { ent_plat_h: 'Mobile ↔', ent_plat_v: 'Mobile ↕', ent_plat_arc: 'En arc', ent_grapple_node: 'Crochet' },
+    blocks: { ent_plat_h: 'Mobile ↔', ent_plat_v: 'Mobile ↕', ent_plat_arc: 'En arc', ent_grapple_node: 'Crochet', ent_chase: 'Poursuite' },
   },
   {
     category: 'objects',

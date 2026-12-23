@@ -2198,6 +2198,16 @@ export function drawStaticEntitiesRange(this: GravityRenderer,
       this.drawShardOrKeyVisual(ctx, cx, cy, 'key', timeSec, 0, theme);
     } else if (e.kind === 'dash_crystal' || e.kind === 'gravity_crystal') {
       this.drawDashCrystalVisual(ctx, cx, cy, true, 1, timeSec, e.kind === 'gravity_crystal' ? 'gravity' : 'dash');
+    } else if (e.kind === 'chase') {
+      ctx.fillStyle = 'rgba(217,38,28,0.85)';
+      ctx.fillRect(cx - 3, cy - 60, 6, 92);
+      ctx.beginPath();
+      for (const d of [8, 24]) {
+        ctx.moveTo(cx + d, cy - 54);
+        ctx.lineTo(cx + d + 14, cy - 42);
+        ctx.lineTo(cx + d, cy - 30);
+      }
+      ctx.fill();
     } else if (e.kind === 'grapple_node') {
       if (level.precision) {
         const amp = Number(e.moveDist ?? 0) * TILE_SIZE;

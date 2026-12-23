@@ -62,7 +62,7 @@ export const CHAPTER_1: CampaignChapter = {
       id: 'pw_c58_echelle',
       name: ['Derrière l’échelle', 'Behind the Ladder'],
       hint: ['Monte entre les deux côtés.', 'Climb between the two sides.'],
-      map: draw(`34x28 .0,23,24,25 .1,2,32,25 #1,2,9,20 #25,9,32,27 #20,2,24,3 ■11,22,13,22 □16,20,18,20 ■21,18,23,18 □16,15,18,15 ■11,13,13,13 □16,11,18,11 ■20,9,22,9 .33,6,33,8 .0,20,0,22 #0,20,0,22 o11,9`),
+      map: draw(`34x28 .0,23,24,25 .1,2,32,25 #1,2,9,20 #25,9,32,27 #20,2,24,3 ■11,22,13,22 □16,20,18,20 ■21,18,23,18 □16,16,18,16 ■11,14,13,14 □16,12,18,12 ■20,10,22,10 .33,6,33,8 .0,20,0,22 #0,20,0,22 o11,9`),
     },
     {
       id: 'pw_c59_battantes',
@@ -84,15 +84,16 @@ export const CHAPTER_1: CampaignChapter = {
     },
     {
       id: 'pw_c62_noir',
-      name: ['Noir', 'Blackout'],
-      hint: ['Cours. Le plancher ne t’attendra pas.', 'Run. The floor will not wait for you.'],
+      name: ['Le rideau de fer', 'The Safety Curtain'],
+      hint: ['Cours. Ne te retourne pas.', 'Run. Do not look back.'],
+      extra: [{ kind: 'chase', col: 7, row: 9, rotation: 0, moveSpeed: 3.9 }],
       map: draw(`76x16 .0,8,75,10 .1,3,74,10 .8,11,68,14 ^8,14,68,14 F9,11,13,11 ■16,11,18,11 F21,10,23,10 □26,10,28,10 F31,10,34,10 ■37,3,37,8 F37,10,39,10 □42,9,44,9 ■47,10,49,10 F52,10,54,10 □54,3,54,8 F57,9,59,9 ■62,10,64,10 □66,10,68,10`),
     },
     {
       id: 'pw_c63_salut',
       name: ['Le salut', 'The Bow'],
       hint: ['Dernier tableau. Tout ce que tu sais, dans l’ordre que tu veux.', 'Last scene. Everything you know, in any order you like.'],
-      map: draw(`60x18 .0,11,58,13 .1,2,58,13 .9,14,49,16 ^9,16,49,16 ■11,13,13,13 □17,12,19,12 ■23,11,24,11 □28,5,29,13 ■34,7,36,7 ▲36,6,36,6 □40,9,41,9 ■45,11,46,11 .59,11,59,13 o32,3`),
+      map: draw(`60x18 .0,11,58,13 .1,2,58,13 .9,14,49,16 ^9,16,49,16 ■11,13,13,13 □17,12,19,12 ■23,11,24,11 □28,10,29,10 ■33,8,35,8 ▲35,7,35,7 □39,10,40,10 ■44,12,46,12 .59,11,59,13 o31,4`),
     },
   ],
   story: [
@@ -247,13 +248,13 @@ export const CHAPTER_1: CampaignChapter = {
     },
     {
       id: 'ld1_noir',
-      title: ['Noir', 'Blackout'],
+      title: ['Le rideau de fer', 'The safety curtain'],
       roomId: 'pw_c62_noir',
       col: 3,
       row: 10,
       aside: true,
       beats: [
-        { say: 'anselme', text: ['Noir dans dix secondes. Ne restez pas sur le plancher.', 'Blackout in ten seconds. Do not stay on the floor.'] },
+        { say: 'anselme', text: ['On baisse le rideau de fer dans dix secondes. Ne restez pas dessous.', 'The safety curtain comes down in ten seconds. Do not stay under it.'] },
         { say: 'anselme', text: ['Dix. Neuf. Je compte assez vite.', 'Ten. Nine. I count rather fast.'] },
       ],
     },

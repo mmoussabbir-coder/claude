@@ -301,6 +301,8 @@ export function loadLevel(this: GameSimulation, level: LevelData, fullReset = tr
   this.dashCrystals = [];
   this.zipTracks = [];
   this.grappleNodes = [];
+  this.chases = [];
+  this.duels = [];
   this.grappleActive = null;
   this.beatPhaseOn = true;
   this.beatTimer = 0;
@@ -613,6 +615,12 @@ export function loadLevel(this: GameSimulation, level: LevelData, fullReset = tr
           phase: (e.col + e.row) * 0.65,
           kind: e.kind === 'gravity_crystal' ? 'gravity' : 'dash',
         });
+        break;
+      case 'chase':
+        this.addChase(e);
+        break;
+      case 'duel':
+        this.addDuel(e);
         break;
       case 'grapple_node':
         this.grappleNodes.push({
