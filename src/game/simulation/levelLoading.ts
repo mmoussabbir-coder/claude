@@ -114,6 +114,7 @@ export function createInitialPlayer(this: GameSimulation, playerIndex = 0, color
     raceFinishTime: null,
     bubbleRespawn: null,
     switchContact: false,
+    inCurtain: false,
     lastDashBreakTime: -1,
     teslaSurf: null,
     teslaExitCd: 0,
@@ -132,6 +133,7 @@ export function createInitialPlayer(this: GameSimulation, playerIndex = 0, color
     precisionAnchorPending: false,
     anchorGravCharge: 0,
     anchorSwitchOn: true,
+    anchorSide: 0,
     readableStoryId: null,
     readUpHeld: true,
     windGustCd: 0,
@@ -168,6 +170,9 @@ export function loadLevel(this: GameSimulation, level: LevelData, fullReset = tr
   this.bridgeChargeMap.clear();
   this.unlockedKeyDoors.clear();
   this.switchBlockOn = true;
+  this.worldSide = 0;
+  this.sideT0 = -9;
+  this.sideDenied = 0;
   this.switchToggleCd = 0;
   this.switchFlashTimer = 0;
   this.switchGhostSet.clear();

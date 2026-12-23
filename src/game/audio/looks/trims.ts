@@ -37,6 +37,7 @@ export const TRIMS: Readonly<Record<string, readonly [number, number, number]>> 
   plateDock: [-8.3, -11.5, -11.8],
   powerSwitch: [-9.3, -13.0, -10.9],
   switchBlock: [-8.4, -9.7, -8.9],
+  turnRefused: [-8.4, -9.7, -8.9],
   beatTick: [-9.5, -13.2, -15.0],
   crumbleShake: [-9.5, -13.5, -15.2],
   crumbleFall: [-11.4, -12.7, -10.3],

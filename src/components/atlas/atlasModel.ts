@@ -57,9 +57,10 @@ export const ABILITY_NAMES: Record<AbilityKey, string> = {
   freeze: 'Gel',
   slowTime: 'Ralentir le temps',
   hacking: 'Pirater',
+  envers: 'Envers du décor',
 };
 
-export const ABILITY_ORDER: readonly AbilityKey[] = ['gravityFlip', 'dash', 'doubleJump', 'magnet', 'freeze', 'slowTime', 'hacking'];
+export const ABILITY_ORDER: readonly AbilityKey[] = ['gravityFlip', 'dash', 'doubleJump', 'magnet', 'freeze', 'slowTime', 'hacking', 'envers'];
 
 /* ---------------------------------------------------------- chapters */
 

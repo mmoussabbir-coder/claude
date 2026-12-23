@@ -916,10 +916,11 @@ export function updatePlayerPlatformingBlocks(
   for (const dc of this.dashCrystals) {
     if (!dc.active) continue;
     if (dc.kind === 'gravity') {
-      if (this.outcome === 'none' && p.gravCharge < 1 && p.gravPickupLock <= 0 && Math.hypot(p.x - dc.x, p.y - dc.y) < 36) {
+      if (this.outcome === 'none' && p.gravCharge < 1 && p.gravPickupLock <= 0 && p.flipCd <= 0 && Math.hypot(p.x - dc.x, p.y - dc.y) < 36) {
         dc.active = false;
         dc.respawnTimer = 2.4;
-        p.gravCharge = 1;
+        if (this.level.abilities.envers) this.flipOnTouch(dc.x, dc.y);
+        else p.gravCharge = 1;
         this.hitstop = Math.max(this.hitstop, 0.032);
         this.audio?.gravityCrystal();
         this.addShockwave(dc.x, dc.y, 74, '#c084fc', 420);

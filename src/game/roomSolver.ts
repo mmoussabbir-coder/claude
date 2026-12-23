@@ -269,6 +269,7 @@ function stateKey(sim: GameSimulation, timePhase: boolean, coarse = false): stri
     p.gravDir,
     p.gravCharge,
     sim.switchBlockOn ? 1 : 0,
+    sim.worldSide,
     sim.teslaSurf ? `t${sim.teslaSurf.dirX}${sim.teslaSurf.dirY}` : sim.teslaExitCd > 0 ? 'c' : '',
     crystals,
     crumbles,
@@ -368,6 +369,11 @@ export class DistanceFields {
       t === TileType.FALL ||
       t === TileType.CRACK ||
       t === TileType.GLASS ||
+      t === TileType.FACE_FRONT ||
+      t === TileType.FACE_BACK ||
+      t === TileType.CURTAIN ||
+      t === TileType.SPIKE_FRONT ||
+      t === TileType.SPIKE_BACK ||
       t === TileType.KINETIC_MEM ||
       t === TileType.STAR ||
       isPortalTile(t) ||
@@ -501,7 +507,9 @@ export function solveRoom(room: WorldRoom, opts: SolveOptions): SolveResult {
   try {
     const start = makeRoomSim(room, opts);
     const hasTesla = level.tiles.some((row) => row.some((t) => t === TileType.TESLA_NODE));
-    const moves = movesFor(frames, !!opts.abilities.gravityFlip, hasTesla, !!opts.abilities.freeze);
+    const moves = movesFor(frames, !!opts.abilities.gravityFlip || !!opts.abilities.envers, hasTesla, !!opts.abilities.freeze);
+    // F turns the world over (sides.ts): as many times as wanted, so turning is no progress in itself.
+    const turns = !!opts.abilities.envers;
     const onStar = orbitMoves(!!opts.abilities.gravityFlip);
     const onHook = ropeMoves(!!opts.abilities.gravityFlip, false);
     const onSwing = ropeMoves(!!opts.abilities.gravityFlip, true);
@@ -556,7 +564,7 @@ export function solveRoom(room: WorldRoom, opts: SolveOptions): SolveResult {
     const score = (sim: GameSimulation, path: SolverMove[]) =>
       path.length * 0.35 +
       fields.distance(sim.switchBlockOn, sim.player.x / TILE_SIZE, sim.player.y / TILE_SIZE, !!sim.teslaSurf) -
-      (sim.player.gravCharge + path.filter((m) => m.flip).length) * 6 -
+      (turns ? 0 : (sim.player.gravCharge + path.filter((m) => m.flip).length) * 6) -
       (sim.teslaSurf ? 12 : sim.teslaExitCd > 0 ? 8 : 0) -
       // A movement held in memory is worth a detour: it is what the next memory block plays back.
       (sim.player.kineticWave ? 6 : 0) -
@@ -575,7 +583,7 @@ export function solveRoom(room: WorldRoom, opts: SolveOptions): SolveResult {
       for (const move of choice) {
         const p = node.sim.player;
         if (move.dash && (p.airDashUsed || p.dashCd > 0) && !p.grounded) continue;
-        if (move.flip && p.gravCharge < 1) continue;
+        if (move.flip && !turns && p.gravCharge < 1) continue;
         const sim = deepCopy(node.sim);
         const frameRef = { f: node.frame };
         if (!applyMove(sim, move, frameRef)) continue;

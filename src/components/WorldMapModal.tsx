@@ -463,7 +463,7 @@ export const WorldMapModal: React.FC<{
     globalCol: (curRoom?.worldCol ?? 0) + (curRoom?.level.cols ?? 20) * 0.5,
     globalRow: (curRoom?.worldRow ?? 0) + (curRoom?.level.rows ?? 14) * 0.5,
   };
-  const abilityOrder: AbilityKey[] = ['gravityFlip', 'dash', 'doubleJump', 'magnet', 'freeze', 'slowTime', 'hacking'];
+  const abilityOrder: AbilityKey[] = ['gravityFlip', 'dash', 'doubleJump', 'magnet', 'freeze', 'slowTime', 'hacking', 'envers'];
 
   const [mapZoomMul, setMapZoomMul] = useState(1.0);
   const [mapPan, setMapPan] = useState({ x: 0, y: 0 });

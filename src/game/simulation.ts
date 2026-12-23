@@ -67,6 +67,8 @@ import type { GrappleState } from './simulation/grapple';
 import * as collisionMethods from './simulation/collision';
 import * as enemiesMethods from './simulation/enemies';
 import * as precisionMethods from './simulation/precision';
+import * as sidesMethods from './simulation/sides';
+import type { WorldSide } from './simulation/sides';
 import * as multiplayerMethods from './simulation/multiplayer';
 import {
   evaluateSyncPlates,
@@ -241,7 +243,7 @@ export interface PortalSeamPair {
 }
 
 /** Short-lived gameplay event for screen-space juice (flip, crystal, death) and controller rumble. */
-export type FxEventKind = 'flip' | 'crystal' | 'death';
+export type FxEventKind = 'flip' | 'turn' | 'crystal' | 'death';
 export interface FxEvent {
   kind: FxEventKind;
   x: number;
@@ -251,7 +253,7 @@ export interface FxEvent {
   color: string;
 }
 
-export type HapticKind = FxEventKind | 'dash' | 'bounce' | 'land';
+export type HapticKind = FxEventKind | 'dash' | 'bounce' | 'land' | 'dashDenied';
 
 export interface AssistSettings {
   infiniteDash: boolean;
@@ -459,6 +461,7 @@ export interface PlayerState {
     catchup?: boolean;
   } | null;
   switchContact: boolean;
+  inCurtain: boolean;
   lastDashBreakTime: number;
   teslaSurf: TeslaSurfState | null;
   teslaExitCd: number;
@@ -482,6 +485,7 @@ export interface PlayerState {
   precisionAnchorPending: boolean;
   anchorGravCharge: number;
   anchorSwitchOn: boolean;
+  anchorSide: WorldSide;
   readableStoryId: string | null;
   readUpHeld: boolean;
   windGustCd: number;
@@ -979,6 +983,7 @@ export const ABILITY_LABELS: Record<AbilityKey, { title: string; subtitle: strin
   magnet: { title: 'MAGNET BEAM [X / V]', subtitle: 'Attire et repousse caisses lourdes et projectiles ennemis', color: '#57d2ff' },
   freeze: { title: 'CRYO FREEZE [E]', subtitle: 'Gèle l’eau profonde et fige les ennemis au contact', color: '#7ff0ff' },
   slowTime: { title: 'SLOW TIME [A/Q]', subtitle: 'Ralentit les dangers et ennemis à 35 % de vitesse', color: '#a78bfa' },
+  envers: { title: 'L’ENVERS DU DÉCOR [F]', subtitle: 'Passe derrière le décor, et reviens', color: '#ffe2a0' },
   hacking: { title: 'NEURAL HACK [H]', subtitle: 'Prend le contrôle des unités en fenêtre cyan à distance', color: '#38f9d7' },
 };
 
@@ -1022,6 +1027,11 @@ export class GameSimulation {
     this.player.lastDashBreakTime = v;
   }
   public switchFlashTimer = 0;
+  /** The side of the set the world shows, when it last turned, how many times, and a refusal still being shown. */
+  public worldSide: WorldSide = 0;
+  public sideT0 = -9;
+  public sideTurns = 0;
+  public sideDenied = 0;
   public switchGhostSet = new Set<number>();
   public bounceAnimMap = new Map<number, number>();
   public bridgeSagMap = new Map<number, number>();
@@ -1678,6 +1688,7 @@ export class GameSimulation {
           }
           if (this.level.precision) {
             this.setSwitchStateQuiet(this.anchorSwitchOn);
+            this.setSideQuiet(this.player.anchorSide);
             this.restoreGlass();
             // A wall broken in a wrong try stands again: a choice that can't be undone stays a choice, not a dead end.
             this.restoreCracksSinceAnchor();
@@ -1827,6 +1838,8 @@ export class GameSimulation {
       this.portalCd -= dt;
     } else if (!titleDemoMode && this.level.precision && this.outcome === 'none' && !this.cutsceneActive) {
       this.checkPortalEntry();
+      this.checkCurtains();
+      this.sideDenied = Math.max(0, this.sideDenied - dt);
     }
 
     // In-Engine Cutscene playback: animate Nova choreography, camera pan + cinematic zoom & lighting FX
@@ -3341,7 +3354,7 @@ export class GameSimulation {
           const rot = (this.rotations[r]?.[c] ?? 0) & 3;
           const tx = c * TILE_SIZE;
           const ty = r * TILE_SIZE;
-          if (t === TileType.SPIKE && p.pogoGraceTimer <= 0) {
+          if (this.spikeUp(t) && p.pogoGraceTimer <= 0) {
             if (rot === 0) {
               if (!standingOnShield && px0 < tx + 58 && px1 > tx + 6 && py0 < ty + 64 && py1 > ty + 24) hazardHit = true;
             } else if (rot === 1) {
@@ -3473,6 +3486,8 @@ export class GameSimulation {
         const bt = this.tiles[row]?.[col] ?? TileType.AIR;
         return (
           bt === TileType.SPIKE ||
+          bt === TileType.SPIKE_FRONT ||
+          bt === TileType.SPIKE_BACK ||
           bt === TileType.PLASMA ||
           bt === TileType.WATER ||
           bt === TileType.LASER_GATE ||
@@ -3493,6 +3508,7 @@ export class GameSimulation {
         if (this.precisionAnchorPending) {
           this.anchorGravCharge = p.gravCharge;
           this.anchorSwitchOn = this.switchBlockOn;
+          p.anchorSide = this.worldSide;
           this.cracksSinceAnchor = [];
         }
         this.precisionAnchorPending = false;
@@ -4386,9 +4402,10 @@ export interface GameSimulation
     MethodsOf<typeof tubesMethods>,
     MethodsOf<typeof worldMechanicsMethods>,
     MethodsOf<typeof orbitMethods>,
+    MethodsOf<typeof sidesMethods>,
     MethodsOf<typeof grappleMethods>,
     MethodsOf<typeof collisionMethods>,
     MethodsOf<typeof enemiesMethods>,
     MethodsOf<typeof precisionMethods>,
     MethodsOf<typeof multiplayerMethods> {}
-attachMethods(GameSimulation, [levelLoadingMethods, effectsMethods, playerActionsMethods, hackMethods, tubesMethods, worldMechanicsMethods, orbitMethods, grappleMethods, collisionMethods, enemiesMethods, precisionMethods, multiplayerMethods]);
+attachMethods(GameSimulation, [levelLoadingMethods, effectsMethods, playerActionsMethods, hackMethods, tubesMethods, worldMechanicsMethods, orbitMethods, grappleMethods, collisionMethods, enemiesMethods, precisionMethods, sidesMethods, multiplayerMethods]);

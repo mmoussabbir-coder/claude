@@ -1,6 +1,7 @@
 // Main world pass (pass 3): dynamic world, particles and effects drawn over the cached tiles.
 // Methods of GravityRenderer, attached to its prototype in ../renderer.ts.
 
+import { drawBoards, drawChalk, drawTeeth } from './faceTiles';
 import { GameSimulation, MAX_PARTICLES } from '../simulation';
 import { drawTeslaCurrent, drawTeslaReform, teslaReformProgress, updateTeslaForm } from './teslaForm';
 import { conveyorSpeed } from '../conveyors';
@@ -50,6 +51,13 @@ export function drawWorldPass3(this: GravityRenderer,
   // Cryo Freeze [E] only reaches a circle around each casting player: ask per cell.
   const freezeOn = sim.anyFreezeActive();
   const coldLeft = (col: number, row: number): number => (freezeOn ? sim.cellFreezeLeft(col, row) : 0);
+
+  if (this.look === 'neon') {
+    const face = { x: camX, y: camY, w: viewW, h: viewH };
+    drawBoards('neon', c, sim, face);
+    drawTeeth(sim, face, (x, y, rot) => this.drawSpikeTile(c, x, y, rot, theme, sim.worldTime));
+    drawChalk('neon', c, sim, face);
+  }
 
   // 1. ANTIGRAV Zero-G fields
   if (this.look === 'neon') for (let r = Math.max(0, minR); r <= Math.min(rows - 1, maxR); r++) {

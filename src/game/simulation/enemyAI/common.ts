@@ -20,7 +20,8 @@ export function wayAhead(sim: GameSimulation, x: number, e: EnemyEntity, dir: nu
   const col = Math.floor((x + dir * reach) / T);
   const row = e.surface > 0 ? Math.floor((e.floorY - 4) / T) : Math.floor((e.floorY + 4) / T);
   const under = row + e.surface;
-  if (sim.isTileSolid(col, row, false) || HAZARDS.has(sim.tiles[row]?.[col] ?? TileType.SOLID)) return false;
+  const there = sim.tiles[row]?.[col] ?? TileType.SOLID;
+  if (sim.isTileSolid(col, row, false) || HAZARDS.has(there) || sim.spikeUp(there)) return false;
   return sim.isTileSolid(col, under, e.surface > 0);
 }
 

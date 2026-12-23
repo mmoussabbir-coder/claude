@@ -105,6 +105,18 @@ export const TILE_LEGEND: Record<string, { t: TileType; rot?: number }> = {
   '_': { t: TileType.BRIDGE },
   $: { t: TileType.TESLA_NODE },
   e: { t: TileType.ELECTRO_WALL },
+  // The two sides of the set: full signs stand on the front, hollow ones on the back.
+  '■': { t: TileType.FACE_FRONT },
+  '□': { t: TileType.FACE_BACK },
+  '▲': { t: TileType.SPIKE_FRONT, rot: 0 },
+  '▶': { t: TileType.SPIKE_FRONT, rot: 1 },
+  '▼': { t: TileType.SPIKE_FRONT, rot: 2 },
+  '◀': { t: TileType.SPIKE_FRONT, rot: 3 },
+  '△': { t: TileType.SPIKE_BACK, rot: 0 },
+  '▷': { t: TileType.SPIKE_BACK, rot: 1 },
+  '▽': { t: TileType.SPIKE_BACK, rot: 2 },
+  '◁': { t: TileType.SPIKE_BACK, rot: 3 },
+  '◐': { t: TileType.CURTAIN },
 };
 
 /**

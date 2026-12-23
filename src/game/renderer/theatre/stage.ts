@@ -3,6 +3,7 @@
 import { drawCreatures } from '../creatures';
 import { eachSticky } from '../sticky';
 import { drawFelt } from './props2';
+import { drawBoards, drawChalk, drawTeeth } from '../faceTiles';
 import type { GravityRenderer } from '../../renderer';
 import type { GameSimulation } from '../../simulation';
 import { MAX_PARTICLES } from '../../simulation';
@@ -216,7 +217,7 @@ export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, v
       if (t === 9) {
         const st = sim.crumbles.find((b) => b.col === c && b.row === row);
         if (!st || st.state !== 'fallen') solids.push([c * T, row * T, T, 16]);
-      } else if (t === 27 ? sim.beatPhaseOn : t === 28 ? !sim.beatPhaseOn : t === 22 ? sim.switchBlockOn : t === 23 ? !sim.switchBlockOn : false) solids.push([c * T, row * T, T, T]);
+      } else if (t === 36 ? sim.worldSide === 0 : t === 37 ? sim.worldSide === 1 : t === 27 ? sim.beatPhaseOn : t === 28 ? !sim.beatPhaseOn : t === 22 ? sim.switchBlockOn : t === 23 ? !sim.switchBlockOn : false) solids.push([c * T, row * T, T, T]);
     }
   }
   for (const mp of sim.platforms) solids.push([mp.x - mp.w / 2, mp.y - mp.h / 2, mp.w, mp.h]);
@@ -259,6 +260,7 @@ export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, v
   // 4. props, dangers, enemies
   hand.drawHeaps(ctx, sim, camX, camY, vw, vh);
   r.deferPlayer = true;
+  drawBoards('theatre', ctx, sim, { x: camX, y: camY, w: vw, h: vh });
   eachSticky(sim, camX, camY, vw, vh, (x, y, open) => drawFelt(ctx, x, y, open));
   r.drawWorldPass3(ctx, sim, ZONES[sim.level.zone], camX, vw, camY, vh);
   r.deferPlayer = false;
@@ -283,6 +285,10 @@ export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, v
   ctx.translate(-camX, -camY);
   ctx.globalAlpha = 0.62 * hand.house;
   for (let row = r0; row <= r1; row++) for (let c = c0; c <= c1; c++) if (sim.tiles[row][c] === 11) r.drawSpikeTile(ctx, c * T, row * T, ((sim.rotations[row]?.[c] ?? 0) & 3) as Rotation, ZONES[sim.level.zone], 0);
+  ctx.globalAlpha = 1;
+  const face = { x: camX, y: camY, w: vw, h: vh };
+  drawTeeth(sim, face, (x, y, rot) => r.drawSpikeTile(ctx, x, y, rot, ZONES[sim.level.zone], 0));
+  drawChalk('theatre', ctx, sim, face);
   ctx.restore();
 
   // 6. curtains between chapters, portals, Nova

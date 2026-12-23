@@ -65,9 +65,14 @@ export const BLOCK_GROUPS: readonly BlockGroup[] = [
     },
   },
   {
+    category: 'terrain',
+    title: 'Devant et derrière le décor',
+    blocks: { tile_face_front: 'Devant', tile_face_back: 'Derrière', tile_curtain: 'Rideau' },
+  },
+  {
     category: 'hazards',
     title: 'Ce qui tue',
-    blocks: { tile_spike: 'Pics', tile_plasma: 'Plasma', tile_laser: 'Laser', tile_water: 'Eau', tile_electro_wall: 'Mur élec.' },
+    blocks: { tile_spike: 'Pics', tile_spike_front: 'Pics devant', tile_spike_back: 'Pics derr.', tile_plasma: 'Plasma', tile_laser: 'Laser', tile_water: 'Eau', tile_electro_wall: 'Mur élec.' },
   },
   {
     category: 'wiring',

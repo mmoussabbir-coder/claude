@@ -4,6 +4,7 @@
 import { drawCreatures } from '../creatures';
 import { TILE_SIZE as T, ZONES } from '../../types';
 import { eachSticky } from '../sticky';
+import { drawBoards, drawChalk, drawTeeth } from '../faceTiles';
 import { sheetOfPaper, type Bake, type Ctx, type StudioLook, type StudioRoom } from '../studio/look';
 import { handOfSim } from './stage';
 import { setDensity } from './bake';
@@ -63,6 +64,9 @@ export const STAGE_STUDIO: StudioLook = {
     now.sim = sim;
     handOfSim(sim).update(sim);
     eachSticky(sim, v.x, v.y, v.w, v.h, (x, y, open) => drawFelt(ctx, x, y, open));
+    drawBoards('theatre', ctx, sim, v);
+    drawTeeth(sim, v, (x, y, rot) => r.drawSpikeTile(ctx, x, y, rot, ZONES[room.level.zone], 0));
+    drawChalk('theatre', ctx, sim, v);
     r.deferPlayer = true;
     r.drawWorldPass3(ctx, sim, ZONES[room.level.zone], v.x, v.w, v.y, v.h);
     r.deferPlayer = false;

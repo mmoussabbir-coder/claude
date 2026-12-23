@@ -579,6 +579,8 @@ const RUMBLE: Record<string, { ms: number; weak: number; strong: number }> = {
   bounce: { ms: 90, weak: 0.4, strong: 0.28 },
   land: { ms: 75, weak: 0.1, strong: 0.42 },
   flip: { ms: 70, weak: 0.3, strong: 0.14 },
+  turn: { ms: 60, weak: 0.32, strong: 0.2 },
+  dashDenied: { ms: 40, weak: 0.16, strong: 0 },
   crystal: { ms: 45, weak: 0.28, strong: 0 },
   death: { ms: 240, weak: 0.55, strong: 0.85 },
 };

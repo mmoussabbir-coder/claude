@@ -4,6 +4,7 @@
 import { eachSticky } from '../sticky';
 import { drawGlue } from './tiles';
 import type { GameSimulation, PlayerState } from '../../simulation';
+import { drawBoards, drawChalk, drawTeeth } from '../faceTiles';
 import type { GravityRenderer } from '../../renderer';
 import { TILE_SIZE, TileType, ZONES, type RenderPipelineFlags, type ZoneTheme } from '../../types';
 import { MAX_PARTICLES } from '../../simulation';
@@ -97,6 +98,10 @@ export function renderPoster(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, 
   eachSticky(sim, camX, camY, w, h, (x, y, open) => drawGlue(ctx, x, y, open));
 
   // 2. The world and Nova.
+  const face = { x: camX, y: camY, w, h };
+  drawBoards('affiche', ctx, sim, face);
+  drawTeeth(sim, face, (x, y, rot) => r.drawSpikeTile(ctx, x, y, rot, theme, now));
+  drawChalk('affiche', ctx, sim, face);
   r.deferPlayer = true;
   r.drawWorldPass3(ctx, sim, theme, camX, w, camY, h);
   r.deferPlayer = false;

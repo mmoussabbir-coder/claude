@@ -139,11 +139,13 @@ export function generateShareCode(): string {
 }
 
 function encodeTileId(v: number): string {
-  const clamped = Math.max(0, Math.min(35, Math.round(Number(v) || 0)));
-  return clamped.toString(36);
+  const id = Math.max(0, Math.min(61, Math.round(Number(v) || 0)));
+  // One character per block: 0-9, a-z, then A-Z from 36 on.
+  return id < 36 ? id.toString(36) : String.fromCharCode(65 + id - 36);
 }
 
 function decodeTileChar(ch: string): number {
+  if (ch >= 'A' && ch <= 'Z') return ch.charCodeAt(0) - 65 + 36;
   const parsed = parseInt(ch, 36);
   return Number.isFinite(parsed) && parsed >= 0 && parsed <= 35 ? parsed : 0;
 }
@@ -176,6 +178,7 @@ function sanitizeEntityForCloud(e: PlacedEntity, cols: number, rows: number): Re
   if (typeof e.playerSlot === 'number' && Number.isFinite(e.playerSlot)) {
     clean.playerSlot = Math.max(2, Math.min(8, Math.round(e.playerSlot)));
   }
+  if (e.side === 0 || e.side === 1) clean.side = e.side;
   return clean;
 }
 
@@ -229,6 +232,7 @@ export function encodeLevelForShare(
       magnet: Boolean(level.abilities.magnet),
       doubleJump: Boolean(level.abilities.doubleJump),
       hacking: Boolean(level.abilities.hacking),
+      ...(level.abilities.envers ? { envers: true } : {}),
     },
     tilesRows,
     wiresRows,
@@ -313,6 +317,7 @@ export function sanitizeAbilitiesForCloud(a?: Partial<LevelAbilities> | null): L
     magnet: Boolean(a?.magnet),
     doubleJump: Boolean(a?.doubleJump),
     hacking: Boolean(a?.hacking),
+    ...(a?.envers ? { envers: true } : {}),
   };
 }
 

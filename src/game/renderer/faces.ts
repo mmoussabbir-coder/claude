@@ -1,12 +1,11 @@
-// The two faces of the world: when gravity turns over, so does the picture. Each look draws its own other side
+// The two faces of the world: when Nova turns the set over (simulation/sides.ts), so does the picture. Each look draws its own other side
 // (the back of the set, the poster under the poster, the negative of the page); this file only says which side is
-// up, and how far the turning has gone out from Nova. Drawing only: walls, dangers and timing never change.
-//
-// A trial for now: off everywhere in the game, switched on by the trial page (src/trial).
+// up, and how far the turning has gone out from Nova. 
 
 import type { GameSimulation } from '../simulation';
+import { hasSides } from './faceTiles';
 
-/** 0: gravity down, the side the game always had. 1: gravity up. */
+/** 0: the front of the set. 1: behind it. */
 export type Side = 0 | 1;
 
 /** One turning on its way: everything nearer to (x, y) than its front shows `side`. */
@@ -30,7 +29,7 @@ export interface Faces {
 /** Seconds a wave takes to reach the far corner of the screen. */
 export const TURN = 0.46;
 
-let on = false;
+let on = true;
 export const setTwoFaces = (v: boolean): void => {
   on = v;
 };
@@ -41,11 +40,12 @@ interface Kept extends Faces {
   serial: number;
 }
 const kept = new WeakMap<GameSimulation, Kept>();
-const sideOf = (sim: GameSimulation): Side => (sim.player.gravDir < 0 ? 1 : 0);
+const sideOf = (sim: GameSimulation): Side => sim.worldSide;
 
 /** The state of the picture this frame; null while the world has one face only. Call it once a frame. */
 export function facesNow(sim: GameSimulation): Faces | null {
-  if (!on) return null;
+  // Rooms made before the other side existed have one face, and cost one.
+  if (!on || !(sim.level.abilities.envers || hasSides(sim))) return null;
   const now = sim.worldTime;
   const side = sideOf(sim);
   let k = kept.get(sim);

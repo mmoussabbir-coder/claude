@@ -78,6 +78,8 @@ function isLockedEdgeCell(level: LevelData, col: number, row: number, allowBorde
 export function isRotatableTile(t: TileType): boolean {
   return (
     t === TileType.SPIKE ||
+    t === TileType.SPIKE_FRONT ||
+    t === TileType.SPIKE_BACK ||
     t === TileType.BOUNCE ||
     t === TileType.LASER_GATE ||
     t === TileType.E_GATE ||

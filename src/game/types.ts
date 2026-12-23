@@ -336,6 +336,12 @@ export enum TileType {
   KINETIC_MEM = 34,
   /** A star Nova circles (rotation 1: a dying star). See simulation/orbit.ts. */
   STAR = 35,
+  /** The two sides of the set (simulation/sides.ts): blocks and spikes that stand on one side only, and a curtain that turns the world. */
+  FACE_FRONT = 36,
+  FACE_BACK = 37,
+  SPIKE_FRONT = 38,
+  SPIKE_BACK = 39,
+  CURTAIN = 40,
 }
 
 /** Wiring layer IDs (separate overlay so conduits & tubes can run over AIR, ANTIGRAV, or SOLID!) */
@@ -429,9 +435,13 @@ export interface PlacedEntity {
   soloHoldSec?: number;
   /** Group identifier for synchronized multi-player plates (must be held together to latch open). */
   syncGroup?: string;
+  /** Stands on one side of the set only (0 front, 1 back): on the other side it neither moves nor hurts. */
+  side?: 0 | 1;
 }
 
 export interface LevelAbilities {
+  /** F turns the world over: see simulation/sides.ts. Gravity crystals then act on touch. */
+  envers?: boolean;
   gravityFlip: boolean;
   dash: boolean;
   freeze: boolean;
@@ -504,6 +514,9 @@ export const PALETTE_ITEMS: PaletteItem[] = [
   { id: 'tile_switch_trig', label: 'Interrupteur A / B', shortDesc: 'Le toucher échange les blocs A et B', category: 'terrain', layer: 'tile', tileType: TileType.SWITCH_TRIG, accentColor: '#38f9d7' },
   { id: 'tile_switch_a', label: 'Bloc A', shortDesc: 'Dur quand l’interrupteur est sur A', category: 'terrain', layer: 'tile', tileType: TileType.SWITCH_A, accentColor: '#38f9d7' },
   { id: 'tile_switch_b', label: 'Bloc B', shortDesc: 'Dur quand l’interrupteur est sur B', category: 'terrain', layer: 'tile', tileType: TileType.SWITCH_B, accentColor: '#e040fb' },
+  { id: 'tile_face_front', label: 'Bloc de devant', shortDesc: 'N’existe que devant le décor. [F] passe derrière', category: 'terrain', layer: 'tile', tileType: TileType.FACE_FRONT, accentColor: '#ffe2a0' },
+  { id: 'tile_face_back', label: 'Bloc de derrière', shortDesc: 'N’existe que derrière le décor. [F] passe derrière', category: 'terrain', layer: 'tile', tileType: TileType.FACE_BACK, accentColor: '#c9a27a' },
+  { id: 'tile_curtain', label: 'Rideau', shortDesc: 'Le traverser retourne le monde, même sans le pouvoir', category: 'terrain', layer: 'tile', tileType: TileType.CURTAIN, accentColor: '#b35a9d' },
   { id: 'tile_tesla_node', label: 'Câble Tesla', shortDesc: 'Dash [Maj] dedans pour filer le long du câble', category: 'terrain', layer: 'tile', tileType: TileType.TESLA_NODE, accentColor: '#38f9d7' },
   { id: 'tile_cryo_piston', label: 'Piston de glace', shortDesc: 'Le gel [E] le fait pousser (3 blocs, réglable). [R] tourne', category: 'terrain', layer: 'tile', tileType: TileType.CRYO_PISTON, rotatable: true, accentColor: '#7ff0ff' },
   { id: 'tile_kinetic_mem', label: 'Bloc mémoire', shortDesc: 'Retient ta vitesse et te la rend au passage suivant', category: 'terrain', layer: 'tile', tileType: TileType.KINETIC_MEM, accentColor: '#fbbf24' },
@@ -517,6 +530,8 @@ export const PALETTE_ITEMS: PaletteItem[] = [
 
   // Hazards
   { id: 'tile_spike', label: 'Pics', shortDesc: 'Mortels, au sol, au mur ou au plafond. [R] tourne', category: 'hazards', layer: 'tile', tileType: TileType.SPIKE, rotatable: true, accentColor: '#ff3e7f' },
+  { id: 'tile_spike_front', label: 'Pics de devant', shortDesc: 'Ne piquent que devant le décor. [R] tourne', category: 'hazards', layer: 'tile', tileType: TileType.SPIKE_FRONT, rotatable: true, accentColor: '#ff8a70' },
+  { id: 'tile_spike_back', label: 'Pics de derrière', shortDesc: 'Ne piquent que derrière le décor. [R] tourne', category: 'hazards', layer: 'tile', tileType: TileType.SPIKE_BACK, rotatable: true, accentColor: '#c0563f' },
   { id: 'tile_electro_wall', label: 'Mur électrique', shortDesc: 'On ne peut pas s’y accrocher ni sauter dessus', category: 'hazards', layer: 'tile', tileType: TileType.ELECTRO_WALL, accentColor: '#fb7185' },
   { id: 'tile_plasma', label: 'Plasma', shortDesc: 'Tue au contact', category: 'hazards', layer: 'tile', tileType: TileType.PLASMA, accentColor: '#ff3e7f' },
   { id: 'tile_water', label: 'Eau profonde', shortDesc: 'Mortelle, sauf si on la gèle [E]', category: 'hazards', layer: 'tile', tileType: TileType.WATER, accentColor: '#38bdf8' },

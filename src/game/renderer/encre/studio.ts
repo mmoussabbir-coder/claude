@@ -2,6 +2,7 @@
 
 import { TILE_SIZE as T, TileType } from '../../types';
 import { getLang } from '../../i18n';
+import { drawBoards, drawChalk, drawTeeth, inkTooth } from '../faceTiles';
 import { sheetOfPaper, type StudioLook, type StudioRoom } from '../studio/look';
 import { mix, pageOf, paperZone, Rng, type Ctx } from './ink';
 import { handsReady } from './index';
@@ -72,7 +73,13 @@ export const INK_STUDIO: StudioLook = {
     c.globalAlpha = 1;
     return cv;
   },
-  things: (r, ctx, room, v, d) => held(d, () => drawObjects(r, ctx, room.sim, pageFor(room), v)),
+  things: (r, ctx, room, v, d) =>
+    held(d, () => {
+      drawBoards('encre', ctx, room.sim, v, pageFor(room));
+      drawTeeth(room.sim, v, inkTooth(ctx));
+      drawChalk('encre', ctx, room.sim, v, pageFor(room));
+      drawObjects(r, ctx, room.sim, pageFor(room), v);
+    }),
   nova: (r, ctx, room, v, d) => held(d, () => drawPeople(r, ctx, room.sim, pageFor(room), v)),
   inks: (room) => ({
     halo: pageFor(room).ink,

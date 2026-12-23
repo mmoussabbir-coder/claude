@@ -2755,6 +2755,15 @@ export function drawSpecialTilesRange(this: GravityRenderer,
         this.drawKineticMemTile(ctx, x, y, timeSec, null);
       } else if (t === TileType.STAR) {
         this.drawStarTile(ctx, x, y, timeSec, rot === 1, 1, null);
+      } else if (t === TileType.SPIKE_FRONT || t === TileType.SPIKE_BACK) {
+        ctx.globalAlpha = t === TileType.SPIKE_BACK ? 0.5 : 1;
+        this.drawSpikeTile(ctx, x, y, rot, theme);
+        ctx.globalAlpha = 1;
+      } else if (t === TileType.FACE_FRONT || t === TileType.FACE_BACK) {
+        this.drawSwitchBlockTile(ctx, x, y, t === TileType.FACE_FRONT, t === TileType.FACE_FRONT, false, timeSec);
+      } else if (t === TileType.CURTAIN) {
+        ctx.fillStyle = 'rgba(179,90,157,0.5)';
+        ctx.fillRect(x + 18, y, 28, TILE_SIZE);
       }
     }
   }

@@ -64,6 +64,7 @@ const ABILITY_CHIPS: ReadonlyArray<{ key: AbilityKey; label: string }> = [
   { key: 'dash', label: 'Dash' },
   { key: 'freeze', label: 'Gel' },
   { key: 'slowTime', label: 'Ralenti' },
+  { key: 'envers', label: 'Envers du décor' },
   { key: 'magnet', label: 'Aimant' },
   { key: 'doubleJump', label: 'Double saut' },
   { key: 'hacking', label: 'Hack' },

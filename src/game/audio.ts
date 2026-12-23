@@ -1668,6 +1668,11 @@ export class GravityAudioEngine {
     if (!silent && !this.muted) this.look?.play(TURN_SOUNDS[this.look.style][behind ? 1 : 0]);
   }
 
+  /** The set will not turn: something is in the way. */
+  public turnRefused(): void {
+    this.tone(150, 90, 0.09);
+  }
+
   public setGameplayState(slowTimeActive: boolean, bossActive: boolean, bossOverdrive = false): void {
     if (this.slowTimeActive !== slowTimeActive) {
       this.slowTimeActive = slowTimeActive;

@@ -106,6 +106,8 @@ export function isTileSolid(this: GameSimulation, c: number, r: number, forCrate
   if (t === TileType.SWITCH_B) {
     return !this.switchBlockOn && (forCrate || !this.switchGhostSet.has(idx));
   }
+  if (t === TileType.FACE_FRONT) return this.worldSide === 0;
+  if (t === TileType.FACE_BACK) return this.worldSide === 1;
   if (t === TileType.WATER && this.isCellFrozen(c, r)) return true;
   if (t === TileType.E_GATE) {
     return (this.gateOpenMap.get(idx) ?? 0) < 0.72;

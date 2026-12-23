@@ -103,6 +103,7 @@ export function cloneLevel(level: LevelData): LevelData {
       magnet: Boolean(level.abilities.magnet),
       doubleJump: Boolean(level.abilities.doubleJump),
       hacking: Boolean(level.abilities.hacking),
+      ...(level.abilities.envers ? { envers: true } : {}),
     },
     tiles: level.tiles.map((row) => row.slice()),
     wires: level.wires.map((row) => row.slice()),
@@ -475,7 +476,7 @@ export function parseLevelJson(raw: string): { ok: true; level: LevelData } | { 
       'ability_pickup',
       'story_trigger',
     ]);
-    const validAbilityKeys = new Set(['gravityFlip', 'dash', 'freeze', 'slowTime', 'magnet', 'doubleJump', 'hacking']);
+    const validAbilityKeys = new Set(['gravityFlip', 'dash', 'freeze', 'slowTime', 'magnet', 'doubleJump', 'hacking', 'envers']);
     const entities: PlacedEntity[] = Array.isArray(obj.entities)
       ? obj.entities
           .filter(
@@ -512,6 +513,7 @@ export function parseLevelJson(raw: string): { ok: true; level: LevelData } | { 
             if (typeof e.playerSlot === 'number' && Number.isFinite(e.playerSlot)) {
               parsed.playerSlot = Math.max(2, Math.min(8, Math.round(e.playerSlot)));
             }
+            if (e.side === 0 || e.side === 1) parsed.side = e.side;
             return parsed;
           })
       : [];
@@ -539,6 +541,7 @@ export function parseLevelJson(raw: string): { ok: true; level: LevelData } | { 
         magnet: Boolean(obj.abilities?.magnet),
         doubleJump: Boolean(obj.abilities?.doubleJump),
         hacking: Boolean(obj.abilities?.hacking),
+        ...(obj.abilities?.envers ? { envers: true } : {}),
       },
       hint: typeof obj.hint === 'string' ? obj.hint.slice(0, 180) : '',
       tiles: obj.tiles.map((row: number[]) => row.map((v) => Number(v) || 0)),

@@ -66,6 +66,7 @@ export function cloneAbilities(a: LevelAbilities): LevelAbilities {
     magnet: Boolean(a.magnet),
     doubleJump: Boolean(a.doubleJump),
     hacking: Boolean(a.hacking),
+    ...(a.envers ? { envers: true } : {}),
   };
 }
 
@@ -1409,6 +1410,7 @@ export function parseWorldJson(raw: string): { ok: true; world: WorldData } | { 
       magnet: Boolean(sa.magnet),
       doubleJump: Boolean(sa.doubleJump),
       hacking: Boolean(sa.hacking),
+      ...(sa.envers ? { envers: true } : {}),
     };
 
     const cutscenes: CutsceneSequence[] = Array.isArray(obj.cutscenes)
@@ -1632,9 +1634,10 @@ const ABIL_BITS: Record<AbilityKey, number> = {
   gravityFlip: 1 << 4,
   slowTime: 1 << 5,
   hacking: 1 << 6,
+  envers: 1 << 7,
 };
 
-const ABIL_LIST: AbilityKey[] = ['dash', 'doubleJump', 'freeze', 'magnet', 'gravityFlip', 'slowTime', 'hacking'];
+const ABIL_LIST: AbilityKey[] = ['dash', 'doubleJump', 'freeze', 'magnet', 'gravityFlip', 'slowTime', 'hacking', 'envers'];
 
 function encodeAbilityBits(a: LevelAbilities): number {
   let mask = 0;

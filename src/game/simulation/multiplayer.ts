@@ -469,6 +469,7 @@ export function runStepMulti(
         }
         if (this.level.precision) {
           this.setSwitchStateQuiet(this.anchorSwitchOn);
+          this.setSideQuiet(this.player.anchorSide);
           this.restoreGlass();
           this.resetEnemies();
           this.switchContact = true;
@@ -621,6 +622,8 @@ export function runStepMulti(
     this.portalCd -= dt;
   } else if (this.level.precision && this.outcome === 'none' && !this.cutsceneActive) {
     this.checkPortalEntry();
+    for (const pl of this.livingPlayers()) this.withPlayer(pl, () => this.checkCurtains());
+    this.sideDenied = Math.max(0, this.sideDenied - dt);
   }
 
   // Cutscene choreography runs on lead player and gathers teammates neatly
@@ -1700,7 +1703,7 @@ export function runStepMulti(
             const rot = (this.rotations[r]?.[c] ?? 0) & 3;
             const tx = c * TILE_SIZE;
             const ty = r * TILE_SIZE;
-            if (tTile === TileType.SPIKE && p.pogoGraceTimer <= 0) {
+            if (this.spikeUp(tTile) && p.pogoGraceTimer <= 0) {
               if (rot === 0) {
                 if (!standingOnShield && px0 < tx + 58 && px1 > tx + 6 && py0 < ty + 64 && py1 > ty + 24) hazardHit = true;
               } else if (rot === 1) {
@@ -1812,6 +1815,7 @@ export function runStepMulti(
         if (p.precisionAnchorPending) {
           p.anchorGravCharge = p.gravCharge;
           p.anchorSwitchOn = this.switchBlockOn;
+          p.anchorSide = this.worldSide;
         }
         p.precisionAnchorPending = false;
       }

@@ -29,9 +29,27 @@ export function triggerJump(this: GameSimulation, input?: InputState, playerInde
   this.player.jumpBuf = 0.12;
 }
 
+/** A counterweight takes hold of her: gravity turns over at once (campaign, where F is the other side of the set). */
+export function flipOnTouch(this: GameSimulation, x: number, y: number): void {
+  const p = this.player;
+  p.gravDir = (p.gravDir * -1) as GravityDir;
+  p.flipCd = 0.25;
+  p.gravPickupLock = 0.35;
+  p.vy = p.gravDir * 105;
+  p.grounded = false;
+  this.applySquash(0.84, 1.18);
+  this.audio?.flip(p.gravDir < 0);
+  this.trauma = Math.min(1, this.trauma + 0.14);
+  this.pushFx('flip', x, y, p.gravDir, '#c084fc');
+}
+
 export function triggerFlip(this: GameSimulation, playerIndex?: number): void {
   if (playerIndex !== undefined && this.players[playerIndex]) {
     return this.withPlayer(this.players[playerIndex], () => this.triggerFlip());
+  }
+  if (this.level.abilities.envers) {
+    this.triggerTurn();
+    return;
   }
   if (this.outcome !== 'none' || this.player.bubbleRespawn || !this.level.abilities.gravityFlip) return;
   if (this.hackedEnemyId !== null) return;

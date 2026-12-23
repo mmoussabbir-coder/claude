@@ -28,6 +28,8 @@ const TILES: Partial<Record<TileType, Orientation[]>> = {
 };
 for (const t of [
   TileType.SPIKE,
+  TileType.SPIKE_FRONT,
+  TileType.SPIKE_BACK,
   TileType.BOUNCE,
   TileType.LASER_GATE,
   TileType.E_GATE,

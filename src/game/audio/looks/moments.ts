@@ -55,6 +55,7 @@ export const MOMENTS = {
   plateDock: one('plate'),
   powerSwitch: (on: boolean): Moment => ({ e: on ? 'switchOn' : 'switchOff' }),
   switchBlock: (on: boolean): Moment => ({ e: on ? 'blockOn' : 'blockOff' }),
+  turnRefused: (): Moment => ({ e: 'blockOff', pitch: 0.6, gain: 0.9 }),
   beatTick: (isA: boolean, near = 1): Moment | null => (near < 0.02 ? null : { e: isA ? 'beatA' : 'beatB', gain: Math.min(1, near) }),
   crumbleShake: one('crumbleShake'),
   crumbleFall: one('crumbleFall'),

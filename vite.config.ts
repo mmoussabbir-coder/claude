@@ -7,10 +7,8 @@ import {defineConfig} from 'vite';
 export default defineConfig(({mode}) => {
   // `--mode demo`: the free demo (chapters 1 to 4), see src/game/demo.ts.
   const demo = mode === 'demo';
-  // `--mode essai`: only the trial page of the two faces, see src/trial.
-  const trial = mode === 'essai';
   return {
-    base: demo || trial || process.env.ELECTRON_BUILD === '1' ? './' : '/',
+    base: demo || process.env.ELECTRON_BUILD === '1' ? './' : '/',
     define: {__GP_DEMO__: JSON.stringify(demo)},
     plugins: [
       react(),
@@ -29,11 +27,6 @@ export default defineConfig(({mode}) => {
             .replace(/^.*<meta (?:name="description"|property="og:|name="twitter:).*\n/gm, ''),
         // Pictures no longer used by the game: they would double the size of the demo.
         closeBundle: () => fs.rmSync(path.resolve(__dirname, 'build/demo/assets/aistudio'), {recursive: true, force: true}),
-      },
-      trial && {
-        name: 'trial-build',
-        // The game's other pages and pictures have nothing to do in the trial.
-        closeBundle: () => fs.rmSync(path.resolve(__dirname, 'build/essai/assets/aistudio'), {recursive: true, force: true}),
       },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
@@ -54,7 +47,6 @@ export default defineConfig(({mode}) => {
         },
       },
     ],
-    build: trial ? {outDir: 'build/essai', rollupOptions: {input: path.resolve(__dirname, 'essai.html')}} : {},
     // Pre-bundle pre-installed React hook libraries at boot so lazy discovery
     // with HMR disabled cannot split React across mismatched .vite/deps hashes.
     optimizeDeps: {

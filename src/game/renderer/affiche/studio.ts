@@ -2,6 +2,7 @@
 
 import { TILE_SIZE as T, TileType, ZONES } from '../../types';
 import { eachSticky } from '../sticky';
+import { drawBoards, drawChalk, drawTeeth } from '../faceTiles';
 import { sheetOfPaper, type StudioLook, type StudioRoom } from '../studio/look';
 import { BLACK, inksOf, letterOf, useInks, wearOf } from './ink';
 import { drawFields } from './frame';
@@ -52,6 +53,9 @@ export const POSTER_STUDIO: StudioLook = {
     useInks(sim);
     drawFields(ctx, sim, { camX: v.x, camY: v.y, w: v.w, h: v.h, scale: d });
     eachSticky(sim, v.x, v.y, v.w, v.h, (x, y, open) => drawGlue(ctx, x, y, open));
+    drawBoards('affiche', ctx, sim, v);
+    drawTeeth(sim, v, (x, y, rot) => r.drawSpikeTile(ctx, x, y, rot, ZONES[room.level.zone], 0));
+    drawChalk('affiche', ctx, sim, v);
     r.deferPlayer = true;
     r.drawWorldPass3(ctx, sim, ZONES[room.level.zone], v.x, v.w, v.y, v.h);
     r.deferPlayer = false;
