@@ -1,6 +1,6 @@
 // 35th performance: THE SIGNS. Above the roofs, the neon tubes: a dash into a socket, and she is the current.
 
-import { draw } from '../draw';
+import { beasts, draw } from '../draw';
 import type { CampaignChapter } from '../campaign';
 
 export const CHAPTER_7: CampaignChapter = {
@@ -24,7 +24,14 @@ export const CHAPTER_7: CampaignChapter = {
       id: 'pw_i51_facade',
       name: ['La façade', 'The Front'],
       hint: ['Un étage devant, un étage derrière, et du courant entre les deux.', 'One floor in front, one behind, and current in between.'],
-      map: draw(`34x30 .0,25,33,27 .1,2,32,27 $7,26,7,26 :7,19,7,25 ■3,22,6,22 □9,20,14,20 $17,18,17,18 :17,11,17,17 □12,13,15,13 ■19,12,23,12 #0,2,0,24 #26,9,33,29 .26,6,33,8 ▲22,11,23,11`),
+      map: draw(`34x30 .0,25,33,27 .1,2,32,27 $7,26,7,26 :7,19,7,25 ■3,22,6,22 □9,20,14,20 $17,18,17,18 :17,11,17,17 □12,13,15,13 ■19,12,23,12 #0,2,0,24 #26,9,33,29 .26,6,33,8 ▲22,11,23,11 O4,18`),
+    },
+    {
+      id: 'pw_i54_nuit',
+      name: ['Papillons de nuit', 'Night Moths'],
+      hint: ['Deux mites, deux ruées de plus.', 'Two moths, two more dashes.'],
+      map: draw(`56x16 .0,8,55,11 .1,2,54,11 .12,12,20,14 ^12,14,20,14 .29,12,38,14 ^29,14,38,14`),
+      extra: beasts('mite15,9 mite18,8 mite32,9b mite36,8x'),
     },
     { old: 'pw_i10_rythme', name: ['En alternatif', 'Alternating'], hint: ['Si le mur est plein quand tu arrives, le courant te renvoie en l’air. Creux, il te jette dans les pics.', 'If the wall is full when you arrive, the current sends you up. Hollow, it throws you on the spikes.'] },
     { old: 'pw_i11_court_circuit', name: ['Court-circuit', 'Short Circuit'], hint: ['Deux croisements. Une seule ligne ne finit pas dans les pics.', 'Two crossings. Only one line does not end on the spikes.'] },
@@ -165,6 +172,17 @@ export const CHAPTER_7: CampaignChapter = {
         { say: 'anselme', text: ['Il fallait une doublure. J’en ai trouvé une. Au milieu de la scène, toute seule. Encore allumée.', 'We needed an understudy. I found one. In the middle of the stage, all alone. Still lit.'] },
         { say: 'nova', text: ['Allumée ?', 'Lit?'] },
         { say: 'anselme', text: ['… Éveillée. Je voulais dire éveillée.', '… Awake. I meant awake.'] },
+      ],
+    },
+    {
+      id: 'ld7_mites',
+      title: ['Du monde', 'Company'],
+      roomId: 'pw_i54_nuit',
+      col: 3,
+      row: 11,
+      aside: true,
+      beats: [
+        { say: 'miette', text: ['Encore des mites. Tu attires du monde, toi. C’est rare, ici.', 'Moths again. You draw a crowd. That is rare around here.'] },
       ],
     },
   ],

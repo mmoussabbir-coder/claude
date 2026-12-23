@@ -266,3 +266,37 @@
 .room-hint[data-look='theatre'] { font-family: "League Gothic", sans-serif; font-size: 24px; letter-spacing: 0.01em; }
 .room-hint[data-look='affiche'] { background: #fff; color: #15100f; font-weight: 700; }
 .room-hint[data-look='encre'] { background: var(--gp-paper); color: var(--gp-ink); font-family: "La Belle Aurore", cursive; font-size: 30px; line-height: 1; }
+
+/* A card from S. */
+.postcard { position: fixed; right: 26px; bottom: 70px; width: min(430px, 70vw); min-height: 200px; margin: 0; padding: 26px 118px 20px 26px; background: #fbf4e2; color: #22304a; border-radius: 3px; box-shadow: 8px 10px 0 rgba(10, 6, 12, 0.45); transform: rotate(-3deg); pointer-events: none; font-family: "La Belle Aurore", cursive; animation: card-in 0.45s cubic-bezier(0.2, 1.4, 0.4, 1), card-out 0.5s ease-in 9s forwards; }
+.postcard::before { content: ''; position: absolute; right: 104px; top: 22px; bottom: 22px; border-left: 1.5px solid rgba(34, 48, 74, 0.35); }
+.postcard p { margin: 0; font-size: 28px; line-height: 1.12; }
+.postcard figcaption { margin-top: 8px; font-size: 36px; line-height: 1; text-align: right; }
+.postcard-stamp { position: absolute; right: 18px; top: 18px; width: 66px; height: 78px; display: grid; place-items: center; background: #d9261c; color: #fff6e2; outline: 4px dotted #fbf4e2; outline-offset: -3px; font: 24px "League Gothic", sans-serif; transform: rotate(4deg); }
+@keyframes card-in { from { transform: translateY(120%) rotate(9deg); } }
+@keyframes card-out { to { transform: translateY(160%) rotate(5deg); } }
+
+/* The programme of the evening, at the end of the game. */
+.playbill-veil { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px; background: rgba(12, 8, 12, 0.78); }
+.playbill { display: grid; grid-template-columns: 1fr 1fr; width: min(1080px, 100%); max-height: 95vh; overflow-y: auto; background: #f7eed8; color: #1b1216; font-family: "Alegreya Sans", system-ui, sans-serif; font-size: 16px; line-height: 1.35; box-shadow: 12px 14px 0 rgba(0, 0, 0, 0.4); }
+.playbill > section { padding: 22px 34px; }
+.playbill > section + section { border-left: 2px dashed rgba(27, 18, 22, 0.3); }
+.playbill h1 { margin: 2px 0 8px; font: 400 clamp(56px, 8vw, 104px)/0.84 "League Gothic", sans-serif; color: #c4231a; text-transform: uppercase; }
+.playbill h2 { margin: 18px 0 6px; font: 400 27px/1 "League Gothic", sans-serif; }
+.playbill p { margin: 0 0 6px; }
+.playbill-kicker { font: 400 25px/1 "League Gothic", sans-serif; }
+.playbill-cast div { display: flex; justify-content: space-between; gap: 18px; padding: 5px 0; border-bottom: 1px solid rgba(27, 18, 22, 0.2); }
+.playbill-cast dd { font-weight: 700; text-align: right; }
+.playbill .playbill-small { font-size: 14px; margin: 9px 0 0; }
+.playbill .playbill-hand { font: 27px/1.05 "La Belle Aurore", cursive; color: #22304a; margin: 9px 0; }
+.playbill-totals { display: grid; grid-template-columns: repeat(4, auto); gap: 12px; }
+.playbill-totals dt { font-size: 14px; }
+.playbill-totals dd { font: 400 38px/1 "League Gothic", sans-serif; font-variant-numeric: tabular-nums; }
+.playbill-runs { font-size: 15px; line-height: 1.25; }
+.playbill-runs li { display: grid; grid-template-columns: 38px 1fr 42px 66px; padding: 2px 0; font-variant-numeric: tabular-nums; }
+.playbill-runs b { font-weight: 700; }
+.playbill-runs i { font-style: normal; text-align: right; }
+.playbill-acts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.playbill-acts button { padding: 6px 13px; font-size: 15px; border: 2px solid #1b1216; font-weight: 700; cursor: pointer; }
+.playbill-acts button:first-child, .playbill-acts button:hover { background: #c4231a; border-color: #c4231a; color: #fff6e2; }
+@media (max-width: 760px) { .playbill { grid-template-columns: 1fr; } }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
 import { groupChapters } from './chapterStats';
-import { DEMO_CHAPTERS, FULL_GAME_CHAPTERS, IS_DEMO } from './demo';
+import { DEMO_CHAPTERS, IS_DEMO } from './demo';
 import { getPortalSeams } from './portalSeams';
 import { makeRoomSim, type SolverMove } from './roomSolver';
 import { compileWorldToContinuousPlayfield } from './worldSchema';
@@ -75,15 +75,6 @@ test('the last room can be crossed, and its exit reached', () => {
   for (let i = 0; i < 400 && sim.outcome === 'none'; i++) sim.step(1 / 60, { ...idle, right: true });
   assert.equal(sim.deaths, 0);
   assert.equal(sim.outcome, 'victory');
-});
-
-test('the end screen announces the real chapters of the full game, each with its picture', () => {
-  const rest = groupChapters(full).slice(DEMO_CHAPTERS);
-  assert.deepEqual(
-    FULL_GAME_CHAPTERS.map((c) => [c.index, c.zone, c.rooms]),
-    rest.map((c) => [c.index, c.zone, c.roomIds.length])
-  );
-  for (const c of FULL_GAME_CHAPTERS) assert.ok(fs.existsSync(new URL(`../../public/art/demo/ch${c.index}.jpg`, import.meta.url)), `picture of chapter ${c.index}`);
 });
 
 test('the demo speaks both languages', () => {

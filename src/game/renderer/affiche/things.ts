@@ -2,6 +2,7 @@
 //   square holds (key ink), round helps (blue), pointed kills (red and white teeth).
 // These functions take the place of the GravityRenderer methods of the same name (see index.ts).
 
+import { drawLetter } from '../letters';
 import type { GrappleNodeEntity, GameSimulation, PlayerState } from '../../simulation';
 import type { GrappleState } from '../../simulation/grapple';
 import type { AnchorLook } from '../grapple';
@@ -359,6 +360,7 @@ export function drawCheckpointVisual(c: Ctx, cx: number, floorY: number, isAct: 
 
 /** What is left of other units: a small washer, spinning like a coin. The key keeps its shape. */
 export function drawShardOrKeyVisual(c: Ctx, cx: number, cy: number, kind: 'shard' | 'mega_shard' | 'key', time: number, phase: number): void {
+  if (kind === 'mega_shard') return drawLetter(c, cx, cy, time);
   c.save();
   c.translate(cx, cy);
   if (kind === 'key') {
@@ -374,7 +376,7 @@ export function drawShardOrKeyVisual(c: Ctx, cx: number, cy: number, kind: 'shar
     c.fill(p);
     disc(c, -9, 0, 3.6, WHITE);
   } else {
-    const r = kind === 'mega_shard' ? 21 : 14;
+    const r = 14;
     const turn = Math.cos(time * 2.2 + phase);
     const sx = Math.max(0.22, Math.abs(turn));
     c.scale(sx, 1);

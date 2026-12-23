@@ -110,12 +110,20 @@ export function countShards(world: WorldData, roomDeltas: Record<string, RoomDel
     if (!room) continue;
     const collected = new Set(roomDeltas[id]?.collectedEntityIds ?? []);
     for (const e of room.level.entities) {
-      if (e.kind !== 'shard' && e.kind !== 'mega_shard') continue;
+      if (e.kind !== 'shard') continue;
       total++;
       if (collected.has(e.id)) got++;
     }
   }
   return { got, total };
+}
+
+/** Cards from S. found: the big pieces, one hidden in each performance. */
+export function countCards(world: WorldData, roomDeltas: Record<string, RoomDeltaState>): number {
+  return world.rooms.reduce((n, r) => {
+    const got = new Set(roomDeltas[r.level.id]?.collectedEntityIds ?? []);
+    return n + r.level.entities.filter((e) => e.kind === 'mega_shard' && got.has(e.id)).length;
+  }, 0);
 }
 
 const shardTotalCache = new WeakMap<object, number>();

@@ -20,12 +20,12 @@ export const FULL_GAME_CHAPTERS: ReadonlyArray<{
   title: readonly [string, string];
   rooms: number;
 }> = [
-  { index: 5, zone: 5, title: ['La Fonderie', 'The Foundry'], rooms: 15 },
-  { index: 6, zone: 2, title: ['L’Abîme', 'The Abyss'], rooms: 15 },
-  { index: 7, zone: 6, title: ['La Centrale', 'The Power Plant'], rooms: 15 },
-  { index: 8, zone: 7, title: ['Les Archives', 'The Archives'], rooms: 15 },
-  { index: 9, zone: 2, title: ['Labo Cryo', 'Cryo Lab'], rooms: 16 },
-  { index: 10, zone: 8, title: ['La Cathédrale de Verre', 'The Glass Cathedral'], rooms: 16 },
-  { index: 11, zone: 11, title: ['L’Observatoire', 'The Observatory'], rooms: 20 },
-  { index: 12, zone: 10, title: ['Les Amarres', 'The Moorings'], rooms: 20 },
+  { index: 5, zone: 5, title: ['L’Imprimerie', 'The Print Works'], rooms: 13 },
+  { index: 6, zone: 2, title: ['Les Palissades', 'The Hoardings'], rooms: 13 },
+  { index: 7, zone: 6, title: ['Les Enseignes', 'The Signs'], rooms: 13 },
+  { index: 8, zone: 7, title: ['Le Guichet', 'The Box Office'], rooms: 14 },
+  { index: 9, zone: 2, title: ['La Marge', 'The Margin'], rooms: 14 },
+  { index: 10, zone: 8, title: ['Les Renvois', 'The Footnotes'], rooms: 14 },
+  { index: 11, zone: 11, title: ['Les Astérisques', 'The Asterisks'], rooms: 13 },
+  { index: 12, zone: 10, title: ['La Corde', 'The Rope'], rooms: 14 },
 ];

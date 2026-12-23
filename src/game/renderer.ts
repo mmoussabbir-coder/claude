@@ -1,4 +1,5 @@
 import { drawChases } from './renderer/chase';
+import { drawCritters } from './renderer/critters';
 import { drawDuels } from './renderer/duels';
 import { GameSimulation } from './simulation';
 import {
@@ -267,7 +268,7 @@ export class GravityRenderer {
   /** One frame of the game: the look's picture, then what runs after her, over everything. */
   public renderSimulation(ctx: CanvasRenderingContext2D, sim: GameSimulation, viewW: number, viewH: number, flags: RenderPipelineFlags): void {
     this.renderLook(ctx, sim, viewW, viewH, flags);
-    if (!sim.chases.some((q) => q.on) && !sim.duels.length) return;
+    if (!sim.chases.some((q) => q.on) && !sim.duels.length && !sim.critters.length) return;
     const z = clamp(sim.cameraZoom || 1, 0.65, 2.0);
     const w = viewW / z;
     const h = viewH / z;
@@ -276,6 +277,7 @@ export class GravityRenderer {
     ctx.save();
     ctx.scale(z, z);
     ctx.translate(-x, -y);
+    drawCritters(this.look, ctx, sim, x, y, w, h);
     drawDuels(this.look, ctx, sim);
     drawChases(this.look, ctx, sim, x, y, w, h);
     ctx.restore();

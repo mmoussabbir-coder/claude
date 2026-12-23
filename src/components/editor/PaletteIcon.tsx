@@ -300,6 +300,32 @@ export const PaletteIcon: React.FC<{ item: PaletteItem }> = ({ item }) => {
           <circle cx="14" cy="14" r="1.6" fill="#ffffff" />
         </>
       )}
+      {item.id === 'ent_mite' && (
+        <>
+          <path d="M14 14 Q4 3 3 12 Q5 18 13 16 Q6 20 9 24 Q14 23 14 17 Q14 23 19 24 Q22 20 15 16 Q23 18 25 12 Q24 3 14 14Z" fill={c} />
+          <ellipse cx="14" cy="15" rx="2" ry="6" fill="#1b1216" />
+        </>
+      )}
+      {item.id === 'ent_sac' && (
+        <>
+          <path d="M14 1 V9" stroke={c} strokeWidth="1.6" />
+          <path d="M11 9 H17 Q24 16 21 25 H7 Q4 16 11 9Z" fill={c} />
+        </>
+      )}
+      {item.id === 'ent_ciseaux' && (
+        <>
+          <path d="M10 13 L26 6 M10 15 L26 22" stroke={c} strokeWidth="2.6" />
+          <circle cx="7" cy="9" r="4" fill="none" stroke={c} strokeWidth="2.2" />
+          <circle cx="7" cy="19" r="4" fill="none" stroke={c} strokeWidth="2.2" />
+        </>
+      )}
+      {item.id === 'ent_pate' && (
+        <>
+          <path d="M3 24 Q5 9 14 9 Q23 9 25 24Z" fill={c} />
+          <circle cx="11" cy="16" r="2" fill="#fff" />
+          <circle cx="17" cy="16" r="2" fill="#fff" />
+        </>
+      )}
       {item.id === 'ent_sentinel' && (
         <>
           <path d="M5 11 L10 8 L20 9 L23 14 L21 19 L7 19 Z" fill="#1b2238" stroke="#536599" strokeWidth="1.2" />

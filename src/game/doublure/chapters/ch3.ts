@@ -1,6 +1,6 @@
 // 31st performance: THE FLIES. Sandbags pull her up; the ceiling becomes a floor.
 
-import { draw } from '../draw';
+import { beasts, draw } from '../draw';
 import type { CampaignChapter } from '../campaign';
 
 export const CHAPTER_3: CampaignChapter = {
@@ -27,7 +27,8 @@ export const CHAPTER_3: CampaignChapter = {
       id: 'pw_e52_passerelles',
       name: ['Les passerelles', 'The Catwalks'],
       hint: ['Monte, tourne, monte encore. Tes propres pieds ferment la route.', 'Up, turn, up again. Your own feet close the way.'],
-      map: draw(`32x30 .0,22,30,24 .1,2,30,24 ■4,23,9,23 □12,21,17,21 ■20,19,25,19 □12,17,17,17 ■4,15,9,15 □4,13,8,13 ■10,11,13,11 □15,9,19,9 ■21,7,25,7 #27,7,31,29 .27,3,31,6 △12,20,13,20 ▲24,18,25,18 #28,22,31,29 o6,10`),
+      map: draw(`32x30 .0,22,30,24 .1,2,30,24 ■4,23,9,23 □12,21,17,21 ■20,19,25,19 □12,17,17,17 ■4,15,9,15 □4,13,8,13 ■10,11,13,11 □15,9,19,9 ■21,7,25,7 #27,7,31,29 .27,3,31,6 △12,20,13,20 ▲24,18,25,18 #28,22,31,29 o6,10 O16,5`),
+      extra: beasts('mite22,12b mite22,24'),
     },
     { old: 'pw_d21_spirale', name: ['La spirale', 'The Spiral'] },
     {

@@ -1,6 +1,6 @@
 // 32nd performance: THE FLYING ACT. Wind machines, weightlessness, and Fire Officer Falot, who wants everybody out.
 
-import { draw } from '../draw';
+import { beasts, draw } from '../draw';
 import type { CampaignChapter } from '../campaign';
 
 export const CHAPTER_4: CampaignChapter = {
@@ -20,11 +20,18 @@ export const CHAPTER_4: CampaignChapter = {
     { old: 'pw_f3_courant', name: ['Le ventilateur', 'The Fan'], hint: ['Il souffle vers le haut. Laisse-toi porter.', 'It blows upwards. Let it carry you.'] },
     { old: 'pw_f9_cheminees', name: ['Deux souffles', 'Two Draughts'] },
     {
+      id: 'pw_f55_lanterne',
+      name: ['La lanterne', 'The Lantern Shaft'],
+      hint: ['Une ruée vers le haut, une mite, une autre ruée.', 'Dash up, a moth, dash up again.'],
+      map: draw(`26x26 .0,20,2,22 .1,2,24,22 #18,7,25,25 .24,4,25,6 ■11,19,15,19 □3,15,7,15 ■12,11,15,11`),
+      extra: beasts('mite9,19 mite9,15b mite17,9x'),
+    },
+    {
       id: 'pw_f51_volets',
       name: ['Les volets', 'The Shutters'],
       hint: ['Le vent te monte jusqu’au plancher suivant. Ouvre-le au bon moment.', 'The wind lifts you to the next floor. Open it at the right time.'],
       reaches: [{ c: 8, r: 27, reach: 12 }, { c: 9, r: 27, reach: 12 }, { c: 13, r: 17, reach: 10 }, { c: 14, r: 17, reach: 10 }],
-      map: draw(`34x30 .0,24,12,26 .4,3,14,26 #0,3,3,23 W8,27,9,27 #13,24,14,27 ■4,19,14,19 #4,18,5,19 #13,18,14,19 W13,17,14,17 □4,12,12,12 ■13,10,14,10 .15,5,33,7 .15,3,20,7 #21,3,33,4 ▲20,7,22,7 △26,7,28,7`),
+      map: draw(`34x30 .0,24,12,26 .4,3,14,26 #0,3,3,23 W8,27,9,27 #13,24,14,27 ■4,19,14,19 #4,18,5,19 #13,18,14,19 W13,17,14,17 □4,12,12,12 ■13,10,14,10 .15,5,33,7 .15,3,20,7 #21,3,33,4 ▲20,7,22,7 △26,7,28,7 O5,8`),
     },
     { old: 'pw_f13_cloisons', name: ['Cloisons fêlées', 'Cracked Partitions'], hint: ['Une cloison fêlée se traverse en ruée.', 'A cracked partition gives way to a dash.'] },
     { old: 'pw_f10_soufflerie', name: ['Vent dans le dos', 'Wind Behind You'] },
@@ -220,6 +227,17 @@ export const CHAPTER_4: CampaignChapter = {
         { say: 'nova', text: ['Alors pourquoi vous frappez ?', 'Then why are you knocking?'] },
         { wait: 1.4 },
         { say: 'anselme', text: ['… Dormez.', '… Go to sleep.'] },
+      ],
+    },
+    {
+      id: 'ld4_lanterne',
+      title: ['Ça sent le chaud', 'A smell of heat'],
+      roomId: 'pw_f55_lanterne',
+      col: 3,
+      row: 22,
+      aside: true,
+      beats: [
+        { say: 'falot', text: ['Je sens une odeur de chaud. Article 1 : je monte voir.', 'I can smell something hot. Article 1: I am coming up to look.'] },
       ],
     },
   ],

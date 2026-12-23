@@ -376,6 +376,10 @@ export type EntityKind =
   | 'grapple_node'
   | 'chase'
   | 'duel'
+  | 'mite'
+  | 'sac'
+  | 'ciseaux'
+  | 'pate'
   | 'shard'
   | 'mega_shard'
   | 'key'
@@ -408,7 +412,7 @@ export type AbilityKey = keyof LevelAbilities;
 
 /** Scenery drawn next to a story trigger: Helios terminal, or the carcass of an earlier Nova unit. */
 /** What stands at a story trigger. The people are drawn by renderer/folk.ts. */
-export type StoryProp = 'terminal' | 'nova_carcass' | 'anselme' | 'miette' | 'pelagie' | 'falot' | 'colleur' | 'suzanne' | 'store' | 'shoe';
+export type StoryProp = 'terminal' | 'nova_carcass' | 'anselme' | 'miette' | 'pelagie' | 'falot' | 'colleur' | 'suzanne' | 'store' | 'shoe' | 'door';
 
 export interface PlacedEntity {
   id: string;
@@ -426,6 +430,10 @@ export interface PlacedEntity {
   optional?: boolean;
   /** Story trigger said while one plays on: it goes off as she passes its column, on foot or not. */
   aside?: boolean;
+  /** Only once this other scene has been played. */
+  after?: string;
+  /** The side of the set a creature lives on: 0 in front (or nothing), 1 behind, 2 both. */
+  face?: 0 | 1 | 2;
   /** A confrontation (simulation/duels.ts): with whom, and the marks to reach: columns and rows from here, and side. */
   duel?: string;
   marks?: Array<[number, number, 0 | 1 | 2]>;
@@ -585,6 +593,10 @@ export const PALETTE_ITEMS: PaletteItem[] = [
   { id: 'ent_mod_hacking', label: 'Pouvoir : piratage', shortDesc: 'Donne le piratage [H] : contrôler un ennemi', category: 'objects', layer: 'entity', entityKind: 'ability_pickup', abilityKey: 'hacking', accentColor: '#38f9d7' },
 
   // Enemies (21 Faction Units & Boss)
+  { id: 'ent_mite', label: 'Mite', shortDesc: 'Vient vers la lumière du joueur. La ruée la brûle et se recharge aussitôt', category: 'enemies', layer: 'entity', entityKind: 'mite', accentColor: '#ffb43a' },
+  { id: 'ent_sac', label: 'Sac', shortDesc: 'Tombe sur qui passe dessous, puis remonte. Tampon en affiche, encrier à l’encre', category: 'enemies', layer: 'entity', entityKind: 'sac', accentColor: '#c9a25a' },
+  { id: 'ent_ciseaux', label: 'Ciseaux', shortDesc: 'Foncent sur leur ligne et se plantent dans le mur : un tremplin pendant une seconde et demie', category: 'enemies', layer: 'entity', entityKind: 'ciseaux', accentColor: '#ff5a4f' },
+  { id: 'ent_pate', label: 'Pâté', shortDesc: 'Une tache d’encre qui saute quand le joueur saute', category: 'enemies', layer: 'entity', entityKind: 'pate', accentColor: '#8d7bff' },
   { id: 'ent_sentinel', label: 'Sentinelle', shortDesc: 'Patrouille, gratte le sol, puis fonce tout droit. [R] tourne', category: 'enemies', layer: 'entity', entityKind: 'sentinel', rotatable: true, accentColor: '#e879f9' },
   { id: 'ent_drone', label: 'Drone', shortDesc: 'Vole et tire là où sa ligne rouge s’arrête', category: 'enemies', layer: 'entity', entityKind: 'drone', accentColor: '#4ef2d2' },
   { id: 'ent_turret', label: 'Tourelle', shortDesc: 'Vise puis tire, au sol, au mur ou au plafond. [R] tourne', category: 'enemies', layer: 'entity', entityKind: 'turret', rotatable: true, accentColor: '#ff3e7f' },

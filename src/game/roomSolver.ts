@@ -66,8 +66,8 @@ export interface SolveOptions {
    */
   worldCol0?: number;
   worldRow0?: number;
-  /** The way through as its author sees it: spots (column, row, side, selector on) to reach one after the other. Guides the search. */
-  via?: ReadonlyArray<readonly [number, number, (0 | 1 | null)?, boolean?]>;
+  /** The way through as its author sees it: spots (column, row, side, selector on, comes out of a portal) to reach one after the other. Guides the search. */
+  via?: ReadonlyArray<readonly [number, number, (0 | 1 | null)?, (boolean | null)?, boolean?]>;
   /** Frames Nova waits at the entrance before the search starts (another arrival time). */
   startDelay?: number;
 }
@@ -289,6 +289,7 @@ function stateKey(sim: GameSimulation, timePhase: boolean, coarse = false): stri
     p.kineticWave ? `k${Math.round(p.kineticWave.vx / 50)}.${Math.round(p.kineticWave.vy / 50)}.${Math.ceil(p.kineticWave.timer * 2)}` : '',
     // Only the glass within reach: every pattern of panes broken far behind her would be a new state.
     sim.glassBlocks.filter((g) => Math.abs(g.col * TILE_SIZE - p.x) < 3 * TILE_SIZE && Math.abs(g.row * TILE_SIZE - p.y) < 3 * TILE_SIZE).map((g) => g.state[1]).join(''),
+    sim.critters.length ? sim.critters.filter((k) => Math.abs(k.x - p.x) < 9 * TILE_SIZE).map((k) => `${k.state[0]}${Math.round(k.x / 40)}.${Math.round(k.y / 40)}`).join('/') : '',
     p.freezeTimer > 0 ? `f${Math.ceil(p.freezeTimer * 4)}.${p.frozenCells.size}` : p.freezeCd > 0 ? 'fc' : '',
   ].join(',');
 }
@@ -575,15 +576,20 @@ export function solveRoom(room: WorldRoom, opts: SolveOptions): SolveResult {
     const via = opts.via ?? [];
     const legs = via.map((v, i) => (i + 1 < via.length ? Math.abs(via[i + 1][0] - v[0]) + Math.abs(via[i + 1][1] - v[1]) + 4 : 0));
     const after = legs.map((_, i) => legs.slice(i).reduce((a, b) => a + b, 0));
+    // Being above the next spot costs little: a flight goes over it before it lands.
+    const height = (dy: number): number => (dy < 0 ? -dy * 0.25 : dy);
+    const to = (sim: GameSimulation, v: readonly [number, number, ...unknown[]]): number => Math.abs((sim.player.x + sim.player.vx * 0.3) / TILE_SIZE - v[0] - 0.5) + height(sim.player.y / TILE_SIZE - v[1] - 0.5);
+    // Until she is through the portal, what counts is its mouth, not where it leads.
+    const span = (sim: GameSimulation, at: number): number => (via[at][4] && at > 0 ? Math.min(to(sim, via[at]), to(sim, via[at - 1]) + 1) : to(sim, via[at]));
     const passed = (sim: GameSimulation, at: number): number => {
       const v = via[at];
       if (!v) return at;
       const near = Math.abs(sim.player.x / TILE_SIZE - v[0] - 0.5) < 1.1 && Math.abs(sim.player.y / TILE_SIZE - v[1] - 0.5) < 1.1;
-      return near && (v[2] == null || v[2] === sim.worldSide) && (v[3] === undefined || v[3] === sim.switchBlockOn) ? passed(sim, at + 1) : at;
+      return near && (v[2] == null || v[2] === sim.worldSide) && (v[3] == null || v[3] === sim.switchBlockOn) ? passed(sim, at + 1) : at;
     };
     const score = (sim: GameSimulation, path: SolverMove[], at = 0) =>
       duelScore(sim, path) ??
-      (at < via.length ? path.length * 0.35 + 60 + after[at] + Math.abs(sim.player.x / TILE_SIZE - via[at][0] - 0.5) + Math.abs(sim.player.y / TILE_SIZE - via[at][1] - 0.5) + (via[at][2] != null && via[at][2] !== sim.worldSide ? 0.6 : 0) + (via[at][3] !== undefined && via[at][3] !== sim.switchBlockOn ? 3 : 0) : null) ??
+      (at < via.length ? path.length * 0.35 + 60 + after[at] + span(sim, at) + (via[at][2] != null && via[at][2] !== sim.worldSide ? 0.6 : 0) + (via[at][3] != null && via[at][3] !== sim.switchBlockOn ? 3 : 0) - (sim.player.orbit || sim.player.grappleActive ? 5 : 0) : null) ??
       path.length * 0.35 +
       fields.distance(sim.switchBlockOn, sim.player.x / TILE_SIZE, sim.player.y / TILE_SIZE, !!sim.teslaSurf) -
       (turns ? path.filter((m) => m.flip).length * -1.2 : (sim.player.gravCharge + path.filter((m) => m.flip).length) * 6) -

@@ -77,6 +77,7 @@ export const Inspector: React.FC<InspectorProps> = (p) => {
       arcDeg: ent?.arcDeg ?? 150,
       arcRadius: ent?.arcRadius ?? 2.2,
       reach: tileReach(tile, cell),
+      face: ent?.face ?? 0,
       belt: conveyorSpeedCode(cell),
       portal: { channel: portal.channel, exitOnly: portal.exitOnly, world: portal.world },
     };

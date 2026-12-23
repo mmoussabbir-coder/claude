@@ -1,6 +1,6 @@
 // 33rd performance: THE PRINT WORKS. Everything rolls, everything is printed on both sides.
 
-import { draw } from '../draw';
+import { beasts, draw } from '../draw';
 import type { CampaignChapter } from '../campaign';
 
 export const CHAPTER_5: CampaignChapter = {
@@ -17,13 +17,21 @@ export const CHAPTER_5: CampaignChapter = {
       hint: ['Le tapis ne s’arrête pas au mur. Toi non plus, si tu tournes à temps.', 'The belt does not stop at the wall. Neither do you, if you turn in time.'],
       map: draw(`56x16 .0,8,55,10 .1,2,54,10 ]7,11,14,11 ■13,2,13,10 .16,11,20,14 ^16,14,20,14 ]21,11,28,11 □25,2,25,10 .30,11,35,14 ^30,14,35,14 ]36,11,45,11 ■39,2,39,10 □43,2,43,10 .47,11,50,14 ^47,14,50,14`),
     },
+    {
+      id: 'pw_g55_ciseaux',
+      name: ['Les ciseaux', 'The Scissors'],
+      hint: ['Ils foncent droit et se plantent dans le mur. Un tremplin, ça se saute.', 'They run straight and stick in the wall. A springboard is for jumping on.'],
+      map: draw(`58x20 .0,7,57,9 .1,2,56,14 #0,10,5,19 #27,10,32,19 #53,10,57,19 ▲36,14,38,14`),
+      extra: beasts('ciseaux10,14 ciseaux42,14 mite46,8b'),
+    },
     { old: 'pw_g3_tri', name: ['Le tri', 'Sorting'], hint: ['On passe à travers un tapis par en dessous.', 'You can go through a belt from below.'] },
     { old: 'pw_g15_trois_coups', name: ['Trois coups', 'Three Knocks'], hint: ['Frappe le tampon en l’air : ce qui est cyan et ce qui est rouge échangent leur place.', 'Hit the stamp in mid-air: what is cyan and what is red trade places.'] },
     {
       id: 'pw_g51_epreuves',
       name: ['Les épreuves', 'The Proofs'],
       hint: ['Un petit tapis, un grand saut.', 'A short belt, a long jump.'],
-      map: draw(`54x18 .0,10,53,12 .1,2,52,12 .8,13,45,16 ^8,16,45,16 #11,13,14,16 [11,13,14,13 □18,12,19,12 #23,13,27,16 ]23,13,27,13 ■34,11,35,11 □39,10,40,10 ▲40,9,40,9`),
+      map: draw(`54x18 .0,10,53,12 .1,2,52,12 .8,13,45,16 ^8,16,45,16 #11,13,14,16 [11,13,14,13 □18,12,19,12 #23,13,27,16 ]23,13,27,13 ■34,11,35,11 □39,10,40,10 ▲40,9,40,9 O18,7`),
+      extra: beasts('sac26,4'),
     },
     { old: 'pw_g7_monte_charge', name: ['Le monte-papier', 'The Paper Lift'], hint: ['Il ne t’attend pas.', 'It will not wait for you.'] },
     { old: 'pw_g8_navettes', name: ['Les chariots', 'The Carriages'], hint: ['Saute quand ils se croisent.', 'Jump when they pass each other.'] },
@@ -169,6 +177,17 @@ export const CHAPTER_5: CampaignChapter = {
         { say: 'falot', text: ['C’est moi qui l’ai fait tomber, la petite. Elle avait vingt-trois ans.', 'I am the one who made her fall. She was twenty-three.'] },
         { wait: 0.9 },
         { say: 'falot', text: ['Bon. Article 22 : on ne reste pas assis dans le fumoir.', 'Right. Article 22: no sitting about in the smoking room.'] },
+      ],
+    },
+    {
+      id: 'ld5_ciseaux',
+      title: ['Mes ciseaux', 'My scissors'],
+      roomId: 'pw_g55_ciseaux',
+      col: 2,
+      row: 9,
+      aside: true,
+      beats: [
+        { say: 'pelagie', text: ['Mes ciseaux ! Ils se sont sauvés le soir de la première. Ils cherchent quelque chose à raccourcir.', 'My scissors! They ran off on opening night. They are looking for something to shorten.'] },
       ],
     },
   ],

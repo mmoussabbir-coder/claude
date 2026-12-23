@@ -168,7 +168,34 @@ export function drawStoryProp(
       c.fillStyle = g;
       c.fillRect(x - 60, y - 110, 120, 120);
     }
-  } else if (prop === 'shoe') {
+  } else {
+    c.translate(x, y - 12);
+    c.rotate(-Math.PI / 2 + 0.12);
+    c.scale(1.1, 1.1);
+    this.drawRobot7Parts(c, sim, ZONES[sim.level.zone], 0, 0, 1, 1, 0, true, 0.95, '#7d88a6');
+    c.restore();
+    c.save();
+    if (!read && Math.sin(t * 4) > 0) {
+      c.fillStyle = '#ff5ca8';
+      c.beginPath();
+      c.arc(x + 10, y - 18, 2.6, 0, Math.PI * 2);
+      c.fill();
+      const g = c.createRadialGradient(x + 10, y - 18, 1, x + 10, y - 18, 22);
+      g.addColorStop(0, 'rgba(255,92,168,0.4)');
+      g.addColorStop(1, 'rgba(255,92,168,0)');
+      c.fillStyle = g;
+      c.fillRect(x - 12, y - 40, 44, 44);
+    }
+  }
+  c.restore();
+}
+
+/** The red shoe and the stage door are the same in every look. Says whether it drew something. */
+export function drawKeepsake(c: CanvasRenderingContext2D, prop: string, x: number, y: number, t: number): boolean {
+  if (prop !== 'shoe' && prop !== 'door') return false;
+  c.save();
+  if (prop === 'door') drawStageDoor(c, x, y, t);
+  else {
     // One red shoe, left where it fell, with the dust all round it.
     c.translate(x, y);
     c.scale(1.5, 1.5);
@@ -200,26 +227,51 @@ export function drawStoryProp(
     c.lineTo(8, -14);
     c.lineTo(11, -9);
     c.stroke();
-  } else {
-    c.translate(x, y - 12);
-    c.rotate(-Math.PI / 2 + 0.12);
-    c.scale(1.1, 1.1);
-    this.drawRobot7Parts(c, sim, ZONES[sim.level.zone], 0, 0, 1, 1, 0, true, 0.95, '#7d88a6');
-    c.restore();
-    c.save();
-    if (!read && Math.sin(t * 4) > 0) {
-      c.fillStyle = '#ff5ca8';
-      c.beginPath();
-      c.arc(x + 10, y - 18, 2.6, 0, Math.PI * 2);
-      c.fill();
-      const g = c.createRadialGradient(x + 10, y - 18, 1, x + 10, y - 18, 22);
-      g.addColorStop(0, 'rgba(255,92,168,0.4)');
-      g.addColorStop(1, 'rgba(255,92,168,0)');
-      c.fillStyle = g;
-      c.fillRect(x - 12, y - 40, 44, 44);
-    }
   }
   c.restore();
+  return true;
+}
+
+/** The stage door, open on the street: the first real rain in forty years. */
+function drawStageDoor(c: CanvasRenderingContext2D, x: number, y: number, t: number): void {
+  c.fillStyle = '#1b1216';
+  c.fillRect(x - 86, y - 236, 172, 236);
+  c.save();
+  c.beginPath();
+  c.rect(x - 74, y - 224, 148, 224);
+  c.clip();
+  const g = c.createLinearGradient(0, y - 224, 0, y);
+  g.addColorStop(0, '#1b2a3e');
+  g.addColorStop(1, '#86a2b4');
+  c.fillStyle = g;
+  c.fillRect(x - 74, y - 224, 148, 224);
+  c.fillStyle = '#ffe9ac';
+  c.beginPath();
+  c.arc(x + 34, y - 168, 11, 0, 7);
+  c.fill();
+  c.fillRect(x + 32, y - 160, 4, 160);
+  c.strokeStyle = 'rgba(230,242,250,0.7)';
+  c.lineWidth = 2;
+  c.beginPath();
+  for (let i = 0; i < 26; i++) {
+    const rx = x - 74 + ((i * 61) % 150);
+    const ry = y - 240 + ((i * 97 + t * 620) % 260);
+    c.moveTo(rx, ry);
+    c.lineTo(rx - 3, ry + 18);
+  }
+  c.stroke();
+  c.restore();
+  c.fillStyle = '#2f5a45';
+  c.strokeStyle = '#1b1216';
+  c.lineWidth = 4;
+  c.beginPath();
+  c.moveTo(x - 74, y - 224);
+  c.lineTo(x - 108, y - 250);
+  c.lineTo(x - 108, y + 22);
+  c.lineTo(x - 74, y);
+  c.closePath();
+  c.fill();
+  c.stroke();
 }
 
 /* ------------------------------------------------------------ the Heart */
@@ -294,7 +346,7 @@ export function drawPrecisionScenery(this: GravityRenderer, c: CanvasRenderingCo
       drawStore(c, sim, st.x, st.y + 32);
       continue;
     }
-    this.drawStoryProp(c, sim, st.prop, st.x + 56, st.y + 32, st.triggered);
+    if (!drawKeepsake(c, st.prop, st.x + 56, st.y + 32, sim.worldTime)) this.drawStoryProp(c, sim, st.prop, st.x + 56, st.y + 32, st.triggered);
     if (st.id === sim.readableStoryId) this.drawReadPrompt(c, st.x + 56, st.y + 32 - (st.prop === 'terminal' ? 104 : 62), sim.worldTime);
   }
 }

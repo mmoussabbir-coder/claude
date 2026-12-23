@@ -72,6 +72,8 @@ import * as fallenMethods from './simulation/fallen';
 import type { Fallen } from './simulation/fallen';
 import * as chaseMethods from './simulation/chase';
 import type { Chase } from './simulation/chase';
+import * as critterMethods from './simulation/critters';
+import type { Critter } from './simulation/critters';
 import * as duelMethods from './simulation/duels';
 import type { Duel } from './simulation/duels';
 import type { WorldSide } from './simulation/sides';
@@ -937,6 +939,9 @@ export interface StoryTriggerRuntime {
   y: number;
   cutsceneId?: string;
   triggered: boolean;
+  after?: string;
+  /** Set once she has been well away from a scene that waits for another: she must come back to it on purpose. */
+  armed?: boolean;
   aside?: boolean;
   prop?: StoryProp;
   /** Read on demand (Up at the prop) instead of firing when Nova walks past. */
@@ -1045,6 +1050,9 @@ export class GameSimulation {
   public clapT0 = -9;
   public chases: Chase[] = [];
   public duels: Duel[] = [];
+  public critters: Critter[] = [];
+  /** Falls counted by the creatures: at the next one they all go home. */
+  public critterDeaths = 0;
   public switchGhostSet = new Set<number>();
   public bounceAnimMap = new Map<number, number>();
   public bridgeSagMap = new Map<number, number>();
@@ -1337,6 +1345,13 @@ export class GameSimulation {
   smoothCamBounds: { minX: number; maxX: number; minY: number; maxY: number } | null = null;
   public roomDoors: RoomDoorRuntime[] = [];
   public abilityPickups: AbilityPickupRuntime[] = [];
+  /** A scene that comes after another: that one has been played, and she has walked back here since. */
+  waitedFor(st: StoryTriggerRuntime, x: number): boolean {
+    if (!this.playedCutsceneIds.has(st.after!)) return false;
+    if (Math.abs(x - st.x) > TILE_SIZE * 5) st.armed = true;
+    return Boolean(st.armed);
+  }
+
   public storyTriggers: StoryTriggerRuntime[] = [];
   /** Who is speaking now, among the people standing in the rooms. */
   public talking: string | null = null;
@@ -1856,6 +1871,7 @@ export class GameSimulation {
       this.checkCurtains();
       this.updateChases(dt);
       this.updateDuels(dt);
+      this.updateCritters(dt);
       this.sideDenied = Math.max(0, this.sideDenied - dt);
     }
 
@@ -3982,7 +3998,7 @@ export class GameSimulation {
         }
         continue;
       }
-      if (st.triggered) continue;
+      if (st.triggered || (st.after && !this.waitedFor(st, p.x))) continue;
       const near = st.aside ? Math.abs(p.x - st.x) < 40 && Math.abs(p.y - st.y) < TILE_SIZE * 9 : Math.hypot(p.x - st.x, p.y - st.y) < 46;
       if (near) {
         if (!st.aside && !p.grounded && !p.inZeroG && Math.abs(p.vy) > 220) continue;
@@ -4424,10 +4440,11 @@ export interface GameSimulation
     MethodsOf<typeof sidesMethods>,
     MethodsOf<typeof fallenMethods>,
     MethodsOf<typeof chaseMethods>,
+    MethodsOf<Pick<typeof critterMethods, 'addCritter' | 'updateCritters' | 'resetCritters'>>,
     MethodsOf<Pick<typeof duelMethods, 'addDuel' | 'updateDuels'>>,
     MethodsOf<typeof grappleMethods>,
     MethodsOf<typeof collisionMethods>,
     MethodsOf<typeof enemiesMethods>,
     MethodsOf<typeof precisionMethods>,
     MethodsOf<typeof multiplayerMethods> {}
-attachMethods(GameSimulation, [levelLoadingMethods, effectsMethods, playerActionsMethods, hackMethods, tubesMethods, worldMechanicsMethods, orbitMethods, grappleMethods, collisionMethods, enemiesMethods, precisionMethods, sidesMethods, fallenMethods, chaseMethods, { addDuel: duelMethods.addDuel, updateDuels: duelMethods.updateDuels }, multiplayerMethods]);
+attachMethods(GameSimulation, [levelLoadingMethods, effectsMethods, playerActionsMethods, hackMethods, tubesMethods, worldMechanicsMethods, orbitMethods, grappleMethods, collisionMethods, enemiesMethods, precisionMethods, sidesMethods, fallenMethods, critterMethods, chaseMethods, { addDuel: duelMethods.addDuel, updateDuels: duelMethods.updateDuels }, multiplayerMethods]);

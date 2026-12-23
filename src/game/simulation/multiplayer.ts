@@ -625,6 +625,7 @@ export function runStepMulti(
     for (const pl of this.livingPlayers()) this.withPlayer(pl, () => this.checkCurtains());
     this.updateChases(dt);
     this.updateDuels(dt);
+    this.updateCritters(dt);
     this.sideDenied = Math.max(0, this.sideDenied - dt);
   }
 
@@ -2175,7 +2176,7 @@ export function runStepMulti(
       }
       continue;
     }
-    if (st.triggered) continue;
+    if (st.triggered || (st.after && !this.waitedFor(st, leadPlayer.x))) continue;
     if (living.some((p) => (st.aside ? Math.abs(p.x - st.x) < 40 && Math.abs(p.y - st.y) < TILE_SIZE * 9 : Math.hypot(p.x - st.x, p.y - st.y) < 46))) {
       st.triggered = true;
       if (!this.playedCutsceneIds.has(st.cutsceneId)) {

@@ -1,3 +1,5 @@
+import { Postcard } from './components/Postcard';
+import { CARDS, DEMO_LAST_SCENE, LAST_SCENES } from './game/doublure/cards';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CutsceneOverlay } from './components/CutsceneOverlay';
 import { GameHUD } from './components/GameHUD';
@@ -124,6 +126,7 @@ import {
   withEntranceSpawn,
   shardTotal,
   summarizeChapters,
+  countCards,
 } from './game/chapterStats';
 import { ChapterClearedPill, ChapterSelect } from './components/ChapterScreens';
 import { STATS_ARE_COPIED } from './components/ExportStatsButton';
@@ -247,6 +250,7 @@ export default function App() {
   const [activeCutscene, setActiveCutscene] = useState<CutsceneSequence | null>(null);
   /** Scenes to be said while one plays on: see components/Asides.tsx. */
   const asidesRef = useRef<CutsceneSequence[]>([]);
+  const [cardShown, setCardShown] = useState<number | null>(null);
   const [chapterClear, setChapterClear] = useState<ChapterClearInfo | null>(null);
   const [chapterSelectOpen, setChapterSelectOpen] = useState(false);
   const [campaignEndingOpen, setCampaignEndingOpen] = useState(false);
@@ -940,6 +944,11 @@ export default function App() {
                 4: 'ACH_CH4_CLEAR',
                 5: 'ACH_CH5_CLEAR',
                 6: 'ACH_CH6_CLEAR',
+                7: 'ACH_CH7_CLEAR',
+                8: 'ACH_CH8_CLEAR',
+                9: 'ACH_CH9_CLEAR',
+                10: 'ACH_CH10_CLEAR',
+                11: 'ACH_CH11_CLEAR',
               };
               const chAch = achMap[fromCh.index];
               if (chAch) unlockAchievement(chAch);
@@ -1116,7 +1125,6 @@ export default function App() {
                     if (IS_DEMO) {
                       unlockAchievement('ACH_CH4_CLEAR');
                     } else {
-                      unlockAchievement('ACH_CH6_CLEAR');
                       unlockAchievement('ACH_FINALE_CLEAR');
                     }
                   }
@@ -1272,7 +1280,7 @@ export default function App() {
         if (key !== lastHudKey) {
           lastHudKey = key;
           setHud(snap);
-          if (snap.gravDir === -1) unlockAchievement('ACH_FIRST_FLIP');
+          if (sim.sideTurns > 0) unlockAchievement('ACH_FIRST_FLIP');
           if (snap.shardsCollected > 0) unlockAchievement('ACH_FIRST_SHARD');
           audioEngine.setGameplayState(
             snap.slowActive > 0,
@@ -1853,6 +1861,23 @@ export default function App() {
     setEditorLevel(copy);
     setMode('editor');
   };
+
+  const hideCard = useCallback(() => setCardShown(null), []);
+
+  /** The last scene of the story ends the game; with the twelve cards, there is one more. */
+  const endCutscene = useCallback((id: string) => {
+    const sim = simRef.current;
+    const last = LAST_SCENES.has(id) || (IS_DEMO && id === DEMO_LAST_SCENE);
+    if (!sim || !last || activeWorldRef.current.id !== CAMPAIGN_ID) return setActiveCutscene(null);
+    if (id === 'fin_eteint') unlockAchievement('ACH_LIGHTS_OUT');
+    if (id === 'fin_reste') unlockAchievement('ACH_STAY_LIT');
+    const cards = countCards(activeWorldRef.current, sim.exportContinuousWorldDeltas(worldSaveRef.current?.roomDeltas ?? {}));
+    const more = id !== 'fin_trieste' && cards >= CARDS.length ? activeWorldRef.current.cutscenes.find((c) => c.id === 'fin_trieste') : undefined;
+    setActiveCutscene(more ?? null);
+    if (more) return;
+    if (id === 'fin_trieste') unlockAchievement('ACH_CARDS');
+    sim.outcome = 'victory';
+  }, []);
 
   const chapterIndexOf = useCallback((roomId: string): number => chapterOfRoom(chaptersOf(activeWorldRef.current), roomId)?.index ?? 1, []);
 
@@ -2716,6 +2741,7 @@ export default function App() {
             totalShards={totalShards}
             totalShardsMax={totalShardsMax}
             assistUsed={isAssistActive(userSettings.assist)}
+            cards={countCards(activeWorld, save?.roomDeltas ?? {})}
             chapters={chapterList}
             onReplayFinale={() => {
               setCampaignEndingOpen(false);
@@ -2788,9 +2814,11 @@ export default function App() {
           sim={simRef.current}
           muted={muted}
           onToggleMute={handleToggleMute}
-          onComplete={() => setActiveCutscene(null)}
+          onComplete={() => endCutscene(activeCutscene.id)}
         />
       )}
+
+      {cardShown !== null && mode === 'playing' && <Postcard key={cardShown} chapter={cardShown} onGone={hideCard} />}
 
       <Asides
         simRef={simRef}
@@ -2798,6 +2826,7 @@ export default function App() {
         held={mode !== 'playing' || passing || Boolean(activeCutscene) || worldMapOpen || optionsOpen}
         chapterOf={chapterIndexOf}
         remarks={playKind === 'world' && activeWorld.id === CAMPAIGN_ID}
+        onCard={setCardShown}
       />
 
       {/* FULL INTERACTIVE LEVEL & METROIDVANIA WORLD STUDIO */}

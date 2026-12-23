@@ -123,13 +123,14 @@ et un ans, à Trieste. « On voit de la lumière dessous la porte. » Train de 2
 
 ## Plan de travail
 - [x] A. Moteur : l'envers (tuiles, touche, solveur, éditeur, dessin dans les trois styles)
-- [ ] B. Répliques pendant le jeu, trois coups, cartons de chapitre
-- [ ] C. Chapitre 1 neuf, doublures assises, premier envers, premiers ennemis
-- [ ] D. Nom, menu, texte partout
-- [ ] E. Chapitres 2 à 12 : garder les meilleures salles, en faire avec l'envers, nouveau texte
-- [ ] F. Boss : Falot, le Colleur, la Rature. Le final.
-- [ ] G. Ennemis : la mite, le sac, la poursuite… ; ceux qui ne valent rien s'en vont
-- [ ] H. Billets et cartes : ce qu'ils ouvrent
+- [x] B. Répliques pendant le jeu, trois coups, cartons de chapitre
+- [x] C. Chapitre 1 neuf, doublures assises, premier envers, premiers ennemis
+- [x] D. Nom, menu, texte partout
+- [x] E. Chapitres 2 à 12 : garder les meilleures salles, en faire avec l'envers, nouveau texte
+- [x] F. Boss : Falot, le Colleur, la Rature. Le final.
+- [x] G. Ennemis : la mite (la ruée la brûle et revient), le sac (tampon, encrier), les ciseaux (tremplin quand ils
+  sont plantés), le pâté (saute quand on saute) ; les poursuites. Les anciens ennemis ne sont dans aucune salle du jeu.
+- [x] H. Billets et cartes : ce qu'ils ouvrent
 - [ ] I. Musique : le motif des trois coups
 - [ ] J. Tests, versions jouables, compte rendu honnête
 

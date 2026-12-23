@@ -124,6 +124,11 @@ export const BLOCK_GROUPS: readonly BlockGroup[] = [
   },
   {
     category: 'enemies',
+    title: 'Les bêtes du théâtre',
+    blocks: { ent_mite: 'Mite', ent_sac: 'Sac', ent_ciseaux: 'Ciseaux', ent_pate: 'Pâté' },
+  },
+  {
+    category: 'enemies',
     title: 'Au sol et aux murs',
     blocks: {
       ent_sentinel: 'Sentinelle',

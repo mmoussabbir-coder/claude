@@ -1,6 +1,9 @@
 // Entity drawing: player robot, enemies, crates, plates, platforms, pickups, checkpoints, doors.
 // Methods of GravityRenderer, attached to its prototype in ../renderer.ts.
 
+import { drawCritterStill } from './critters';
+import { isCritter } from '../simulation/critters';
+import { drawLetter } from './letters';
 import { drawAnchor, drawAnchorRail } from './grapple';
 import { ABILITY_LABELS, EnemyEntity, GameSimulation, PlayerState } from '../simulation';
 import { drawAlarmA10, drawBlinkerB07, drawCoilW15, drawCutterC13, drawDroneD02, drawJumperJ04, drawLensL14, drawMagnetM11, drawMantaH12, drawParasiteP06, drawSentinelPrimeBoss, drawSentinelS04, drawShieldSH05, drawTurretT03 } from '../enemyRenderer';
@@ -1970,6 +1973,7 @@ export function drawShardOrKeyVisual(this: GravityRenderer,
   phase: number,
   theme: ZoneTheme
 ): void {
+  if (kind === 'mega_shard') return drawLetter(c, cx, cy, timeSec);
   c.save();
   c.translate(cx, cy);
   if (kind === 'key') {
@@ -1987,10 +1991,10 @@ export function drawShardOrKeyVisual(this: GravityRenderer,
     c.lineTo(15, 6);
     c.stroke();
   } else {
-    const sc = kind === 'mega_shard' ? 1.55 : 1;
+    const sc = 1;
     c.scale(sc, sc);
     c.rotate(Math.sin(timeSec * 2.2 + phase) * 0.2);
-    c.fillStyle = artA.enabled ? (kind === 'mega_shard' ? A.amberHot : A.amber) : kind === 'mega_shard' ? '#fff275' : theme.accent;
+    c.fillStyle = artA.enabled ? A.amber : theme.accent;
     c.beginPath();
     c.moveTo(0, -13);
     c.lineTo(9, 0);
@@ -2198,6 +2202,8 @@ export function drawStaticEntitiesRange(this: GravityRenderer,
       this.drawShardOrKeyVisual(ctx, cx, cy, 'key', timeSec, 0, theme);
     } else if (e.kind === 'dash_crystal' || e.kind === 'gravity_crystal') {
       this.drawDashCrystalVisual(ctx, cx, cy, true, 1, timeSec, e.kind === 'gravity_crystal' ? 'gravity' : 'dash');
+    } else if (isCritter(e.kind)) {
+      drawCritterStill(this.look, ctx, e.kind, cx, cy, performance.now() / 1000, e.face ?? 0);
     } else if (e.kind === 'chase') {
       ctx.fillStyle = 'rgba(217,38,28,0.85)';
       ctx.fillRect(cx - 3, cy - 60, 6, 92);

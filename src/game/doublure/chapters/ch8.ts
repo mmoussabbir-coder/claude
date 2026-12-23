@@ -1,6 +1,6 @@
 // 36th performance: THE BOX OFFICE. Shutters that change over, tickets stamped once, and the Bill Poster.
 
-import { draw } from '../draw';
+import { beasts, draw } from '../draw';
 import type { CampaignChapter } from '../campaign';
 
 export const CHAPTER_8: CampaignChapter = {
@@ -24,7 +24,14 @@ export const CHAPTER_8: CampaignChapter = {
       id: 'pw_j51_etages',
       name: ['La queue', 'The Queue'],
       hint: ['Une ruée vers le bas casse le plancher fêlé. Pour les autres, tourne.', 'A downward dash breaks a cracked floor. For the others, turn.'],
-      map: draw(`30x32 .0,3,2,5 .3,3,26,28 C3,7,26,7 △3,11,12,11 ■3,12,26,12 ▲17,11,26,11 C3,17,26,17 □3,22,26,22 △12,21,26,21 ▲3,28,10,28 .27,26,29,28`),
+      map: draw(`30x32 .0,3,2,5 .3,3,26,28 C3,7,26,7 △3,11,12,11 ■3,12,26,12 ▲17,11,26,11 C3,17,26,17 □3,22,26,22 △12,21,26,21 ▲3,28,10,28 .27,26,29,28 O20,9`),
+    },
+    {
+      id: 'pw_j54_refuse',
+      name: ['Refusé', 'Refused'],
+      hint: ['Le tapis recule. Les tampons, non.', 'The belt goes backwards. The stamps do not.'],
+      map: draw(`52x15 .0,8,51,10 .1,3,50,10 [9,11,19,11 ▲22,10,23,10 ]26,11,36,11 △25,10,25,10 ▲39,10,41,10`),
+      extra: beasts('sac11,4 sac15,4b sac18,4 sac24,4x sac28,4b sac32,4 sac35,4b sac43,4x'),
     },
     { old: 'pw_j7_parite', name: ['Compte tes pas', 'Count Your Steps'], hint: ['Chaque saut frappe le plafond. Compte.', 'Every jump hits the ceiling. Count.'] },
     { old: 'pw_j14_cheminee', name: ['La cheminée qui compte', 'The Chimney That Counts'], hint: ['Chaque rebond change le mur d’en face.', 'Every bounce changes the wall opposite.'] },
@@ -189,6 +196,17 @@ export const CHAPTER_8: CampaignChapter = {
         { fx: 'knock', sec: 1.2 },
         { fx: 'knock', sec: 1.2 },
         { fx: 'knock', sec: 1.4 },
+      ],
+    },
+    {
+      id: 'ld8_refuse',
+      title: ['Refusé', 'Refused'],
+      roomId: 'pw_j54_refuse',
+      col: 3,
+      row: 10,
+      aside: true,
+      beats: [
+        { say: 'anselme', text: ['Le guichet refuse tout le monde depuis quarante ans. Ne le prenez pas pour vous.', 'The box office has been refusing everybody for forty years. Do not take it to heart.'] },
       ],
     },
   ],

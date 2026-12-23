@@ -1,6 +1,9 @@
 // Tiles and things that move or change, redrawn in the notebook's hand.
 // The rules: black holds; an outline holds for a while; white helps (painted = ready, contour = spent); red kills.
 
+import { drawFolk, isFolk } from '../folk';
+import { drawKeepsake } from '../precisionFx';
+import { drawLetter } from '../letters';
 import type { GameSimulation } from '../../simulation';
 import type { GravityRenderer } from '../../renderer';
 import { conveyorSpeed } from '../../conveyors';
@@ -174,7 +177,11 @@ export function drawObjects(rd: GravityRenderer, c: Ctx, sim: GameSimulation, p:
   trackPowers(ENCRE_POWERS, c, sim);
   for (const mp of sim.platforms) if (seen(mp.x, mp.y)) platform(c, p, mp.x, mp.y, mp.w, mp.h, mp.axis === 'h' ? [mp.baseX - mp.ampX, mp.baseY, mp.baseX + mp.ampX, mp.baseY] : mp.axis === 'v' ? [mp.baseX, mp.baseY - mp.ampY, mp.baseX, mp.baseY + mp.ampY] : null);
   for (const dc of sim.dashCrystals) if (seen(dc.x, dc.y)) crystal(c, p, dc.x, dc.y, dc.kind, dc.active, time, dc.phase);
-  for (const st of sim.storyTriggers) if (st.prop && seen(st.x, st.y)) prop(c, p, st.prop, st.x + 56, st.y + 32, st.triggered, st.id === sim.readableStoryId, time, st.cutsceneId);
+  for (const st of sim.storyTriggers) if (st.prop && seen(st.x, st.y)) {
+    const [x, y] = [st.x + 56, st.y + 32];
+    if (isFolk(st.prop)) drawFolk(c, st.prop, 'encre', x, y, time, { facing: sim.player.x < x ? -1 : 1, talk: sim.talking === st.prop, inks: { ink: INK, paper: p.paper } });
+    else if (!drawKeepsake(c, st.prop, x, y, time)) prop(c, p, st.prop, x, y, st.triggered, st.id === sim.readableStoryId, time, st.cutsceneId);
+  }
   for (const cp of sim.checkpoints) if (seen(cp.x, cp.y)) {
     lantern(c, p, cp.x, cp.y, cp.active, time);
     // The map opens from here.
@@ -183,7 +190,8 @@ export function drawObjects(rd: GravityRenderer, c: Ctx, sim: GameSimulation, p:
   grapples(rd, c, sim, p, seen);
   threadPowers(ENCRE_POWERS, c, sim);
   for (const s of sim.collectibles) if (!s.collected && s.kind === 'key' && seen(s.x, s.y)) doorKey(c, s.x, s.y + Math.sin(time * 2.2 + s.phase) * 4);
-  for (const s of sim.collectibles) if (!s.collected && s.kind !== 'key' && seen(s.x, s.y)) shard(c, p, s.x, s.y + (s.carriedByEnemyId ? 0 : Math.sin(time * 2.2 + s.phase) * 4), time, s.phase, s.kind === 'mega_shard' ? 2 : 1);
+  for (const s of sim.collectibles) if (!s.collected && s.kind === 'mega_shard' && seen(s.x, s.y)) drawLetter(c, s.x, s.y, time);
+  for (const s of sim.collectibles) if (!s.collected && s.kind === 'shard' && seen(s.x, s.y)) shard(c, p, s.x, s.y + (s.carriedByEnemyId ? 0 : Math.sin(time * 2.2 + s.phase) * 4), time, s.phase, 1);
   for (const ap of sim.abilityPickups) if (!ap.collected && seen(ap.x, ap.y)) gift(c, p, ap.x, ap.y + Math.sin(time * 2 + ap.phase) * 4, time);
   if (sim.hasExit && seen(sim.exitPoint.x, sim.exitPoint.y)) well(c, p, sim.exitPoint.x, sim.exitPoint.y - 50, 40, 56, time);
   airlocks(c, sim, v, time);

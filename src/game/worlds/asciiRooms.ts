@@ -301,6 +301,7 @@ export interface StoryDef {
   optional?: boolean;
   /** Said while one plays on, as she passes the column. */
   aside?: boolean;
+  after?: string;
   beats: StoryBeatDef[];
 }
 
@@ -346,6 +347,7 @@ export function attachStory(world: WorldData, stories: StoryDef[], speakerNames:
       prop: story.prop,
       optional: story.optional && story.prop ? true : undefined,
       aside: story.aside || undefined,
+      after: story.after,
     });
     world.cutscenes.push(buildStoryCutscene(story, speakerNames));
   }

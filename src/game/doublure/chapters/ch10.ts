@@ -1,6 +1,6 @@
 // 38th performance: THE FOOTNOTES. Marks that send you elsewhere in the text.
 
-import { draw } from '../draw';
+import { beasts, draw } from '../draw';
 import type { CampaignChapter } from '../campaign';
 
 export const CHAPTER_10: CampaignChapter = {
@@ -18,7 +18,7 @@ export const CHAPTER_10: CampaignChapter = {
       name: ['Voir au verso', 'See Overleaf'],
       hint: ['Le renvoi te sort du mauvais côté de la page.', 'The mark brings you out on the wrong side of the page.'],
       portals: ['A>!', 'A<'],
-      map: draw(`50x18 .0,10,49,12 .1,2,48,12 #14,1,16,13 014,12,14,12 016,5,16,5 .17,13,40,16 ^17,16,40,16 □22,12,25,12 ■31,11,33,11 □37,2,37,8 ■38,12,39,12`),
+      map: draw(`50x18 .0,10,49,12 .1,2,48,12 #14,1,16,13 014,12,14,12 016,5,16,5 .17,13,40,16 ^17,16,40,16 □22,12,25,12 ■31,11,33,11 □37,2,37,8 ■38,12,39,12 O20,3`),
     },
     { old: 'pw_l6_vitrail', name: ['Les vitres', 'The Panes'], hint: ['Une ruée traverse le verre. En l’air aussi.', 'A dash goes through glass. In mid-air too.'] },
     { old: 'pw_l7_fusee', name: ['Retour à la ligne', 'New Line'], hint: ['Tomber de haut, c’est repartir haut.', 'To fall from high is to start again high.'] },
@@ -26,8 +26,15 @@ export const CHAPTER_10: CampaignChapter = {
       id: 'pw_l51_ibidem',
       name: ['Ibidem', 'Ibidem'],
       hint: ['Trois cases, trois signes. Et une porte qui n’est que d’un côté.', 'Three boxes, three signs. And a door that is only there on one side.'],
-      portals: ['A>!', 'B>!', 'C>!', 'A<', 'C<', 'B<'],
+      portals: ['B>!', 'A>!', 'C>!', 'A<', 'C<', 'B<'],
       map: draw(`58x16 .0,9,57,11 .1,2,56,11 #13,1,14,11 #28,1,29,11 #43,1,44,11 013,11,13,11 029,5,29,5 043,11,43,11 014,5,14,5 028,11,28,11 044,5,44,5 ■36,2,36,11 .31,12,34,14 ^31,14,34,14 .17,12,22,14 ^17,14,22,14 □25,2,25,11 ▲46,11,50,11`),
+    },
+    {
+      id: 'pw_l53_encriers',
+      name: ['Trois encriers', 'Three Inkwells'],
+      hint: ['Saute court. Ne reste pas dessous.', 'Jump short. Do not stay underneath.'],
+      map: draw(`52x15 .0,8,51,10 .1,4,50,10 .19,11,21,13 ^19,13,21,13 .39,11,41,13 ^39,13,41,13`),
+      extra: beasts('pate12,10 sac17,5 pate26,10b sac30,5b pate33,10 sac37,5x pate46,10x'),
     },
     { old: 'pw_l9_echo', name: ['Répétition', 'Repetition'], hint: ['Le bloc retient ton mouvement et te le rend au suivant. Donne-lui un bel élan.', 'The block keeps your movement and gives it back at the next one. Give it a good run-up.'] },
     { old: 'pw_l12_ricochet', name: ['Les ricochets', 'Ricochets'], hint: ['Un seul élan, rejoué de bloc en bloc. Chaque bloc te rend ta ruée.', 'One run-up, replayed from block to block. Each block gives your dash back.'] },
@@ -39,5 +46,128 @@ export const CHAPTER_10: CampaignChapter = {
       map: draw(`40x16 .0,10,39,12 .1,2,38,12`),
     },
   ],
-  story: [],
+  story: [
+    {
+      id: 'ld10_ouverture',
+      title: ['Bonsoir', 'Good evening'],
+      roomId: 'pw_l1_premier',
+      col: 1,
+      row: 11,
+      beats: [
+        { open: ['38e représentation', '38th performance'], title: ['Les Renvois', 'The Footnotes'], sub: ['Voir plus bas', 'See below'], gap: 1.42 },
+        { say: 'anselme', text: ['Bonsoir. Ce soir…', 'Good evening. Tonight…'] },
+        { say: 'anselme', text: ['Pardon. J’ai perdu le fil.', 'I beg your pardon. I lost the thread.'] },
+        { say: 'nova', text: ['Article 40 ?', 'Article 40?'] },
+        { say: 'anselme', text: ['Non, non. « Fil », on a le droit.', 'No, no. “Thread” is allowed.'] },
+      ],
+    },
+    {
+      id: 'ld10_note1',
+      title: ['Note 1', 'Note 1'],
+      roomId: 'pw_l2_chute',
+      col: 3,
+      row: 6,
+      aside: true,
+      beats: [
+        { say: 'miette', text: ['Note 1 : voir note 2.', 'Note 1: see note 2.'] },
+        { say: 'nova', text: ['Et la note 2 ?', 'And note 2?'] },
+        { say: 'miette', text: ['Je n’ai jamais su m’arrêter.', 'I never knew how to stop.'] },
+      ],
+    },
+    {
+      id: 'ld10_lent',
+      title: ['Plus lent', 'Slower'],
+      roomId: 'pw_l50_verso',
+      col: 4,
+      row: 12,
+      aside: true,
+      beats: [
+        { say: 'pelagie', text: ['Tu as remarqué ? Il frappe de plus en plus lentement, Anselme.', 'Have you noticed? He knocks slower and slower, does Anselme.'] },
+        { say: 'pelagie', text: ['Il vieillit. Enfin non. Personne ne vieillit, ici. C’est bizarre, non ?', 'He is getting old. Well, no. Nobody gets old in here. Odd, isn’t it?'] },
+      ],
+    },
+    {
+      id: 'ld10_retour',
+      title: ['Le chat', 'The cat'],
+      roomId: 'pw_l7_fusee',
+      col: 3,
+      row: 5,
+      aside: true,
+      beats: [
+        { say: 'nova', text: ['Le chat, il est où ?', 'Where is the cat?'] },
+        { say: 'miette', text: ['Parti. Il y a longtemps, ce soir.', 'Gone. A long time ago, tonight.'] },
+      ],
+    },
+    {
+      id: 'ld10_ibidem',
+      title: ['Ibidem', 'Ibidem'],
+      roomId: 'pw_l51_ibidem',
+      col: 4,
+      row: 11,
+      aside: true,
+      beats: [
+        { say: 'anselme', text: ['« Ibidem ». Cela veut dire : au même endroit. C’est notre adresse.', '“Ibidem”. It means: in the same place. That is our address.'] },
+      ],
+    },
+    {
+      id: 'ld10_echo',
+      title: ['On répète', 'Repeating'],
+      roomId: 'pw_l9_echo',
+      col: 3,
+      row: 10,
+      aside: true,
+      beats: [
+        { say: 'falot', text: ['J’ai vérifié la porte des artistes. Elle est fermée de l’intérieur.', 'I checked the stage door. It is locked from the inside.'] },
+        { say: 'nova', text: ['Qui a la clé ?', 'Who has the key?'] },
+        { say: 'falot', text: ['Personne ne m’a jamais demandé la clé.', 'Nobody ever asked me for the key.'] },
+      ],
+    },
+    {
+      id: 'ld10_errata',
+      title: ['Errata', 'Errata'],
+      roomId: 'pw_l16_examen',
+      col: 3,
+      row: 12,
+      aside: true,
+      beats: [
+        { say: 'miette', text: ['Errata : page 12, au lieu de « elle tombe », lire… Je n’ai jamais trouvé quoi lire.', 'Errata: page 12, instead of “she falls”, read… I never found what to read.'] },
+      ],
+    },
+    {
+      id: 'ld10_aveu',
+      title: ['Le trou de la souffleuse', 'The prompter’s box'],
+      roomId: 'pw_l52_souffleuse',
+      col: 17,
+      row: 12,
+      prop: 'miette',
+      beats: [
+        { say: 'miette', text: ['C’était le nom du chat.', 'It was the cat’s name.'] },
+        { say: 'nova', text: ['Quoi ?', 'What was?'] },
+        { say: 'miette', text: ['Corvin. Baptiste Corvin. Un gros gris. On n’aurait pas joué une pièce écrite par la souffleuse. Alors j’ai mis le nom du chat.', 'Corvin. Baptiste Corvin. A fat grey one. Nobody would have staged a play by the prompter. So I put the cat’s name.'] },
+        { say: 'nova', text: ['C’est toi qui as tout écrit.', 'You wrote it all.'] },
+        { say: 'miette', text: ['Trois actes. Et une ligne que je relis tous les soirs.', 'Three acts. And one line I read again every night.'] },
+        { picture: 'ombre_miette', sec: 3.4 },
+        { say: 'miette', text: ['Il y avait un filet, dans la première version. J’ai trouvé que c’était plus beau sans.', 'There was a net, in the first draft. I thought it was more beautiful without.'] },
+        { say: 'miette', text: ['Plus beau. Tu te rends compte ?', 'More beautiful. Can you imagine?'] },
+        { picture: null, sec: 0.6 },
+        { say: 'nova', text: ['Falot dit que c’est lui. Pélagie dit que c’est elle. Anselme dit que c’est lui.', 'Falot says it was him. Pélagie says it was her. Anselme says it was him.'] },
+        { say: 'miette', text: ['Ils te l’ont dit ? À toi ?', 'They told you? You?'] },
+        { say: 'miette', text: ['Moi, ils ne m’ont jamais rien dit. On mange ensemble tous les soirs.', 'They never told me a thing. We eat together every night.'] },
+        { say: 'nova', text: ['Vous ne pouvez pas être quatre à l’avoir fait tomber.', 'All four of you cannot have made her fall.'] },
+        { wait: 1.1 },
+        { say: 'miette', text: ['Non. C’est mal écrit, hein ?', 'No. It is badly written, isn’t it?'] },
+      ],
+    },
+    {
+      id: 'ld10_encriers',
+      title: ['Trois encriers', 'Three inkwells'],
+      roomId: 'pw_l53_encriers',
+      col: 3,
+      row: 10,
+      aside: true,
+      beats: [
+        { say: 'miette', text: ['J’ai vidé trois encriers sur cette page-là. Ils m’en veulent encore.', 'I emptied three inkwells on that page. They still hold it against me.'] },
+      ],
+    },
+  ],
 };

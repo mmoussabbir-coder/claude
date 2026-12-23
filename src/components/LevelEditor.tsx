@@ -1,3 +1,4 @@
+import { isCritter } from '../game/simulation/critters';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Gamepad2 } from 'lucide-react';
 import { ShareLevelModal } from './ShareLevelModal';
@@ -319,11 +320,13 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
   const [brushMoveSpeed, setBrushMoveSpeed] = useState(1.15);
   const [brushArcDeg, setBrushArcDeg] = useState(150);
   const [brushArcRadius, setBrushArcRadius] = useState(2.2);
+  const [brushFace, setBrushFace] = useState<0 | 1 | 2>(0);
   const brushParamsRef = useRef({
     moveDist: 1.3,
     moveSpeed: 1.15,
     arcDeg: 150,
     arcRadius: 2.2,
+    face: 0 as 0 | 1 | 2,
   });
   const sliderStartLevelRef = useRef<LevelData | null>(null);
   const studioViewRef = useRef<'room' | 'atlas'>(studioView);
@@ -574,8 +577,9 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
       moveSpeed: brushMoveSpeed,
       arcDeg: brushArcDeg,
       arcRadius: brushArcRadius,
+      face: brushFace,
     };
-  }, [brushMoveDist, brushMoveSpeed, brushArcDeg, brushArcRadius]);
+  }, [brushMoveDist, brushMoveSpeed, brushArcDeg, brushArcRadius, brushFace]);
 
   const setArea = (next: CellArea | null) => {
     areaRef.current = next;
@@ -599,6 +603,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
     if (item.entityKind === 'grapple_node' && bp.moveDist > 0) {
       return { moveDist: bp.moveDist, moveSpeed: bp.moveSpeed };
     }
+    if (item.entityKind && isCritter(item.entityKind)) return { face: bp.face };
     if (item.entityKind === 'zip_track') {
       return { moveDist: Math.max(1, Math.round(bp.moveDist)) };
     }
@@ -1228,6 +1233,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
       if (ent.moveSpeed !== undefined) setBrushMoveSpeed(ent.moveSpeed);
       if (ent.arcDeg !== undefined) setBrushArcDeg(ent.arcDeg);
       if (ent.arcRadius !== undefined) setBrushArcRadius(ent.arcRadius);
+      setBrushFace(ent.face ?? 0);
     } else {
       setBrushRotation(fitOrientation(item, value));
       const tile = lvl.tiles[row][col];
@@ -2091,6 +2097,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
     moveSpeed: brushMoveSpeed,
     arcDeg: brushArcDeg,
     arcRadius: brushArcRadius,
+    face: brushFace,
     reach: selectedItem.tileType === TileType.WIND ? windBrushReach : pistonBrushReach,
     belt: conveyorBrushSpeed,
     portal: portalBrush,
@@ -2101,6 +2108,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
     if (v.moveSpeed !== undefined) setBrushMoveSpeed(v.moveSpeed);
     if (v.arcDeg !== undefined) setBrushArcDeg(v.arcDeg);
     if (v.arcRadius !== undefined) setBrushArcRadius(v.arcRadius);
+    if (v.face !== undefined) setBrushFace(v.face);
     if (v.belt !== undefined) setConveyorBrushSpeed(v.belt);
     if (v.portal) setPortalBrush(v.portal);
     if (v.reach !== undefined) (selectedItem.tileType === TileType.WIND ? setWindBrushReach : setPistonBrushReach)(v.reach);

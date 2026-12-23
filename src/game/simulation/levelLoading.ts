@@ -303,6 +303,8 @@ export function loadLevel(this: GameSimulation, level: LevelData, fullReset = tr
   this.grappleNodes = [];
   this.chases = [];
   this.duels = [];
+  this.critters = [];
+  this.critterDeaths = 0;
   this.grappleActive = null;
   this.beatPhaseOn = true;
   this.beatTimer = 0;
@@ -472,6 +474,7 @@ export function loadLevel(this: GameSimulation, level: LevelData, fullReset = tr
           prop: e.prop,
           optional: e.optional,
           aside: e.aside,
+          after: e.after,
         });
         break;
       case 'plate':
@@ -621,6 +624,12 @@ export function loadLevel(this: GameSimulation, level: LevelData, fullReset = tr
         break;
       case 'duel':
         this.addDuel(e);
+        break;
+      case 'mite':
+      case 'sac':
+      case 'ciseaux':
+      case 'pate':
+        this.addCritter(e);
         break;
       case 'grapple_node':
         this.grappleNodes.push({

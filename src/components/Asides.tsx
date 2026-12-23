@@ -23,12 +23,14 @@ interface Props {
   chapterOf: (roomId: string) => number;
   /** Remarks belong to the story: not in the worlds players make. */
   remarks: boolean;
+  /** A card from S. has just been picked up. */
+  onCard?: (chapter: number) => void;
 }
 
 /** Seconds one stands still before somebody says something. */
 const STILL = 22;
 
-export const Asides: React.FC<Props> = ({ simRef, queue, held, chapterOf, remarks }) => {
+export const Asides: React.FC<Props> = ({ simRef, queue, held, chapterOf, remarks, onCard }) => {
   const [lines, setLines] = useState<Line[]>([]);
   const [typed, setTyped] = useState(0);
   const [high, setHigh] = useState(false);
@@ -65,7 +67,10 @@ export const Asides: React.FC<Props> = ({ simRef, queue, held, chapterOf, remark
       if (sim.sideDenied > e.denied) events.push(['refused', ++e.refusals]);
       e.denied = sim.sideDenied;
       if (shards > e.shards) events.push(['ticket', shards]);
-      if (megas > e.megas) events.push(['card', megas]);
+      if (megas > e.megas) {
+        events.push(['card', megas]);
+        if (remarks) onCard?.(chapterOf(room));
+      }
       e.shards = shards;
       e.megas = megas;
       if (Math.abs(sim.player.x - e.x) > 3) e.still = 0;
@@ -93,7 +98,7 @@ export const Asides: React.FC<Props> = ({ simRef, queue, held, chapterOf, remark
       }
     }, 150);
     return () => window.clearInterval(id);
-  }, [held, busy, remarks, simRef, queue, chapterOf]);
+  }, [held, busy, remarks, simRef, queue, chapterOf, onCard]);
 
   // Each line keeps clear of her: at the top when she is low on the screen.
   useEffect(() => {

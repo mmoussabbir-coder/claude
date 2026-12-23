@@ -39,7 +39,15 @@ export type AchievementId =
   | 'ACH_CH4_CLEAR'
   | 'ACH_CH5_CLEAR'
   | 'ACH_CH6_CLEAR'
+  | 'ACH_CH7_CLEAR'
+  | 'ACH_CH8_CLEAR'
+  | 'ACH_CH9_CLEAR'
+  | 'ACH_CH10_CLEAR'
+  | 'ACH_CH11_CLEAR'
   | 'ACH_FINALE_CLEAR'
+  | 'ACH_LIGHTS_OUT'
+  | 'ACH_STAY_LIT'
+  | 'ACH_CARDS'
   | 'ACH_WORLD_ARCHITECT';
 
 export interface AchievementDef {
@@ -51,52 +59,92 @@ export interface AchievementDef {
 export const ACHIEVEMENTS: Record<AchievementId, AchievementDef> = {
   ACH_FIRST_FLIP: {
     id: 'ACH_FIRST_FLIP',
-    title: { fr: 'Vecteur Inversé', en: 'Vector Inverted' },
-    description: { fr: 'Effectuer ta première inversion de gravité.', en: 'Perform your first gravity flip.' },
+    title: { fr: 'L’envers du décor', en: 'Behind the Set' },
+    description: { fr: 'Passer derrière le décor pour la première fois.', en: 'Step behind the set for the first time.' },
   },
   ACH_FIRST_SHARD: {
     id: 'ACH_FIRST_SHARD',
-    title: { fr: 'Éclat d’Orbite', en: 'Orbital Shard' },
-    description: { fr: 'Récupérer ton premier éclat d’énergie.', en: 'Collect your first energy shard.' },
+    title: { fr: 'Un billet pour ce soir', en: 'A Ticket for Tonight' },
+    description: { fr: 'Ramasser ton premier billet.', en: 'Pick up your first ticket.' },
   },
   ACH_CH1_CLEAR: {
     id: 'ACH_CH1_CLEAR',
-    title: { fr: 'Sortie du Puits', en: 'Out of the Shaft' },
-    description: { fr: 'Terminer le Chapitre 1 — La Chute.', en: 'Clear Chapter 1 — The Fall.' },
+    title: { fr: 'Juste pour ce soir', en: 'Only for Tonight' },
+    description: { fr: 'Terminer la 29e représentation.', en: 'Finish the 29th performance.' },
   },
   ACH_CH2_CLEAR: {
     id: 'ACH_CH2_CLEAR',
-    title: { fr: 'Protocole Calibré', en: 'Protocol Calibrated' },
-    description: { fr: 'Terminer le Chapitre 2 — Le Labo.', en: 'Clear Chapter 2 — The Lab.' },
+    title: { fr: 'Deux doigts de trop', en: 'Two Fingers Too Long' },
+    description: { fr: 'Terminer la 30e représentation.', en: 'Finish the 30th performance.' },
   },
   ACH_CH3_CLEAR: {
     id: 'ACH_CH3_CLEAR',
-    title: { fr: 'Cœur Magnétique', en: 'Magnetic Heart' },
-    description: { fr: 'Terminer le Chapitre 3 — Le Noyau.', en: 'Clear Chapter 3 — The Core.' },
+    title: { fr: 'Article 40', en: 'Article 40' },
+    description: { fr: 'Terminer la 31e représentation.', en: 'Finish the 31st performance.' },
   },
   ACH_CH4_CLEAR: {
     id: 'ACH_CH4_CLEAR',
-    title: { fr: 'Apesanteur Maîtrisée', en: 'Zero Point Mastered' },
-    description: { fr: 'Terminer le Chapitre 4 — Point Zéro.', en: 'Clear Chapter 4 — Zero Point.' },
+    title: { fr: 'Prendre l’air', en: 'Fresh Air' },
+    description: { fr: 'Battre le brigadier Falot et sortir.', en: 'Beat Falot the fireman and get out.' },
   },
   ACH_CH5_CLEAR: {
     id: 'ACH_CH5_CLEAR',
-    title: { fr: 'Acier et Vapeur', en: 'Steel and Steam' },
-    description: { fr: 'Terminer le Chapitre 5 — La Fonderie.', en: 'Clear Chapter 5 — The Foundry.' },
+    title: { fr: 'Fausse alerte', en: 'False Alarm' },
+    description: { fr: 'Terminer la 33e représentation.', en: 'Finish the 33rd performance.' },
   },
   ACH_CH6_CLEAR: {
     id: 'ACH_CH6_CLEAR',
-    title: { fr: 'Traversée du Rêve', en: 'Dream Crosser' },
-    description: { fr: 'Terminer le Chapitre 6 — L’Abîme.', en: 'Clear Chapter 6 — The Abyss.' },
+    title: { fr: 'L’ourlet', en: 'The Hem' },
+    description: { fr: 'Terminer la 34e représentation.', en: 'Finish the 34th performance.' },
+  },
+  ACH_CH7_CLEAR: {
+    id: 'ACH_CH7_CLEAR',
+    title: { fr: '220 volts', en: '220 Volts' },
+    description: { fr: 'Terminer la 35e représentation.', en: 'Finish the 35th performance.' },
+  },
+  ACH_CH8_CLEAR: {
+    id: 'ACH_CH8_CLEAR',
+    title: { fr: 'La servante', en: 'The Ghost Light' },
+    description: { fr: 'Battre le Colleur.', en: 'Beat the Billposter.' },
+  },
+  ACH_CH9_CLEAR: {
+    id: 'ACH_CH9_CLEAR',
+    title: { fr: 'Lait, encre, chat', en: 'Milk, Ink, Cat' },
+    description: { fr: 'Terminer la 37e représentation.', en: 'Finish the 37th performance.' },
+  },
+  ACH_CH10_CLEAR: {
+    id: 'ACH_CH10_CLEAR',
+    title: { fr: 'Le nom du chat', en: 'The Cat’s Name' },
+    description: { fr: 'Terminer la 38e représentation.', en: 'Finish the 38th performance.' },
+  },
+  ACH_CH11_CLEAR: {
+    id: 'ACH_CH11_CLEAR',
+    title: { fr: 'Poser le stylo', en: 'Pen Down' },
+    description: { fr: 'Battre la Rature.', en: 'Beat the Strikeout.' },
   },
   ACH_FINALE_CLEAR: {
     id: 'ACH_FINALE_CLEAR',
-    title: { fr: 'Protocole Souverain', en: 'Sovereign Protocol' },
-    description: { fr: 'Atteindre le Cœur et terminer la campagne.', en: 'Reach the Heart and complete the campaign.' },
+    title: { fr: 'Tenez la corde !', en: 'Hold the Rope!' },
+    description: { fr: 'Terminer la 40e représentation.', en: 'Finish the 40th performance.' },
+  },
+  ACH_LIGHTS_OUT: {
+    id: 'ACH_LIGHTS_OUT',
+    title: { fr: 'La dernière personne éteint', en: 'Last One Out' },
+    description: { fr: 'Prendre la porte de droite.', en: 'Take the door on the right.' },
+  },
+  ACH_STAY_LIT: {
+    id: 'ACH_STAY_LIT',
+    title: { fr: 'La 41e', en: 'The 41st' },
+    description: { fr: 'Retourner sur scène.', en: 'Go back on stage.' },
+  },
+  ACH_CARDS: {
+    id: 'ACH_CARDS',
+    title: { fr: '23 h 10', en: '11:10 p.m.' },
+    description: { fr: 'Trouver les douze cartes de S.', en: 'Find the twelve cards from S.' },
   },
   ACH_WORLD_ARCHITECT: {
     id: 'ACH_WORLD_ARCHITECT',
-    title: { fr: 'Architecte Orbital', en: 'Orbital Architect' },
+    title: { fr: 'Décorateur', en: 'Set Designer' },
     description: { fr: 'Sauvegarder un monde personnalisé dans l’Atelier.', en: 'Save a custom world in the Studio.' },
   },
 };

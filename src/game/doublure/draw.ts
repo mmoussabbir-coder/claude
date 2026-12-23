@@ -2,6 +2,9 @@
 // The room starts as solid wall; each word is a sign of the maps (asciiRooms.ts) and the cells it covers, from
 // column,row to column,row. Later words cover earlier ones.
 
+import type { PlacedEntity } from '../types';
+import { isCritter } from '../simulation/critters';
+
 export function draw(plan: string): string[] {
   const [size, ...words] = plan.trim().split(/\s+/);
   const [w, h] = size.split('x').map(Number);
@@ -12,4 +15,13 @@ export function draw(plan: string): string[] {
     for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) map[r][c] = word[0];
   }
   return map.map((r) => r.join(''));
+}
+
+/** Creatures of a room (simulation/critters.ts): "mite16,7 sac24,3b" — kind, column, row, then b for the back of the set, x for both sides. */
+export function beasts(plan: string): Array<Omit<PlacedEntity, 'id'>> {
+  return plan.trim().split(/\s+/).map((word) => {
+    const m = /^([a-z]+?)(\d+),(\d+)([bx]?)$/.exec(word);
+    if (!m || !isCritter(m[1])) throw new Error(`beasts: "${word}"`);
+    return { kind: m[1], col: Number(m[2]), row: Number(m[3]), rotation: 0, ...(m[4] ? { face: m[4] === 'b' ? 1 : 2 } : {}) } as Omit<PlacedEntity, 'id'>;
+  });
 }

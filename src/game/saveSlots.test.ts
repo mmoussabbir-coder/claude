@@ -78,14 +78,14 @@ test('creating a new named save preserves previous saves and switches active slo
   assert.equal(loadMetroidvaniaSave('world_test', store)?.deaths, 3);
 });
 
-test('legacy single save is migrated automatically into Save 1 without data loss', () => {
+test('legacy single save is migrated automatically into the first save without data loss', () => {
   const store = makeMemoryStorage();
   const legacy = makeSave('world_legacy', 'r09', 180, 7);
   store.setItem('gravity_protocol_mv_save_v2_world_legacy', JSON.stringify(legacy));
 
   const slots = listSaveSlots('world_legacy', store);
   assert.equal(slots.length, 1);
-  assert.equal(slots[0].name, 'Save 1');
+  assert.equal(slots[0].name, '1');
   assert.equal(slots[0].save.currentRoomId, 'r09');
   assert.equal(slots[0].save.elapsedTime, 180);
   assert.equal(slots[0].save.deaths, 7);

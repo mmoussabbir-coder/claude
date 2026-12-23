@@ -1,6 +1,6 @@
 // 37th performance: THE MARGIN. The set has been sold; they play on the manuscript. The blotter dries the ink.
 
-import { draw } from '../draw';
+import { beasts, draw } from '../draw';
 import type { CampaignChapter } from '../campaign';
 
 export const CHAPTER_9: CampaignChapter = {
@@ -11,12 +11,19 @@ export const CHAPTER_9: CampaignChapter = {
   rooms: [
     { old: 'pw_k1_lac', name: ['Le buvard', 'The Blotter'], hint: ['E : le buvard sèche l’encre autour de toi. La flaque est large, réappuie en marchant.', 'E: the blotter dries the ink around you. The puddle is wide, press again as you walk.'] },
     { old: 'pw_k5_ilots', name: ['Les pâtés', 'The Blots'], hint: ['Des pâtés d’encre flottent au-dessus des pointes. Secs, ce sont des marches.', 'Blots of ink hang above the spikes. Dry, they are steps.'] },
+    {
+      id: 'pw_k54_taches',
+      name: ['Les taches', 'The Stains'],
+      hint: ['Elles sautent quand tu sautes. Un petit saut, et passe dessous.', 'They jump when you jump. A small hop, and go underneath.'],
+      map: draw(`50x15 .0,8,49,10 .1,5,48,10 .17,11,19,13 ^17,13,19,13 .33,11,35,13 ^33,13,35,13`),
+      extra: beasts('pate10,10 pate25,10b pate28,10 pate42,10x'),
+    },
     { old: 'pw_k2_ascenseur', name: ['Le presse-papiers', 'The Paperweight'], hint: ['Monte dessus et appuie sur E : il te lance vers le haut.', 'Stand on it and press E: it throws you upwards.'] },
     {
       id: 'pw_k50_bavures',
       name: ['Les bavures', 'Smudges'],
       hint: ['Une page se lit des deux côtés. L’encre aussi traverse.', 'A page reads on both sides. The ink goes through too.'],
-      map: draw(`62x16 .0,8,61,10 .1,2,60,10 ~9,11,25,11 □14,2,14,10 ■20,2,20,10 ~32,11,51,11 ■36,2,36,10 □41,2,41,10 ■46,2,46,10`),
+      map: draw(`62x16 .0,8,61,10 .1,2,60,10 ~9,11,25,11 □14,2,14,10 ■20,2,20,10 ~32,11,51,11 ■36,2,36,10 □41,2,41,10 ■46,2,46,10 O54,6`),
     },
     { old: 'pw_k6_chute', name: ['La chute', 'The Fall'], hint: ['En bas, de l’encre. Sèche-la juste avant d’arriver.', 'Ink at the bottom. Dry it just before you land.'] },
     { old: 'pw_k3_rail', name: ['La ligne rouge', 'The Red Line'], hint: ['Une ligne rouge séchée devient un rail. E au bord, puis encore pendant que tu glisses.', 'A red line, once dry, is a rail. E at the edge, then again as you slide.'] },
@@ -43,5 +50,138 @@ export const CHAPTER_9: CampaignChapter = {
       map: draw(`40x16 .0,10,39,12 .1,2,38,12`),
     },
   ],
-  story: [],
+  story: [
+    {
+      id: 'ld9_ouverture',
+      title: ['Bonsoir', 'Good evening'],
+      roomId: 'pw_k1_lac',
+      col: 1,
+      row: 11,
+      beats: [
+        { open: ['37e représentation', '37th performance'], title: ['La Marge', 'The Margin'], sub: ['Ne rien écrire ici', 'Do not write here'], gap: 1.28 },
+        { say: 'anselme', text: ['Bonsoir. Le décor a été vendu. Nous jouons directement sur le manuscrit.', 'Good evening. The set has been sold. We are playing straight on the manuscript.'] },
+        { say: 'nova', text: ['Je suis la lampe.', 'I am the lamp.'] },
+        { say: 'anselme', text: ['Oui. Je sais. Attention, c’est encore humide.', 'Yes. I know. Careful, it is still wet.'] },
+      ],
+    },
+    {
+      id: 'ld9_buvard',
+      title: ['Le buvard', 'The blotter'],
+      roomId: 'pw_k5_ilots',
+      col: 3,
+      row: 10,
+      aside: true,
+      beats: [
+        { say: 'miette', text: ['Je t’ai mis mon buvard dans la poche. Rends-le-moi après. C’est un souvenir de… C’est un buvard.', 'I put my blotter in your pocket. Give it back afterwards. It is a keepsake from… It is a blotter.'] },
+      ],
+    },
+    {
+      id: 'ld9_courses',
+      title: ['Dans la marge', 'In the margin'],
+      roomId: 'pw_k50_bavures',
+      col: 4,
+      row: 10,
+      aside: true,
+      beats: [
+        { say: 'nova', text: ['Il y a des choses écrites dans la marge. « Lait. Encre. Chat. »', 'There are things written in the margin. “Milk. Ink. Cat.”'] },
+        { say: 'miette', text: ['Les génies aussi font leurs courses.', 'Geniuses also have shopping to do.'] },
+      ],
+    },
+    {
+      id: 'ld9_repos',
+      title: ['La ligne rouge', 'The red line'],
+      roomId: 'pw_k3_rail',
+      col: 3,
+      row: 10,
+      aside: true,
+      beats: [
+        { say: 'anselme', text: ['Les traits rouges sont de moi. De petites corrections. Presque rien.', 'The red lines are mine. Small corrections. Hardly anything.'] },
+        { say: 'miette', text: ['Il a enlevé un mot par soir.', 'He took out one word a night.'] },
+      ],
+    },
+    {
+      id: 'ld9_falot',
+      title: ['Article 7', 'Article 7'],
+      roomId: 'pw_k51_interligne',
+      col: 4,
+      row: 10,
+      aside: true,
+      beats: [
+        { say: 'falot', text: ['J’ai barré l’article 7. Au crayon. On ne sait jamais.', 'I have struck out article 7. In pencil. One never knows.'] },
+      ],
+    },
+    {
+      id: 'ld9_ecriture',
+      title: ['Les t', 'The t’s'],
+      roomId: 'pw_k9_bon_endroit',
+      col: 3,
+      row: 9,
+      aside: true,
+      beats: [
+        { say: 'nova', text: ['Les T sont barrés à l’envers. Comme sur tes fiches.', 'The Ts are crossed backwards. Like on your cue cards.'] },
+        { say: 'miette', text: ['Beaucoup de gens barrent leurs T à l’envers.', 'Many people cross their Ts backwards.'] },
+        { say: 'nova', text: ['Qui ?', 'Who?'] },
+        { say: 'miette', text: ['… Beaucoup.', '… Many.'] },
+      ],
+    },
+    {
+      id: 'ld9_rature',
+      title: ['On corrige', 'Corrections'],
+      roomId: 'pw_k52_rature',
+      col: 3,
+      row: 10,
+      aside: true,
+      beats: [
+        { say: 'nova', text: ['Anselme ? Quelqu’un barre la page.', 'Anselme? Somebody is striking out the page.'] },
+        { say: 'anselme', text: ['Ce n’est pas moi.', 'It is not me.'] },
+        { say: 'anselme', text: ['Enfin, c’est mon stylo.', 'Well, it is my pen.'] },
+      ],
+    },
+    {
+      id: 'ld9_nuit',
+      title: ['Une question', 'A question'],
+      roomId: 'pw_k15_tour',
+      col: 4,
+      row: 19,
+      aside: true,
+      beats: [
+        { say: 'pelagie', text: ['Dis. Quand tu brûles, ça te fait mal ?', 'Say. When you burn, does it hurt?'] },
+        { say: 'nova', text: ['Non. C’est quand il n’y a personne.', 'No. It is when nobody is there.'] },
+      ],
+    },
+    {
+      id: 'ld9_manuscrit',
+      title: ['Le manuscrit', 'The manuscript'],
+      roomId: 'pw_k53_manuscrit',
+      col: 17,
+      row: 12,
+      prop: 'miette',
+      beats: [
+        { say: 'nova', text: ['Page 1. « La Traversée, pièce en trois actes, de B. Corvin. » Il y a un rond de tasse.', 'Page 1. “The Crossing, a play in three acts, by B. Corvin.” There is a ring from a cup.'] },
+        { say: 'miette', text: ['Il buvait beaucoup de thé.', 'He drank a great deal of tea.'] },
+        { say: 'nova', text: ['C’est ta tasse.', 'It is your cup.'] },
+        { say: 'miette', text: ['On partageait.', 'We shared.'] },
+        { say: 'nova', text: ['Miette. Qui est B. Corvin ?', 'Miette. Who is B. Corvin?'] },
+        { wait: 1.2 },
+        { say: 'miette', text: ['Acte I, scène 1 : « Qui va là ? »', 'Act I, scene 1: “Who goes there?”'] },
+        { say: 'nova', text: ['Ça, c’est une réplique.', 'That is a line from the play.'] },
+        { say: 'miette', text: ['Oui. Je m’en sers quand je ne veux pas répondre.', 'Yes. I use them when I do not want to answer.'] },
+        { wait: 0.8 },
+        { say: 'miette', text: ['Il manque la dernière page, tu as vu ?', 'The last page is missing, did you see?'] },
+        { say: 'nova', text: ['Elle disait quoi ?', 'What did it say?'] },
+        { say: 'miette', text: ['Demain. Je te dirai demain.', 'Tomorrow. I will tell you tomorrow.'] },
+      ],
+    },
+    {
+      id: 'ld9_taches',
+      title: ['Les taches', 'The stains'],
+      roomId: 'pw_k54_taches',
+      col: 3,
+      row: 10,
+      aside: true,
+      beats: [
+        { say: 'miette', text: ['Quand tu sautes, je sursaute. Et quand je sursaute, je fais des taches.', 'When you jump, I jump. And when I jump, I make stains.'] },
+      ],
+    },
+  ],
 };

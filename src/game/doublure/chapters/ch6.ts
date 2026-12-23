@@ -1,6 +1,6 @@
 // 34th performance: THE HOARDINGS. Posters pasted over posters: with a dash, she goes through the paper.
 
-import { draw } from '../draw';
+import { beasts, draw } from '../draw';
 import type { CampaignChapter } from '../campaign';
 
 export const CHAPTER_6: CampaignChapter = {
@@ -24,7 +24,14 @@ export const CHAPTER_6: CampaignChapter = {
       id: 'pw_h51_decollage',
       name: ['Décollage', 'Peeling Off'],
       hint: ['Vers le haut, à travers tout ce qui a été collé.', 'Upwards, through everything that was ever pasted.'],
-      map: draw(`30x30 .0,25,29,27 .1,2,28,27 #0,2,0,24 %5,18,11,22 ■14,17,18,17 %13,8,19,12 □8,7,11,7 #22,6,29,29 .22,3,29,5 ▲14,16,15,16`),
+      map: draw(`30x30 .0,25,29,27 .1,2,28,27 #0,2,0,24 %5,18,11,22 ■14,17,18,17 %13,8,19,12 □8,7,11,7 #22,6,29,29 .22,3,29,5 ▲14,16,15,16 O5,4`),
+    },
+    {
+      id: 'pw_h54_decoupage',
+      name: ['Découpage', 'Cutting Out'],
+      hint: ['Passe derrière eux : ils foncent de ton côté.', 'Get behind them: they run to your side.'],
+      map: draw(`60x18 .0,6,59,8 .1,2,58,12 #0,9,5,17 .12,13,17,15 ^12,15,17,15 #24,9,27,17 .37,13,40,15 ^37,15,40,15 #54,9,59,17`),
+      extra: beasts('ciseaux9,12 ciseaux47,12 mite35,7b'),
     },
     { old: 'pw_h6_chapelet', name: ['Le chapelet', 'The Rosary'], hint: ['Papier, ruée, papier. Ne touche jamais le fond.', 'Paper, dash, paper. Never touch the bottom.'] },
     { old: 'pw_h15_archipel', name: ['L’archipel', 'The Archipelago'] },
@@ -160,6 +167,17 @@ export const CHAPTER_6: CampaignChapter = {
         { say: 'pelagie', text: ['C’est idiot, hein ? Personne ne traverse plus rien.', 'Silly, isn’t it? Nobody crosses anything any more.'] },
         { say: 'nova', text: ['Moi, si.', 'I do.'] },
         { say: 'pelagie', text: ['… Tiens-toi droite, je n’ai pas fini.', '… Stand up straight, I am not done.'] },
+      ],
+    },
+    {
+      id: 'ld6_ciseaux',
+      title: ['Article 19', 'Article 19'],
+      roomId: 'pw_h54_decoupage',
+      col: 2,
+      row: 8,
+      aside: true,
+      beats: [
+        { say: 'falot', text: ['Article 19 : on ne court pas avec des ciseaux. Il n’y a rien sur l’inverse.', 'Article 19: no running with scissors. It says nothing about the other way round.'] },
       ],
     },
   ],

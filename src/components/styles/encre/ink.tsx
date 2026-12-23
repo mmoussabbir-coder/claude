@@ -75,20 +75,12 @@ export const InkButton: React.FC<{ glyph: keyof typeof GLYPHS; label: string; ti
   </button>
 );
 
-/** What N-0 wrote at the head of each chapter, by the letter of its rooms (pw_c… is the first one). */
+/** What somebody has scribbled under the title, by the letter of the rooms (pw_k… is the ninth performance). */
 const HEADS: Record<string, { fr: string; en: string }> = {
-  c: { fr: 'On tombe longtemps. J’ai compté.', en: 'It is a long way down. I counted.' },
-  d: { fr: 'C’est ici qu’on nous dessine.', en: 'This is where they draw us.' },
-  e: { fr: 'Ici tout tourne. Ne t’arrête pas avec.', en: 'Everything turns here. Do not stop when it does.' },
-  f: { fr: 'Dehors. Personne ne m’avait dit que c’était beau.', en: 'Outside. Nobody told me it was beautiful.' },
-  g: { fr: 'On y refond ce qui a déjà servi.', en: 'They melt down here what has already served.' },
-  h: { fr: 'Plus bas, le haut ne veut plus rien dire.', en: 'Further down, up stops meaning anything.' },
-  i: { fr: 'Le courant passe. Passe avec lui.', en: 'The current gets through. Go with it.' },
-  j: { fr: 'Toutes les fiches portent le même nom.', en: 'Every card has the same name on it.' },
-  k: { fr: 'Ils dorment. Marche doucement.', en: 'They are asleep. Walk softly.' },
-  l: { fr: 'Du verre partout. On se voit tomber.', en: 'Glass everywhere. You can watch yourself fall.' },
-  m: { fr: 'J’ai allumé des étoiles. Elles tiennent.', en: 'I lit some stars. They hold.' },
-  n: { fr: 'J’ai dit que je resterais tenir la corde.', en: 'I said I would stay to hold the rope.' },
+  k: { fr: 'Lait, encre, chat. Surtout chat.', en: 'Milk, ink, cat. Cat above all.' },
+  l: { fr: 'Note 1 : voir note 2.', en: 'Note 1: see note 2.' },
+  m: { fr: 'Ne pas lire la fin. A.', en: 'Do not read the ending. A.' },
+  n: { fr: 'Avec filet.', en: 'With a net.' },
 };
 
 /** The end of a stroke where the brush runs dry: hairs of every length, all pulled the same way. */

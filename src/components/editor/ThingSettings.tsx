@@ -4,6 +4,7 @@ import React from 'react';
 import { CONVEYOR_SPEEDS } from '../../game/conveyors';
 import { orientationsOf } from '../../game/orientation';
 import { isPortalTile } from '../../game/portals';
+import { isCritter } from '../../game/simulation/critters';
 import { reachSpec } from '../../game/reach';
 import { TileType, type PaletteItem, type Rotation } from '../../game/types';
 import { DIM, INK } from '../atlas/ui';
@@ -20,6 +21,8 @@ export interface ThingValues {
   /** Speed code of a belt. */
   belt: number;
   portal: PortalBrushSettings;
+  /** Side of the set a creature lives on. */
+  face: 0 | 1 | 2;
 }
 
 interface MoveRange {
@@ -39,7 +42,7 @@ export const MOVES: Partial<Record<NonNullable<PaletteItem['entityKind']>, MoveR
 
 export const hasSettings = (item: PaletteItem): boolean =>
   Boolean(
-    orientationsOf(item) || (item.entityKind && MOVES[item.entityKind]) || item.tileType === TileType.CONVEY_L || item.tileType === TileType.CONVEY_R || (item.layer === 'tile' && reachSpec(item.tileType))
+    orientationsOf(item) || (item.entityKind && (MOVES[item.entityKind] || isCritter(item.entityKind))) || item.tileType === TileType.CONVEY_L || item.tileType === TileType.CONVEY_R || (item.layer === 'tile' && reachSpec(item.tileType))
   );
 
 const cells = (n: number) => `${Number(n.toFixed(2)).toLocaleString('fr-FR')} case${n >= 2 ? 's' : ''}`;
@@ -120,6 +123,14 @@ export const ThingSettings: React.FC<{
   return (
     <div className="space-y-3.5">
       {isPortal && <PortalSettingsControls value={values.portal} onChange={(portal) => onPick({ portal })} />}
+      {item.entityKind && isCritter(item.entityKind) && (
+        <Choices
+          label="Vit"
+          options={[{ value: 0, label: 'Devant' }, { value: 1, label: 'Derrière' }, { value: 2, label: 'Les deux' }]}
+          value={values.face}
+          onPick={(face) => onPick({ face: face as 0 | 1 | 2 })}
+        />
+      )}
       {isBelt && (
         <Choices
           label="Sens"

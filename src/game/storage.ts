@@ -295,7 +295,7 @@ export function listSaveSlots(worldId: string, storage?: StorageLike): SaveSlotR
     const now = Date.now();
     const migrated: SaveSlotRecord = {
       id: generateSlotId(),
-      name: 'Save 1',
+      name: '1',
       worldId,
       createdAt: legacy.updatedAt || now,
       updatedAt: legacy.updatedAt || now,
@@ -358,7 +358,7 @@ export function createSaveSlot(
   const now = Date.now();
   const slot: SaveSlotRecord = {
     id: generateSlotId(),
-    name: sanitizeSlotName(name, `Save ${existing.length + 1}`),
+    name: sanitizeSlotName(name, String(existing.length + 1)),
     worldId,
     createdAt: now,
     updatedAt: initialSave.updatedAt || now,
@@ -441,7 +441,7 @@ export function saveMetroidvaniaSave(save: MetroidvaniaSaveState, storage?: Stor
   if (slots.length === 0) {
     const created: SaveSlotRecord = {
       id: generateSlotId(),
-      name: 'Save 1',
+      name: '1',
       worldId: save.worldId,
       createdAt: now,
       updatedAt: now,

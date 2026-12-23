@@ -1,6 +1,6 @@
 // 30th performance: BELOW STAGE. Trapdoors, springs, the machinery that keeps time.
 
-import { draw } from '../draw';
+import { beasts, draw } from '../draw';
 import type { CampaignChapter } from '../campaign';
 
 export const CHAPTER_2: CampaignChapter = {
@@ -21,10 +21,18 @@ export const CHAPTER_2: CampaignChapter = {
       id: 'pw_d51_double_fond',
       name: ['Double fond', 'False Bottom'],
       hint: ['Le ressort te lance dans le plafond. Le plafond a un autre côté.', 'The spring throws you at the ceiling. The ceiling has another side.'],
-      map: draw(`44x18 .0,11,14,13 .1,2,42,13 #15,6,17,17 ■10,9,14,9 B12,14,13,14 #29,6,31,17 □24,9,28,9 B26,14,27,14 .32,14,41,16 ^32,16,41,16 ■34,11,35,11 □38,11,39,11 .43,11,43,13`),
+      map: draw(`44x18 .0,11,14,13 .1,2,42,13 #15,6,17,17 ■10,9,14,9 B12,14,13,14 #29,6,31,17 □24,9,28,9 B26,14,27,14 .32,14,41,16 ^32,16,41,16 ■34,11,35,11 □38,11,39,11 .43,11,43,13 O26,6`),
+      extra: beasts('mite7,7'),
     },
     { old: 'pw_d7_ressort', name: ['Le ressort', 'The Spring'], hint: ['Le ressort te lance sans prendre ta ruée. Garde-la pour le haut.', 'The spring throws you without spending your dash. Keep it for the top.'] },
     { old: 'pw_d9_puits', name: ['Le puits à ressorts', 'The Spring Shaft'] },
+    {
+      id: 'pw_d54_mites',
+      name: ['Les mites', 'The Moths'],
+      hint: ['Elles viennent à la lumière. Une ruée les brûle, et ta ruée revient.', 'They come to the light. A dash burns them, and your dash comes back.'],
+      map: draw(`48x16 .0,8,47,11 .1,2,46,11 .12,12,18,14 ^12,14,18,14 .28,12,35,14 ^28,14,35,14 △22,11,23,11`),
+      extra: beasts('mite16,9 sac25,4x mite32,9b'),
+    },
     {
       id: 'pw_d52_quatre_temps',
       name: ['Quatre temps', 'Four Beats'],
@@ -168,6 +176,17 @@ export const CHAPTER_2: CampaignChapter = {
         { say: 'pelagie', text: ['La première était un peu longue. Passe-moi les ciseaux.', 'The first one was a little long. Hand me the scissors.'] },
         { say: 'nova', text: ['Longue de combien ?', 'How long?'] },
         { say: 'pelagie', text: ['… Deux doigts. C’est rien, deux doigts. Allez, debout.', '… Two fingers. Two fingers is nothing. Come on, up.'] },
+      ],
+    },
+    {
+      id: 'ld2_mites',
+      title: ['Les mites', 'The moths'],
+      roomId: 'pw_d54_mites',
+      col: 3,
+      row: 11,
+      aside: true,
+      beats: [
+        { say: 'pelagie', text: ['Des mites. Elles viennent pour toi, tu sais. J’ai mis de la naphtaline, elles en redemandent.', 'Moths. They come for you, you know. I put mothballs down, they ask for more.'] },
       ],
     },
   ],

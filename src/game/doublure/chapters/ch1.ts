@@ -1,6 +1,6 @@
 // 29th performance: THE STAGE. Running, walls, the dash; then the other side of the set.
 
-import { draw } from '../draw';
+import { beasts, draw } from '../draw';
 import type { CampaignChapter } from '../campaign';
 
 export const CHAPTER_1: CampaignChapter = {
@@ -59,10 +59,17 @@ export const CHAPTER_1: CampaignChapter = {
       map: draw(`60x16 .0,9,59,11 .1,8,58,11 ▲9,11,15,11 △16,11,22,11 ▲23,11,29,11 △30,11,36,11 .37,6,41,11 ▲42,11,47,11 △48,11,53,11 ▽42,8,47,8 ▼48,8,53,8 ▽9,8,15,8 ▼16,8,22,8 ▽23,8,29,8 ▼30,8,36,8`),
     },
     {
+      id: 'pw_c64_sacs',
+      name: ['Les contrepoids', 'The Counterweights'],
+      hint: ['Ne reste pas dessous.', 'Do not stand underneath.'],
+      map: draw(`48x15 .0,8,47,10 .1,2,46,10 .13,11,16,13 ^13,13,16,13 .27,11,30,13 ^27,13,30,13`),
+      extra: beasts('sac8,4 sac19,4 sac22,4b sac25,4 sac33,4x sac36,4b sac39,4x'),
+    },
+    {
       id: 'pw_c58_echelle',
       name: ['Derrière l’échelle', 'Behind the Ladder'],
       hint: ['Monte entre les deux côtés.', 'Climb between the two sides.'],
-      map: draw(`34x28 .0,23,24,25 .1,2,32,25 #1,2,9,20 #25,9,32,27 #20,2,24,3 ■11,22,13,22 □16,20,18,20 ■21,18,23,18 □16,16,18,16 ■11,14,13,14 □16,12,18,12 ■20,10,22,10 .33,6,33,8 .0,20,0,22 #0,20,0,22 o11,9`),
+      map: draw(`34x28 .0,23,24,25 .1,2,32,25 #1,2,9,20 #25,9,32,27 #20,2,24,3 ■11,22,13,22 □16,20,18,20 ■21,18,23,18 □16,16,18,16 ■11,14,13,14 □16,12,18,12 ■20,10,22,10 .33,6,33,8 .0,20,0,22 #0,20,0,22 o11,9 O16,8`),
     },
     {
       id: 'pw_c59_battantes',
@@ -277,6 +284,17 @@ export const CHAPTER_1: CampaignChapter = {
         { say: 'anselme', text: ['Très bonne soirée. Allez vous reposer. On rejoue demain.', 'A very good evening. Go and rest. We play again tomorrow.'] },
         { say: 'nova', text: ['Vous aviez dit : juste pour ce soir.', 'You said it was only for tonight.'] },
         { say: 'anselme', text: ['Oui. C’est toujours ce soir.', 'Yes. It is always tonight.'] },
+      ],
+    },
+    {
+      id: 'ld1_sacs',
+      title: ['Les contrepoids', 'The counterweights'],
+      roomId: 'pw_c64_sacs',
+      col: 3,
+      row: 10,
+      aside: true,
+      beats: [
+        { say: 'anselme', text: ['Les contrepoids tiennent les décors. Ne les regardez pas en face, ils se sentent visés.', 'The counterweights hold the scenery. Do not look them in the eye, they take it personally.'] },
       ],
     },
   ],
