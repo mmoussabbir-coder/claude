@@ -2,6 +2,7 @@
 // sky, there is the house. Balconies, lamps, and a public cut out of card that has been watching all along; between
 // it and her, the backs of the flats, the ropes and the sandbags. Same generators, same sizes as set.ts.
 
+import { letGo } from '../memory';
 import type { GameSimulation } from '../../simulation';
 import { blurred, canvas, fibreOver, getDensity, hash, rng, seedOf, type Ctx } from './bake';
 import { BRASS, BRASS_DARK, BRASS_LIGHT, BULB, INK, mix, rgba, type Gel } from './gels';
@@ -83,6 +84,8 @@ function* house(g: Ctx, gel: Gel, W: number, H: number, rnd: () => number): Gene
       for (let x = -W / 2 + rnd() * 40; x < W / 2; x += (50 + rnd() * 34) * s) {
         if (rnd() < 0.16) continue;
         drawSitter(g, sitterAt(t * 3 + row, seat++), x, bend(x) - (20 + row * 30 + rnd() * 9) * s, s * 0.94, { px, lean: (rnd() - 0.5) * 0.12, flip: rnd() < 0.5, dark: far + row * 0.14, night });
+        // Each new face is painted the first time it is seen: a few per step.
+        if (seat % 4 === 0) yield;
       }
       yield;
     }
@@ -122,6 +125,8 @@ function* house(g: Ctx, gel: Gel, W: number, H: number, rnd: () => number): Gene
     for (let x = -W / 2 + rnd() * 60; x < W / 2 + 60; x += (66 + rnd() * 22) * s) {
       if (rnd() < 0.12) continue;
       drawSitter(g, sitterAt(20 + row, seat++), x, y + rnd() * 12, s, { px, lean: (rnd() - 0.5) * 0.1, flip: rnd() < 0.5, dark: 0.2 + row * 0.13, night });
+      // Each new face is painted the first time it is seen: a few per step.
+      if (seat % 4 === 0) yield;
     }
     yield;
   }
@@ -251,6 +256,7 @@ export function* bakeBackstage(roomId: string, front: Gel, roomW: number, roomH:
   yield;
   const back = blurred(b, 1.1);
   settle(back);
+  if (back !== b) letGo(b);
   yield;
   fibreOver(back.getContext('2d')!, 0, 0, back.width, back.height, 0.6);
   settle(back);

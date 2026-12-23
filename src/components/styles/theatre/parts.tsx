@@ -43,7 +43,7 @@ export const LanguageSwitch: React.FC<{ compact?: boolean }> = ({ compact = fals
 export const StageCleared: React.FC<{ info: ChapterClearInfo }> = ({ info }) => {
   const allShards = info.shardsTotal > 0 && info.shards === info.shardsTotal;
   return (
-    <div className="fixed inset-x-0 top-[150px] z-[45] flex justify-center pointer-events-none select-none" aria-live="polite">
+    <div className="fixed inset-x-0 top-[-8px] z-[45] flex justify-center pointer-events-none select-none" aria-live="polite">
       <div className="th-hung th-lowered" style={{ animationDelay: '2700ms' }}>
         <div className="th-tag flex items-baseline gap-5 !px-6 !pb-2 text-[22px]">
           <span className="text-[30px]">{t('chapter.cleared', { n: info.index })}</span>

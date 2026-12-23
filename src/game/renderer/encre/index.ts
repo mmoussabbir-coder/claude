@@ -1,6 +1,8 @@
 // The notebook look: every gameplay frame is a page drawn in ink on coloured paper. See docs/styles/encre.md.
 // Reads the simulation, never writes to it.
 
+import { doing } from '../../hitches';
+import { letGo } from '../memory';
 import { TILE_SIZE as T, type ZoneId } from '../../types';
 import type { GameSimulation } from '../../simulation';
 import { drawFallen } from '../fallen';
@@ -41,6 +43,7 @@ interface Baked {
 }
 
 const baked = new Map<string, Baked>();
+const drop = (b: Baked): void => letGo(b.scene, b.walls, b.front[1], b.front[-1]);
 /** The hands must be loaded before anything is written on a baked page. */
 let hands = 0;
 let asked = 0;
@@ -112,10 +115,13 @@ function get(sim: GameSimulation, a: Area, k: number, now: boolean, side: Side |
       const [walls] = sheet(a.cols * T, a.rows * T, k);
       b = { key, zone: a.zone as ZoneId, scene, movers: [], walls, front: { 1: null, [-1]: null }, job: null, ready: false, used: frameNo, hands, page: side ? negativeOf(PAGES[a.zone as ZoneId]) : PAGES[a.zone as ZoneId], gravs: side === null ? [1, -1] : [side ? -1 : 1] };
       b.job = bake(b, g, a, k);
+      const was = baked.get(id);
+      if (was) drop(was);
       baked.set(id, b);
     }
   }
   if (b.job && now) {
+    if (!b.ready) doing('page');
     while (!b.ready) if (b.job.next().done) break;
   }
   return b;
@@ -379,7 +385,10 @@ export function renderNotebook(rd: GravityRenderer, ctx: Ctx, sim: GameSimulatio
   if (baked.size > 9) {
     let old: [string, Baked] | null = null;
     for (const e of baked) if (e[1].used < frameNo - 1 && (!old || e[1].used < old[1].used)) old = e;
-    if (old) baked.delete(old[0]);
+    if (old) {
+      baked.delete(old[0]);
+      drop(old[1]);
+    }
   }
 
   ctx.save();

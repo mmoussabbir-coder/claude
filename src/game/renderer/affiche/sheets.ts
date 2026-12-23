@@ -1,5 +1,7 @@
 // The posters of the rooms, printed once each (twice: right way up, and gravity reversed) and then only copied.
 
+import { doing } from '../../hitches';
+import { forgetOld, letGo } from '../memory';
 import type { GameSimulation } from '../../simulation';
 import { TileType, type ContinuousRoomRegion } from '../../types';
 import { twoFaces } from '../faces';
@@ -231,19 +233,27 @@ const jobs = new Map<string, { key: string; work: Generator<void, Sheet> }>();
 const keyOf = (sim: GameSimulation, g: ContinuousRoomRegion, scale: number): string =>
   `${sim.level.id}|${groundsOf(sim)}|${scale}|${typeEpoch}${twoFaces() ? 'f' : ''}|${g.name}|${letterOf(g.id, g.zone)}|${wearOf(letterOf(g.id, g.zone), spoiledOf(g.id).length)}`;
 
+/** The same sheet, but for the wear of its type. A sheet keeps the type it was printed with: printing it again while she
+ *  plays in it, because she has fallen once more, would hold up the game at the worst moment. */
+const sameSheet = (a: string | undefined, b: string): boolean => a !== undefined && a.slice(0, a.lastIndexOf('|')) === b.slice(0, b.lastIndexOf('|'));
+
 function file(g: ContinuousRoomRegion, s: Sheet): Sheet {
+  letGo(...(sheets.get(g.id)?.prints ?? []));
   sheets.set(g.id, s);
   if (sheets.size > MAX_SHEETS) {
     let oldest: string | null = null;
     for (const [id, o] of sheets) if (oldest === null || o.used < sheets.get(oldest)!.used) oldest = id;
-    if (oldest) sheets.delete(oldest);
+    if (oldest) {
+      letGo(...sheets.get(oldest)!.prints);
+      sheets.delete(oldest);
+    }
   }
   return s;
 }
 
 function order(sim: GameSimulation, g: ContinuousRoomRegion, scale: number): void {
   const key = keyOf(sim, g, scale);
-  if (sheets.get(g.id)?.key === key || jobs.get(g.id)?.key === key) return;
+  if (sameSheet(sheets.get(g.id)?.key, key) || sameSheet(jobs.get(g.id)?.key, key)) return;
   jobs.set(g.id, { key, work: printSheet(sim, g, scale, key) });
 }
 
@@ -263,17 +273,15 @@ function workAhead(sim: GameSimulation): void {
   }
 }
 
-/** The sheet of a room on screen: finished at once if it must be, but one that only wears stays up until the new one is dry. */
+/** The sheet of a room on screen: finished at once if it must be. */
 export function sheetOf(sim: GameSimulation, g: ContinuousRoomRegion, scale: number): Sheet {
   const key = keyOf(sim, g, scale);
   let s = sheets.get(g.id);
-  if (s && s.key !== key) {
-    if (s.key.slice(0, s.key.lastIndexOf('|')) === key.slice(0, key.lastIndexOf('|'))) order(sim, g, scale);
-    else s = undefined;
-  }
+  if (s && !sameSheet(s.key, key)) s = undefined;
   if (!s) {
     order(sim, g, scale);
     const work = jobs.get(g.id)!.work;
+    doing('affiche');
     let step = work.next();
     while (!step.done) step = work.next();
     jobs.delete(g.id);
@@ -286,25 +294,41 @@ export function sheetOf(sim: GameSimulation, g: ContinuousRoomRegion, scale: num
 /* ------------------------------------------------- the station around the posters */
 
 const OUT = 12;
-const outside = new Map<string, { key: string; img: HTMLCanvasElement | null }>();
+interface Block { key: string; img: HTMLCanvasElement | null; /** Nothing but ground: one ink. */ plain: string | null; used: number }
+const outside = new Map<string, Block>();
 
 /** Ground outside every room (between chapters, above and below): plain key ink, printed by blocks of 12 tiles. */
-function outsideBlock(sim: GameSimulation, bc: number, br: number, scale: number): HTMLCanvasElement | null {
+function outsideBlock(sim: GameSimulation, bc: number, br: number, scale: number): Block {
   const id = `${bc}_${br}`;
   const zone = sim.getZoneAtCell(bc * OUT + 6, br * OUT + 6);
   const key = `${sim.level.id}|${groundsOf(sim)}|${zone}|${scale}`;
   const had = outside.get(id);
-  if (had && had.key === key) return had.img;
+  const now = performance.now();
+  if (had && had.key === key) {
+    had.used = now;
+    return had;
+  }
+  letGo(had?.img);
   const near = nearestRegion(sim, bc * OUT + 6, br * OUT + 6);
   const inks = inksOf(near ? letterOf(near.id, near.zone) : letterOf('', zone));
-  const [img, g] = canvas(OUT * T * scale, OUT * T * scale);
-  g.scale(scale, scale);
-  g.fillStyle = inks.stock;
-  g.fillRect(0, 0, OUT * T, OUT * T);
-  printWalls(g, sim, { c0: bc * OUT, r0: br * OUT, cols: OUT, rows: OUT }, null, inks, 0);
-  if (outside.size > 60) outside.clear();
-  outside.set(id, { key, img });
-  return img;
+  const block: Block = { key, img: null, plain: inks.key, used: now };
+  search: for (let r = br * OUT; r < (br + 1) * OUT; r++)
+    for (let c = bc * OUT; c < (bc + 1) * OUT; c++)
+      if (!isGround(sim.tiles[r]?.[c])) {
+        block.plain = null;
+        break search;
+      }
+  if (block.plain === null) {
+    const [img, g] = canvas(OUT * T * scale, OUT * T * scale);
+    g.scale(scale, scale);
+    g.fillStyle = inks.stock;
+    g.fillRect(0, 0, OUT * T, OUT * T);
+    printWalls(g, sim, { c0: bc * OUT, r0: br * OUT, cols: OUT, rows: OUT }, null, inks, 0);
+    block.img = img;
+  }
+  outside.set(id, block);
+  forgetOld(outside, 60, 1500, now, (b) => letGo(b.img));
+  return block;
 }
 
 function nearestRegion(sim: GameSimulation, col: number, row: number): ContinuousRoomRegion | null {
@@ -345,7 +369,7 @@ export function visibleSheets(sim: GameSimulation, v: View): Sheet[] {
     const dy = Math.max(y - v.camY - v.h, v.camY - y - g.rows * T);
     const d = Math.max(dx, dy);
     if (d < 0) out.push(sheetOf(sim, g, v.scale));
-    else if (d < bd && sheets.get(g.id)?.key !== keyOf(sim, g, v.scale)) {
+    else if (d < bd && !sameSheet(sheets.get(g.id)?.key, keyOf(sim, g, v.scale))) {
       bd = d;
       ahead = g;
     }
@@ -358,7 +382,7 @@ export function visibleSheets(sim: GameSimulation, v: View): Sheet[] {
 /** A room she will be carried to, that is not next door: printed ahead like the others. True once it is ready. */
 export function printAhead(sim: GameSimulation, g: ContinuousRoomRegion, scale: number): boolean {
   const had = sheets.get(g.id);
-  if (had?.key === keyOf(sim, g, scale)) {
+  if (had && sameSheet(had.key, keyOf(sim, g, scale))) {
     had.used = clock;
     return true;
   }
@@ -374,8 +398,14 @@ export function layOutside(ctx: Ctx, sim: GameSimulation, v: View): void {
   for (let br = Math.max(0, Math.floor(v.camY / size)); br * size < v.camY + v.h; br++) {
     for (let bc = Math.max(0, Math.floor(v.camX / size)); bc * size < v.camX + v.w; bc++) {
       if (covered(sim, bc * OUT, br * OUT)) continue;
-      const img = outsideBlock(sim, bc, br, s);
-      if (img) ctx.drawImage(img, Math.round((bc * size - v.camX) * s), Math.round((br * size - v.camY) * s));
+      const { img, plain } = outsideBlock(sim, bc, br, s);
+      const x = Math.round((bc * size - v.camX) * s);
+      const y = Math.round((br * size - v.camY) * s);
+      if (img) ctx.drawImage(img, x, y);
+      else if (plain) {
+        ctx.fillStyle = plain;
+        ctx.fillRect(x, y, Math.ceil(size * s), Math.ceil(size * s));
+      }
     }
   }
 }

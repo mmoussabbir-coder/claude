@@ -2,6 +2,7 @@
 // of focus) and the near set piece (sharp, standing just behind the action). Each flat drops its shadow on the next.
 // Coordinates: world units around the middle of the room.
 
+import { letGo } from '../memory';
 import { blurred, canvas, fibreOver, getDensity, hash, rng, seedOf, type Ctx } from './bake';
 import { mix, rgba, type Gel } from './gels';
 import { paintPuppetHung } from './puppet';
@@ -450,6 +451,7 @@ export function* bakeSet(roomId: string, gel: Gel, roomW: number, roomH: number,
   yield;
   const back = blurred(b, 1.1);
   settle(back);
+  if (back !== b) letGo(b);
   yield;
   fibreOver(back.getContext('2d')!, 0, 0, back.width, back.height, 0.7);
   settle(back);

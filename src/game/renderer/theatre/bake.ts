@@ -1,5 +1,7 @@
 // Small helpers for the pictures baked once into offscreen canvases.
 
+import { letGo } from '../memory';
+
 export type Ctx = CanvasRenderingContext2D;
 
 export function canvas(w: number, h: number): [HTMLCanvasElement, Ctx] {
@@ -42,6 +44,7 @@ export function blurred(src: HTMLCanvasElement, radius: number): HTMLCanvasEleme
     const [d, g] = canvas(cur.width / 2, cur.height / 2);
     g.imageSmoothingQuality = 'high';
     g.drawImage(cur, 0, 0, d.width, d.height);
+    if (cur !== src) letGo(cur);
     cur = d;
   }
   const [out, o] = canvas(src.width, src.height);
@@ -54,9 +57,11 @@ export function blurred(src: HTMLCanvasElement, radius: number): HTMLCanvasEleme
     const [d, g] = canvas(w, h);
     g.imageSmoothingQuality = 'high';
     g.drawImage(cur, 0, 0, w, h);
+    letGo(cur);
     cur = d;
   }
   o.drawImage(cur, 0, 0, out.width, out.height);
+  if (cur !== src) letGo(cur);
   return out;
 }
 

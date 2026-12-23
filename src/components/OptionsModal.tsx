@@ -20,6 +20,7 @@ import {
 import { DisplayResolution, DisplaySettings } from '../game/platform';
 import { RenderPipelineFlags } from '../game/types';
 import { LanguageSwitch } from './ChapterScreens';
+import { hitches, hitchText } from '../game/hitches';
 
 type OptionsTab = 'gameplay' | 'audio' | 'controls' | 'display';
 
@@ -98,6 +99,7 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
 }) => {
   useLang();
   const [tab, setTab] = useState<OptionsTab>('gameplay');
+  const [copied, setCopied] = useState(false);
   const [capturingKey, setCapturingKey] = useState<BindableGameAction | null>(null);
   const [capturingPad, setCapturingPad] = useState<BindableGameAction | null>(null);
 
@@ -628,6 +630,22 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                   ))}
                 </div>
                 <p className="text-[11px] text-ui-dim">{t('options.fineness.hint')}</p>
+              </div>
+
+              <div className="p-3.5 rounded-ui bg-ui-card border border-ui-line space-y-2">
+                <div className="flex items-center justify-between gap-3 text-xs font-mono-tabular uppercase tracking-normal text-ui-dim">
+                  {t('options.hitches')}
+                  {hitches().length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => void navigator.clipboard?.writeText(hitchText()).then(() => setCopied(true)).catch(() => {})}
+                      className="py-1 px-2 rounded-ui font-bold border bg-ui-panel border-ui-line text-ui-ink hover:border-ui-accent cursor-pointer"
+                    >
+                      {t(copied ? 'options.hitches.copied' : 'options.hitches.copy')}
+                    </button>
+                  )}
+                </div>
+                <pre className="text-[11px] text-ui-ink whitespace-pre-wrap select-text m-0">{hitchText() || t('options.hitches.none')}</pre>
               </div>
 
               <div className="p-3.5 rounded-ui bg-ui-card border border-ui-line space-y-2">

@@ -1,4 +1,5 @@
-// The opening of a chapter: its poster comes down over the screen, and goes up as soon as she moves.
+// The opening of a chapter: its poster covers the change of room, and goes up as soon as she can play. A narrow slip
+// at the top says its name a little longer.
 
 import type { GameSimulation } from '../../simulation';
 import { pick, sectorLabel } from '../../i18n';
@@ -8,7 +9,9 @@ import { CAP_HEIGHT, Press } from './press';
 import { bearing, fan, fins, flange, gear, shackle, stamp, strip, washer } from './parts';
 
 const card = { letter: '', t0: 0, leaving: -1, last: 0, enabled: true, held: false, covering: false, img: null as HTMLCanvasElement | null, key: '' };
-const HOLD = 2.4;
+/** Seconds: the poster only hides the change of room. */
+const HOLD = 0.35;
+const SLIP = 2.6;
 
 /** The title screen runs the game behind it: no chapter card there. */
 export function setCards(on: boolean): void {
@@ -42,7 +45,7 @@ export function stepChapterCard(sim: GameSimulation): void {
   }
   const age = now - card.t0;
   if (card.held) return;
-  if (card.leaving < 0 && (age > HOLD || (age > 0.9 && !sim.portalJump && Math.abs(sim.player.vx) > 60))) card.leaving = now;
+  if (card.leaving < 0 && age > HOLD && !sim.portalJump) card.leaving = now;
 }
 
 const NAMES: Record<string, (p: Press) => void> = {
@@ -86,6 +89,35 @@ export function prepareCard(roomId: string, w: number, h: number, a: number): bo
   return Boolean(own.img) || Boolean(own.work.next().done);
 }
 
+function nameOf(sim: GameSimulation, letter: string): string {
+  const region = sim.continuousRegions.find((g) => chapterOf(g.id) === letter);
+  return (region ? sectorLabel(region.name, region.zone) || region.name.split(' — ')[0] : sim.level.name).toUpperCase().replace(/’/g, "'");
+}
+
+/** Number and name on a slip pasted along the top edge, between the counters and the plan. */
+function drawSlip(c: Ctx, sim: GameSimulation, w: number, age: number): void {
+  const k = inksOf(card.letter);
+  const shown = Math.min(1, age / 0.18) * Math.min(1, (SLIP - age) / 0.25);
+  if (shown <= 0) return;
+  const name = nameOf(sim, card.letter);
+  const num = String(chapterNumber(card.letter));
+  c.save();
+  c.font = typeFont(27, 0);
+  c.textBaseline = 'alphabetic';
+  c.textAlign = 'left';
+  const nw = c.measureText(num).width + 26;
+  const tw = c.measureText(name).width + 30;
+  c.translate((w - nw - tw) / 2, -44 * (1 - shown));
+  c.fillStyle = k.a;
+  c.fillRect(0, 0, nw, 40);
+  c.fillStyle = WHITE;
+  c.fillRect(nw, 0, tw, 40);
+  c.fillText(num, 13, 30);
+  c.fillStyle = '#15100f';
+  c.fillText(name, nw + 15, 30);
+  c.restore();
+}
+
 /** Paints the chapter's poster for a screen of this size, in device px. */
 function build(sim: GameSimulation, letter: string, w: number, h: number, a: number): HTMLCanvasElement {
   const k = inksOf(letter);
@@ -94,8 +126,7 @@ function build(sim: GameSimulation, letter: string, w: number, h: number, a: num
   const s = a * u;
   const printed = sheetFor(letter, w, h, a);
   while (!printed.img && !printed.work.next().done);
-  const region = sim.continuousRegions.find((g) => chapterOf(g.id) === letter);
-  const name = (region ? sectorLabel(region.name, region.zone) || region.name.split(' — ')[0] : sim.level.name).toUpperCase().replace(/’/g, "'");
+  const name = nameOf(sim, letter);
   const [cv, g] = canvas(w * a, h * a);
   g.drawImage(printed.img!, 0, 0);
   g.setTransform(s, 0, 0, s, 0, 0);
@@ -132,7 +163,11 @@ export function drawChapterCard(c: Ctx, sim: GameSimulation, w: number, h: numbe
     card.covering = up;
     document.documentElement.toggleAttribute('data-poster', up);
   }
-  if (out >= 1) return;
+  if (out >= 1) {
+    const age = now - card.leaving - 0.42;
+    if (age < SLIP) drawSlip(c, sim, w, age);
+    return;
+  }
   const a = c.getTransform().a;
   const key = `${card.letter}|${w}x${h}|${a}|${sim.deaths}|${document.fonts?.status}`;
   if (card.key !== key || !card.img) {

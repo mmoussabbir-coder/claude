@@ -9,7 +9,8 @@ import { TitleScreen } from './components/TitleScreen';
 import { drawLiveMinimap, WorldMapModal, type MapPlayers } from './components/WorldMapModal';
 import { audioEngine } from './game/audio';
 import { musicCueFor } from './game/audio/musicCues';
-import { densityFor, Fluidity } from './game/fluidity';
+import { densityFor, Fluidity, rememberedLevel, rememberLevel } from './game/fluidity';
+import { doing, noteFrame } from './game/hitches';
 import {
   KeyboardLayout,
   assignPlayerInputDevice,
@@ -520,11 +521,14 @@ export default function App() {
     let viewW = window.innerWidth;
     let viewH = window.innerHeight;
     let dpr = 1;
-    const fluidity = new Fluidity();
+    const fluidity = new Fluidity(rememberedLevel());
     let quality = userSettingsRef.current.imageQuality;
-    /** A change of the picture's fineness waits for a moment when she stands still, or falls. */
+    /** A change of the picture's fineness has every room painted again: it waits until something hides the stage. */
     let toLevel: number | null = null;
-    let askedAt = 0;
+    /** Time the last image took to draw, and whether the game was running then. */
+    let spent = 0;
+    let sinceLive = 0;
+    let ran = false;
 
     const resize = () => {
       dpr = densityFor(quality, fluidity.level, window.innerHeight, window.devicePixelRatio);
@@ -600,6 +604,7 @@ export default function App() {
       if (disposed) return;
       const rawDt = Number.isFinite(now) ? Math.max(0, Math.min(0.1, (now - lastNow) / 1000)) : 0;
       const interval = now - lastNow;
+      const began = performance.now();
       lastNow = now;
       const curMode = modeRef.current;
       const sim = simRef.current!;
@@ -609,10 +614,19 @@ export default function App() {
         toLevel = null;
         resize();
       }
-      if (quality === 'auto' && curMode === 'playing' && !activeCutsceneRef.current && !worldMapOpenRef.current && !passage.holds) {
-        if (toLevel === null && (toLevel = fluidity.note(interval)) !== null) askedAt = now;
-        if (toLevel !== null && (sim.celesteRespawn || (sim.player.grounded && Math.abs(sim.player.vx) < 5) || now - askedAt > 8000)) {
+      const live = curMode === 'playing' && !activeCutsceneRef.current && !worldMapOpenRef.current && !passage.holds;
+      // The first images after an arrival, a pause or a scene paint what was not ready: written down as such.
+      if (!live) sinceLive = 0;
+      else if (++sinceLive < 20) doing('arrivee');
+      noteFrame(interval, spent, sim.currentRegionId ?? sim.level.id, live && ran && !document.hidden);
+      ran = live;
+      if (quality === 'auto') {
+        if (live && toLevel === null) toLevel = fluidity.note(interval);
+        const pj = sim.portalJump;
+        const hidden = curMode === 'paused' || curMode === 'title' || worldMapOpenRef.current || (pj !== null && Math.abs(pj.t - pj.half) < 0.05);
+        if (toLevel !== null && hidden) {
           fluidity.moved(toLevel);
+          rememberLevel(toLevel);
           toLevel = null;
           resize();
         }
@@ -1102,6 +1116,7 @@ export default function App() {
             if (curPlayKind === 'world') {
               if (deferredSaveTimerRef.current) window.clearTimeout(deferredSaveTimerRef.current);
               deferredSaveTimerRef.current = window.setTimeout(() => {
+                doing('sauvegarde');
                 if (worldSaveRef.current && keepsSaveRef.current) saveMetroidvaniaSave(worldSaveRef.current);
               }, 90);
             }
@@ -1272,6 +1287,7 @@ export default function App() {
           renderTitle(ctx, viewW, viewH, now / 1000);
         }
         passage.draw(ctx);
+        spent = performance.now() - began;
         if (curMode === 'playing' && rd.nextLook) audioEngine.expectStyle(rd.nextLook);
       }
 
@@ -1440,7 +1456,7 @@ export default function App() {
         // Prewarm distinct biome backdrops once so crossing between biomes never stutters
         const seenZones = new Set<number>();
         for (const wr of world.rooms) {
-          if (!seenZones.has(wr.level.zone)) {
+          if (styleOfRoom(wr.level) === 'neon' && !seenZones.has(wr.level.zone)) {
             seenZones.add(wr.level.zone);
             rendererRef.current?.prewarmZoneBackdrop(wr.level.zone);
           }

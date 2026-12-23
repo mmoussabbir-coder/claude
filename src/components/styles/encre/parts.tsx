@@ -58,8 +58,8 @@ export const InkButtons: React.FC<{ muted: boolean; onToggleMute: () => void; on
 );
 
 export const InkCleared: React.FC<{ info: ChapterClearInfo }> = ({ info }) => (
-  <div className="fixed inset-x-0 top-[96px] z-[45] flex justify-center pointer-events-none select-none" aria-live="polite">
-    <Brush seed={1} className="animate-gp-card-in" style={{ animationDelay: '900ms' }}>
+  <div className="fixed inset-x-0 top-[-6px] z-[45] flex justify-center pointer-events-none select-none" aria-live="polite">
+    <Brush seed={1} className="animate-gp-card-in" style={{ animationDelay: '2700ms' }}>
       <div className="flex items-end gap-6 px-10 pt-4 pb-3.5 leading-none">
         <span className="text-[26px]">{t('chapter.cleared', { n: info.index })}</span>
         <DraftCount deaths={info.deaths} />

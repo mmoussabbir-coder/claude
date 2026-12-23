@@ -23,9 +23,30 @@ const WINDOW = 120;
 /** Under 48 images a second, on the whole of a window, she no longer moves smoothly. */
 const SLOW_MS = 20.8;
 
+/** The level found for this computer is kept, so that it is looked for once and not at every game. */
+const KEY = 'gravity_protocol_fineness_v1';
+const FORGET_MS = 14 * 24 * 3600 * 1000;
+
+export function rememberedLevel(): number {
+  try {
+    const o = JSON.parse(localStorage.getItem(KEY) ?? 'null') as { level?: number; at?: number } | null;
+    return o && Date.now() - (o.at ?? 0) < FORGET_MS && FINENESS[o.level ?? -1] ? o.level! : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function rememberLevel(level: number): void {
+  try {
+    localStorage.setItem(KEY, JSON.stringify({ level, at: Date.now() }));
+  } catch {
+    // Not kept: it will be found again.
+  }
+}
+
 export class Fluidity {
-  /** Index in FINENESS. */
-  level = 0;
+  /** `level`: index in FINENESS. */
+  constructor(public level = 0) {}
   private times: number[] = [];
   private slowInARow = 0;
   private skip = 60;
@@ -52,7 +73,7 @@ export class Fluidity {
       if (!helped) {
         // Something else sets the pace (a battery saver, a 30 Hz screen): the full picture is given back for good.
         this.givenUp = true;
-        return this.level - 1;
+        return Math.max(0, this.level - 1);
       }
     }
     this.slowInARow = pace > SLOW_MS ? this.slowInARow + 1 : 0;

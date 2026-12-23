@@ -630,6 +630,8 @@ export function drawContinuousWorldChunks(this: GravityRenderer,
 }
 
 export function prewarmWorldRoom(this: GravityRenderer, roomId: string, level: LevelData, polished: boolean): void {
+  // The drawn looks prepare their own rooms.
+  if (this.look !== 'neon') return;
   const theme = ZONES[level.zone];
   this.prewarmZoneBackdrop(level.zone);
   this.getOrBuildRoomTileCanvas(roomId, level.tiles, level.cols, level.rows, theme, polished, level.rotations);

@@ -227,16 +227,18 @@
 .gp-chapter-kicker { font-size: calc(30 * var(--u)); }
 .gp-chapter-hand { font-family: 'La Belle Aurore', cursive; font-size: calc(45 * var(--u)); line-height: 1; transform: rotate(-2deg); transform-origin: 0 0; }
 
-/* Lines said while one plays on. */
-.aside { position: fixed; left: 0; right: 0; bottom: 70px; z-index: 35; display: flex; justify-content: center; pointer-events: none; }
-.aside[data-high="true"] { bottom: auto; top: 74px; }
-.aside > div { transform: scale(0.8); transform-origin: 50% 100%; max-width: 860px; animation: none; }
-.aside[data-high="true"] > div { transform-origin: 50% 0; }
-/* A line stands above the hint, and leaves the bottom of the picture to a card. */
-body:has(.room-hint[data-on="true"]):not(:has(.postcard)) .aside:not([data-high="true"]) { bottom: 112px; }
-body:has(.postcard) .aside { bottom: auto; top: 74px; }
-body:has(.postcard) .aside > div { transform-origin: 50% 0; }
-html[data-cleared] .aside[data-high="true"] { top: 152px; }
+/* Lines said while one plays on: a small card, laid where it hides nothing (game/quietSpot.ts). */
+.aside { position: fixed; left: -9999px; top: 0; z-index: 35; pointer-events: none; transition: opacity 0.12s linear; zoom: 1; }
+.aside-size { visibility: hidden; }
+.aside-words { position: absolute; inset: 0; }
+.aside-size > div, .aside-words > div { position: static !important; transform: none !important; opacity: 1 !important; max-width: min(370px, 44vw) !important; }
+.aside-words > div, .aside-words > div > div { width: 100%; height: 100%; }
+.aside-size *, .aside-words * { animation: none; }
+/* No tail: whoever speaks is not in the room. */
+.aside-size > div > div > span:last-child, .aside-words > div > div > span:last-child { display: none; }
+
+/* She is behind it. */
+[data-shy] { opacity: 0.16 !important; }
 
 /* A performance opens. */
 .op { position: fixed; inset: 0; background: #07060a; color: #f5ecd6; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; pointer-events: none; }

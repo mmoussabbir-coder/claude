@@ -22,13 +22,20 @@ export function drawNameCard(c: Ctx, sim: GameSimulation, viewW: number, viewH: 
     cardState.title = sb.title;
   }
   const big = cardState.chapter && chap;
+  // One plays under it from the first instant: the card of a chapter is hardly larger than that of a room.
   const main = big ? chap : room;
   c.save();
-  c.font = `${big ? 230 : 62}px "League Gothic", sans-serif`;
-  const w = Math.max(big ? 640 : 220, c.measureText(main).width + (big ? 150 : 64));
-  const h = big ? 330 : 84;
-  const rest = big ? viewH * 0.13 : 78;
-  const y = -h - 40 + (rest + h + 40) * inn * (0.4 + 0.6 * out) + over - (1 - out) * (rest + h) * 0.7;
+  c.font = `${big ? 58 : 46}px "League Gothic", sans-serif`;
+  const sub = big ? (markOf(sim.player) ? room : `${room} — ${tr('look.who')} ${tr('look.numero')} ${sim.deaths + 1}`) : '';
+  let wide = c.measureText(main).width;
+  if (big) {
+    c.font = '30px "Reenie Beanie", cursive';
+    wide = Math.max(wide, c.measureText(sub).width);
+  }
+  const w = Math.max(190, wide + 56);
+  const h = big ? 92 : 58;
+  const rest = 10;
+  const y = -h - 40 + (rest + h + 40) * inn + over * 0.5 - (1 - out) * (rest + h + 30);
   c.translate(viewW / 2, y);
   c.rotate(Math.sin(t * 2.4) * 0.018 * Math.exp(-t * 0.8));
   c.strokeStyle = 'rgba(246,236,212,0.8)';
@@ -41,9 +48,9 @@ export function drawNameCard(c: Ctx, sim: GameSimulation, viewW: number, viewH: 
   c.stroke();
   // shadow on what is behind, thickness, board
   c.fillStyle = 'rgba(8,8,14,0.34)';
-  c.fillRect(-w / 2 + 22, 30, w, h);
+  c.fillRect(-w / 2 + 12, 16, w, h);
   c.fillStyle = '#8f836c';
-  c.fillRect(-w / 2 + 4, 6, w, h);
+  c.fillRect(-w / 2 + 3, 4, w, h);
   const f = c.createLinearGradient(-w / 2, 0, w / 2, h);
   f.addColorStop(0, '#f6eedb');
   f.addColorStop(1, '#d9ccb0');
@@ -59,15 +66,12 @@ export function drawNameCard(c: Ctx, sim: GameSimulation, viewW: number, viewH: 
   }
   c.textAlign = 'center';
   c.textBaseline = 'alphabetic';
-  c.fillText(main, 0, big ? 226 : 64);
+  c.font = `${big ? 58 : 46}px "League Gothic", sans-serif`;
+  c.fillText(main, 0, big ? 55 : 45);
   if (big) {
-    c.font = '62px "Reenie Beanie", cursive';
+    c.font = '30px "Reenie Beanie", cursive';
     c.fillStyle = '#3b4a78';
-    c.save();
-    c.translate(0, 292);
-    c.rotate(-0.02);
-    c.fillText(markOf(sim.player) ? room : `${room} — ${tr('look.who')} ${tr('look.numero')} ${sim.deaths + 1}`, 0, 0);
-    c.restore();
+    c.fillText(sub, 0, 80);
   }
   c.restore();
 }

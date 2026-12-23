@@ -7,6 +7,7 @@ import { TILE_SIZE, TileType, type ZoneId } from '../../types';
 import { canvas, fibreOver, getDensity, hash, type Ctx } from './bake';
 import { GELS, mix, rgba, type Gel } from './gels';
 import { backGel, paintBack } from './backstage';
+import { forgetOld, letGo } from '../memory';
 
 const T = TILE_SIZE;
 export const CHUNK = 16;
@@ -29,13 +30,18 @@ interface Chunk {
   rev: number;
   sum: number;
   key: string;
+  /** When it was last asked for (ms). */
+  used: number;
   face: HTMLCanvasElement | null;
   edges: Edge[];
   zone: ZoneId;
 }
 
 const chunks = new Map<string, Chunk>();
+/** Pieces kept: those in view on both sides, and those around them. */
+const KEPT = 40;
 export function clearWalls(): void {
+  for (const c of chunks.values()) letGo(c.face);
   chunks.clear();
 }
 let rev = 0;
@@ -261,6 +267,8 @@ export function getChunk(sim: GameSimulation, cc: number, cr: number, behind = f
   const id = `${cc}_${cr}${behind ? 'b' : ''}`;
   const key = `${sim.level.id}_${sim.level.updatedAt ?? 0}`;
   const had = chunks.get(id);
+  const asked = performance.now();
+  if (had) had.used = asked;
   if (had && had.key === key && had.rev === rev) return had;
   const c0 = cc * CHUNK;
   const r0 = cr * CHUNK;
@@ -283,9 +291,10 @@ export function getChunk(sim: GameSimulation, cc: number, cr: number, behind = f
     paintGlass(g, sim, c0, r0, c1, r1);
     face = cv;
   }
-  const made: Chunk = { key, rev, sum, face, edges: buildEdges(sim, c0, r0, c1, r1), zone: sim.getZoneAtCell(c0, r0) };
+  if (had) letGo(had.face);
+  const made: Chunk = { key, used: asked, rev, sum, face, edges: buildEdges(sim, c0, r0, c1, r1), zone: sim.getZoneAtCell(c0, r0) };
   chunks.set(id, made);
-  if (chunks.size > 90) chunks.delete(chunks.keys().next().value!);
+  forgetOld(chunks, KEPT, 1500, asked, (c) => letGo(c.face));
   return made;
 }
 

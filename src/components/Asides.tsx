@@ -10,7 +10,9 @@ import { getViewScale } from '../game/viewScale';
 import { worldToScreen } from '../game/cutsceneAnchors';
 import type { GameSimulation } from '../game/simulation';
 import type { CutsceneMood, CutsceneSequence, CutsceneSpeakerId } from '../game/types';
-import { DialogueBox } from './cutscene/DialogueParts';
+import { away, quietSpot, type Box, type Scene } from '../game/quietSpot';
+import { TILE_SIZE } from '../game/types';
+import { SpeechBubble } from './cutscene/DialogueParts';
 
 interface Line { speaker: CutsceneSpeakerId; name: string; text: string; mood?: CutsceneMood }
 
@@ -27,13 +29,46 @@ interface Props {
   onCard?: (chapter: number) => void;
 }
 
+/** What is on the screen, for the choice of a place. */
+function sceneOf(sim: GameSimulation): Scene {
+  const screenW = window.innerWidth;
+  const screenH = window.innerHeight;
+  const o = worldToScreen(sim, 0, 0, screenW, screenH, getViewScale());
+  const scale = worldToScreen(sim, 1, 0, screenW, screenH, getViewScale()).x - o.x;
+  const on = (x: number, y: number) => ({ x: x * scale + o.x, y: y * scale + o.y });
+  const taken = [...document.querySelectorAll('.room-hint[data-on="true"], .postcard, .ui-toast')].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0);
+  const cleared = document.documentElement.hasAttribute('data-cleared');
+  return {
+    tiles: sim.tiles,
+    tileSize: TILE_SIZE,
+    camX: -o.x / scale,
+    camY: -o.y / scale,
+    scale,
+    screenW,
+    screenH,
+    players: sim.players.map((p) => ({ ...on(p.x, p.y), vx: p.vx, vy: p.vy })),
+    busy: [
+      ...sim.enemies.filter((e) => e.alive).map((e) => ({ ...on(e.x, e.y), r: 50 * scale })),
+      ...sim.duels.map((d) => ({ ...on(d.x, d.y), r: 90 * scale })),
+      ...sim.platforms.map((p) => ({ ...on(p.x, p.y), r: (p.w / 2) * scale })),
+    ].filter((b) => b.x > -200 && b.y > -200 && b.x < screenW + 200 && b.y < screenH + 200),
+    taken: [
+      ...taken.map((r) => ({ x: r.x, y: r.y, w: r.width, h: r.height })),
+      // The counters, the buttons and the plan; the sum of a chapter just finished.
+      { x: 0, y: 0, w: 440, h: 84 },
+      { x: screenW - 250, y: 0, w: 250, h: 180 },
+      ...(cleared || sim.sectorBanner ? [{ x: 0, y: 0, w: screenW, h: cleared ? 150 : 104 }] : []),
+    ],
+  };
+}
+
 /** Seconds one stands still before somebody says something. */
 const STILL = 22;
 
 export const Asides: React.FC<Props> = ({ simRef, queue, held, chapterOf, remarks, onCard }) => {
   const [lines, setLines] = useState<Line[]>([]);
   const [typed, setTyped] = useState(0);
-  const [high, setHigh] = useState(false);
+  const box = useRef<HTMLDivElement | null>(null);
   const line = lines[0];
 
   // Watching the play.
@@ -100,13 +135,56 @@ export const Asides: React.FC<Props> = ({ simRef, queue, held, chapterOf, remark
     return () => window.clearInterval(id);
   }, [held, busy, remarks, simRef, queue, chapterOf, onCard]);
 
-  // Each line keeps clear of her: at the top when she is low on the screen.
+  useEffect(() => setTyped(0), [line]);
+
+  // Whatever is pinned to the screen (advice, plan, cards) turns nearly clear while she is behind it.
   useEffect(() => {
-    if (!line) return;
-    setTyped(0);
-    const sim = simRef.current;
-    if (sim) setHigh(worldToScreen(sim, sim.player.x, sim.player.y, window.innerWidth, window.innerHeight, getViewScale()).y > window.innerHeight * 0.56);
-  }, [line, simRef]);
+    if (held) return;
+    const id = window.setInterval(() => {
+      const sim = simRef.current;
+      if (!sim) return;
+      const at = sim.players.map((p) => worldToScreen(sim, p.x, p.y, window.innerWidth, window.innerHeight, getViewScale()));
+      for (const el of document.querySelectorAll('.room-hint, .postcard, .ui-toast, .ui-achievement, .ui-minimap, .th-plan')) {
+        const r = el.getBoundingClientRect();
+        el.toggleAttribute('data-shy', at.some((p) => away({ x: r.x, y: r.y, w: r.width, h: r.height }, p.x, p.y) < 20));
+      }
+    }, 120);
+    return () => window.clearInterval(id);
+  }, [held, simRef]);
+
+  // The words keep clear of her and of what she plays with, and go elsewhere when she comes near.
+  useEffect(() => {
+    if (!line || held) return;
+    let at: Box | null = null;
+    let next = 0;
+    let coming = 0;
+    const lay = (): void => {
+      const el = box.current;
+      const sim = simRef.current;
+      if (!el || !sim || performance.now() < next) return;
+      const spot = quietSpot(sceneOf(sim), el.offsetWidth, el.offsetHeight, at);
+      if (spot === at) return;
+      const place = (): void => {
+        el.style.left = `${Math.round(spot.x)}px`;
+        el.style.top = `${Math.round(spot.y)}px`;
+        el.style.opacity = '1';
+      };
+      if (!at) place();
+      else {
+        el.style.opacity = '0';
+        window.clearTimeout(coming);
+        coming = window.setTimeout(place, 130);
+        next = performance.now() + 700;
+      }
+      at = spot;
+    };
+    lay();
+    const id = window.setInterval(lay, 90);
+    return () => {
+      window.clearInterval(id);
+      window.clearTimeout(coming);
+    };
+  }, [line, held, simRef]);
 
   useEffect(() => {
     if (!line || held) return;
@@ -125,8 +203,14 @@ export const Asides: React.FC<Props> = ({ simRef, queue, held, chapterOf, remark
 
   if (!line || held) return null;
   return (
-    <div className="aside" data-high={high} aria-live="polite">
-      <DialogueBox key={line.text} step={line} typedLen={typed} />
+    <div ref={box} className="aside" aria-live="polite">
+      {/* The whole line, unseen, gives the size: the words do not push the edges while they are typed. */}
+      <div className="aside-size" aria-hidden="true">
+        <SpeechBubble step={line} typedLen={line.text.length} />
+      </div>
+      <div className="aside-words">
+        <SpeechBubble key={line.text} step={line} typedLen={typed} />
+      </div>
     </div>
   );
 };

@@ -1,6 +1,7 @@
 // The memory of the drawn looks' sounds: each one is computed once (dsp.ts), a little before a piece or an effect
 // needs it, in a worker when the browser gives one, and forgotten when it has not served for long.
 
+import { doing } from '../../hitches';
 import type { Rand } from './dsp';
 import type { SoundOrder } from './dspWorker';
 import { computeSound, recipeOf, type SoundId } from './recipes';
@@ -69,6 +70,7 @@ export class SoundBank {
       old.used = ++this.turn;
       return old.buffer;
     }
+    doing('son');
     return this.keep(key, computeSound(id, this.ctx.sampleRate, f, sec, take), recipeOf(id).rate ?? 1);
   }
 
