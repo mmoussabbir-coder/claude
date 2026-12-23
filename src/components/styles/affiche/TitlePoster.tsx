@@ -1,5 +1,6 @@
 // The title: the word is the level, and its understudy hangs over it, upside down. The copies stand in a row in the order they were printed; the first place is empty.
 
+import { wornCostume } from '../../../game/doublure/wardrobe';
 import React, { useEffect, useRef } from 'react';
 import { BLACK, WHITE, noticeFont, typeFont, whenType, type Ctx } from '../../../game/renderer/affiche/ink';
 import { STAND, drawNova, type Pose } from '../../../game/renderer/affiche/nova';
@@ -58,7 +59,8 @@ function paint(c: Ctx, w: number, h: number, copy: number, look: { x: number; y:
   const nx = at(3) - look.x;
   const ny = floor - feet - 14 * s - look.y;
   const d = Math.max(1, Math.hypot(nx, ny));
-  drawNova(c, { ...STAND, gx: -nx / d, gy: -ny / d }, 0, 0, 1, 1, {});
+  const id = wornCostume();
+  drawNova(c, { ...STAND, gx: -nx / d, gy: -ny / d }, 0, 0, 1, 1, { robe: id ? { id, air: { t: 0.4, wind: 0.1, fall: 0 } } : null });
   c.restore();
   c.fillStyle = BLACK;
   c.font = noticeFont(h * 0.02);
@@ -73,6 +75,7 @@ function paint(c: Ctx, w: number, h: number, copy: number, look: { x: number; y:
 
 export const TitlePoster: React.FC<{ copy: number }> = ({ copy }) => {
   const ref = useRef<HTMLCanvasElement | null>(null);
+  const costume = wornCostume();
   useEffect(() => {
     const cv = ref.current;
     if (!cv) return;
@@ -109,6 +112,6 @@ export const TitlePoster: React.FC<{ copy: number }> = ({ copy }) => {
       window.removeEventListener('resize', ask);
       window.removeEventListener('pointermove', move);
     };
-  }, [copy]);
+  }, [copy, costume]);
   return <canvas ref={ref} className="absolute inset-0 w-full h-full" aria-hidden="true" />;
 };

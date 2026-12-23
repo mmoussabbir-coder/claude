@@ -31,6 +31,7 @@ export const StageTitle: React.FC<TitleScreenProps> = ({
   onOpenOnlinePlay,
   onOpenShareCodes,
   onOpenChapters,
+  onOpenDressing,
   onOpenSaveSlots,
 }) => {
   const lang = useLang();
@@ -210,6 +211,12 @@ export const StageTitle: React.FC<TitleScreenProps> = ({
             <button type="button" onClick={onOpenChapters} className={navBtnClass}>
               <span className={navIndicator} />
               {t('chapter.openSelect')}
+            </button>
+          )}
+          {onOpenDressing && (
+            <button type="button" onClick={onOpenDressing} className={navBtnClass}>
+              <span className={navIndicator} />
+              {t('title.dressing')}
             </button>
           )}
 

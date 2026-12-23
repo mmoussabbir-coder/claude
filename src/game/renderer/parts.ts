@@ -14,7 +14,7 @@ interface Piece { cv: HTMLCanvasElement; edge: HTMLCanvasElement | null; used: n
 const pieces = new Map<string, Piece>();
 let clock = 0;
 
-function cut(key: string, look: GameStyle, [l, u, r, d]: Box, px: number, draw: (b: Brush) => void): Piece {
+function cut(key: string, look: GameStyle, [l, u, r, d]: Box, px: number, rim: number, draw: (b: Brush) => void): Piece {
   const w = Math.ceil((l + r + M * 2) * px);
   const h = Math.ceil((u + d + M * 2) * px);
   const sheet = (): [HTMLCanvasElement, C] => {
@@ -31,7 +31,7 @@ function cut(key: string, look: GameStyle, [l, u, r, d]: Box, px: number, draw: 
   if (look !== 'neon') {
     const [e, q] = sheet();
     if (look === 'theatre') q.drawImage(cv, 0, 0);
-    else for (let i = 0; i < 16; i++) q.drawImage(cv, Math.cos(i * 0.3927) * 4.4 * px, Math.sin(i * 0.3927) * 4.4 * px);
+    else for (let i = 0; i < 16; i++) q.drawImage(cv, Math.cos(i * 0.3927) * rim * px, Math.sin(i * 0.3927) * rim * px);
     q.globalCompositeOperation = 'source-in';
     q.fillStyle = look === 'theatre' ? '#0a0610' : look === 'affiche' ? '#ffffff' : '#f6eedb';
     q.fillRect(0, 0, w, h);
@@ -49,7 +49,8 @@ interface Pinned { p: Piece; box: Box; px: number; m: DOMMatrix; alpha: number }
 export class Rig {
   private readonly pinned: Pinned[] = [];
   private readonly px: number;
-  constructor(readonly c: C, readonly look: GameStyle, private readonly name: string) {
+  /** `shadow`: whether, on the stage, it throws one on the set. */
+  constructor(readonly c: C, readonly look: GameStyle, private readonly name: string, private readonly shadow = true, private readonly rim = 4.4) {
     const m = c.getTransform();
     const want = Math.hypot(m.a, m.b);
     this.px = Math.min(4, Math.pow(1.4, Math.ceil(Math.log(Math.max(0.3, want)) / Math.log(1.4))));
@@ -62,7 +63,7 @@ export class Rig {
     if (a) c.rotate(a);
     if (sx !== 1 || sy !== 1) c.scale(sx, sy);
     const key = `${this.name}.${name}|${this.look}|${px.toFixed(2)}`;
-    const p = pieces.get(key) ?? cut(key, this.look, box, px, draw);
+    const p = pieces.get(key) ?? cut(key, this.look, box, px, this.rim, draw);
     p.used = ++clock;
     this.pinned.push({ p, box, px, m: c.getTransform(), alpha: c.globalAlpha });
     c.restore();
@@ -75,7 +76,7 @@ export class Rig {
     const k = Math.hypot(m0.a, m0.b);
     const put = (q: Pinned, cv: HTMLCanvasElement): void => c.drawImage(cv, -q.box[0] - M, -q.box[1] - M, cv.width / q.px, cv.height / q.px);
     for (const q of this.pinned) {
-      if (!q.p.edge) continue;
+      if (!q.p.edge || (this.look === 'theatre' && !this.shadow)) continue;
       c.setTransform(this.look === 'theatre' ? new DOMMatrix([1, 0, 0, 1, 5 * k, 7 * k]).multiply(q.m) : q.m);
       c.globalAlpha = q.alpha * (this.look === 'theatre' ? 0.36 : 1);
       put(q, q.p.edge);

@@ -121,6 +121,25 @@ et un ans, à Trieste. « On voit de la lumière dessous la porte. » Train de 2
 11. « Le médecin veut que je prenne une canne. Au moins, ça fait un bon bruit sur une porte. S. »
 12. « C'est la quarantième. Après, j'arrête, je me le suis promis. Je me le promets tous les ans. S. »
 
+## Ce que les billets achètent : la loge
+
+Les billets trouvés dans les salles s'échangent dans **la loge**, ouverte depuis l'écran titre (`doublure/wardrobe.ts`,
+`components/DressingRoom.tsx`, dessins dans `renderer/costumes.ts`). Recommencer une partie ne reprend rien.
+
+- **Huit costumes**, dessinés une fois et portés par les trois Nova : le casque de Falot (6 billets), la pelote (14), le
+  chapeau du colleur (24), la mite (36), le critique, dont le masque pleure derrière le décor (48), la reine du deuxième
+  acte (62), le costume de Suzanne (80), et la vedette, pour les douze rappels. Un costume ne change que l'allure. À
+  plusieurs, chacun garde sa marque : pas de costume.
+- **Douze rappels** (`doublure/encores.ts`) : une salle très dure par chapitre, sans point de reprise, avec tout ce que le
+  chapitre a appris. Un rappel s'ouvre quand tous les billets de son chapitre sont trouvés. Il se joue à part : la partie en
+  cours n'est pas touchée. Chaque rappel est traversé par un chemin enregistré (`encoreSolutions.json`, `encores.test.ts`).
+
+## Les bêtes du décor
+
+La mite, le sac (tampon, bouteille), les ciseaux, la tache, et dans les chapitres 9 à 12 deux bêtes qui vivent des deux côtés :
+**l'aiguille**, qui coud à travers le décor et change de face à chaque point, et **le masque**, une face de chaque
+côté : qui reste devant lui le réveille, et il mord ; tourne le décor, il se rendort (`simulation/critters.ts`, `renderer/critters.ts`).
+
 ## Plan de travail
 - [x] A. Moteur : l'envers (tuiles, touche, solveur, éditeur, dessin dans les trois styles)
 - [x] B. Répliques pendant le jeu, trois coups, cartons de chapitre

@@ -7,6 +7,7 @@ import { clamp } from '../helpers';
 import { canvas, getDensity, type Ctx } from './bake';
 import { INK, mix, rgba } from './gels';
 import { fallenOf, markOf, type PlayerMark } from '../players';
+import { robeOf } from '../affiche/nova';
 import { FLATSKIN, LIMP, REST, SKIN, blend, enamelled, paintPuppet, paintShade, postureOf, stringPoints, type Pose } from './puppet';
 import { throwOf } from './light';
 import { isCard, isGlass } from './walls';
@@ -313,7 +314,7 @@ export class Stagehand {
     c.rotate(tilt);
     const fil = p.dashTimer > 0 ? 0 : p.state === 'fall' ? -0.7 : p.hitFlash > 0 ? -1 : 0.7;
     const key = !p.airDashUsed || p.grounded;
-    paintPuppet(c, a.pose, enamelled(SKIN(this.glow, sim.level.abilities.dash && (key || p.dashTimer > 0)), who), this.glow, { spin: a.spin, filament: fil, mark: who?.n ?? String(sim.deaths + 1), straight: [facing < 0 ? -1 : 1, vFlip < 0 ? -1 : 1] });
+    paintPuppet(c, a.pose, enamelled(SKIN(this.glow, sim.level.abilities.dash && (key || p.dashTimer > 0)), who), this.glow, { spin: a.spin, filament: fil, robe: who ? null : robeOf(sim, p), mark: who?.n ?? String(sim.deaths + 1), straight: [facing < 0 ? -1 : 1, vFlip < 0 ? -1 : 1] });
     c.restore();
   }
 
@@ -363,7 +364,7 @@ export class Stagehand {
     c.translate(x, yy);
     c.scale(facing, flip);
     c.rotate(Math.sin(sim.worldTime * 9) * 0.1 * (1 - e));
-    paintPuppet(c, q, enamelled(SKIN(this.glow, true), who), this.glow, { filament: -0.4, mark: who?.n ?? String(sim.deaths + 1), straight: [facing < 0 ? -1 : 1, flip < 0 ? -1 : 1] });
+    paintPuppet(c, q, enamelled(SKIN(this.glow, true), who), this.glow, { filament: -0.4, robe: who ? null : robeOf(sim, p), mark: who?.n ?? String(sim.deaths + 1), straight: [facing < 0 ? -1 : 1, flip < 0 ? -1 : 1] });
     c.restore();
     this.actor(sim, p).pose = q;
   }

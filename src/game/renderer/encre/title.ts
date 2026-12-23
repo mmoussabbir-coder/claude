@@ -1,6 +1,7 @@
 // The title page. DOUBLURE is built like the station: black masses cut open on small rooms. Under it, on one
 // floor, the earlier drafts of Nova, each struck out; and the last one, painted, holding the rope.
 
+import { wornCostume } from '../../doublure/wardrobe';
 import { hatch, line, mix, PAGES, Rng, stroke, strokePath, write, type Ctx, type Pt } from './ink';
 import { drawNova, type Pose } from './nova';
 import { drawRopeTo } from './objects';
@@ -155,7 +156,7 @@ export function renderTitle(ctx: Ctx, w: number, h: number, time: number): void 
   ctx.save();
   ctx.translate(nx, ny);
   ctx.scale(s, s);
-  drawNova(ctx, 0, 0, pose({ time, state: 'hold', take: Math.floor(time * 3) % 3 }), page.paper);
+  drawNova(ctx, 0, 0, pose({ time, state: 'hold', take: Math.floor(time * 3) % 3, robe: wornCostume() }), page.paper);
   ctx.restore();
   ctx.restore();
 }

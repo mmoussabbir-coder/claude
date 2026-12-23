@@ -28,6 +28,7 @@ export const PosterTitle: React.FC<TitleScreenProps> = ({
   onOpenOnlinePlay,
   onOpenShareCodes,
   onOpenChapters,
+  onOpenDressing,
   onOpenSaveSlots,
 }) => {
   const lang = useLang();
@@ -62,6 +63,7 @@ export const PosterTitle: React.FC<TitleScreenProps> = ({
         )}
         <nav aria-label={t('title.options')} className="mt-4 grid grid-cols-[auto_auto] gap-x-8 justify-start">
           {onOpenChapters && <button type="button" onClick={onOpenChapters} className={item}>{t('chapter.openSelect')}</button>}
+          {onOpenDressing && <button type="button" onClick={onOpenDressing} className={item}>{t('title.dressing')}</button>}
           {onOpenCouchPlay && <button type="button" onClick={onOpenCouchPlay} className={item}>{t('title.couchPlay')}</button>}
           {onOpenOnlinePlay && <button type="button" onClick={onOpenOnlinePlay} className={item}>{lang === 'fr' ? 'En ligne' : 'Online'}</button>}
           {onOpenWorldStudio && <button type="button" onClick={onOpenWorldStudio} className={item}>{t(devMode ? 'title.worldStudio' : 'title.createWorld')}</button>}

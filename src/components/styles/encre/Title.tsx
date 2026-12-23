@@ -29,6 +29,7 @@ export const InkTitle: React.FC<TitleScreenProps> = ({
   onOpenOnlinePlay,
   onOpenShareCodes,
   onOpenChapters,
+  onOpenDressing,
   onOpenSaveSlots,
 }) => {
   const lang = useLang();
@@ -44,6 +45,7 @@ export const InkTitle: React.FC<TitleScreenProps> = ({
   const navBtnClass = 'gp-ink-line block w-fit text-left cursor-pointer whitespace-nowrap leading-none';
   const nav: Array<[string, (() => void) | undefined]> = [
     [t('chapter.openSelect'), onOpenChapters],
+    [t('title.dressing'), onOpenDressing],
     [t('title.couchPlay'), onOpenCouchPlay],
     [lang === 'fr' ? 'En ligne' : 'Online', onOpenOnlinePlay],
     [t(devMode ? 'title.worldStudio' : 'title.createWorld'), onOpenWorldStudio],

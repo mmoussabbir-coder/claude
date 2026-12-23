@@ -67,9 +67,11 @@ export const ControlStrip: React.FC<{
       </div>
       <div className="flex flex-col justify-center gap-[5px] pl-1 pr-3" style={{ background: PAPER }}>
         <span className="text-[13px] font-bold tabular-nums leading-none" aria-label={t('hud.timeAria')}>{time}</span>
-        <span className="flex items-center" aria-label={`${t('hud.shards')} ${hud.shardsCollected}/${hud.shardsTotal}`}>
-          <Tickets got={hud.shardsCollected} total={hud.shardsTotal} />
-        </span>
+        {hud.shardsTotal > 0 && (
+          <span className="flex items-center" aria-label={`${t('hud.shards')} ${hud.shardsCollected}/${hud.shardsTotal}`}>
+            <Tickets got={hud.shardsCollected} total={hud.shardsTotal} />
+          </span>
+        )}
       </div>
       {!hud.precision && (
         <div className="flex items-center gap-3 px-3 font-bold font-mono-tabular text-[13px]" style={{ background: PAPER }}>

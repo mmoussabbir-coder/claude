@@ -2,7 +2,7 @@
 // what holds. Most of the paper stays bare.
 
 import type { GameSimulation } from '../../simulation';
-import { TILE_SIZE as T } from '../../types';
+import { TILE_SIZE as T, TileType } from '../../types';
 import { arcPts, curvePts, hatch, line, mix, noise1, Rng, shape, stroke, strokePath, type Ctx, type Page, type Pt } from './ink';
 import { drawNova, type Pose } from './nova';
 import { isMass, tileAt, type Area, type Grid } from './walls';
@@ -565,39 +565,149 @@ function* archives(o: Room): Generator<void> {
   }
 }
 
-function* cryo(o: Room): Generator<void> {
-  const { c, p, r, H } = o;
-  const s = clearing(o, 9, 8, 0.5, 0.5);
-  for (let i = 0; i < 3; i++) {
-    const x = s.x - 330 + i * 250;
-    const y = Math.max(120, s.y - 250);
-    const out: Pt[] = [[x, H], [x, y + 90], ...arcPts(x + 90, y + 90, 90, 90, Math.PI, Math.PI * 2, 18), [x + 180, H]];
-    shape(c, out, i === 1 ? mix(p.paper, '#ffffff', 0.4) : p.wash1, 3.6, p.far, r);
-    hatch(c, x + 90, y + 60, x + 178, H, 1.5, 12, 7, p.wash3, r, (qx) => (qx - x - 100) / 80, { step: 16 });
-    if (i !== 1) {
-      stroke(c, arcPts(x + 90, y + 130, 36, 42, 0, 6.4), 3.4, p.far, r, { taper: 0 });
-      line(c, x + 70, y + 134, x + 84, y + 134, 3, p.far, r);
-      line(c, x + 98, y + 134, x + 112, y + 134, 3, p.far, r);
-      stroke(c, curvePts([[x + 54, y + 182], [x + 40, y + 320], [x + 44, H]]), 3.4, p.far, r);
-      stroke(c, curvePts([[x + 126, y + 182], [x + 140, y + 320], [x + 136, H]]), 3.4, p.far, r);
+/** The margin: a ruled page as big as the room, a line somebody has crossed out, and what it was written with. */
+function* margin(o: Room): Generator<void> {
+  const { c, p, r, W, H, M } = o;
+  const s = clearing(o, 11, 8, 0.5, 0.55);
+  // Ruled lines, and the double line of the margin.
+  for (let y = 96; y < H; y += 128) stroke(c, [[-M, y], [W + M, y + r.range(-3, 3)]], 2.2, p.wash2, r, { taper: 0, wob: 1 });
+  const mx = Math.max(150, s.x - 560);
+  for (const d of [0, 15]) stroke(c, [[mx + d, 0], [mx + d + r.range(-5, 5), H]], d ? 2 : 4, p.wash3, r, { taper: 0, wob: 1 });
+  yield;
+  // Handwriting nobody can read any more: words of loops sitting on the lines. One line out of three is struck out.
+  const hand = (x0: number, y: number, x1: number, big: number, col: string): void => {
+    for (let x = x0; x < x1; ) {
+      const n = 3 + Math.floor(r.range(0, 6));
+      const word: Pt[] = [];
+      for (let i = 0; i < n; i++) {
+        const kind = r.range(0, 1);
+        const up = big * (kind < 0.24 ? 2.1 : 1);
+        const low = kind > 0.86 ? big * 1.1 : 0;
+        const adv = big * r.range(0.62, 0.9);
+        const loop = big * (kind < 0.24 || low ? 0.34 : kind < 0.6 ? 0.3 : 0.08);
+        for (let k = 0; k < 14; k++) {
+          const a = (k / 14) * Math.PI * 2;
+          const v = (1 - Math.cos(a)) / 2;
+          word.push([x + (adv * k) / 14 - Math.sin(a) * loop + v * big * 0.3, y - v * up + (low && k > 9 ? Math.sin(((k - 9) / 5) * Math.PI) * low : 0)]);
+        }
+        x += adv;
+      }
+      stroke(c, word, big * 0.1, col, r, { taper: 0.03, vary: 0.8, step: 5 });
+      x += big * r.range(0.8, 1.2);
     }
+  };
+  let row = 0;
+  for (let y = 224; y < H - 40; y += 256, row++) {
+    const x1 = W * r.range(0.72, 0.96);
+    hand(mx + 60, y - 6, x1, 46, p.wash2);
+    if (row % 3 === 1) for (const k of [0, 1]) stroke(c, curvePts([[mx + 40, y - 30 + k * 12], [(mx + x1) / 2, y - 44 + k * 26], [x1 + 30, y - 22 - k * 14]], 20), 9 - k * 4, p.wash3, r, { taper: 0.04, vary: 0.8 });
+    yield;
+  }
+  const F = p.far;
+  for (const s of spots(o, 11, 8, 30, 0.55)) {
+    const foot = Math.min(H, s.y + 290);
+    // A leaning pile of books, an inkwell, and the pen standing in it.
+    let by = foot;
+    for (const [w, h, dx, tone] of [[430, 74, -40, p.wash2], [360, 58, 6, mix(p.paper, '#ffffff', 0.4)], [392, 88, -28, p.wash1], [300, 52, 24, p.wash2]] as const) {
+      const x = s.x - 120 + dx;
+      const tilt = r.range(-5, 5);
+      const book: Pt[] = [[x - w / 2, by], [x + w / 2, by], [x + w / 2 + 3, by - h + tilt], [x - w / 2 + 3, by - h - tilt]];
+      shape(c, book, tone, 4, F, r);
+      // The edge of its pages on the right, the bands of its spine on the left.
+      const cut: Pt[] = [[x + w * 0.18, by - 9], [x + w / 2 - 5, by - 9], [x + w / 2 - 3, by - h + 9 + tilt], [x + w * 0.18, by - h + 9]];
+      flat(c, cut, mix(p.paper, '#ffffff', 0.3));
+      for (let i = 1; i < 6; i++) line(c, cut[0][0] + 4, by - 9 - ((h - 18) * i) / 6, cut[1][0] - 3, by - 9 - ((h - 18) * i) / 6 + r.range(-1, 1), 1.6, p.wash3, r);
+      for (const u of [0.1, 0.15, 0.6]) line(c, x - w / 2 + w * u, by - 4, x - w / 2 + w * u + 2, by - h + 4, 3.4, F, r);
+      hatch(c, x - w / 2 + 6, by - h * 0.45, x + w * 0.16, by - 6, 0.04, 8, 5, p.wash3, r, (_x, y) => (y - by + h * 0.45) / (h * 0.4), { step: 16 });
+      by -= h;
+    }
+    yield;
+    const ix = s.x + 260;
+    const jar: Pt[] = [[ix - 96, foot], [ix + 96, foot], ...curvePts([[ix + 100, foot - 20], [ix + 98, foot - 112], [ix + 50, foot - 140]], 8), [ix + 42, foot - 168], [ix - 42, foot - 168], ...curvePts([[ix - 50, foot - 140], [ix - 98, foot - 112], [ix - 100, foot - 20]], 8)];
+    // The pen goes in behind the neck.
+    c.save();
+    c.translate(ix + 6, foot - 120);
+    c.rotate(0.3);
+    const vane: Pt[] = curvePts([[0, -40], [-46, -190], [-34, -390], [22, -520], [44, -400], [40, -200], [4, -60]], 12);
+    shape(c, vane, mix(p.paper, '#ffffff', 0.4), 4, F, r);
+    stroke(c, curvePts([[0, 30], [-2, -200], [20, -500]], 16), 7, F, r, { taper: 0.02, taperEnd: 0.6 });
+    for (let i = 0; i < 13; i++) { const y = -90 - i * 31; for (const k of [-1, 1]) stroke(c, curvePts([[0, y], [k * 18, y - 26], [k * (34 - i * 0.6), y - 34]], 6), 2.2, i % 4 === 3 ? F : p.wash3, r, { taper: 0.1 }); }
+    c.restore();
+    shape(c, jar, mix(p.paper, '#ffffff', 0.4), 4.4, F, r);
+    c.save();
+    c.beginPath();
+    jar.forEach((q) => c.lineTo(q[0], q[1]));
+    c.clip();
+    flat(c, [[ix - 120, foot - 84], ...curvePts([[ix - 100, foot - 86], [ix - 30, foot - 92], [ix + 40, foot - 80], [ix + 120, foot - 86]], 8), [ix + 120, foot + 5], [ix - 120, foot + 5]], F);
+    stroke(c, curvePts([[ix - 78, foot - 26], [ix - 82, foot - 70], [ix - 66, foot - 108]], 8), 9, mix(p.paper, '#ffffff', 0.4), r, { taper: 0.3 });
+    c.restore();
+    shape(c, [[ix - 54, foot - 164], [ix + 54, foot - 164], [ix + 54, foot - 186], [ix - 54, foot - 186]], p.wash2, 4, F, r);
     yield;
   }
 }
 
-function* cathedral(o: Room): Generator<void> {
-  const { c, p, r } = o;
-  const s = clearing(o, 9, 8, 0.5, 0.45);
-  const R = 330;
-  for (let i = 0; i < 16; i++) {
-    const a = (i / 16) * Math.PI * 2;
-    const q = (k: number, d: number): Pt => [s.x + Math.cos(a + k) * d, s.y + Math.sin(a + k) * d];
-    const petal: Pt[] = [...curvePts([q(0, 80), q(-0.17, 200), q(-0.15, 280)], 8), ...arcPts(q(0, 284)[0], q(0, 284)[1], 42, 42, a - 1.57, a + 1.57, 8), ...curvePts([q(0.15, 280), q(0.17, 200), q(0, 80)], 8)];
-    flat(c, petal, i % 3 === 0 ? p.wash2 : i % 3 === 1 ? p.wash1 : mix(p.paper, '#ffffff', 0.35));
-    stroke(c, petal, 3.4, p.far, r, { taper: 0 });
+/** Spots for a big thing about every `each` columns of a long room, never two in the same place. */
+function spots(o: Room, w: number, h: number, each: number, wantY = 0.45): Array<{ x: number; y: number }> {
+  const n = Math.max(1, Math.round(o.a.cols / each));
+  const out: Array<{ x: number; y: number }> = [];
+  for (let i = 0; i < n; i++) {
+    const s = clearing(o, w, h, (i + 0.5) / n, wantY);
+    if (out.every((q) => Math.hypot(q.x - s.x, q.y - s.y) > w * T * 0.85)) out.push(s);
   }
-  for (const d of [R + 10, R + 30, 78, 60]) stroke(c, arcPts(s.x, s.y, d, d, 0, 6.35), 4, p.far, r, { taper: 0 });
-  yield;
+  return out;
+}
+
+/** Footnotes: the marks that send the reader elsewhere, cut as big as houses, each with its line and its number below. */
+function* notes(o: Room): Generator<void> {
+  const { c, p, r } = o;
+  const white = mix(p.paper, '#ffffff', 0.35);
+  const F = p.far;
+  const start = Math.floor(r.range(0, 4));
+  let n = start;
+  for (const s of spots(o, 9, 8, 22)) {
+    c.save();
+    c.translate(s.x, s.y - 10);
+    c.rotate(r.range(-0.09, 0.09));
+    // A shadow first: the sign, printed a little beside itself.
+    const twice = (q: Pt[], tone: string): void => {
+      flat(c, q.map((v) => [v[0] + 16, v[1] + 18] as Pt), p.wash2);
+      shape(c, q, tone, 4.4, F, r);
+    };
+    const kind = n++ % 4;
+    if (kind === 0) {
+      // The asterisk: six drops around a hole.
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 - Math.PI / 2;
+        const q = (k: number, d: number): Pt => [Math.cos(a) * d - Math.sin(a) * k, Math.sin(a) * d + Math.cos(a) * k];
+        const drop = curvePts([q(0, 26), q(-34, 120), q(-58, 206), q(0, 262), q(58, 206), q(34, 120), q(0, 26)], 9);
+        twice(drop, i % 2 ? white : p.wash1);
+        for (let k = 0; k < 5; k++) line(c, ...q(12 + k * 7, 130 + k * 14), ...q(14 + k * 8, 232 - k * 9), 2, p.wash3, r);
+      }
+    } else if (kind === 1) {
+      // The dagger.
+      const blade: Pt[] = [[-26, -120], ...curvePts([[-26, -120], [-150, -152], [-176, -108], [-150, -66], [-26, -92]], 8), [-20, 210], [0, 290], [20, 210], ...curvePts([[26, -92], [150, -66], [176, -108], [150, -152], [26, -120]], 8), ...curvePts([[26, -120], [56, -214], [0, -262], [-56, -214], [-26, -120]], 8)];
+      twice(blade, white);
+      hatch(c, 2, -80, 24, 250, 1.4, 9, 5, p.wash3, r, () => 0.9, { step: 14 });
+      line(c, 0, -80, 0, 230, 2.6, F, r);
+    } else if (kind === 2) {
+      // The pilcrow: a big belly and two legs.
+      const body: Pt[] = [[150, -250], [150, -214], [112, -214], [112, 262], [70, 262], [70, -214], [30, -214], [30, 262], [-12, 262], [-12, 10], ...curvePts([[-12, 10], [-120, -8], [-172, -120], [-120, -232], [-12, -250]], 10)];
+      twice(body, white);
+      hatch(c, -150, -200, -16, 0, 0.9, 13, 6, p.wash3, r, (x, y) => (Math.hypot((x + 20) / 140, (y + 120) / 120) > 0.62 ? 0.9 : 0), { step: 16 });
+    } else {
+      // The section mark: two hooks that hold each other.
+      const hook = (k: 1 | -1): Pt[] => curvePts([[96 * k, -196 * k], [30 * k, -262 * k], [-88 * k, -226 * k], [-96 * k, -130 * k], [10 * k, -52 * k], [104 * k, 24 * k], [70 * k, 92 * k], [-20 * k, 74 * k]], 12);
+      for (const k of [1, -1] as const) stroke(c, hook(k).map((v) => [v[0] + 16, v[1] + 18] as Pt), 50, p.wash2, r, { taper: 0.03 });
+      for (const k of [1, -1] as const) { stroke(c, hook(k), 56, F, r, { taper: 0.03, vary: 0.2 }); stroke(c, hook(k), 47, white, r, { taper: 0.03, vary: 0.2 }); }
+      for (const k of [1, -1]) { c.fillStyle = F; c.beginPath(); c.arc(92 * k, -188 * k, 36, 0, 7); c.fill(); c.fillStyle = white; c.beginPath(); c.arc(92 * k, -188 * k, 31, 0, 7); c.fill(); }
+    }
+    c.restore();
+    // The rule of the notes, and three lines nobody reads.
+    const y = s.y + 306;
+    stroke(c, [[s.x - 190, y], [s.x + 40, y + 2]], 4, F, r, { taper: 0.02 });
+    for (let k = 0; k < 3; k++) for (let x = s.x - 190; x < s.x + 200 - k * 60; ) { const w = r.range(22, 70); line(c, x, y + 30 + k * 26, x + w, y + 30 + k * 26 + r.range(-1, 1), 7, p.wash2, r); x += w + 14; }
+    yield;
+  }
 }
 
 function* abyss(o: Room): Generator<void> {
@@ -616,27 +726,79 @@ function* abyss(o: Room): Generator<void> {
   yield;
 }
 
-function* observatory(o: Room): Generator<void> {
-  const { c, p, r } = o;
-  const s = clearing(o, 9, 8, 0.45, 0.5);
-  for (const [k, rx] of [[0.3, 380], [-0.5, 300], [1.1, 230]] as const) {
-    c.save();
-    c.translate(s.x, s.y);
-    c.rotate(k);
-    stroke(c, arcPts(0, 0, rx, rx * 0.42, 0, 6.35, 70), 5, p.far, r, { taper: 0 });
-    stroke(c, arcPts(0, 0, rx + 13, rx * 0.42 + 10, 0, 6.35, 70), 2, p.wash3, r, { taper: 0 });
-    c.fillStyle = p.far;
-    c.beginPath();
-    c.arc(Math.cos(k * 3) * rx, Math.sin(k * 3) * rx * 0.42, 22, 0, 7);
-    c.fill();
-    c.restore();
+/** The painted sky: a moon with its struts, cardboard stars on threads, and the chart that says where to hang them. */
+function* sky(o: Room): Generator<void> {
+  const { c, p, r, W, H } = o;
+  const white = mix(p.paper, '#ffffff', 0.4);
+  const F = p.far;
+  const points = (x: number, y: number, R: number, n: number, k: number, turn: number): Pt[] => Array.from({ length: n * 2 }, (_, i) => { const a = (i / (n * 2)) * Math.PI * 2 - Math.PI / 2 + turn; const d = R * (i % 2 ? k : 1); return [x + Math.cos(a) * d, y + Math.sin(a) * d] as Pt; });
+  // Never beside a star she can hold on to.
+  const starry = (x: number, y: number): boolean => { for (let dr = -4; dr <= 4; dr++) for (let dc = -4; dc <= 4; dc++) if (tileAt(o.g, o.a.col0 + Math.floor(x / T) + dc, o.a.row0 + Math.floor(y / T) + dr) === TileType.STAR) return true; return false; };
+  // The chart: small stars joined by ruled lines, from one end of the room to the other.
+  let last: Pt | null = null;
+  for (let x = r.range(60, 200); x < W; x += r.range(170, 330)) {
+    const q: Pt = [x, H * r.range(0.16, 0.72)];
+    if (starry(q[0], q[1])) continue;
+    if (last && r.chance(0.82)) for (let u = 0.08; u < 0.9; u += 0.09) line(c, last[0] + (q[0] - last[0]) * u, last[1] + (q[1] - last[1]) * u, last[0] + (q[0] - last[0]) * (u + 0.05), last[1] + (q[1] - last[1]) * (u + 0.05), 2.4, p.wash3, r);
+    shape(c, points(q[0], q[1], r.range(13, 22), 4, 0.36, 0), white, 2.6, p.wash3, r);
+    last = q;
   }
-  c.fillStyle = mix(p.paper, '#ffffff', 0.45);
-  c.beginPath();
-  c.arc(s.x, s.y, 76, 0, 7);
-  c.fill();
-  sphere(o, s.x, s.y, 76, p.far, 8, 6, 0.6);
   yield;
+  const big = spots(o, 9, 8, 26, 0.42);
+  for (let i = 0; i < big.length; i++) {
+    const s = big[i];
+    if (i % 2 === (o.a.cols % 2)) {
+      // The moon, flat, seen a little from behind its own light: a face somebody has painted twice.
+      const R = 232;
+      const cres = [...arcPts(s.x, s.y, R, R, 0.75, 5.53, 34), ...arcPts(s.x + 92, s.y, R * 0.78, R * 0.8, 5.35, 0.93, 28)];
+      for (const [k, e] of [[-0.3, 60], [0.3, 60]] as const) line(c, s.x + k * R - 60, 0, s.x + k * R - 60 + e * 0.1, s.y - R * 0.82, 2.6, F, r);
+      flat(c, cres.map((q) => [q[0] + 18, q[1] + 20] as Pt), p.wash2);
+      shape(c, cres, white, 4.6, F, r);
+      c.save();
+      c.beginPath();
+      cres.forEach((q) => c.lineTo(q[0], q[1]));
+      c.clip();
+      hatch(c, s.x - R, s.y - R, s.x + 60, s.y + R, 0.7, 11, 6, p.wash3, r, (x, y) => Math.hypot(x - s.x, y - s.y) / R * 1.9 - 1.1, { step: 16 });
+      c.restore();
+      const ex = s.x - R * 0.56;
+      stroke(c, curvePts([[ex - 34, s.y - 44], [ex, s.y - 28], [ex + 32, s.y - 46]], 8), 6, F, r, { taper: 0.2 });
+      for (let k = -1; k < 2; k++) line(c, ex + k * 15, s.y - 32, ex + k * 20, s.y - 12, 3, F, r);
+      stroke(c, curvePts([[ex + 40, s.y + 6], [ex + 70, s.y + 34], [ex + 38, s.y + 46]], 8), 4.6, F, r, { taper: 0.1 });
+      stroke(c, curvePts([[ex - 10, s.y + 92], [ex + 28, s.y + 106], [ex + 58, s.y + 86]], 8), 6, F, r, { taper: 0.2 });
+      c.fillStyle = p.wash2;
+      c.beginPath();
+      c.arc(ex - 34, s.y + 40, 26, 0, 7);
+      c.fill();
+    } else {
+      // Armillary rings, with a star where the world should be.
+      for (const [k, rx] of [[0.3, 300], [-0.5, 246], [1.1, 196]] as const) {
+        c.save();
+        c.translate(s.x, s.y);
+        c.rotate(k);
+        stroke(c, arcPts(0, 0, rx, rx * 0.42, 0, 6.35, 70), 17, F, r, { taper: 0 });
+        stroke(c, arcPts(0, 0, rx, rx * 0.42, 0, 6.35, 70), 10, white, r, { taper: 0 });
+        for (let d = 0; d < 40; d++) { const a = (d / 40) * Math.PI * 2; line(c, Math.cos(a) * (rx - 5), Math.sin(a) * (rx * 0.42 - 5), Math.cos(a) * (rx + 5), Math.sin(a) * (rx * 0.42 + 5), d % 5 ? 1.4 : 3, F, r); }
+        c.restore();
+      }
+      line(c, s.x, 0, s.x, s.y - 90, 2.6, F, r);
+      const st = points(s.x, s.y, 92, 5, 0.46, 0.08);
+      flat(c, st.map((q) => [q[0] + 10, q[1] + 12] as Pt), p.wash3);
+      shape(c, st, white, 4.4, F, r);
+      for (let k = 0; k < 5; k++) line(c, s.x, s.y, st[k * 2][0], st[k * 2][1], 2, p.wash3, r);
+    }
+    yield;
+    // Its neighbours, on their threads.
+    for (const [dx, dy, R] of [[-420, -60, 44], [380, 40, 56], [520, -120, 34]] as const) {
+      const x = s.x + dx + r.range(-30, 30);
+      const y = Math.max(70, s.y + dy + r.range(-40, 40));
+      if (starry(x, y)) continue;
+      line(c, x, 0, x, y - R, 2, p.wash3, r);
+      const st = points(x, y, R, 5, 0.45, r.range(-0.2, 0.2));
+      flat(c, st.map((q) => [q[0] + 7, q[1] + 8] as Pt), p.wash2);
+      shape(c, st, dx > 400 ? p.wash1 : white, 3.4, F, r);
+    }
+    yield;
+  }
 }
 
-const SCENES: Record<number, (o: Room) => Generator<void>> = { 0: fall, 1: lab, 2: cryo, 3: core, 4: outside, 5: foundry, 6: plant, 7: archives, 8: cathedral, 9: abyss, 10: quay, 11: observatory };
+const SCENES: Record<number, (o: Room) => Generator<void>> = { 0: fall, 1: lab, 2: margin, 3: core, 4: outside, 5: foundry, 6: plant, 7: archives, 8: notes, 9: abyss, 10: quay, 11: sky };

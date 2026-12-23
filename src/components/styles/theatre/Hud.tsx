@@ -98,12 +98,12 @@ export const StageHud: React.FC<SoloHudProps> = ({ hud, padInfo, dashRatio, free
                   </div>
                 </>
               )}
-              <div className="th-hung" style={{ ['--s' as string]: '20px', ['--a' as string]: '-0.6deg' }} aria-label={`${t('hud.shards')} ${hud.shardsCollected}/${hud.shardsTotal}`}>
+              {hud.shardsTotal > 0 && (<div className="th-hung" style={{ ['--s' as string]: '20px', ['--a' as string]: '-0.6deg' }} aria-label={`${t('hud.shards')} ${hud.shardsCollected}/${hud.shardsTotal}`}>
                 <div className={`th-tag flex items-center gap-1.5 text-[34px] ${shardPop ? 'animate-gp-pop-bump' : ''}`}>
                   <TicketMark className="w-6 h-6 text-[#b87412]" />
                   {hud.shardsCollected}<span className="text-[22px] opacity-65">/{hud.shardsTotal}</span>
                 </div>
-              </div>
+              </div>)}
               {hud.keys > 0 && (
                 <div className="th-hung" aria-label={`${t('hud.keys')} ${hud.keys}`}>
                   <div className={`th-tag text-[34px] ${keyPop ? 'animate-gp-pop-bump' : ''}`}><span className="text-[19px]">{t('hud.keys')}</span> {hud.keys}</div>

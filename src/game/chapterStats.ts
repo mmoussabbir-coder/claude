@@ -28,7 +28,7 @@ export interface ChapterRecord {
 }
 
 /** Test versions open every chapter at once (a line in their page sets this). */
-function everyChapterOpen(): boolean {
+export function everyChapterOpen(): boolean {
   try {
     return typeof localStorage !== 'undefined' && localStorage.getItem('la_doublure_all_chapters') === '1';
   } catch {

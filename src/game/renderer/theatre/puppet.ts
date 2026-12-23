@@ -1,7 +1,10 @@
 // Nova: an enamel lampshade, a bulb, a turned wooden body, a brass key in the back, and the strings that hold her.
 // She has no face. She acts with the tilt of the shade, the light under it, and the weight of her limbs.
 
+import type { CostumeId } from '../../doublure/wardrobe';
 import type { PlayerState } from '../../simulation';
+import { Brush } from '../brush';
+import { drawCostume, type Air } from '../costumes';
 import { lumOf, type PlayerMark } from '../players';
 import type { Ctx } from './bake';
 import { BRASS, BRASS_DARK, BRASS_LIGHT, BULB, INK, WOOD, WOOD_DARK, YELLOW, YELLOW_DARK, YELLOW_LIGHT, mix, rgba } from './gels';
@@ -312,10 +315,20 @@ const SH_B: [number, number] = [-4.4, -4];
 const SH_F: [number, number] = [4.4, -4];
 
 /** The whole puppet around (0, 0), looking right, feet at y = 23. */
-export function paintPuppet(c: Ctx, q: Pose, k: Skin, bulb: number, o: { spin?: number; filament?: number; mark?: string; straight?: readonly [number, number] } = {}): void {
+export function paintPuppet(c: Ctx, q: Pose, k: Skin, bulb: number, o: { spin?: number; filament?: number; mark?: string; straight?: readonly [number, number]; robe?: { id: CostumeId; air: Air } | null } = {}): void {
   c.save();
   c.rotate(q.lean);
   c.translate(0, q.bob);
+  const robe = (under: boolean): void => {
+    if (!o.robe || k.who || !k.ink) return;
+    c.save();
+    c.translate(0.5, -13.5 - q.lift);
+    if (!under) c.rotate(q.head * 0.8);
+    c.translate(0, -7);
+    drawCostume(c, 'theatre', o.robe.id, under, o.robe.air, new Brush(c, 'theatre', undefined, 1));
+    c.restore();
+  };
+  robe(true);
   // the key, seen from its edge as it turns
   if (k.key) {
     c.save();
@@ -412,6 +425,7 @@ export function paintPuppet(c: Ctx, q: Pose, k: Skin, bulb: number, o: { spin?: 
   c.rotate(q.head);
   paintShade(c, k, bulb, o.filament ?? 0.6, o.straight);
   c.restore();
+  robe(false);
   c.restore();
 }
 

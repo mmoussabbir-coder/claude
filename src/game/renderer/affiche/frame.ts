@@ -13,7 +13,7 @@ import { getPortalSeams } from '../../portalSeams';
 import { windStreamCells } from '../precisionFx';
 import { BLACK, BLUE, CHAPTERS, RED, UNDER, WHITE, chapterNumber, clamp01, easeOut, inks, inksOf, letterOf, noticeFont, typeFont, useInks, T, type Ctx } from './ink';
 import { drawMovers } from './moving';
-import { drawNova, drawTag, poseOf, STAND, type Pose } from './nova';
+import { drawNova, drawTag, poseOf, robeOf, STAND, type Pose } from './nova';
 import { drawGravChargeCue, windStrips } from './things';
 import { drawCompany, drawSpark, guestOf } from '../company';
 import { playerPowers, screenPowers, shotPowers, untouchable } from '../powers';
@@ -299,6 +299,7 @@ export function drawNovaLayer(this: GravityRenderer, c: Ctx, sim: GameSimulation
   const one = (pl: PlayerState, waits: boolean, number: number): void => {
     const mark = markOf(pl);
     const o = poseOf(sim, pl, false);
+    const robe = robeOf(sim, pl);
     if (waits) {
       // Waiting to be fetched: punched out on a disc of white paper, edged in her ink.
       c.fillStyle = mark?.pale ? BLACK : mark?.ink ?? BLACK;
@@ -336,7 +337,7 @@ export function drawNovaLayer(this: GravityRenderer, c: Ctx, sim: GameSimulation
       c.save();
       c.translate(pl.x, pl.y);
       c.scale(s, s);
-      drawNova(c, o, 0, 0, pl.facing, pl.visualFlip, { mark });
+      drawNova(c, o, 0, 0, pl.facing, pl.visualFlip, { mark, robe });
       c.restore();
       return;
     }
@@ -344,8 +345,8 @@ export function drawNovaLayer(this: GravityRenderer, c: Ctx, sim: GameSimulation
     if (fresh > 0) {
       const s = fresh * 5;
       drawNova(c, o, pl.x + s, pl.y - s * 0.6, pl.facing, flip, { plates: { blue: true, black: false }, mark });
-      drawNova(c, o, pl.x, pl.y, pl.facing, flip, { plates: { blue: false, black: true }, trap: false, mark });
-    } else drawNova(c, o, pl.x, pl.y, pl.facing, flip, untouchable(sim, pl) ? { mark, flat: WHITE } : { mark });
+      drawNova(c, o, pl.x, pl.y, pl.facing, flip, { plates: { blue: false, black: true }, trap: false, mark, robe });
+    } else drawNova(c, o, pl.x, pl.y, pl.facing, flip, untouchable(sim, pl) ? { mark, flat: WHITE } : { mark, robe });
     drawGravChargeCue(c, sim, pl.x, pl.y, flip, pl);
   };
   for (const peer of this.remotePeers) one(guestOf(sim, peer), peer.inBubble, peer.deaths + 1);

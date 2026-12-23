@@ -128,8 +128,13 @@ import {
   shardTotal,
   summarizeChapters,
   countCards,
+  countShards,
+  everyChapterOpen,
 } from './game/chapterStats';
 import { ChapterClearedPill, ChapterSelect } from './components/ChapterScreens';
+import { DressingRoom, TrunkNotice } from './components/DressingRoom';
+import { encoreLevel, ENCORES, type Encore } from './game/doublure/encores';
+import { COSTUMES, fillTrunk, type CostumeId } from './game/doublure/wardrobe';
 import { STATS_ARE_COPIED } from './components/ExportStatsButton';
 import { EndingCreditsModal } from './components/EndingCreditsModal';
 import { DemoEndModal } from './components/DemoEndModal';
@@ -260,6 +265,9 @@ export default function App() {
   const [cardShown, setCardShown] = useState<number | null>(null);
   const [chapterClear, setChapterClear] = useState<ChapterClearInfo | null>(null);
   const [chapterSelectOpen, setChapterSelectOpen] = useState(false);
+  const [dressingOpen, setDressingOpen] = useState(false);
+  /** What the last ticket has just opened, told one after the other. */
+  const [bought, setBought] = useState<Array<{ costume?: CostumeId; encore?: number }>>([]);
   const [campaignEndingOpen, setCampaignEndingOpen] = useState(false);
   const [mpLobbyOpen, setMpLobbyOpen] = useState(false);
   const [onlineLobbyOpen, setOnlineLobbyOpen] = useState(false);
@@ -365,6 +373,7 @@ export default function App() {
   const worldMapOpenRef = useRef(worldMapOpen);
   const optionsOpenRef = useRef(optionsOpen);
   const chapterSelectOpenRef = useRef(chapterSelectOpen);
+  const dressingOpenRef = useRef(dressingOpen);
   const mpLobbyOpenRef = useRef(mpLobbyOpen);
   const onlineLobbyOpenRef = useRef(onlineLobbyOpen);
   const shareModalOpenRef = useRef(shareModalOpen);
@@ -406,6 +415,7 @@ export default function App() {
   useEffect(() => { worldMapOpenRef.current = worldMapOpen; }, [worldMapOpen]);
   useEffect(() => { optionsOpenRef.current = optionsOpen; }, [optionsOpen]);
   useEffect(() => { chapterSelectOpenRef.current = chapterSelectOpen; }, [chapterSelectOpen]);
+  useEffect(() => { dressingOpenRef.current = dressingOpen; }, [dressingOpen]);
   useEffect(() => { mpLobbyOpenRef.current = mpLobbyOpen; }, [mpLobbyOpen]);
   useEffect(() => { onlineLobbyOpenRef.current = onlineLobbyOpen; }, [onlineLobbyOpen]);
   useEffect(() => { shareModalOpenRef.current = shareModalOpen; }, [shareModalOpen]);
@@ -530,6 +540,7 @@ export default function App() {
     let disposed = false;
     let lastNow = performance.now();
     let lastMovedAt = 0;
+    let shardsSeen = 0;
     let hudTick = 0;
     let lastHudKey = '';
     let lastToast: string | null = null;
@@ -647,6 +658,7 @@ export default function App() {
       const hasSubModal =
         optionsOpenRef.current ||
         chapterSelectOpenRef.current ||
+        dressingOpenRef.current ||
         mpLobbyOpenRef.current ||
         onlineLobbyOpenRef.current ||
         shareModalOpenRef.current ||
@@ -1242,7 +1254,8 @@ export default function App() {
         const live = curMode === 'playing' && !activeCutsceneRef.current && !worldMapOpenRef.current;
         if (curMode === 'title' || curMode === 'playing' || curMode === 'paused') {
           const campaign = playKindRef.current === 'world' || curMode === 'title';
-          const cue = campaign ? musicCueFor(curMode === 'title' ? 'title' : 'play', sim.level.zone, sim.currentRegionId) : null;
+          const encore = ENCORES.some((e) => e.id === sim.level.id);
+          const cue = campaign || encore ? musicCueFor(curMode === 'title' ? 'title' : 'play', sim.level.zone, encore ? sim.level.id : sim.currentRegionId) : null;
           audioEngine.setMusicCue(cue);
           if (Math.abs(sim.player.vx) > 40 || !sim.player.grounded) lastMovedAt = now;
           audioEngine.setMusicIntensity(now - lastMovedAt < 2500 ? 1 : 0.3);
@@ -1294,6 +1307,13 @@ export default function App() {
           setHud(snap);
           if (sim.sideTurns > 0) unlockAchievement('ACH_FIRST_FLIP');
           if (snap.shardsCollected > 0) unlockAchievement('ACH_FIRST_SHARD');
+          if (snap.shardsCollected > shardsSeen && playKindRef.current === 'world' && activeWorldRef.current.id === CAMPAIGN_ID && worldSaveRef.current) {
+            const w = activeWorldRef.current;
+            const deltas = sim.exportContinuousWorldDeltas(worldSaveRef.current.roomDeltas);
+            const news = fillTrunk(chaptersOf(w).map((ch) => ({ index: ch.index, ...countShards(w, deltas, ch.roomIds) })));
+            if (news.costumes.length || news.encores.length) setBought((l) => [...l, ...news.costumes.map((costume) => ({ costume })), ...news.encores.map((encore) => ({ encore }))]);
+          }
+          shardsSeen = snap.shardsCollected;
         }
         if (sim.toastMessage !== lastToast) {
           lastToast = sim.toastMessage;
@@ -1652,6 +1672,7 @@ export default function App() {
           sectorModalOpenRef.current ||
           optionsOpenRef.current ||
           chapterSelectOpenRef.current ||
+          dressingOpenRef.current ||
           mpLobbyOpenRef.current ||
           onlineLobbyOpenRef.current ||
           shareModalOpenRef.current ||
@@ -1854,6 +1875,11 @@ export default function App() {
       }
     }
     loadIntoSimulation(lvl, 'playing');
+  };
+
+  const handlePlayEncore = (e: Encore) => {
+    setDressingOpen(false);
+    handleSelectPlayLevel(encoreLevel(e));
   };
 
   const handleOpenEditorWith = (lvl: LevelData) => {
@@ -2482,6 +2508,7 @@ export default function App() {
             onOpenOnlinePlay={IS_DEMO ? undefined : () => setOnlineLobbyOpen(true)}
             onOpenShareCodes={IS_DEMO ? undefined : () => setShareModalOpen(true)}
             onOpenChapters={() => setChapterSelectOpen(true)}
+            onOpenDressing={activeWorld.id === CAMPAIGN_ID ? () => setDressingOpen(true) : undefined}
             onOpenSaveSlots={() => setSaveSlotsMode('list')}
           />
         );
@@ -2583,6 +2610,32 @@ export default function App() {
         );
       })()}
 
+      {mode === 'title' && dressingOpen && (() => {
+        const chapters = summarizeChapters(activeWorld, loadMetroidvaniaSave(activeWorld.id), loadChapterRecords());
+        const { trunk: t } = fillTrunk(chapters.map((c) => ({ index: c.chapter.index, got: c.shards, total: c.shardsTotal })));
+        return (
+          <DressingRoom
+            tickets={t.tickets}
+            ticketsTotal={chapters.reduce((n, c) => n + c.shardsTotal, 0)}
+            chapters={chapters}
+            records={bestScores}
+            complete={new Set(everyChapterOpen() ? chapters.map((c) => c.chapter.index) : t.chapters)}
+            allOpen={everyChapterOpen()}
+            onPlay={handlePlayEncore}
+            onClose={() => setDressingOpen(false)}
+          />
+        );
+      })()}
+
+      {mode === 'playing' && !activeCutscene && bought.length > 0 && (
+        <TrunkNotice
+          key={bought[0].costume ?? `r${bought[0].encore}`}
+          costume={COSTUMES.find((c) => c.id === bought[0].costume)}
+          encore={ENCORES.find((e) => e.chapter === bought[0].encore)}
+          onDone={() => setBought((l) => l.slice(1))}
+        />
+      )}
+
       {mode === 'playing' && chapterClear && !activeCutscene && <ChapterClearedPill info={chapterClear} onDone={() => setChapterClear(null)} />}
 
       {/* GAMEPLAY HUD + PAUSE / VICTORY / DEFEAT MODALS */}
@@ -2677,9 +2730,13 @@ export default function App() {
             }}
             onResume={() => setMode('playing')}
             onOpenOptions={() => setOptionsOpen(true)}
-            onReturnTitle={handleReturnTitle}
+            encore={playKind === 'standalone' ? ENCORES.find((e) => e.id === activeLevel.id) : undefined}
+            onReturnTitle={() => {
+              if (ENCORES.some((e) => e.id === activeLevel.id) && playKind === 'standalone') setDressingOpen(true);
+              handleReturnTitle();
+            }}
             onReturnEditor={handleReturnEditor}
-            onEditSector={IS_DEMO ? undefined : () => {
+            onEditSector={IS_DEMO || (playKind === 'standalone' && ENCORES.some((e) => e.id === activeLevel.id)) ? undefined : () => {
               flushCampaignSave();
               if (playKind === 'world' || playKind === 'world_playtest') {
                 const curId = simRef.current?.currentRegionId;

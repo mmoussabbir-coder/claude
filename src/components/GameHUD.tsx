@@ -1,3 +1,5 @@
+import type { Encore } from '../game/doublure/encores';
+import { loadBestScores } from '../game/storage';
 import { RoomHint } from './RoomHint';
 import React, { useEffect, useRef, useState } from 'react';
 import { Volume2, VolumeX, RotateCcw, Pause, ArrowLeft, ArrowLeftRight, Play, Wrench, SkipForward, Keyboard, Gamepad2, SlidersHorizontal, Timer, Skull } from 'lucide-react';
@@ -69,6 +71,8 @@ interface GameHUDProps {
   muted: boolean;
   isPlaytest: boolean;
   hasNextLevel: boolean;
+  /** The encore being played, when it is one (doublure/encores.ts). */
+  encore?: Encore;
   pipeline: RenderPipelineFlags;
   cutsceneActive?: boolean;
   keyboardLayout: KeyboardLayout;
@@ -122,6 +126,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   muted,
   isPlaytest,
   hasNextLevel,
+  encore,
   pipeline,
   cutsceneActive = false,
   keyboardLayout,
@@ -1187,27 +1192,27 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               className="text-xs font-mono-tabular uppercase tracking-normal mb-1.5"
               style={{ color: isVictory ? 'var(--ui-accent)' : 'var(--ui-red)' }}
             >
-              {isVictory ? t('end.victory') : t('end.defeat')}
+              {encore ? t('end.encore', { n: encore.chapter }) : isVictory ? t('end.victory') : t('end.defeat')}
             </div>
             <h2 className="font-display text-3xl font-bold text-ui-ink tracking-normal mb-2">
               {isVictory ? hud.levelName : t('end.damaged')}
             </h2>
             <p className="text-xs text-ui-dim mb-6">
               {isVictory
-                ? t('end.victoryText')
+                ? t(encore ? 'end.encoreText' : 'end.victoryText')
                 : t('end.defeatText')}
             </p>
 
             {/* 3 Tabular Stat Tiles */}
             <div className="grid grid-cols-3 gap-2.5 mb-6 font-mono-tabular">
               <div className="p-3 rounded-ui bg-ui-card border border-ui-line">
-                <div className="text-[10px] text-ui-dim uppercase">{t('hud.score')}</div>
-                <div className="text-lg font-bold text-ui-accent mt-1">{hud.score}</div>
+                <div className="text-[10px] text-ui-dim uppercase">{t(encore ? 'hud.deaths' : 'hud.score')}</div>
+                <div className="text-lg font-bold text-ui-accent mt-1">{encore ? hud.deaths : hud.score}</div>
               </div>
               <div className="p-3 rounded-ui bg-ui-card border border-ui-line">
-                <div className="text-[10px] text-ui-dim uppercase">{t('hud.shards')}</div>
+                <div className="text-[10px] text-ui-dim uppercase">{t(encore ? 'chapter.record' : 'hud.shards')}</div>
                 <div className="text-lg font-bold text-ui-ink mt-1">
-                  {hud.shardsCollected}/{hud.shardsTotal}
+                  {encore ? `${Math.round(loadBestScores()[encore.id]?.bestTime ?? hud.elapsedTime)}s` : `${hud.shardsCollected}/${hud.shardsTotal}`}
                 </div>
               </div>
               <div className="p-3 rounded-ui bg-ui-card border border-ui-line">
@@ -1248,7 +1253,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 onClick={isPlaytest ? onReturnEditor : onReturnTitle}
                 className="w-full py-2.5 rounded-ui bg-ui-panel border border-ui-line text-ui-ink font-display font-semibold text-xs uppercase tracking-normal hover:text-ui-accent cursor-pointer"
               >
-                {isPlaytest ? t('end.backToEditor') : t('end.titleMenu')}
+                {isPlaytest ? t('end.backToEditor') : t(encore ? 'end.toDressing' : 'end.titleMenu')}
               </button>
             </div>
           </div>

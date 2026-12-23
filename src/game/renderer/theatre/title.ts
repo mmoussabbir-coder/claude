@@ -1,6 +1,7 @@
 // The title: seven letters cut out of board, standing (or hanging) on the stage, and the lamp that finds them.
 // The lamp is held by hand: it drifts, and it follows the pointer, late. Shadows do the rest.
 
+import { wornCostume } from '../../doublure/wardrobe';
 import type { PlayerState } from '../../simulation';
 import { getLang } from '../../i18n';
 import { canvas, fibreOver, rng, setDensity, type Ctx } from './bake';
@@ -271,7 +272,8 @@ export function paintTitle(c: Ctx, w: number, h: number, k: number, t: number, h
   c.save();
   c.translate(nx, y);
   c.scale(s * face, s);
-  paintPuppet(c, pose, SKIN(glow, true), glow, { spin: t * 0.8, filament: 0.6 });
+  const id = wornCostume();
+  paintPuppet(c, pose, SKIN(glow, true), glow, { spin: t * 0.8, filament: 0.6, robe: id ? { id, air: { t, wind: 0.1, fall: 0 } } : null });
   c.restore();
 
   // the wing where the menu is: a black leg, straight edge

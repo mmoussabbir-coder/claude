@@ -48,5 +48,7 @@ export interface TitleScreenProps {
   onOpenShareCodes?: () => void;
   /** Present when the player has a save to pick a chapter from. */
   onOpenChapters?: () => void;
+  /** La loge: costumes and encores. */
+  onOpenDressing?: () => void;
   onOpenSaveSlots?: () => void;
 }

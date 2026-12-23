@@ -4,7 +4,11 @@
 // once it is spent; the end of the loose stroke is dipped in white while she holds a gravity flip.
 
 import type { GameSimulation, PlayerState } from '../../simulation';
-import type { PlayerMark } from '../players';
+import type { CostumeId } from '../../doublure/wardrobe';
+import { wornCostume } from '../../doublure/wardrobe';
+import { Brush } from '../brush';
+import { drawCostume, type Air } from '../costumes';
+import { markOf, type PlayerMark } from '../players';
 import { hairOf, tress } from './hair';
 import { arcPts, curvePts, INK, noise1, PEN, PRINT, Rng, strokePath, WHITE, type Ctx, type Pt } from './ink';
 
@@ -44,6 +48,9 @@ export interface Pose {
   hang?: { x: number; y: number };
   /** Who she is, when several play: her haircut, and the gouache of her dungarees and scarf. */
   mark?: PlayerMark | null;
+  /** What she has on, and the air it moves in. */
+  robe?: CostumeId | null;
+  behind?: boolean;
 }
 
 /** What the renderer remembers about each Nova between frames: the bend of the loose stroke, the rope. */
@@ -137,6 +144,8 @@ export function poseOf(sim: GameSimulation, p: PlayerState): Pose {
     sy: p.sy,
     dash: !p.airDashUsed,
     charge: p.gravCharge > 0,
+    robe: markOf(p) ? null : wornCostume(),
+    behind: sim.worldSide === 1,
     time: sim.worldTime,
     take: Math.floor(sim.worldTime * 5) % 3,
     wall: p.wallSlideDir,
@@ -333,6 +342,15 @@ export function drawNova(c: Ctx, x: number, y: number, pose: Pose, paper: string
   }
   c.stroke();
 
+  const air: Air = { t: time, wind: Math.max(-1, Math.min(1, bend * f)) + (state === 'dash' ? 0.6 : 0), fall: lift, behind: pose.behind };
+  const robe = (under: boolean): void => {
+    if (!pose.robe || pose.mark || pose.line) return;
+    c.save();
+    c.translate(hx, hy);
+    drawCostume(c, 'encre', pose.robe, under, air, new Brush(c, 'encre', { ink: K, paper: WH }, 1));
+    c.restore();
+  };
+  robe(true);
   const who = pose.mark;
   const cloth = !pose.dash ? paper : who ? who.ink : WH;
   // Seams and pocket show on any gouache; the hatching of a spent dash keeps her colour.
@@ -482,6 +500,7 @@ export function drawNova(c: Ctx, x: number, y: number, pose: Pose, paper: string
       c.fill();
     }
   }
+  robe(false);
   arm(arms[1]);
   c.restore();
 }

@@ -3,7 +3,10 @@
 // with the coat and the tag on its string.
 
 import type { GameSimulation, PlayerState } from '../../simulation';
-import type { PlayerMark } from '../players';
+import { wornCostume, type CostumeId } from '../../doublure/wardrobe';
+import { Brush } from '../brush';
+import { drawCostume, type Air } from '../costumes';
+import { markOf, type PlayerMark } from '../players';
 import { BLACK, BLUE, WHITE, clamp01, typeFont, type Ctx } from './ink';
 
 const TAU = Math.PI * 2;
@@ -342,7 +345,16 @@ export interface NovaLook {
   coat?: string;
   /** Who she is, when several play. */
   mark?: PlayerMark | null;
+  /** What she has on, and the air it moves in. */
+  robe?: { id: CostumeId; air: Air } | null;
 }
+
+/** The costume of the one who plays alone. */
+export const robeOf = (sim: GameSimulation, p: PlayerState): NovaLook['robe'] => {
+  const id = markOf(p) ? null : wornCostume();
+  const lim = (v: number): number => Math.max(-1, Math.min(1, v));
+  return id ? { id, air: { t: sim.worldTime, wind: lim((p.vx * p.facing) / 420) + (p.dashTimer > 0 ? 0.6 : 0), fall: p.grounded ? 0 : lim((p.vy * p.gravDir) / 700), behind: sim.worldSide === 1 } } : null;
+};
 
 export function drawNova(c: Ctx, o: Pose, x: number, y: number, facing: number, flip: number, look: NovaLook = {}): void {
   const s = shapesOf(o);
@@ -365,6 +377,15 @@ export function drawNova(c: Ctx, o: Pose, x: number, y: number, facing: number, 
     c.restore();
     return;
   }
+  const robe = (under: boolean): void => {
+    if (!look.robe || mark) return;
+    c.save();
+    c.translate(o.headX, o.headY);
+    if (o.lean || o.headX > 6) c.rotate(o.headX > 6 ? 0.3 : 0);
+    drawCostume(c, 'affiche', look.robe.id, under, look.robe.air, new Brush(c, 'affiche', undefined, 1));
+    c.restore();
+  };
+  robe(true);
   if (look.trap !== false) {
     c.lineJoin = 'round';
     c.strokeStyle = WHITE;
@@ -401,6 +422,7 @@ export function drawNova(c: Ctx, o: Pose, x: number, y: number, facing: number, 
     c.fillStyle = look.head ?? BLUE;
     c.fill(s.head, 'evenodd');
   }
+  robe(false);
   c.restore();
 }
 
