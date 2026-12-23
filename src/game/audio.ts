@@ -3300,6 +3300,17 @@ export class GravityAudioEngine {
     }
   }
 
+  /** One sound of a film (renderer/scenes/cues.ts), in the look being worn. */
+  public film(name: EffectName | 'applause', gain = 1, pitch = 1): void {
+    if (name === 'applause') return this.applause();
+    // As loud as the same sound is in play.
+    const moment = MOMENT_NAMES.find((n) => {
+      const m = (MOMENTS[n] as () => Moment | Moment[] | null)();
+      return (Array.isArray(m) ? m[0] : m)?.e === name;
+    });
+    this.playMoment(moment ?? '', name, { gain, pitch });
+  }
+
   public cutsceneFx(effect: 'shake' | 'shockwave' | 'flash' | 'slowmo' | 'applause' | 'knock' | 'door'): void {
     if (effect === 'applause') return this.applause();
     if (effect === 'knock') return this.knock();

@@ -18,6 +18,8 @@ export interface Act {
   gaze: readonly [number, number];
   /** −1 when the drawing is shown the other way round: what is written must still be read. */
   facing?: 1 | -1;
+  /** Umbrellas are shut in here. */
+  indoors?: boolean;
 }
 export interface Person {
   /** Everything, feet at the origin. */
@@ -708,7 +710,16 @@ const suzanne: Person = {
     b.limb(['#c9a98c', 'W', 'p'], [-8, -48, 11, -8, -12, 9], { shade: 2.6 });
     b.blob(LEAD, [-15, -13, -2, -15, 2, -8, 16, -3, 18, 0, 18, 0, -16, 0, -16, 0], { shade: 2, flat: true });
     // The arm that holds the umbrella.
-    b.limb(LODEN, [18, -178, 18, 40, -152, 15, 46, -178, 13], { shade: 5 });
+    if (a.indoors) {
+      b.at(47, -112, -0.13, 1, () => {
+        b.limb(LEAD, [0, 0, 4, 0, 112, 3], { shade: 0, flat: true });
+        b.blob(RED, [-5, 8, 5, 8, 11, 26, 9, 62, 2, 100, -2, 100, -9, 62, -10, 26], { shade: 5, rim: 2.4 });
+        b.stroke([2, 12, 4, 50, 0, 96], 1.8, b.dark, 0.5);
+        b.stroke([-9, 40, 0, 46, 10, 40], 3, b.dark, 0.8);
+        b.stroke([0, 6, 0, -12, 7, -20, 15, -13, 14, -6], 5, b.look === 'theatre' ? '#5a3a24' : b.dark, 0.9);
+      });
+      b.limb(LODEN, [18, -178, 18, 35, -146, 15, 44, -118, 13], { shade: 5 });
+    } else b.limb(LODEN, [18, -178, 18, 40, -152, 15, 46, -178, 13], { shade: 5 });
     // The coat falls straight, and the wind has the hem.
     const coat = b.blob(LODEN, [-16, -194, 6, -198, 22, -190, 26, -160, 22, -130, 30, -84, 38 + wind * 2, -44, 38 + wind * 2, -44, 12, -38, -16, -40, -42 - wind * 3, -46, -42 - wind * 3, -46, -32, -90, -24, -132, -28, -168], { shade: 11, rim: 2.8 });
     b.inside(coat, () => {
@@ -730,6 +741,10 @@ const suzanne: Person = {
     b.egg(BRASS, -28, -66, 3.6, 3.6, 0, { shade: 0, line: 0.7 });
     hand(b, SKIN, -30, -104, 1.55, 'grip', 0.85);
     setHead(b, suzanne, a, 6, -226 + a.talk, -0.04, 0.56);
+    if (a.indoors) {
+      hand(b, SKIN, 45, -114, 1.3, 'grip', 0.85);
+      return;
+    }
     // The umbrella: eight ribs, red, seen from half the harbour.
     const lean = wind * 0.012;
     b.at(47, -186, 0.05 + lean, 1, () => {

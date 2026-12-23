@@ -170,7 +170,7 @@ export const CHAPTER_3: CampaignChapter = {
       beats: [
         { say: 'nova', text: ['Qui la tenait ?', 'Who was holding it?'] },
         { say: 'anselme', text: ['Qui tenait quoi ?', 'Who was holding what?'] },
-        { picture: 'ombre_loin', sec: 1.6 },
+        { picture: 'ombre_loin', sec: 5.2 },
         { say: 'nova', text: ['La corde.', 'The rope.'] },
         { fx: 'shake', sec: 0.7 },
         { say: 'falot', text: ['Article 40 ! Une tournée générale !', 'Article 40! Drinks for everybody!'] },

@@ -1278,7 +1278,7 @@ function sanitizeStep(raw: unknown, idx: number): CutsceneStep | null {
     };
   }
   if (obj.type === 'tableau') {
-    return { id, type: 'tableau', picture: typeof obj.picture === 'string' ? obj.picture.slice(0, 24) : undefined, durationSec: Math.max(0.1, Math.min(8, Number(obj.durationSec) || 0.9)) };
+    return { id, type: 'tableau', picture: typeof obj.picture === 'string' ? obj.picture.slice(0, 24) : undefined, durationSec: Math.max(0.1, Math.min(40, Number(obj.durationSec) || 0.9)) };
   }
   if (obj.type === 'opening') {
     const text = (v: unknown, n: number): string => (typeof v === 'string' ? v.slice(0, n) : '');

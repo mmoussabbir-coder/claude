@@ -167,7 +167,7 @@ export const CHAPTER_5: CampaignChapter = {
         { say: 'nova', text: ['Vous fumez ?', 'Do you smoke?'] },
         { say: 'falot', text: ['Non.', 'No.'] },
         { say: 'falot', text: ['J’ai arrêté ce soir-là. J’avais posé ma cigarette sur le bord d’une caisse. Une minute.', 'I stopped that night. I had put my cigarette down on the edge of a crate. One minute.'] },
-        { picture: 'ombre_falot', sec: 3.4 },
+        { picture: 'ombre_falot', sec: 4 },
         { say: 'falot', text: ['J’ai senti le brûlé. Article 1. J’ai baissé le rideau de fer.', 'I smelled burning. Article 1. I brought down the iron.'] },
         { say: 'falot', text: ['Elle était au milieu. Le fer passe à travers les fils, tu comprends ? La lumière, tout. Clac.', 'She was in the middle. The iron cuts through the cables, you see? The lights, everything. Clack.'] },
         { say: 'nova', text: ['Il y avait le feu ?', 'Was there a fire?'] },

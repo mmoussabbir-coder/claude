@@ -146,7 +146,7 @@ export const CHAPTER_10: CampaignChapter = {
         { say: 'miette', text: ['Corvin. Baptiste Corvin. Un gros gris. On n’aurait pas joué une pièce écrite par la souffleuse. Alors j’ai mis le nom du chat.', 'Corvin. Baptiste Corvin. A fat grey one. Nobody would have staged a play by the prompter. So I put the cat’s name.'] },
         { say: 'nova', text: ['C’est toi qui as tout écrit.', 'You wrote it all.'] },
         { say: 'miette', text: ['Trois actes. Et une ligne que je relis tous les soirs.', 'Three acts. And one line I read again every night.'] },
-        { picture: 'ombre_miette', sec: 3.4 },
+        { picture: 'ombre_miette', sec: 4.2 },
         { say: 'miette', text: ['Il y avait un filet, dans la première version. J’ai trouvé que c’était plus beau sans.', 'There was a net, in the first draft. I thought it was more beautiful without.'] },
         { say: 'miette', text: ['Plus beau. Tu te rends compte ?', 'More beautiful. Can you imagine?'] },
         { picture: null, sec: 0.6 },

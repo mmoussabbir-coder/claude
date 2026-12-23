@@ -258,21 +258,27 @@ export function beam(c: C, x: number, y: number, w0: number, x1: number, y1: num
   c.save();
   c.globalCompositeOperation = 'screen';
   const g = c.createLinearGradient(x, y, x1, y1);
-  g.addColorStop(0, `rgba(${rgb},${a})`);
-  g.addColorStop(1, `rgba(${rgb},${a * 0.12})`);
+  // Several fans, one in the other: light has no edge.
+  const N = 7;
+  g.addColorStop(0, `rgba(${rgb},${a / N})`);
+  g.addColorStop(0.7, `rgba(${rgb},${(a * 0.34) / N})`);
+  g.addColorStop(1, `rgba(${rgb},0)`);
   c.fillStyle = g;
-  c.beginPath();
-  c.moveTo(x - w0, y);
-  c.lineTo(x + w0, y);
-  c.lineTo(x1 + w1, y1);
-  c.lineTo(x1 - w1, y1);
-  c.closePath();
-  c.fill();
+  for (let i = 0; i < N; i++) {
+    const k = 1.12 - i * 0.12;
+    c.beginPath();
+    c.moveTo(x - w0 * k, y);
+    c.lineTo(x + w0 * k, y);
+    c.lineTo(x1 + w1 * k, y1);
+    c.lineTo(x1 - w1 * k, y1);
+    c.closePath();
+    c.fill();
+  }
   c.restore();
 }
 
 /** Rain, in front of whatever is there. */
-export function rain(c: C, t: number, x0: number, x1: number, y0: number, y1: number, n: number, a: number, slant = 0.16): void {
+export function rain(c: C, t: number, x0: number, x1: number, y0: number, y1: number, n: number, a = 0.6, slant = 0.16): void {
   c.save();
   c.lineCap = 'round';
   for (let q = 0; q < 2; q++) {

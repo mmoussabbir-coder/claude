@@ -163,7 +163,7 @@ export const CHAPTER_7: CampaignChapter = {
         { say: 'nova', text: ['Enlevez vos gants.', 'Take off your gloves.'] },
         { wait: 1.2 },
         { say: 'anselme', text: ['J’avais vingt-neuf ans. J’étais très fort. On m’avait donné le bout le plus simple : tenir.', 'I was twenty-nine. I was very strong. They had given me the simplest job: to hold.'] },
-        { picture: 'ombre_anselme', sec: 3.2 },
+        { picture: 'ombre_anselme', sec: 4.4 },
         { say: 'anselme', text: ['On m’a dit : si elle tire, vous donnez un peu. Elle a tiré. J’ai donné un peu.', 'They told me: if it pulls, give a little. It pulled. I gave a little.'] },
         { say: 'anselme', text: ['Et puis il n’y a plus rien eu au bout. C’est très léger, rien. On ne s’y attend pas.', 'And then there was nothing at the end of it. Nothing is very light. One does not expect it.'] },
         { picture: null, sec: 0.5 },

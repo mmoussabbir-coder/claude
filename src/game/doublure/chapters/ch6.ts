@@ -158,7 +158,7 @@ export const CHAPTER_6: CampaignChapter = {
         { say: 'nova', text: ['Falot dit que c’est lui.', 'Falot says it was him.'] },
         { say: 'pelagie', text: ['Falot croit que c’est lui quand il pleut.', 'Falot thinks it is his fault when it rains.'] },
         { say: 'pelagie', text: ['On répétait en pantalon. La robe, elle ne l’a mise que le soir. Je lui ai dit : tourne. Elle a tourné. J’ai dit : c’est parfait.', 'We rehearsed in trousers. She only wore the dress on the night. I said: turn round. She turned. I said: it is perfect.'] },
-        { picture: 'ombre_pelagie', sec: 2.8 },
+        { picture: 'ombre_pelagie', sec: 3.6 },
         { say: 'pelagie', text: ['Il y avait deux doigts de trop. Je l’ai vu. J’ai pensé : ça ne se verra pas de la salle.', 'It was two fingers too long. I saw it. I thought: they will not notice from the house.'] },
         { say: 'nova', text: ['Et ça s’est vu ?', 'And did they?'] },
         { say: 'pelagie', text: ['Non. Ça, non.', 'No. That, no.'] },

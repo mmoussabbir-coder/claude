@@ -111,6 +111,7 @@ export const CHAPTER_1: CampaignChapter = {
       col: 4,
       row: 12,
       beats: [
+        { picture: 'lever', sec: 21 },
         { open: ['29e représentation', '29th performance'], title: ['La Scène', 'The Stage'], sub: ['Le soir de la première', 'Opening night'], gap: 0.55 },
         { say: 'anselme', text: ['Vous êtes la doublure ? Parfait. Nova est souffrante. C’est juste pour ce soir.', 'You are the understudy? Splendid. Nova is unwell. It is only for tonight.'] },
       ],

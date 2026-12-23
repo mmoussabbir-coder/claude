@@ -496,7 +496,7 @@ export const FR = {
   "hud.speedrunChap": "CH.{n}",
   "onboarding.eyebrow": "Entrée des artistes",
   "onboarding.title": "Vous êtes en retard",
-  "onboarding.subtitle": "Le rideau se lève dans une minute. Choisis ta langue, regarde les touches, et entre.",
+  "onboarding.subtitle": "Le rideau se lève dans une minute. Choisissez votre langue, regardez les touches, et entrez.",
   "onboarding.controlsTitle": "Commandes essentielles",
   "onboarding.keyboardTitle": "Clavier",
   "onboarding.gamepadTitle": "Manette",

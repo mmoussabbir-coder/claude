@@ -22,6 +22,8 @@ export interface FolkPose {
   mood?: Mood;
   /** Where they look, −1 to 1, in front of them and down. */
   gaze?: readonly [number, number];
+  /** Umbrella shut. */
+  indoors?: boolean;
 }
 
 /** Bodies are drawn twice as large as they stand in the rooms. */
@@ -42,7 +44,7 @@ function actOf(who: Folk, t: number, pose: FolkPose): Act {
   const g = Math.floor((t + own) / 1.9);
   const gaze = pose.gaze ?? ([0.55 - (wave(g) > 0.72 ? 1.1 : 0), wave(g + 50) > 0.8 ? 0.6 : 0.05] as const);
   const syllable = wave(Math.floor(i / 1.5) + own);
-  return { t: i / FPS, talk: pose.talk ? (syllable < 0.28 ? 0 : 0.25 + syllable * 0.75) : 0, shut: (t + own * 0.7) % 3.7 < 0.13, mood: pose.mood ?? 'plain', gaze, facing: pose.facing };
+  return { t: i / FPS, talk: pose.talk ? (syllable < 0.28 ? 0 : 0.25 + syllable * 0.75) : 0, shut: (t + own * 0.7) % 3.7 < 0.13, mood: pose.mood ?? 'plain', gaze, facing: pose.facing, indoors: pose.indoors };
 }
 
 interface Sheet { cv: HTMLCanvasElement; frame: string; used: number }
@@ -108,7 +110,7 @@ export function drawFolk(c: C, who: Folk, look: GameStyle, x: number, y: number,
   const h = Math.ceil((u + d) * px);
   const inks = pose.inks;
   const cv = sheetOf(
-    `${who}|${look}|${px.toFixed(3)}|${pose.talk ? 1 : 0}${face}${a.mood}|${inks ? inks.ink + inks.paper : ''}`,
+    `${who}|${look}|${px.toFixed(3)}|${pose.talk ? 1 : 0}${face}${a.mood}${pose.indoors ? 'i' : ''}|${inks ? inks.ink + inks.paper : ''}`,
     `${Math.round(a.t * FPS)}|${a.shut}|${a.gaze[0]},${a.gaze[1]}`,
     w, h,
     (g) => {
