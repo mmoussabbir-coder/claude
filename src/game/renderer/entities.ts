@@ -1,6 +1,7 @@
 // Entity drawing: player robot, enemies, crates, plates, platforms, pickups, checkpoints, doors.
 // Methods of GravityRenderer, attached to its prototype in ../renderer.ts.
 
+import { runAmount } from '../simulation/stride';
 import { drawCritterStill } from './critters';
 import { isCritter } from '../simulation/critters';
 import { drawLetter } from './letters';
@@ -1095,12 +1096,13 @@ function drawRobotBody(this: GravityRenderer,
     fLeg = 0.28;
     fKnee = 0.25;
   } else if (p.state === 'run') {
-    bArm = -runSin * 0.72;
-    fArm = runSin * 0.75;
-    bLeg = runSin * 0.85;
-    bKnee = Math.max(0, -runCos * 0.7);
-    fLeg = -runSin * 0.85;
-    fKnee = Math.max(0, runCos * 0.7);
+    const go = 0.5 + 0.5 * runAmount(p.vx);
+    bArm = -runSin * 0.72 * go;
+    fArm = runSin * 0.75 * go;
+    bLeg = runSin * 0.85 * go;
+    bKnee = Math.max(0, -runCos * 0.7 * go);
+    fLeg = -runSin * 0.85 * go;
+    fKnee = Math.max(0, runCos * 0.7 * go);
   } else if (p.state === 'dash') {
     bArm = 0.65;
     fArm = -1.1;

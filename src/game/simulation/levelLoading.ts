@@ -8,6 +8,7 @@ import { LatticeShardState, TetherNodeState } from '../enemyRendererNew';
 import type { GameSimulation, PlayerState, Checkpoint, WorldLoadOptions } from '../simulation';
 import { MAX_PARTICLES } from '../simulation';
 import { clamp } from './helpers';
+import { WALK_SPEED } from './stride';
 import { tileReach } from '../reach';
 import { ANCHOR_RAIL_SPEED } from './grapple';
 
@@ -62,6 +63,8 @@ export function createInitialPlayer(this: GameSimulation, playerIndex = 0, color
     invuln: 0,
     hitFlash: 0,
     runCycle: 0,
+    stride: WALK_SPEED,
+    strideDir: 0,
     state: 'idle',
     sx: 1,
     sy: 1,
@@ -1569,6 +1572,7 @@ export function smartRespawn(this: GameSimulation): void {
       pl.x = anchor.x + stagger;
       pl.y = anchor.y;
       pl.vx = 0;
+      pl.stride = WALK_SPEED;
       pl.vy = 0;
       pl.gravDir = anchor.gravDir;
       pl.visualFlip = anchor.gravDir;
@@ -1677,6 +1681,7 @@ export function fastTravelToPoint(this: GameSimulation, localX: number, localY: 
       pl.prevX = pl.x;
       pl.prevY = pl.y;
       pl.vx = 0;
+      pl.stride = WALK_SPEED;
       pl.vy = 0;
       pl.gravDir = 1;
       pl.visualFlip = 1;
@@ -1732,6 +1737,7 @@ export function triggerCelesteRespawn(this: GameSimulation, restoreFullHp: boole
     p.deaths++;
     this.sitDown(p.x, p.y);
     p.vx = 0;
+    p.stride = WALK_SPEED;
     p.vy = 0;
     p.dashTimer = 0;
     p.slingshotTimer = 0;

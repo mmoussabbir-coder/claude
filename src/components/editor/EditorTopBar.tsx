@@ -41,6 +41,7 @@ export interface EditorTopBarProps {
   blocked?: string;
   onPlay: () => void;
   onPlayWorld?: () => void;
+  onPlayWorldTogether?: () => void;
   onPlayTogether: () => void;
 }
 
@@ -197,8 +198,13 @@ export const EditorTopBar: React.FC<EditorTopBarProps> = (p) => {
                 Le monde, à partir de cette salle
               </MenuItem>
             )}
+            {p.onPlayWorldTogether && (
+              <MenuItem icon={<Users className="w-4 h-4" />} onClick={then(p.onPlayWorldTogether)}>
+                Le monde à plusieurs, à partir d’ici
+              </MenuItem>
+            )}
             <MenuItem icon={<Users className="w-4 h-4" />} onClick={then(p.onPlayTogether)}>
-              À plusieurs
+              Cette salle à plusieurs
             </MenuItem>
             <p className={`px-2.5 pt-1.5 pb-1 text-[12px] leading-[17px] ${DIM}`}>Maj+P commence là où est la souris, sans refaire toute la salle.</p>
           </Popover>

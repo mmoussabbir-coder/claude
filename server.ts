@@ -8,6 +8,7 @@ import {
   isAllowedColorHex,
   isValidRoomCode,
   MAX_ONLINE_CHAPTER,
+  asRoomId,
   MAX_ONLINE_PLAYERS,
   normalizeRoomCode,
   ONLINE_COLOR_HEXES,
@@ -38,6 +39,7 @@ interface ServerRoom {
   status: 'lobby' | 'playing';
   mode: OnlineGameMode;
   chapterIndex: number;
+  startRoomId: string | null;
   customCode: string | null;
   customLevelName: string | null;
   customLevel: LevelData | null;
@@ -109,6 +111,7 @@ function toRoomSnapshot(room: ServerRoom, includeCustomLevel = true): OnlineRoom
     status: room.status,
     mode: room.mode,
     chapterIndex: room.chapterIndex,
+    startRoomId: room.startRoomId,
     customCode: room.customCode,
     customLevelName: room.customLevelName,
     customLevel: includeCustomLevel ? room.customLevel : undefined,
@@ -273,6 +276,7 @@ function handleWsMessage(ws: WebSocket, raw: string): void {
       status: 'lobby',
       mode: msg.mode === 'race' ? 'race' : 'coop',
       chapterIndex: Math.max(1, Math.min(MAX_ONLINE_CHAPTER, Math.round(Number(msg.chapterIndex) || 1))),
+      startRoomId: asRoomId(msg.startRoomId),
       customCode: typeof msg.customCode === 'string' ? msg.customCode.slice(0, 12) : null,
       customLevelName: customLevel ? customLevel.name.slice(0, 42) : null,
       customLevel,
@@ -424,6 +428,7 @@ function handleWsMessage(ws: WebSocket, raw: string): void {
     if (msg.mode === 'coop' || msg.mode === 'race') room.mode = msg.mode;
     if (typeof msg.chapterIndex === 'number') {
       room.chapterIndex = Math.max(1, Math.min(MAX_ONLINE_CHAPTER, Math.round(msg.chapterIndex)));
+      room.startRoomId = null;
     }
     if (typeof msg.solidPlayers === 'boolean') room.solidPlayers = msg.solidPlayers;
     if (msg.customLevel === null) {

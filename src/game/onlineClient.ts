@@ -332,6 +332,7 @@ export class OnlineMultiplayerClient {
     colorHex: string;
     mode: OnlineGameMode;
     chapterIndex: number;
+    startRoomId?: string | null;
     solidPlayers: boolean;
     customCode?: string | null;
     customLevel?: LevelData | null;
@@ -345,6 +346,7 @@ export class OnlineMultiplayerClient {
       colorHex: cfg.colorHex,
       mode: cfg.mode,
       chapterIndex: cfg.chapterIndex,
+      startRoomId: cfg.startRoomId ?? null,
       solidPlayers: cfg.solidPlayers,
       customCode: cfg.customCode ?? null,
       customLevel: cfg.customLevel ?? null,

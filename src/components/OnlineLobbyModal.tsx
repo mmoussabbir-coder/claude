@@ -14,7 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import type { ChapterInfo } from '../game/chapterStats';
-import { useLang, zoneLabel } from '../game/i18n';
+import { t, useLang, zoneLabel } from '../game/i18n';
 import { onlineClient } from '../game/onlineClient';
 import { MAX_ONLINE_PLAYERS, normalizeRoomCode, type OnlineGameMode, type OnlineRoomSnapshot } from '../game/onlineProtocol';
 import { formatShareCode, normalizeShareCode } from '../game/shareCode';
@@ -23,15 +23,17 @@ import type { LevelData } from '../game/types';
 import { campaignStyle, styleOfRoom } from '../game/style';
 import { castOf } from '../game/renderer/players';
 import { groundOf } from '../game/renderer/playerFigures';
-import { MP_COLOR_PALETTE } from './MultiplayerJoinModal';
+import { MP_COLOR_PALETTE, type HerePlace } from './MultiplayerJoinModal';
 import { ColourPicker, PlayerFigure } from './PlayerToken';
 
 interface OnlineLobbyModalProps {
   chapters: ChapterInfo[];
+  /** The game under way: the host can take everybody there. */
+  here?: HerePlace | null;
   onClose: () => void;
 }
 
-export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, onClose }) => {
+export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, here = null, onClose }) => {
   const lang = useLang();
   const fr = lang === 'fr';
 
@@ -43,7 +45,8 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, on
   const [colorHex, setColorHex] = useState<string>(MP_COLOR_PALETTE[3].hex);
   const [joinCode, setJoinCode] = useState('');
   const [mode, setMode] = useState<OnlineGameMode>('coop');
-  const [chapterIndex, setChapterIndex] = useState(1);
+  const [chapterIndex, setChapterIndex] = useState(() => (here && chapters.find((c) => c.roomIds.includes(here.roomId))?.index) || 1);
+  const [fromHere, setFromHere] = useState(Boolean(here));
   const [customCodeInput, setCustomCodeInput] = useState('');
   const [loadedCustom, setLoadedCustom] = useState<{ code: string; level: LevelData } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -123,6 +126,7 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, on
         mode,
         chapterIndex,
         solidPlayers: false,
+        startRoomId: fromHere && here && !loadedCustom ? here.roomId : null,
         customCode: loadedCustom?.code ?? null,
         customLevel: loadedCustom?.level ?? null,
       });
@@ -273,14 +277,21 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, on
 
                     <select
                       aria-label={fr ? 'Chapitre' : 'Chapter'}
-                      value={loadedCustom ? 'custom' : String(chapterIndex)}
+                      value={loadedCustom ? 'custom' : fromHere && here ? 'here' : String(chapterIndex)}
                       onChange={(e) => {
                         if (e.target.value === 'custom') return;
                         setLoadedCustom(null);
-                        setChapterIndex(Number(e.target.value));
+                        setFromHere(e.target.value === 'here');
+                        if (e.target.value === 'here') setChapterIndex(chapters.find((c) => c.roomIds.includes(here!.roomId))?.index ?? 1);
+                        else setChapterIndex(Number(e.target.value));
                       }}
                       className="w-full h-9 px-2.5 rounded-ui bg-ui-card border border-ui-line text-xs text-ui-ink focus:outline-none focus:border-ui-accent"
                     >
+                      {here && (
+                        <option value="here">
+                          {t('mp.here')} · {here.name}
+                        </option>
+                      )}
                       {chapters.map((ch) => (
                         <option key={ch.index} value={ch.index}>
                           Ch.{ch.index} · {ch.title || zoneLabel(ch.zone)}
@@ -386,7 +397,7 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, on
                   <div className="text-xs font-mono-tabular text-ui-ink">
                     {room.customLevelName
                       ? `${room.customCode ?? ''} ${room.customLevelName}`.trim()
-                      : `Ch.${room.chapterIndex}`}
+                      : `${fr ? 'Chapitre' : 'Chapter'} ${room.chapterIndex}${room.startRoomId ? (fr ? ', partie en cours' : ', game under way') : ''}`}
                   </div>
                 </div>
               </div>

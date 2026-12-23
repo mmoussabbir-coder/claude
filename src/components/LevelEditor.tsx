@@ -2198,6 +2198,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
                 }
               : undefined
           }
+          onPlayWorldTogether={workingWorld && onPlayWorldFromRoom ? () => openMpLobby('world', level.id) : undefined}
           onPlayTogether={() => openMpLobby('room', level.id)}
         />
       )}
@@ -2354,7 +2355,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
                 sceneTitle={(id) => workingWorld?.cutscenes.find((c) => c.id === id)?.title ?? 'Sans scène pour l’instant'}
                 showPlaces={showMpPreview}
                 onShowPlaces={() => setShowMpPreview((v) => !v)}
-                onPlayTogether={() => openMpLobby('room', level.id)}
+                onPlayTogether={() => openMpLobby(workingWorld && onPlayWorldFromRoom ? 'world' : 'room', level.id)}
                 onClose={() => setSettingsOpen(false)}
               />
             )}
@@ -2410,7 +2411,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
                   value: mpLobbyScope,
                   onChange: setMpLobbyScope,
                   roomName: level.name,
-                  worldName: workingWorld.name,
+                  worldName: workingWorld.rooms.find((r) => r.level.id === (mpLobbyRoomId || workingWorld.startRoomId))?.level.name ?? workingWorld.name,
                 }
               : undefined
           }
@@ -2480,7 +2481,7 @@ export const LevelEditor: React.FC<LevelEditorProps> = ({
                 }
               : undefined
           }
-          onOpenMulti={() => openMpLobby('room', level.id)}
+          onOpenMulti={() => openMpLobby(workingWorld && onPlayWorldFromRoom ? 'world' : 'room', level.id)}
           onSave={handleSave}
           onOpenShare={() => openShareFor('level')}
           onOpenJson={() => setDialog('code')}

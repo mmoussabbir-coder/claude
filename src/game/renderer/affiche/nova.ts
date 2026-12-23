@@ -2,6 +2,7 @@
 // She has no face: the hole of the washer sits off centre and slides to where she looks. That is all her acting,
 // with the coat and the tag on its string.
 
+import { runAmount } from '../../simulation/stride';
 import type { GameSimulation, PlayerState } from '../../simulation';
 import { wornCostume, type CostumeId } from '../../doublure/wardrobe';
 import { Brush } from '../brush';
@@ -90,18 +91,24 @@ export function poseOf(sim: GameSimulation, p: PlayerState, ghost: boolean): Pos
   if (p.state === 'run') {
     const s = Math.sin(p.runCycle);
     const c = Math.cos(p.runCycle);
-    o.gx = 0.95;
+    // 0 walking, 1 running: the coat hangs straight at a walk and flies back at a run.
+    const go = runAmount(p.vx);
+    const to = (walk: number, run: number) => walk + (run - walk) * go;
+    o.gx = to(0.7, 0.95);
     o.gy = 0.1;
-    o.headX = 4;
-    o.headY = -16 + Math.abs(c) * 1.8;
-    o.hbx = -17 - Math.abs(s) * 2;
-    o.hby = 9 + c * 2;
-    o.hfx = 7 + s * 2;
-    o.f1x = s * 13;
-    o.f1y = 23 - Math.max(0, c) * 8;
-    o.f2x = -s * 13;
-    o.f2y = 23 - Math.max(0, -c) * 8;
-    o.bend = 0.5;
+    o.headX = to(1.6, 4);
+    o.headY = to(-17, -16) + Math.abs(c) * to(1, 1.8);
+    o.hbx = to(-13, -17) - Math.abs(s) * to(1, 2);
+    o.hby = to(12.5, 9) + c * to(0.8, 2);
+    o.hfx = to(10, 7) + s * to(1, 2);
+    o.hfy = to(13.5, o.hfy);
+    const step = to(8, 13);
+    const knee = to(3.6, 8);
+    o.f1x = s * step;
+    o.f1y = 23 - Math.max(0, c) * knee;
+    o.f2x = -s * step;
+    o.f2y = 23 - Math.max(0, -c) * knee;
+    o.bend = to(0.15, 0.5);
     if (p.skidding) {
       o.headX = -3;
       o.gx = 0.4;

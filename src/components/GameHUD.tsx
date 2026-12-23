@@ -2,7 +2,7 @@ import type { Encore } from '../game/doublure/encores';
 import { loadBestScores } from '../game/storage';
 import { RoomHint } from './RoomHint';
 import React, { useEffect, useRef, useState } from 'react';
-import { Volume2, VolumeX, RotateCcw, Pause, ArrowLeft, ArrowLeftRight, Play, Wrench, SkipForward, Keyboard, Gamepad2, SlidersHorizontal, Timer, Skull } from 'lucide-react';
+import { Volume2, VolumeX, RotateCcw, Pause, ArrowLeft, ArrowLeftRight, Play, Wrench, SkipForward, Keyboard, Gamepad2, SlidersHorizontal, Timer, Skull, Users } from 'lucide-react';
 import { WorldMinimap } from './WorldMapModal';
 import {
   KeyboardLayout,
@@ -113,6 +113,8 @@ interface GameHUDProps {
   onChangeSoloInputMode?: (next: SoloInputMode) => void;
   connectedPadIndices?: number[];
   mpSlots?: PlayerSlotConfig[];
+  /** Several players take up the game from here (or come and go, when they are several already). */
+  onInvite?: () => void;
   /** The online room, when there is one: who plays in it and which of them is here. */
   roster?: Roster | null;
   onAssignPlayerDevice?: (slotIdx: number, target: InputDeviceChoice) => void;
@@ -156,6 +158,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onChangeSoloInputMode,
   connectedPadIndices = [],
   mpSlots = [],
+  onInvite,
   roster = null,
   onAssignPlayerDevice,
   onSwapPlayerDevices,
@@ -1131,6 +1134,16 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 <Play className="w-4 h-4 fill-current" />
                 {t('pause.resume')}
               </button>
+              {onInvite && (
+                <button
+                  type="button"
+                  onClick={onInvite}
+                  className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-ui bg-ui-panel border border-ui-accent text-ui-ink font-display font-bold text-sm tracking-normal hover:text-ui-accent cursor-pointer transition-colors"
+                >
+                  <Users className="w-4 h-4" />
+                  {t(hud.playerCount > 1 ? 'pause.changePlayers' : 'pause.invite')}
+                </button>
+              )}
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"

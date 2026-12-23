@@ -1,6 +1,7 @@
 // Nova: an enamel lampshade, a bulb, a turned wooden body, a brass key in the back, and the strings that hold her.
 // She has no face. She acts with the tilt of the shade, the light under it, and the weight of her limbs.
 
+import { runAmount } from '../../simulation/stride';
 import type { CostumeId } from '../../doublure/wardrobe';
 import type { PlayerState } from '../../simulation';
 import { Brush } from '../brush';
@@ -64,7 +65,12 @@ export function postureOf(p: PlayerState, t: number): Pose {
     return { lean: -0.05, bob: 0, head: 0.24, lift: 2 + f * 3, ab: [1.5 + Math.sin(t * 17) * 0.14, 0.7], af: [-1.6 - Math.sin(t * 15) * 0.14, -0.7], lb: [0.35, 0.5], lf: [-0.4, 0.45] };
   }
   if (p.state === 'run') {
-    return { lean: 0.2, bob: -Math.abs(k) * 2.6, head: 0.02 + Math.sin(p.runCycle * 2) * 0.07, lift: Math.abs(k) * 1.4, ab: [-s * 0.95 + 0.15, -0.55], af: [s * 0.95 - 0.1, -0.6], lb: [s * 0.95, 0.2 + Math.max(0, -k) * 0.95], lf: [-s * 0.95, 0.2 + Math.max(0, k) * 0.95] };
+    const go = runAmount(p.vx);
+    const run: Pose = { lean: 0.2, bob: -Math.abs(k) * 2.6, head: 0.02 + Math.sin(p.runCycle * 2) * 0.07, lift: Math.abs(k) * 1.4, ab: [-s * 0.95 + 0.15, -0.55], af: [s * 0.95 - 0.1, -0.6], lb: [s * 0.95, 0.2 + Math.max(0, -k) * 0.95], lf: [-s * 0.95, 0.2 + Math.max(0, k) * 0.95] };
+    if (go >= 1) return run;
+    // walking: upright, the head nodding on every step, short steps on nearly straight legs, arms hanging
+    const walk: Pose = { lean: 0.05, bob: -Math.abs(k) * 1.3, head: -0.1 + Math.sin(p.runCycle * 2) * 0.05, lift: Math.abs(k) * 0.5, ab: [-s * 0.4 + 0.12, -0.22], af: [s * 0.4 - 0.08, -0.3], lb: [s * 0.5, 0.06 + Math.max(0, -k) * 0.5], lf: [-s * 0.5, 0.06 + Math.max(0, k) * 0.5] };
+    return blend(walk, run, go);
   }
   // idle: a slow breath; now and then she looks up along her strings
   const br = Math.sin(t * 1.9);

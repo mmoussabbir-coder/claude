@@ -167,7 +167,7 @@ function* fall(o: Room): Generator<void> {
       c.translate(fx, y);
       c.rotate(r.range(0.5, 2.7) * (i % 2 ? -1 : 1));
       c.scale(s, s);
-      const pose: Pose = { facing: side, flip: 1, tilt: 0, state: r.pick(['run', 'idle', 'run']), run: 1.2, vx: 0, vy: 0, sx: 1, sy: 1, dash: true, charge: false, time: 0, take: i % 3 };
+      const pose: Pose = { facing: side, flip: 1, tilt: 0, state: r.pick(['run', 'idle', 'run']), run: 1.2, vx: 325, vy: 0, sx: 1, sy: 1, dash: true, charge: false, time: 0, take: i % 3 };
       drawNova(c, 0, 0, { ...pose, eyes: 'shut', ink: mix(ice, p.wash3, 0.75), white: mix(p.paper, '#ffffff', 0.3) }, ice);
       c.restore();
     }

@@ -77,6 +77,7 @@ import {
 import {
   MP_COLOR_PALETTE,
   MultiplayerJoinModal,
+  type HerePlace,
   type MultiplayerLaunchConfig,
 } from './components/MultiplayerJoinModal';
 import { RaceSummaryModal } from './components/RaceSummaryModal';
@@ -122,6 +123,8 @@ import {
   chaptersOf,
   exportRoomStatsCsv,
   loadChapterRecords,
+  powersAt,
+  powersToTry,
   recordChapterClear,
   roomSpawnPoint,
   withEntranceSpawn,
@@ -179,16 +182,11 @@ const IDLE_INPUT: InputState = {
   magnetRepel: false,
 };
 
-/** The world's starting powers plus every power picked up in the rooms that come before `roomId`. */
-function abilitiesBeforeRoom(world: WorldData, roomId: string) {
-  const abilities = cloneAbilities(world.startAbilities);
-  for (const room of world.rooms) {
-    if (room.level.id === roomId) break;
-    for (const e of room.level.entities) {
-      if (e.kind === 'ability_pickup' && e.abilityKey && e.abilityKey in abilities) abilities[e.abilityKey] = true;
-    }
-  }
-  return abilities;
+interface WorldMultiplayer {
+  mode: 'coop' | 'race';
+  slots: PlayerSlotConfig[];
+  solidPlayers: boolean;
+  chainedPlayers?: boolean;
 }
 
 /** Who is who online: this screen's player and all the others, seen or not. */
@@ -218,7 +216,7 @@ function makeFreshWorldSave(world: WorldData, overrideRoomId?: string): Metroidv
     saveSpawnX: spawn.x,
     saveSpawnY: spawn.y,
     // Testing from a later room: Nova has the powers picked up in the rooms before it.
-    unlockedAbilities: abilitiesBeforeRoom(world, roomId),
+    unlockedAbilities: powersAt(world, roomId),
     hp: 5,
     maxHp: 5,
     keysHeld: 0,
@@ -384,9 +382,15 @@ export default function App() {
   const lastSentOutcomeRef = useRef<'none' | 'victory' | 'defeat'>('none');
   const lastSentRoomRef = useRef<string>('');
   const mpConfigRef = useRef(mpConfig);
+  /** Whether what happens in this game goes into the player's save: not in a race, nor in a chapter picked to play with friends. */
+  const keepsSaveRef = useRef(true);
+  /** Tries the room of the editor with several players; set further down, where the editor's tests are. */
+  const playTestTogetherRef = useRef<(cfg: MultiplayerLaunchConfig) => void>(() => {});
+  /** How the last game with several players on this screen began, to play it again from the same place. */
+  const mpStartRef = useRef<{ world: WorldData; save: MetroidvaniaSaveState; kind: 'world' | 'world_playtest'; mp: WorldMultiplayer } | null>(null);
   const soloInputModeRef = useRef<SoloInputMode>(soloInputMode);
   const connectedPadIndicesRef = useRef<number[]>([]);
-  const lastMpTestRef = useRef<{ mode: 'coop' | 'race'; count?: number; slots?: PlayerSlotConfig[]; solidPlayers: boolean; chainedPlayers?: boolean } | null>(null);
+  const lastMpTestRef = useRef<(Omit<WorldMultiplayer, 'slots'> & { count?: number; slots?: PlayerSlotConfig[] }) | null>(null);
   const raceSummaryOpenRef = useRef(Boolean(raceSummary));
   const firstLaunchOpenRef = useRef(firstLaunchOpen);
   const sectorModalOpenRef = useRef(sectorModalOpen);
@@ -669,7 +673,7 @@ export default function App() {
         worldMapOpenRef.current;
 
       if (curMode === 'paused') {
-        if (optionsOpenRef.current) {
+        if (optionsOpenRef.current || mpLobbyOpenRef.current || onlineLobbyOpenRef.current) {
           if (pad.connectedName) padMenu.update(menuInput, now);
         } else if (pad.edges.pause || pad.edges.back) {
           padMenu.reset();
@@ -1077,7 +1081,7 @@ export default function App() {
             if (curPlayKind === 'world') {
               if (deferredSaveTimerRef.current) window.clearTimeout(deferredSaveTimerRef.current);
               deferredSaveTimerRef.current = window.setTimeout(() => {
-                if (worldSaveRef.current) saveMetroidvaniaSave(worldSaveRef.current);
+                if (worldSaveRef.current && keepsSaveRef.current) saveMetroidvaniaSave(worldSaveRef.current);
               }, 90);
             }
           }
@@ -1138,7 +1142,7 @@ export default function App() {
                   };
                   worldSaveRef.current = nextEndSave;
                   setWorldSave(nextEndSave);
-                  saveMetroidvaniaSave(nextEndSave);
+                  if (keepsSaveRef.current) saveMetroidvaniaSave(nextEndSave);
                   if (activeWorldRef.current.id === CAMPAIGN_ID && ch.index === allCh.length) {
                     isCampaignEnding = true;
                     if (IS_DEMO) {
@@ -1364,11 +1368,19 @@ export default function App() {
       world: WorldData,
       saveState: MetroidvaniaSaveState,
       kind: 'world' | 'world_playtest',
-      multiplayerOpt?: { mode: MultiplayerMode; slots: PlayerSlotConfig[]; solidPlayers: boolean; chainedPlayers?: boolean }
+      multiplayerOpt?: WorldMultiplayer,
+      keepsSave = !multiplayerOpt
     ) => {
       audioEngine.init();
       const room = world.rooms.find((r) => r.level.id === saveState.currentRoomId) ?? world.rooms[0];
       if (!room) return;
+      keepsSaveRef.current = keepsSave;
+      if (kind === 'world') lastMpTestRef.current = null;
+      if (world.id === CAMPAIGN_ID) {
+        // A save made before a power could be lost: the story gives them all on the way here.
+        saveState = { ...saveState, unlockedAbilities: { ...saveState.unlockedAbilities, ...abilitiesBefore(world, room.level.id) } };
+      }
+      mpStartRef.current = multiplayerOpt ? { world: cloneWorld(world), save: structuredClone(saveState), kind, mp: multiplayerOpt } : null;
       setChapterClear(null);
       setCampaignEndingOpen(false);
       setRaceSummary(null);
@@ -1440,27 +1452,103 @@ export default function App() {
     []
   );
 
+  /** The game in the world as it stands right now, ready to be saved or taken up by several players. */
+  const takeStock = useCallback((): MetroidvaniaSaveState | null => {
+    if (playKindRef.current === 'standalone') return null;
+    const sim = simRef.current;
+    const curSave = worldSaveRef.current;
+    const curWorld = activeWorldRef.current;
+    if (!sim || !curSave) return null;
+    const curRoomId = sim.currentRegionId ?? curSave.currentRoomId;
+    const regRoom = curWorld.rooms.find((r) => r.level.id === curRoomId);
+    const safePt = sim.safeRespawnPoint ?? { x: sim.player.x, y: sim.player.y };
+    const localSaveX = regRoom ? safePt.x - (regRoom.worldCol - sim.worldCol) * 64 : curSave.saveSpawnX;
+    const localSaveY = regRoom ? safePt.y - (regRoom.worldRow - sim.worldRow) * 64 : curSave.saveSpawnY;
+    const visited = curSave.visitedRoomIds.includes(curRoomId)
+      ? [...curSave.visitedRoomIds]
+      : [...curSave.visitedRoomIds, curRoomId];
+    const nextSave: MetroidvaniaSaveState = {
+      ...curSave,
+      currentRoomId: curRoomId,
+      saveRoomId: curRoomId,
+      saveSpawnX: Number.isFinite(localSaveX) ? localSaveX : curSave.saveSpawnX,
+      saveSpawnY: Number.isFinite(localSaveY) ? localSaveY : curSave.saveSpawnY,
+      visitedRoomIds: visited,
+      activatedCheckpoints: Array.from(
+        new Set([...(curSave.activatedCheckpoints ?? []), ...sim.activatedCheckpointIds])
+      ),
+      playedCutscenes: Array.from(
+        new Set([...(curSave.playedCutscenes ?? []), ...sim.playedCutsceneIds])
+      ),
+      unlockedAbilities: {
+        ...curSave.unlockedAbilities,
+        ...sim.level.abilities,
+      },
+      hp: Math.max(1, sim.player.hp),
+      maxHp: sim.player.maxHp,
+      keysHeld: sim.keysHeld,
+      score: sim.score,
+      elapsedTime: sim.elapsedTime,
+      deaths: sim.deaths,
+      fallen: sim.fallen.map((f) => ({ ...f })),
+      roomDeltas: sim.exportContinuousWorldDeltas(curSave.roomDeltas),
+      updatedAt: Date.now(),
+    };
+    Object.assign(nextSave, accumulateRoomStats(nextSave, sim.elapsedTime, sim.deaths, curRoomId));
+    if (regRoom) activeLevelRef.current = regRoom.level;
+    worldSaveRef.current = nextSave;
+    setWorldSave(nextSave);
+    return nextSave;
+  }, []);
+
   const launchMultiplayerSession = useCallback(
     (cfg: MultiplayerLaunchConfig) => {
       setMpConfig(cfg);
       mpConfigRef.current = cfg;
       setMpLobbyOpen(false);
-      const ch = chaptersOf(activeWorld).find((c) => c.index === cfg.chapterIndex) ?? chaptersOf(activeWorld)[0];
+      const mp: WorldMultiplayer = { mode: cfg.mode, slots: cfg.slots, solidPlayers: cfg.solidPlayers, chainedPlayers: Boolean(cfg.chainedPlayers) };
+      const chapters = chaptersOf(activeWorld);
+      if (cfg.here) {
+        // The game goes on where it is, with everything done so far; what they do together stays in the save.
+        const paused = modeRef.current === 'paused';
+        if (paused && playKindRef.current === 'standalone') {
+          playTestTogetherRef.current(cfg);
+          return;
+        }
+        const now = paused ? takeStock() : loadMetroidvaniaSave(activeWorld.id);
+        if (now) {
+          const kind = paused && playKindRef.current === 'world_playtest' ? 'world_playtest' : 'world';
+          const race = cfg.mode === 'race';
+          const keeps = kind === 'world' && !race && (!paused || keepsSaveRef.current);
+          if (kind === 'world' && (!paused || keepsSaveRef.current)) saveMetroidvaniaSave(now);
+          const here = { ...cfg, chapterIndex: chapterOfRoom(chapters, now.currentRoomId)?.index ?? 1 };
+          setMpConfig(here);
+          mpConfigRef.current = here;
+          if (kind === 'world_playtest') lastMpTestRef.current = mp;
+          const save = { ...now, hp: now.maxHp, playedCutscenes: race ? activeWorld.cutscenes.map((c) => c.id) : now.playedCutscenes };
+          launchWorldSession(activeWorld, save, kind, mp, keeps);
+          return;
+        }
+      }
+      const ch = chapters.find((c) => c.index === cfg.chapterIndex) ?? chapters[0];
       const startId = ch?.firstRoomId ?? activeWorld.startRoomId;
       const freshSave = makeFreshWorldSave(activeWorld, startId);
       // Race mode skips already-triggered story cutscenes in the chapter so players run uninterrupted
       if (cfg.mode === 'race') {
         freshSave.playedCutscenes = activeWorld.cutscenes.map((c) => c.id);
       }
-      launchWorldSession(activeWorld, freshSave, 'world', {
-        mode: cfg.mode,
-        slots: cfg.slots,
-        solidPlayers: cfg.solidPlayers,
-        chainedPlayers: Boolean(cfg.chainedPlayers),
-      });
+      launchWorldSession(activeWorld, freshSave, 'world', mp);
     },
-    [activeWorld, launchWorldSession]
+    [activeWorld, launchWorldSession, takeStock]
   );
+
+  /** The same race again, from the same place. */
+  const handleRematch = useCallback(() => {
+    const from = mpStartRef.current;
+    if (from) launchWorldSession(from.world, from.save, from.kind, { ...from.mp, slots: mpConfigRef.current.slots });
+    else if (lastMpTestRef.current) playTestTogetherRef.current(mpConfigRef.current);
+    else launchMultiplayerSession(mpConfigRef.current);
+  }, [launchMultiplayerSession, launchWorldSession]);
 
   const handleSelectChapter = useCallback((chapter: 'world' | 'ch1' | 'ch2' | 'ch3' | 'ch4' | 'ch5') => {
     const nextWorld =
@@ -1580,51 +1668,9 @@ export default function App() {
 
   const flushCampaignSave = useCallback(() => {
     if (playKindRef.current !== 'world') return;
-    const sim = simRef.current;
-    const curSave = worldSaveRef.current;
-    const curWorld = activeWorldRef.current;
-    if (!sim || !curSave) return;
-    const curRoomId = sim.currentRegionId ?? curSave.currentRoomId;
-    const regRoom = curWorld.rooms.find((r) => r.level.id === curRoomId);
-    const safePt = sim.safeRespawnPoint ?? { x: sim.player.x, y: sim.player.y };
-    const localSaveX = regRoom ? safePt.x - (regRoom.worldCol - sim.worldCol) * 64 : curSave.saveSpawnX;
-    const localSaveY = regRoom ? safePt.y - (regRoom.worldRow - sim.worldRow) * 64 : curSave.saveSpawnY;
-    const visited = curSave.visitedRoomIds.includes(curRoomId)
-      ? [...curSave.visitedRoomIds]
-      : [...curSave.visitedRoomIds, curRoomId];
-    const nextSave: MetroidvaniaSaveState = {
-      ...curSave,
-      currentRoomId: curRoomId,
-      saveRoomId: curRoomId,
-      saveSpawnX: Number.isFinite(localSaveX) ? localSaveX : curSave.saveSpawnX,
-      saveSpawnY: Number.isFinite(localSaveY) ? localSaveY : curSave.saveSpawnY,
-      visitedRoomIds: visited,
-      activatedCheckpoints: Array.from(
-        new Set([...(curSave.activatedCheckpoints ?? []), ...sim.activatedCheckpointIds])
-      ),
-      playedCutscenes: Array.from(
-        new Set([...(curSave.playedCutscenes ?? []), ...sim.playedCutsceneIds])
-      ),
-      unlockedAbilities: {
-        ...curSave.unlockedAbilities,
-        ...sim.level.abilities,
-      },
-      hp: Math.max(1, sim.player.hp),
-      maxHp: sim.player.maxHp,
-      keysHeld: sim.keysHeld,
-      score: sim.score,
-      elapsedTime: sim.elapsedTime,
-      deaths: sim.deaths,
-      fallen: sim.fallen.map((f) => ({ ...f })),
-      roomDeltas: sim.exportContinuousWorldDeltas(curSave.roomDeltas),
-      updatedAt: Date.now(),
-    };
-    Object.assign(nextSave, accumulateRoomStats(nextSave, sim.elapsedTime, sim.deaths, curRoomId));
-    if (regRoom) activeLevelRef.current = regRoom.level;
-    worldSaveRef.current = nextSave;
-    setWorldSave(nextSave);
-    saveMetroidvaniaSave(nextSave);
-  }, []);
+    const now = takeStock();
+    if (now && keepsSaveRef.current) saveMetroidvaniaSave(now);
+  }, [takeStock]);
 
   const handleOpenWorldStudio = useCallback(() => {
     flushCampaignSave();
@@ -1685,7 +1731,7 @@ export default function App() {
       }
 
       if (curMode === 'paused') {
-        if (optionsOpenRef.current) return;
+        if (optionsOpenRef.current || mpLobbyOpenRef.current || onlineLobbyOpenRef.current) return;
         if (!e.repeat && (e.code === 'Escape' || e.code === 'KeyP')) {
           setMode('playing');
         }
@@ -2051,12 +2097,20 @@ export default function App() {
           const curWorld = activeWorldRef.current;
           const chapters = chaptersOf(curWorld);
           const ch = chapters.find((c) => c.index === ev.room.chapterIndex) ?? chapters[0];
-          const startId = ch?.firstRoomId ?? curWorld.startRoomId;
+          const here = ev.room.startRoomId && curWorld.rooms.some((r) => r.level.id === ev.room.startRoomId) ? ev.room.startRoomId : null;
+          const mine = here && myInfo?.isHost ? loadMetroidvaniaSave(curWorld.id) : null;
+          if (mine && ev.room.mode === 'coop' && mine.currentRoomId === here) {
+            // The host goes on with the game as it is, and keeps what is done together.
+            launchWorldSession(curWorld, mine, 'world');
+            if (simRef.current && myColor) simRef.current.player.colorHex = myColor;
+            return;
+          }
+          const startId = here ?? ch?.firstRoomId ?? curWorld.startRoomId;
           const freshSave = makeFreshWorldSave(curWorld, startId);
           if (ev.room.mode === 'race') {
             freshSave.playedCutscenes = curWorld.cutscenes.map((c) => c.id);
           }
-          launchWorldSession(curWorld, freshSave, 'world');
+          launchWorldSession(curWorld, freshSave, 'world', undefined, false);
           if (simRef.current && myColor) simRef.current.player.colorHex = myColor;
         }
         return;
@@ -2129,7 +2183,7 @@ export default function App() {
           slots,
           solidPlayers: mpTest.solidPlayers,
           chainedPlayers: Boolean(mpTest.chainedPlayers),
-          chapterIndex: 1,
+          chapterIndex: chapterOfRoom(chaptersOf(cloned), roomId)?.index ?? 1,
         };
         lastMpTestRef.current = {
           mode: mpTest.mode,
@@ -2215,9 +2269,10 @@ export default function App() {
       resetSplitInputs();
       rendererRef.current?.invalidateWorldCaches();
       // "Play from here": the player starts on that cell, in this try only.
+      const abilities = powersToTry(lvl, editorWorldMode ? activeWorldRef.current : null);
       const prepared = from
-        ? { ...lvl, entities: [...lvl.entities.filter((e) => e.kind !== 'spawn'), { id: 'try_from_here', kind: 'spawn' as const, ...from }] }
-        : withEntranceSpawn(lvl);
+        ? { ...lvl, abilities, entities: [...lvl.entities.filter((e) => e.kind !== 'spawn'), { id: 'try_from_here', kind: 'spawn' as const, ...from }] }
+        : withEntranceSpawn({ ...lvl, abilities });
       const slots =
         mpTest?.slots && mpTest.slots.length >= 2
           ? mpTest.slots.map((s, idx) => ({ ...s, index: idx }))
@@ -2267,8 +2322,9 @@ export default function App() {
         loadIntoSimulation(prepared, 'playing');
       }
     },
-    [loadIntoSimulation]
+    [editorWorldMode, loadIntoSimulation]
   );
+  playTestTogetherRef.current = (cfg) => handlePlayTestFromEditor(activeLevelRef.current, cfg);
 
   const handleReturnEditor = () => {
     setWorldMapOpen(false);
@@ -2308,7 +2364,7 @@ export default function App() {
       };
       worldSaveRef.current = nextSave;
       setWorldSave(nextSave);
-      if (playKindRef.current === 'world') saveMetroidvaniaSave(nextSave);
+      if (playKindRef.current === 'world' && keepsSaveRef.current) saveMetroidvaniaSave(nextSave);
       setHud(sim.getHudSnapshot());
       setWorldMapOpen(false);
     },
@@ -2333,7 +2389,7 @@ export default function App() {
         currentRoomId: worldSave.saveRoomId,
         hp: worldSave.maxHp,
       };
-      const mpTest = lastMpTestRef.current;
+      const mpTest: typeof lastMpTestRef.current = lastMpTestRef.current ?? mpStartRef.current?.mp ?? null;
       const slots =
         mpTest?.slots && mpTest.slots.length >= 2
           ? mpTest.slots
@@ -2346,9 +2402,9 @@ export default function App() {
           slots,
           solidPlayers: mpTest.solidPlayers,
           chainedPlayers: Boolean(mpTest.chainedPlayers),
-        });
+        }, keepsSaveRef.current);
       } else {
-        launchWorldSession(activeWorld, respawnSave, playKind);
+        launchWorldSession(activeWorld, respawnSave, playKind, undefined, keepsSaveRef.current);
       }
     } else if (isPlaytest && lastMpTestRef.current && ((lastMpTestRef.current.slots?.length ?? 0) >= 2 || (lastMpTestRef.current.count ?? 0) >= 2)) {
       handlePlayTestFromEditor(activeLevel, lastMpTestRef.current);
@@ -2430,6 +2486,14 @@ export default function App() {
   const handleUpdateWorkingLevel = useCallback((lvl: LevelData) => {
     setEditorLevel(lvl);
   }, []);
+
+  // Where friends would join in: the room she is in, or the one the title would go back to.
+  const herePlace: HerePlace | null = (() => {
+    if (!mpLobbyOpen && !onlineLobbyOpen) return null;
+    const id = mode === 'title' ? worldSave?.currentRoomId : playKind === 'standalone' ? null : simRef.current?.currentRegionId;
+    const level = mode === 'paused' && playKind === 'standalone' ? activeLevel : activeWorld.rooms.find((r) => r.level.id === id)?.level;
+    return level ? { roomId: level.id, look: styleOfRoom(level), name: level.name } : null;
+  })();
 
   return (
     <main className="relative w-screen h-screen overflow-hidden bg-[#090c1c]">
@@ -2540,23 +2604,6 @@ export default function App() {
           />
         );
       })()}
-
-      {mode === 'title' && mpLobbyOpen && (
-        <MultiplayerJoinModal
-          chapters={chaptersOf(activeWorld)}
-          initialConfig={mpConfig}
-          keyboardLayout={keyboardLayout}
-          onStart={launchMultiplayerSession}
-          onClose={() => setMpLobbyOpen(false)}
-        />
-      )}
-
-      {mode === 'title' && onlineLobbyOpen && (
-        <OnlineLobbyModal
-          chapters={chaptersOf(activeWorld)}
-          onClose={() => setOnlineLobbyOpen(false)}
-        />
-      )}
 
       {mode === 'title' && shareModalOpen && (
         <ShareLevelModal
@@ -2677,6 +2724,15 @@ export default function App() {
                   : simRef.current.playerSlots
                 : []
             }
+            onInvite={
+              onlineRoom?.status === 'playing' || (playKind === 'standalone' && !isPlaytest)
+                ? undefined
+                : () => {
+                    flushCampaignSave();
+                    setLiveMpSlots(simRef.current ? simRef.current.playerSlots.map((s) => ({ ...s })) : []);
+                    setMpLobbyOpen(true);
+                  }
+            }
             onAssignPlayerDevice={(slotIdx, target: InputDeviceChoice) => {
               const sim = simRef.current;
               if (!sim || sim.playerSlots.length <= 1) return;
@@ -2756,6 +2812,27 @@ export default function App() {
         );
       })()}
 
+      {/* After the pause menu in the page: a controller moves about in the last window opened. */}
+      {(mode === 'title' || mode === 'paused') && mpLobbyOpen && (
+        <MultiplayerJoinModal
+          chapters={mode === 'title' ? chaptersOf(activeWorld) : []}
+          here={herePlace}
+          initialConfig={mode === 'paused' && liveMpSlots.length > 1 ? { ...mpConfig, slots: liveMpSlots } : mpConfig}
+          onOnline={mode === 'paused' && playKind === 'world' && herePlace ? () => { setMpLobbyOpen(false); setOnlineLobbyOpen(true); } : undefined}
+          keyboardLayout={keyboardLayout}
+          onStart={launchMultiplayerSession}
+          onClose={() => setMpLobbyOpen(false)}
+        />
+      )}
+
+      {(mode === 'title' || mode === 'paused') && onlineLobbyOpen && (
+        <OnlineLobbyModal
+          chapters={chaptersOf(activeWorld)}
+          here={herePlace}
+          onClose={() => setOnlineLobbyOpen(false)}
+        />
+      )}
+
       {mode === 'gameover' && raceSummary && (
         <RaceSummaryModal
           chapterIndex={raceSummary.chapterIndex}
@@ -2763,7 +2840,7 @@ export default function App() {
           players={raceSummary.players}
           bestTime={raceSummary.bestTime}
           newBest={raceSummary.newBest}
-          onRematch={() => launchMultiplayerSession(mpConfig)}
+          onRematch={handleRematch}
           onChangePlayers={() => {
             setRaceSummary(null);
             setMode('title');

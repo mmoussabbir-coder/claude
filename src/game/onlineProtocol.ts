@@ -18,6 +18,9 @@ export const ONLINE_COLOR_HEXES: ReadonlyArray<string> = [
   '#f8fafc',
 ];
 
+/** The id of a room of the world, or nothing when it does not look like one. */
+export const asRoomId = (raw: unknown): string | null => (typeof raw === 'string' && /^[\w-]{1,64}$/.test(raw) ? raw : null);
+
 export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const ROOM_CODE_REGEX = /^[A-HJ-NP-Z2-9]{4}$/;
 
@@ -59,6 +62,8 @@ export interface OnlineRoomSnapshot {
   status: 'lobby' | 'playing';
   mode: OnlineGameMode;
   chapterIndex: number;
+  /** Where the host's game stood, when the friends join it there instead of at the start of the chapter. */
+  startRoomId?: string | null;
   customCode: string | null;
   customLevelName: string | null;
   customLevel?: LevelData | null;
@@ -98,6 +103,7 @@ export type ClientWsMessage =
       colorHex: string;
       mode: OnlineGameMode;
       chapterIndex: number;
+      startRoomId?: string | null;
       solidPlayers: boolean;
       customCode?: string | null;
       customLevel?: LevelData | null;

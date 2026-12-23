@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeftRight, Gamepad2, Keyboard, Link2, Play, Shield, Trophy, UserMinus, Users, X } from 'lucide-react';
+import { ArrowLeftRight, Gamepad2, Globe, Keyboard, Link2, Play, Shield, Trophy, UserMinus, Users, X } from 'lucide-react';
 import {
   KeyboardLayout,
   assignPlayerInputDevice,
@@ -28,6 +28,15 @@ export interface MultiplayerLaunchConfig {
   solidPlayers: boolean;
   chainedPlayers?: boolean;
   chapterIndex: number;
+  /** Go on with the game where it stands, instead of starting a chapter. */
+  here?: boolean;
+}
+
+/** Where the game stands: the room, and how to call the place. */
+export interface HerePlace {
+  roomId: string;
+  look: GameStyle;
+  name: string;
 }
 
 interface MultiplayerJoinModalProps {
@@ -38,6 +47,10 @@ interface MultiplayerJoinModalProps {
   onClose: () => void;
   hideChapterPick?: boolean;
   targetLabel?: string;
+  /** The game under way, which several players can take up from where it is. */
+  here?: HerePlace | null;
+  /** Friends who are not in the room: the online lobby. */
+  onOnline?: () => void;
   /** The look of the room to play, when it is not a chapter of the story. */
   look?: GameStyle;
   scopeToggle?: {
@@ -56,6 +69,8 @@ export const MultiplayerJoinModal: React.FC<MultiplayerJoinModalProps> = ({
   onClose,
   hideChapterPick = false,
   targetLabel,
+  here = null,
+  onOnline,
   look: roomLook,
   scopeToggle,
 }) => {
@@ -73,6 +88,7 @@ export const MultiplayerJoinModal: React.FC<MultiplayerJoinModalProps> = ({
   const [solidPlayers, setSolidPlayers] = useState<boolean>(initialConfig.solidPlayers);
   const [chainedPlayers, setChainedPlayers] = useState<boolean>(Boolean(initialConfig.chainedPlayers));
   const [chapterIndex, setChapterIndex] = useState<number>(initialConfig.chapterIndex || 1);
+  const [fromHere, setFromHere] = useState<boolean>(Boolean(here));
   const [connectedPads, setConnectedPads] = useState<MultiGamepadPollResult[]>([]);
   const prevButtonsRef = useRef<Record<number, boolean[]>>({});
 
@@ -194,8 +210,9 @@ export const MultiplayerJoinModal: React.FC<MultiplayerJoinModalProps> = ({
   };
 
   // Everybody is shown as she will be drawn in the chapter chosen above.
-  const chapter = hideChapterPick ? null : chapters.find((c) => c.index === chapterIndex);
-  const look = (chapter && campaignStyle(chapter.firstRoomId)) ?? roomLook ?? 'neon';
+  const goesOn = Boolean(here) && fromHere;
+  const chapter = hideChapterPick || goesOn ? null : chapters.find((c) => c.index === chapterIndex);
+  const look = (chapter && campaignStyle(chapter.firstRoomId)) ?? (goesOn ? here?.look : roomLook) ?? 'neon';
   const ground = groundOf(look, chapter ? { id: chapter.firstRoomId, zone: chapter.zone } : null);
   const cast = castOf(look, slots.map((s, i) => ({ slot: i, colorHex: s.colorHex })));
   const taken = new Map(slots.map((s, i) => [s.colorHex, i]));
@@ -399,7 +416,7 @@ export const MultiplayerJoinModal: React.FC<MultiplayerJoinModalProps> = ({
               {hideChapterPick ? (
                 <div>
                   <div className="text-[11px] font-mono-tabular uppercase tracking-normal text-ui-dim mb-2">
-                    {fr ? 'Zone de test' : 'Test target'}
+                    {fr ? 'Où jouer ?' : 'Play where?'}
                   </div>
                   {scopeToggle ? (
                     <div className="grid grid-cols-2 gap-2">
@@ -413,7 +430,7 @@ export const MultiplayerJoinModal: React.FC<MultiplayerJoinModalProps> = ({
                         }`}
                       >
                         <div className="text-xs font-display font-bold uppercase text-ui-dim">
-                          {fr ? 'Cette salle' : 'This room'}
+                          {fr ? 'Cette salle seule' : 'This room alone'}
                         </div>
                         <div className="text-[10.5px] text-ui-dim truncate mt-0.5">{scopeToggle.roomName}</div>
                       </button>
@@ -427,7 +444,7 @@ export const MultiplayerJoinModal: React.FC<MultiplayerJoinModalProps> = ({
                         }`}
                       >
                         <div className="text-xs font-display font-bold uppercase text-ui-accent">
-                          {fr ? 'Monde continu' : 'Full world'}
+                          {fr ? 'Le monde, dès cette salle' : 'The world, from this room'}
                         </div>
                         <div className="text-[10.5px] text-ui-dim truncate mt-0.5">{scopeToggle.worldName}</div>
                       </button>
@@ -441,17 +458,33 @@ export const MultiplayerJoinModal: React.FC<MultiplayerJoinModalProps> = ({
               ) : (
                 <div>
                   <div className="text-[11px] font-mono-tabular uppercase tracking-normal text-ui-dim mb-2">
-                    {t('mp.chapterPick')}
+                    {t(here ? 'mp.where' : 'mp.chapterPick')}
                   </div>
+                  {here && (
+                    <button
+                      type="button"
+                      onClick={() => setFromHere(true)}
+                      aria-pressed={goesOn}
+                      className={`w-full px-3 py-2.5 mb-2 rounded-ui border text-left cursor-pointer ${
+                        goesOn ? 'bg-ui-accent border-ui-accent text-ui-on' : 'bg-ui-panel border-ui-line text-ui-ink hover:border-ui-accent'
+                      }`}
+                    >
+                      <div className="text-sm font-display font-bold">{t('mp.here')}</div>
+                      <div className="text-xs mt-0.5">{here.name}</div>
+                    </button>
+                  )}
                   <div className="flex flex-wrap gap-1.5">
                     {chapters.map((ch) => (
                       <button
                         key={ch.index}
                         type="button"
-                        onClick={() => setChapterIndex(ch.index)}
+                        onClick={() => {
+                          setChapterIndex(ch.index);
+                          setFromHere(false);
+                        }}
                         title={ch.title || zoneLabel(ch.zone)}
                         className={`px-2.5 py-1.5 rounded-ui text-xs font-mono-tabular font-bold border cursor-pointer ${
-                          chapterIndex === ch.index
+                          !goesOn && chapterIndex === ch.index
                             ? 'bg-ui-accent border-ui-accent text-ui-on'
                             : 'bg-ui-panel border-ui-line text-ui-ink hover:border-ui-accent'
                         }`}
@@ -537,6 +570,15 @@ export const MultiplayerJoinModal: React.FC<MultiplayerJoinModalProps> = ({
                 <ArrowLeftRight className="w-3.5 h-3.5" /> {t('pause.mpSwapBtn', { a: 1, b: 2 })}
               </button>
             )}
+            {onOnline && (
+              <button
+                type="button"
+                onClick={onOnline}
+                className="h-10 px-4 rounded-ui bg-ui-panel border border-ui-line text-ui-ink text-xs font-display font-semibold tracking-normal hover:border-ui-accent hover:text-ui-accent inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Globe className="w-3.5 h-3.5" /> {t('mp.withOnline')}
+              </button>
+            )}
             <button
               type="button"
               onClick={onClose}
@@ -548,7 +590,7 @@ export const MultiplayerJoinModal: React.FC<MultiplayerJoinModalProps> = ({
               type="button"
               data-start="true"
               disabled={!canStart}
-              onClick={() => canStart && onStart({ mode: mpMode, slots, solidPlayers, chainedPlayers, chapterIndex })}
+              onClick={() => canStart && onStart({ mode: mpMode, slots, solidPlayers, chainedPlayers, chapterIndex, here: goesOn })}
               className={`h-10 px-5 rounded-ui inline-flex items-center gap-2 font-display font-bold text-sm uppercase tracking-normal transition-all ${
                 canStart
                   ? 'bg-ui-accent text-ui-on hover:bg-ui-accent cursor-pointer'

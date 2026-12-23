@@ -52,6 +52,7 @@ import {
   ShooterRingState,
 } from './enemyRendererWave2';
 import { clamp } from './simulation/helpers';
+import { cadence, runAmount, stepStride, WALK_SPEED } from './simulation/stride';
 import { sectorLabel, t } from './i18n';
 import { attachMethods, type MethodsOf } from './mixin';
 import * as levelLoadingMethods from './simulation/levelLoading';
@@ -402,6 +403,9 @@ export interface PlayerState {
   invuln: number;
   hitFlash: number;
   runCycle: number;
+  /** The speed her legs have worked up to on the ground, and the way she was going. */
+  stride: number;
+  strideDir: number;
   state: 'idle' | 'run' | 'jump' | 'fall' | 'dash' | 'zerog';
   sx: number;
   sy: number;
@@ -1694,6 +1698,7 @@ export class GameSimulation {
             pl.prevX = pl.x;
             pl.prevY = pl.y;
             pl.vx = 0;
+            pl.stride = WALK_SPEED;
             pl.vy = 0;
             pl.gravDir = cr.targetGravDir;
             pl.visualFlip = cr.targetGravDir;
@@ -1907,7 +1912,7 @@ export class GameSimulation {
             cp.vy = clamp(cp.vy + 1800 * cp.gravDir * dt, -900, 900);
             this.resolveGridCollisions(cp, dt, true);
             cp.state = cmd.action === 'dash' ? 'dash' : 'run';
-            cp.runCycle += dt * Math.abs(cp.vx) * 0.048;
+            cp.runCycle += dt * cadence(cp.vx);
             if (cmd.action === 'dash') {
               this.afterimages.push({ x: cp.x, y: cp.y, alpha: 0.7, flip: cp.visualFlip, facing: cp.facing, tilt: cp.tiltAngle, player: cp.playerIndex });
             }
@@ -2554,6 +2559,8 @@ export class GameSimulation {
           ? 4200
           : 2400
         : 620;
+      const stride = stepStride(p, ix, dt);
+      const top = p.grounded && p.onSurface !== 'ice' && p.onSurface !== 'sticky' ? Math.min(maxSpd, stride) : maxSpd;
 
       if (ix !== 0) {
         if (p.wallJumpLockTimer > 0) {
@@ -2574,7 +2581,7 @@ export class GameSimulation {
           const excess = Math.abs(p.vx) - maxSpd;
           p.vx = Math.sign(p.vx) * (maxSpd + excess * Math.pow(p.beltCarry ? BELT_CARRY_EASE : WIND_CARRY_EASE, dt));
         } else {
-          p.vx = clamp(p.vx + ix * acc * dt, -maxSpd, maxSpd);
+          p.vx = clamp(p.vx + ix * acc * dt, -top, top);
         }
       } else if (underMagnetPull) {
         // Magnetic tractor beam overcomes static floor friction with smooth slide damping
@@ -4099,7 +4106,7 @@ export class GameSimulation {
       : p.dashTimer > 0
       ? 0.24
       : p.grounded && Math.abs(p.vx) > 25
-      ? 0.09
+      ? 0.02 + 0.07 * runAmount(p.vx)
       : 0;
     p.tiltAngle += (targetTilt - p.tiltAngle) * Math.min(1, dt * 12);
 
@@ -4122,7 +4129,7 @@ export class GameSimulation {
     else if (Math.abs(p.vx) > 22) {
       p.state = 'run';
       const prevStride = Math.floor(p.runCycle / Math.PI);
-      p.runCycle += dt * Math.abs(p.vx) * 0.048;
+      p.runCycle += dt * cadence(p.vx);
       const nextStride = Math.floor(p.runCycle / Math.PI);
       if (nextStride !== prevStride && this.outcome === 'none' && !this.celesteRespawn) {
         this.audio?.footstep(p.underfootMaterial);

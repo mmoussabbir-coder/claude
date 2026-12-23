@@ -7,12 +7,14 @@ Tu es la doublure. Chaque fois que tu tombes, une autre entre en scène à ta pl
 personne ne te dit.
 
 ## Ce que le joueur fait
-- Courir, sauter, rebondir, ruée (rien ne change dans les déplacements).
+- Marcher puis courir, sauter, rebondir, ruée.
 - **F : passer à l'envers du décor.** Nova ne bouge pas, c'est le monde qui change de côté. Certains blocs n'existent
   que devant, d'autres que derrière. Pareil pour des pointes et des ennemis. L'autre côté se devine en pointillé.
 - Impossible de se retrouver dans un mur : si la place est prise, le décor refuse (toc) et rien ne se passe.
 - **Les doublures tombées restent là.** Derrière le décor, on les voit assises à l'endroit où elles sont tombées.
   Elles applaudissent quand la suivante réussit. Au final, ce sont elles qui tiennent la corde.
+- Au sol, elle part en marchant et prend sa course en une demi-seconde environ, de plus en plus vite (`src/game/simulation/stride.ts`). En l'air rien ne change : un saut sans élan va aussi loin qu'avant.
+- À plusieurs, on reprend la partie où elle en est (pause, « Continuer à plusieurs d'ici »). Ce qu'on fait ensemble reste dans la sauvegarde ; une course ou un chapitre choisi pour jouer entre amis n'y touche pas.
 
 ## La vérité (ce que personne ne sait au début)
 Le Contrepoids est un théâtre, dans une ville de port. Il y a quarante ans, le soir de la première de *La Traversée*,

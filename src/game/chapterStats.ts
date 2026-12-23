@@ -5,6 +5,7 @@
 import type { EntityKind, LevelAbilities, LevelData, MetroidvaniaSaveState, RoomDeltaState, WorldData, ZoneId } from './types';
 import { TILE_SIZE, TileType } from './types';
 import { mirrorSaveToPlatform } from './platform';
+import { sideOfTile } from './simulation/sides';
 
 export interface ChapterInfo {
   /** 1-based chapter number. */
@@ -43,6 +44,38 @@ export function abilitiesBefore(world: WorldData, roomId: string): Partial<Level
     if (level.id === roomId) break;
     for (const e of level.entities) if (e.kind === 'ability_pickup' && e.abilityKey) got[e.abilityKey] = true;
   }
+  return got;
+}
+
+/** Blocks or spikes that stand on one side only, in rooms where nothing turns the set: neither a curtain nor the power itself. */
+function needsTurning(levels: readonly LevelData[]): boolean {
+  let sided = false;
+  for (const l of levels) {
+    if (l.entities.some((e) => e.kind === 'ability_pickup' && e.abilityKey === 'envers')) return false;
+    for (const row of l.tiles)
+      for (const t of row) {
+        if (t === TileType.CURTAIN) return false;
+        sided ||= sideOfTile(t) !== null;
+      }
+  }
+  return sided;
+}
+
+/** What the player can do on coming into this room: the world's starting powers, and those found in the rooms before it. */
+export function powersAt(world: WorldData, roomId: string): LevelAbilities {
+  const got: LevelAbilities = { ...world.startAbilities, ...abilitiesBefore(world, roomId) };
+  if (!got.envers && needsTurning(world.rooms.map((r) => r.level))) got.envers = true;
+  return got;
+}
+
+/** What the player can do in a room tried alone: its own powers, and those of its place in the world it belongs to. */
+export function powersToTry(level: LevelData, world: WorldData | null): LevelAbilities {
+  const got = { ...level.abilities };
+  if (world?.rooms.some((r) => r.level.id === level.id)) {
+    const there = powersAt(world, level.id);
+    for (const k of Object.keys(there) as Array<keyof LevelAbilities>) if (there[k]) got[k] = true;
+  }
+  if (!got.envers && needsTurning([level])) got.envers = true;
   return got;
 }
 

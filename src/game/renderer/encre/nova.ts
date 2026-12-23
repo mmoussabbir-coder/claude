@@ -3,6 +3,7 @@
 // over one shoulder, coiled at the hip. The dungarees are painted in white gouache while she has a dash left and are only a contour
 // once it is spent; the end of the loose stroke is dipped in white while she holds a gravity flip.
 
+import { runAmount } from '../../simulation/stride';
 import type { GameSimulation, PlayerState } from '../../simulation';
 import type { CostumeId } from '../../doublure/wardrobe';
 import { wornCostume } from '../../doublure/wardrobe';
@@ -215,7 +216,10 @@ export function drawNova(c: Ctx, x: number, y: number, pose: Pose, paper: string
   // Squash from the feet, not from the middle.
   c.translate(0, land * 3);
   let lean = pose.tilt * f;
-  if (state === 'run') lean += 0.13;
+  // 0 walking, 1 running.
+  const go = state === 'run' ? runAmount(pose.vx) : 1;
+  const to = (walk: number, run: number) => walk + (run - walk) * go;
+  if (state === 'run') lean += to(0.01, 0.13);
   if (state === 'dash') lean += 0.5;
   if (state === 'skid') lean -= 0.24;
   if (state === 'push') lean += 0.22;
@@ -225,13 +229,13 @@ export function drawNova(c: Ctx, x: number, y: number, pose: Pose, paper: string
 
   const run = Math.sin(pose.run);
   const run2 = Math.cos(pose.run);
-  const bob = state === 'run' ? -Math.abs(run2) * 2.2 : breath;
+  const bob = state === 'run' ? -Math.abs(run2) * to(1.1, 2.2) : breath;
 
   // Legs: hip, knee, foot. Short, and well apart: two legs of a pair of trousers.
   let legs: Pt[][];
   const hipY = 9.5 + bob * 0.4;
   if (state === 'run') {
-    const leg = (s: number, k: number): Pt[] => [[s * 2.5, hipY], [s * 8 + 3, 16.5 - Math.max(0, k) * 3], [s * 14 - Math.max(0, k) * 4, 22 - Math.max(0, k) * 7]];
+    const leg = (s: number, k: number): Pt[] => [[s * 2.5, hipY], [s * to(4.5, 8) + to(1.4, 3), 16.5 - Math.max(0, k) * to(1.2, 3)], [s * to(8.5, 14) - Math.max(0, k) * to(1, 4), 22.3 - Math.max(0, k) * to(3, 7)]];
     legs = [leg(run, run2), leg(-run, -run2)];
   } else if (state === 'jump') legs = [[[-4.5, hipY], [-9, 16], [-14, 22]], [[4.5, hipY], [12, 13], [10, 20]]];
   else if (state === 'fall' || (state === 'hold' && pose.hang)) legs = [[[-4.5, hipY], [-8, 16], [-8, 23]], [[4.5, hipY], [10, 14], [13, 20]]];
@@ -276,7 +280,7 @@ export function drawNova(c: Ctx, x: number, y: number, pose: Pose, paper: string
   // Arms: rolled sleeves of ink, thicker at the hand.
   const sh = 1 + bob;
   let arms: Pt[][];
-  if (state === 'run') arms = [[[-7, sh], [-11 - run * 4, 6], [-8 - run * 11, 10]], [[7, sh], [10 + run * 5, 6], [11 + run * 10, 8]]];
+  if (state === 'run') arms = [[[-7, sh], [-11.5 - run * to(1.8, 4), to(6.8, 6)], [to(-11, -8) - run * to(4.5, 11), to(12.5, 10)]], [[7, sh], [to(12, 10) + run * to(2, 5), to(6.4, 6)], [to(12, 11) + run * to(4.5, 10), to(12, 8)]]];
   else if (state === 'jump') arms = [[[-7, sh], [-15, 0], [-21, -7]], [[7, sh], [14, 4], [21, 2]]];
   else if (state === 'fall') arms = [[[-7, sh], [-16, -3], [-23, -11]], [[7, sh], [16, -3], [23, -10]]];
   else if (state === 'dash') arms = [[[-7, sh], [-15, 1], [-23, 0]], [[7, sh], [15, 0], [24, -2]]];

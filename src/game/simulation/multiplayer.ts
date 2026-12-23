@@ -26,6 +26,7 @@ import {
   type PlayerState,
 } from '../simulation';
 import { clamp } from './helpers';
+import { cadence, runAmount, stepStride, WALK_SPEED } from './stride';
 
 const WARN_TICK_MARKS = [1.55, 1.05, 0.6, 0.25];
 const INHERITED_MOMENTUM_TIME = 2.5;
@@ -50,6 +51,7 @@ function popPlayerFromBubble(sim: GameSimulation, p: PlayerState, destX: number,
   p.prevX = destX;
   p.prevY = destY;
   p.vx = 0;
+  p.stride = WALK_SPEED;
   p.vy = -130 * p.gravDir;
   p.grounded = false;
   p.dashTimer = 0;
@@ -437,6 +439,7 @@ export function runStepMulti(
           pl.prevX = pl.x;
           pl.prevY = pl.y;
           pl.vx = 0;
+          pl.stride = WALK_SPEED;
           pl.vy = 0;
           pl.gravDir = cr.targetGravDir;
           pl.visualFlip = cr.targetGravDir;
@@ -652,7 +655,7 @@ export function runStepMulti(
             leadPlayer.vy = clamp(leadPlayer.vy + 1800 * leadPlayer.gravDir * dt, -900, 900);
             this.resolveGridCollisions(leadPlayer, dt, true);
             leadPlayer.state = cmd.action === 'dash' ? 'dash' : 'run';
-            leadPlayer.runCycle += dt * Math.abs(leadPlayer.vx) * 0.048;
+            leadPlayer.runCycle += dt * cadence(leadPlayer.vx);
           } else {
             leadPlayer.vx = 0;
             leadPlayer.state = 'idle';
@@ -1226,6 +1229,8 @@ export function runStepMulti(
             ? 4200
             : 2400
           : 620;
+        const stride = stepStride(p, ix, dt);
+        const top = p.grounded && p.onSurface !== 'ice' && p.onSurface !== 'sticky' ? Math.min(maxSpd, stride) : maxSpd;
 
         if (ix !== 0) {
           if (p.wallJumpLockTimer > 0) {
@@ -1242,7 +1247,7 @@ export function runStepMulti(
             const excess = Math.abs(p.vx) - maxSpd;
             p.vx = Math.sign(p.vx) * (maxSpd + excess * Math.pow(p.beltCarry ? BELT_CARRY_EASE : WIND_CARRY_EASE, dt));
           } else {
-            p.vx = clamp(p.vx + ix * acc * dt, -maxSpd, maxSpd);
+            p.vx = clamp(p.vx + ix * acc * dt, -top, top);
           }
         } else if (underMagnetPull) {
           p.vx *= Math.pow(0.16, dt);
@@ -1923,7 +1928,7 @@ export function runStepMulti(
         : p.dashTimer > 0
         ? 0.24
         : p.grounded && Math.abs(p.vx) > 25
-        ? 0.09
+        ? 0.02 + 0.07 * runAmount(p.vx)
         : 0;
       p.tiltAngle += (targetTilt - p.tiltAngle) * Math.min(1, dt * 12);
       p.svx += ((1 - p.sx) * 230 - p.svx * 16) * dt;
@@ -1940,7 +1945,7 @@ export function runStepMulti(
       else if (Math.abs(p.vx) > 22) {
         p.state = 'run';
         const prevStride = Math.floor(p.runCycle / Math.PI);
-        p.runCycle += dt * Math.abs(p.vx) * 0.048;
+        p.runCycle += dt * cadence(p.vx);
         const nextStride = Math.floor(p.runCycle / Math.PI);
         if (nextStride !== prevStride && this.outcome === 'none' && !this.celesteRespawn) {
           this.audio?.footstep(p.underfootMaterial);
