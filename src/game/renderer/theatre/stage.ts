@@ -3,6 +3,7 @@
 import { drawCreatures } from '../creatures';
 import { eachSticky } from '../sticky';
 import { drawFelt } from './props2';
+import { drawFallen } from '../fallen';
 import { drawBoards, drawChalk, drawTeeth } from '../faceTiles';
 import type { GravityRenderer } from '../../renderer';
 import type { GameSimulation } from '../../simulation';
@@ -289,6 +290,7 @@ export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, v
   const face = { x: camX, y: camY, w: vw, h: vh };
   drawTeeth(sim, face, (x, y, rot) => r.drawSpikeTile(ctx, x, y, rot, ZONES[sim.level.zone], 0));
   drawChalk('theatre', ctx, sim, face);
+  drawFallen('theatre', ctx, sim, face);
   ctx.restore();
 
   // 6. curtains between chapters, portals, Nova

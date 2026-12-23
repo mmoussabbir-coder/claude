@@ -2,6 +2,7 @@
 // The lamp is held by hand: it drifts, and it follows the pointer, late. Shadows do the rest.
 
 import type { PlayerState } from '../../simulation';
+import { getLang } from '../../i18n';
 import { canvas, fibreOver, rng, setDensity, type Ctx } from './bake';
 import { GELS, INK, mix, rgba } from './gels';
 import { SKIN, paintPuppet, paintPuppetHung, postureOf, stringPoints } from './puppet';
@@ -12,7 +13,9 @@ let baked: Baked | null = null;
 let light: [HTMLCanvasElement, Ctx] | null = null;
 let cut: [HTMLCanvasElement, Ctx] | null = null;
 
-const WORD = 'GRAVITY';
+const WORD = 'DOUBLURE';
+/** The letter that is not standing: it hangs from its strings, waiting to go on. */
+const HUNG = 5;
 const FONT = '"League Gothic", Impact, sans-serif';
 
 function bake(w: number, h: number, k: number): Baked {
@@ -62,10 +65,10 @@ function bake(w: number, h: number, k: number): Baked {
   f.textAlign = 'left';
   const gap = 20;
   const ws = [...WORD].map((c) => {
-    const q = f.measureText(c === 'V' ? 'A' : c);
+    const q = f.measureText(c);
     return { l: q.actualBoundingBoxLeft, w: q.actualBoundingBoxLeft + q.actualBoundingBoxRight, a: q.actualBoundingBoxAscent };
   });
-  const total = ws.reduce((s, q) => s + q.w, 0) + gap * 6;
+  const total = ws.reduce((s, q) => s + q.w, 0) + gap * (WORD.length - 1);
   const sx = (x1 - x0) / total;
   const H = h * 0.44;
   const rnd = rng(5);
@@ -73,8 +76,7 @@ function bake(w: number, h: number, k: number): Baked {
   [...WORD].forEach((ch, i) => {
     const q = ws[i];
     const sy = H / 290;
-    const hung = ch === 'V';
-    // the V is the A again, turned over and hung: same board, other gravity
+    const hung = i === HUNG;
     const lift = hung ? 58 : 0;
     const base = floor + 12 + (i % 2) * 5;
     const tilt = (rnd() - 0.5) * 0.02;
@@ -82,14 +84,10 @@ function bake(w: number, h: number, k: number): Baked {
       g.save();
       g.translate(x + (q.w * sx) / 2 + dx, base - lift + dy);
       g.rotate(tilt);
-      if (hung) {
-        g.translate(0, -q.a * sy);
-        g.scale(1, -1);
-      }
       g.scale(sx, sy);
       g.font = `400px ${FONT}`;
       g.fillStyle = fill;
-      g.fillText(hung ? 'A' : ch, -q.w / 2 + q.l, 0);
+      g.fillText(ch, -q.w / 2 + q.l, 0);
       g.restore();
     };
     put(m, 0, 0, '#000');
@@ -110,8 +108,37 @@ function bake(w: number, h: number, k: number): Baked {
     put(f, 0, 0, '#efe9da');
     x += q.w * sx + gap * sx;
   });
+  // LA, smaller, let down in front of the first letter
+  {
+    const s = (h * 0.13) / 290;
+    let lx = x0 + 6;
+    for (const [i, ch] of [...'LA'].entries()) {
+      const width = f.measureText(ch).width * s * 1.15;
+      for (const [g, c, lw] of [[f, 'rgba(250,242,222,0.75)', 1.4], [m, 'rgba(0,0,0,0.7)', 2]] as const) {
+        g.strokeStyle = c;
+        g.lineWidth = lw;
+        g.beginPath();
+        g.moveTo(lx + width / 2, h * 0.08);
+        g.lineTo(lx + width / 2, 0);
+        g.stroke();
+      }
+      const letter = (g: Ctx, d: number, fill: string) => {
+        g.save();
+        g.translate(lx + d, h * 0.2 + i * 5 - d * 0.4);
+        g.rotate(i ? 0.03 : -0.025);
+        g.scale(s * 1.15, s);
+        g.fillStyle = fill;
+        g.fillText(ch, 0, 0);
+        g.restore();
+      };
+      letter(m, 0, '#000');
+      for (let d = 7; d > 0; d--) letter(f, d * 0.9, mix(gel.cardShade, gel.shade, 0.3));
+      letter(f, 0, '#efe9da');
+      lx += width + 10;
+    }
+  }
   // the earlier ones, up in the flies
-  for (const [px, py, s, i] of [[0.04, 0.12, 1.5, 0], [0.2, 0.07, 1.4, 1], [0.44, 0.135, 1.55, 2], [0.72, 0.05, 1.4, 4], [0.93, 0.11, 1.5, 3]] as const) {
+  for (const [px, py, s, i] of [[0.25, 0.07, 1.4, 1], [0.44, 0.135, 1.55, 2], [0.72, 0.05, 1.4, 4], [0.93, 0.11, 1.5, 3]] as const) {
     const X = x0 + (x1 - x0) * px;
     const Y = h * py;
     paintPuppetHung(f, X, Y, -20, s, mix(gel.flats[2], gel.shade, 0.3), mix(gel.flats[1], gel.flats[0], 0.3), gel.shade, i, false);
@@ -203,17 +230,18 @@ export function paintTitle(c: Ctx, w: number, h: number, k: number, t: number, h
   c.fillRect(0, B.lip, w, 5);
   c.fillStyle = rgba(gel.shade, 0.25);
   c.fillRect(0, B.lip + 5, w, 3);
-  // PROTOCOL: cut through the lip
+  // TONIGHT: cut through the lip
   c.save();
   c.font = `100px ${FONT}`;
   c.textBaseline = 'alphabetic';
   const ph = (h - B.lip) * 0.5;
   c.translate(B.x0, B.lip + 20 + ph);
   c.scale((ph / 72) * 1.3, ph / 72);
+  const bill = getLang() === 'en' ? 'TONIGHT, 8.30' : 'CE SOIR, 20 H 30';
   c.fillStyle = 'rgba(255,255,255,0.8)';
-  c.fillText('PROTOCOL', 0.5, 2.4);
+  c.fillText(bill, 0.5, 2.4);
   c.fillStyle = '#0d1a28';
-  c.fillText('PROTOCOL', 0, 0);
+  c.fillText(bill, 0, 0);
   c.restore();
 
   // Nova, on her mark

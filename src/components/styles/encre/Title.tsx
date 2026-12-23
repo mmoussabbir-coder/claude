@@ -2,7 +2,7 @@ import React from 'react';
 import type { TitleScreenProps } from '../types';
 import { CAMPAIGN_LEVELS } from '../../../game/levelSchema';
 import { t, useLang } from '../../../game/i18n';
-import { PROTOCOL_WORLD_ID } from '../../../game/worlds/protocolWorld';
+import { CAMPAIGN_ID } from '../../../game/doublure/campaign';
 import { LanguageSwitch } from './parts';
 import { isElectronEnv, quitDesktopApp } from '../../../game/platform';
 import { DEMO_CHAPTERS, IS_DEMO } from '../../../game/demo';
@@ -33,7 +33,7 @@ export const InkTitle: React.FC<TitleScreenProps> = ({
 }) => {
   const lang = useLang();
   const legacyCh1 =
-    activeWorldId !== PROTOCOL_WORLD_ID &&
+    activeWorldId !== CAMPAIGN_ID &&
     activeWorldId !== 'world_starter_chapter2_obsidian' &&
     activeWorldId !== 'world_starter_chapter3_titanium' &&
     activeWorldId !== 'world_starter_chapter4_tesla' &&
@@ -57,7 +57,7 @@ export const InkTitle: React.FC<TitleScreenProps> = ({
   // clicked are here, in the same unit.
   return (
     <div className="gp-title fixed inset-0 z-30 pointer-events-none">
-      <h1 className="sr-only">Gravity Protocol</h1>
+      <h1 className="sr-only">La Doublure</h1>
       {devMode && (
         <div className="absolute right-4 top-1 text-[13px]">
           {activeWorldName} · {activeLevelName} · {t('title.devMode')} · {customCount > 0 ? customCount : CAMPAIGN_LEVELS.length}
@@ -79,7 +79,7 @@ export const InkTitle: React.FC<TitleScreenProps> = ({
               type="button"
               onClick={() => onSelectChapter('world')}
               className={`h-7 px-2.5 rounded text-[11px] font-display font-bold tracking-wider uppercase transition-colors cursor-pointer whitespace-nowrap ${
-                activeWorldId === PROTOCOL_WORLD_ID
+                activeWorldId === CAMPAIGN_ID
                   ? 'bg-[#16204a] text-[#8affc8] border border-[#8affc8]/60'
                   : 'text-[#93a4d1] hover:text-white border border-transparent'
               }`}

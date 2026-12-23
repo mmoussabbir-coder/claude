@@ -2,6 +2,9 @@
 // Core, and zero-G / wind fields drawn above the lightmap.
 // Methods of GravityRenderer, attached to its prototype in ../renderer.ts.
 
+import { drawFolk, isFolk } from './folk';
+import { drawStore, STORE_W } from './store';
+import { INK, PAPER } from './encre/ink';
 import type { GameSimulation } from '../simulation';
 import { StoryProp, TILE_SIZE, TileType, ZONES, type Rotation, type ZoneTheme } from '../types';
 import type { GravityRenderer } from '../renderer';
@@ -247,7 +250,18 @@ export function drawPrecisionScenery(this: GravityRenderer, c: CanvasRenderingCo
     if (hx > vx0 - 400 && hx < vx1 + 400 && hy > vy0 - 400 && hy < vy1 + 400) this.drawHeartCore(c, hx, hy, sim.worldTime);
   }
   for (const st of sim.storyTriggers) {
-    if (!st.prop || st.x < vx0 || st.x > vx1 || st.y < vy0 || st.y > vy1) continue;
+    if (!st.prop || (st.prop === 'store' ? st.x + STORE_W : st.x) < vx0 || st.x > vx1 || st.y < vy0 || st.y > vy1) continue;
+    if (isFolk(st.prop)) {
+      const x = st.x + 56;
+      const inks = this.look === 'encre' ? { ink: INK, paper: PAPER } : undefined;
+      drawFolk(c, st.prop, this.look, x, st.y + 32, sim.worldTime, { facing: sim.player.x < x ? -1 : 1, talk: sim.talking === st.prop, inks });
+      if (st.id === sim.readableStoryId) this.drawReadPrompt(c, x, st.y + 32 - (st.prop === 'miette' ? 76 : 146), sim.worldTime);
+      continue;
+    }
+    if (st.prop === 'store') {
+      drawStore(c, sim, st.x, st.y + 32);
+      continue;
+    }
     this.drawStoryProp(c, sim, st.prop, st.x + 56, st.y + 32, st.triggered);
     if (st.id === sim.readableStoryId) this.drawReadPrompt(c, st.x + 56, st.y + 32 - (st.prop === 'terminal' ? 104 : 62), sim.worldTime);
   }

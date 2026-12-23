@@ -2018,6 +2018,12 @@ export const SPEAKER_NAMES: Record<CutsceneSpeakerId, readonly [string, string]>
   system: ["Système", "System"],
   echo: ["Enregistrement", "Record"],
   sentinel: ["Sentinelle", "Sentinel"],
+  anselme: ["Anselme", "Anselme"],
+  miette: ["Miette", "Miette"],
+  pelagie: ["Pélagie", "Pélagie"],
+  falot: ["Falot", "Falot"],
+  colleur: ["Le Colleur", "The Bill Poster"],
+  suzanne: ["Suzanne", "Suzanne"],
 };
 
 /** Story scenes: each one becomes a story trigger at (col, row) of its room, optionally drawn as a prop. */

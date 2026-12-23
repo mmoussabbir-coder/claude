@@ -213,8 +213,8 @@ const DRAWN = ['theatre', 'affiche', 'encre'] as const;
 const SCENES = ['title', 'ending', 'finale', 'rest', 'heart', 'boss', 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] as const;
 
 test('looks: every sound method of the engine has its version in the drawn looks', () => {
-  // What is not a one-shot sound: settings, music, and the held sounds, which the engine turns over to the look itself.
-  const other = /^(constructor|init|set.*|updateWorld|silenceWorld|previewStyle|currentStyle|play|playNamed|playMoment|dialogueTypeTick|makeLook|runLooks|stopHeld|start.*|load.*|persistVolumes|fadeOutVoices|apply.*|fileMusicGain|musicCeiling|mpGainTrim|canPlayDedup|midiHz|enemyBus|tone|fmTone|noise|noiseAt|sweptNoise|softTone|voiceTone|voiceNoise|kick|snare|hat)$/;
+  // What is not a one-shot sound: settings, music, and the held sounds, which the engine turns over to the look itself. The knocks and the applause come from the house: the same everywhere.
+  const other = /^(constructor|init|set.*|updateWorld|silenceWorld|previewStyle|currentStyle|play|playNamed|playMoment|dialogueTypeTick|makeLook|runLooks|stopHeld|start.*|load.*|persistVolumes|fadeOutVoices|apply.*|fileMusicGain|musicCeiling|mpGainTrim|canPlayDedup|midiHz|enemyBus|tone|fmTone|noise|noiseAt|sweptNoise|softTone|voiceTone|voiceNoise|kick|snare|hat|knock|applause)$/;
   const sounds = Object.getOwnPropertyNames(GravityAudioEngine.prototype).filter((n) => !other.test(n));
   assert.ok(sounds.length > 120);
   assert.deepEqual(sounds.filter((n) => !(n in MOMENTS)), [], 'a sound that would stay neon in every look');

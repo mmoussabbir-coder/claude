@@ -469,6 +469,7 @@ export function loadLevel(this: GameSimulation, level: LevelData, fullReset = tr
           triggered: Boolean(e.cutsceneId && this.playedCutsceneIds.has(e.cutsceneId)),
           prop: e.prop,
           optional: e.optional,
+          aside: e.aside,
         });
         break;
       case 'plate':
@@ -1336,9 +1337,11 @@ export function loadLevel(this: GameSimulation, level: LevelData, fullReset = tr
     if (co.score !== undefined) this.score = co.score;
     if (co.elapsedTime !== undefined) this.elapsedTime = co.elapsedTime;
     if (co.deaths !== undefined) this.deaths = co.deaths;
+    if (co.fallen) this.fallen = co.fallen.map((f) => ({ ...f }));
   } else if (fullReset) {
     this.score = 0;
     this.deaths = 0;
+    this.fallen = [];
     this.elapsedTime = 0;
   }
 
@@ -1706,6 +1709,7 @@ export function triggerCelesteRespawn(this: GameSimulation, restoreFullHp: boole
     this.returnCarriedTubeToOrigin();
     this.deaths++;
     p.deaths++;
+    this.sitDown(p.x, p.y);
     p.vx = 0;
     p.vy = 0;
     p.dashTimer = 0;

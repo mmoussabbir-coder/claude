@@ -103,7 +103,8 @@ import {
   createGrandWorld,
   getRoomEdgeNeighbors,
 } from './game/worldSchema';
-import { createProtocolWorld, loadCampaignWorld, PROTOCOL_WORLD_ID, protocolRoomLabel, relabelProtocolWorld } from './game/worlds/protocolWorld';
+import { CAMPAIGN_ID, createCampaign, loadCampaign, relabelCampaign, roomLabel } from './game/doublure/campaign';
+import { Asides } from './components/Asides';
 import { discardRoomEdit, editedRoomIds, storeRoomEdits } from './game/roomEdits';
 import { createBlankWorld, draftFromTemplate, nextBlankWorldName, summarizeDraft, type StudioWorldChoice } from './game/studioWorlds';
 import { useLang } from './game/i18n';
@@ -230,7 +231,7 @@ export default function App() {
   // Players get the Protocol campaign; developer mode (?dev=1) keeps the editable world library.
   const [devMode] = useState<boolean>(() => isDevMode());
   const [activeWorld, setActiveWorld] = useState<WorldData>(() =>
-    devMode ? getActiveWorldForPlay(loadWorlds()) : loadCampaignWorld()
+    devMode ? getActiveWorldForPlay(loadWorlds()) : loadCampaign()
   );
   const [worldSave, setWorldSave] = useState<MetroidvaniaSaveState | null>(() => loadMetroidvaniaSave(activeWorld.id));
 
@@ -244,6 +245,8 @@ export default function App() {
   const [playKind, setPlayKind] = useState<'standalone' | 'world' | 'world_playtest'>('standalone');
   const [worldMapOpen, setWorldMapOpen] = useState(false);
   const [activeCutscene, setActiveCutscene] = useState<CutsceneSequence | null>(null);
+  /** Scenes to be said while one plays on: see components/Asides.tsx. */
+  const asidesRef = useRef<CutsceneSequence[]>([]);
   const [chapterClear, setChapterClear] = useState<ChapterClearInfo | null>(null);
   const [chapterSelectOpen, setChapterSelectOpen] = useState(false);
   const [campaignEndingOpen, setCampaignEndingOpen] = useState(false);
@@ -297,7 +300,7 @@ export default function App() {
     if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('autostart') === '1') {
       return false;
     }
-    return !devMode && !isOnboarded() && !loadMetroidvaniaSave(PROTOCOL_WORLD_ID);
+    return !devMode && !isOnboarded() && !loadMetroidvaniaSave(CAMPAIGN_ID);
   });
   const [keyboardLayout, setKeyboardLayout] = useState<KeyboardLayout>(() => loadKeyboardLayout());
   const [gamepadName, setGamepadName] = useState<string | null>(null);
@@ -336,15 +339,15 @@ export default function App() {
     if (prevLangRef.current === lang) return;
     prevLangRef.current = lang;
     const world = activeWorldRef.current;
-    if (world.id !== PROTOCOL_WORLD_ID) return;
-    relabelProtocolWorld(world);
+    if (world.id !== CAMPAIGN_ID) return;
+    relabelCampaign(world);
     const sim = simRef.current;
     if (sim) {
-      sim.relabelRegions((id) => protocolRoomLabel(id, lang));
+      sim.relabelRegions((id) => roomLabel(id, lang));
       setHud(sim.getHudSnapshot());
     }
     setActiveLevel((lvl) => {
-      const label = protocolRoomLabel(lvl.id, lang);
+      const label = roomLabel(lvl.id, lang);
       return label ? { ...lvl, name: label.name, hint: label.hint } : lvl;
     });
   }, [lang]);
@@ -862,7 +865,8 @@ export default function App() {
             unlockedAbilities: { ...worldSaveRef.current.unlockedAbilities },
             visitedRoomIds: [...worldSaveRef.current.visitedRoomIds],
             activatedCheckpoints: [...(worldSaveRef.current.activatedCheckpoints ?? [])],
-            playedCutscenes: [...worldSaveRef.current.playedCutscenes],
+            playedCutscenes: Array.from(new Set([...worldSaveRef.current.playedCutscenes, ...sim.playedCutsceneIds])),
+            fallen: sim.fallen.map((f) => ({ ...f })),
             roomDeltas: { ...worldSaveRef.current.roomDeltas },
           };
 
@@ -963,13 +967,12 @@ export default function App() {
           if (sim.pendingCutsceneTrigger) {
             const csId = sim.pendingCutsceneTrigger;
             sim.pendingCutsceneTrigger = null;
-            if (!nextSave.playedCutscenes.includes(csId)) {
-              nextSave.playedCutscenes.push(csId);
-              saveDirty = true;
-              reactSaveNeedsSync = true;
-            }
+            if (!nextSave.playedCutscenes.includes(csId)) nextSave.playedCutscenes.push(csId);
+            saveDirty = true;
+            reactSaveNeedsSync = true;
             const seq = curWorld.cutscenes.find((c) => c.id === csId);
-            if (seq) {
+            if (seq?.aside) asidesRef.current.push(seq);
+            else if (seq) {
               inputRef.current = { ...IDLE_INPUT };
               setActiveCutscene(seq);
             }
@@ -1108,7 +1111,7 @@ export default function App() {
                   worldSaveRef.current = nextEndSave;
                   setWorldSave(nextEndSave);
                   saveMetroidvaniaSave(nextEndSave);
-                  if (activeWorldRef.current.id === PROTOCOL_WORLD_ID && ch.index === allCh.length) {
+                  if (activeWorldRef.current.id === CAMPAIGN_ID && ch.index === allCh.length) {
                     isCampaignEnding = true;
                     if (IS_DEMO) {
                       unlockAchievement('ACH_CH4_CLEAR');
@@ -1387,6 +1390,7 @@ export default function App() {
             score: saveState.score,
             elapsedTime: saveState.elapsedTime,
             deaths: saveState.deaths ?? 0,
+            fallen: saveState.fallen ?? [],
           },
         });
         setHud(simRef.current.getHudSnapshot());
@@ -1426,7 +1430,7 @@ export default function App() {
   const handleSelectChapter = useCallback((chapter: 'world' | 'ch1' | 'ch2' | 'ch3' | 'ch4' | 'ch5') => {
     const nextWorld =
       chapter === 'world'
-        ? loadCampaignWorld()
+        ? loadCampaign()
         : chapter === 'ch5'
         ? createChapterFiveWorld()
         : chapter === 'ch4'
@@ -1575,6 +1579,7 @@ export default function App() {
       score: sim.score,
       elapsedTime: sim.elapsedTime,
       deaths: sim.deaths,
+      fallen: sim.fallen.map((f) => ({ ...f })),
       roomDeltas: sim.exportContinuousWorldDeltas(curSave.roomDeltas),
       updatedAt: Date.now(),
     };
@@ -1849,11 +1854,13 @@ export default function App() {
     setMode('editor');
   };
 
+  const chapterIndexOf = useCallback((roomId: string): number => chapterOfRoom(chaptersOf(activeWorldRef.current), roomId)?.index ?? 1, []);
+
   const handleSaveWorldData = useCallback((w: WorldData): WorldData => {
-    if (w.id === PROTOCOL_WORLD_ID) {
+    if (w.id === CAMPAIGN_ID) {
       // The campaign itself: keep the edited rooms as your edits of the campaign, not as a new world.
-      storeRoomEdits(createProtocolWorld(), w);
-      const campaign = loadCampaignWorld();
+      storeRoomEdits(createCampaign(), w);
+      const campaign = loadCampaign();
       setActiveWorld(cloneWorld(campaign));
       return campaign;
     }
@@ -1871,9 +1878,9 @@ export default function App() {
    * which game rooms now carry your edits.
    */
   const handleAutosaveWorld = useCallback((w: WorldData): { ok: boolean; editedRoomIds: string[] } => {
-    if (w.id === PROTOCOL_WORLD_ID) {
-      const stored = storeRoomEdits(createProtocolWorld(), w);
-      return { ok: stored >= 0, editedRoomIds: editedRoomIds(PROTOCOL_WORLD_ID) };
+    if (w.id === CAMPAIGN_ID) {
+      const stored = storeRoomEdits(createCampaign(), w);
+      return { ok: stored >= 0, editedRoomIds: editedRoomIds(CAMPAIGN_ID) };
     }
     const list = saveWorld(w);
     setSavedWorlds(list);
@@ -1883,7 +1890,7 @@ export default function App() {
   /** Opens another world in the studio: the game's world, a saved draft, or a new draft from a template. */
   const handleOpenStudioWorld = useCallback((choice: StudioWorldChoice) => {
     let next: WorldData | null = null;
-    if (choice.kind === 'game') next = loadCampaignWorld();
+    if (choice.kind === 'game') next = loadCampaign();
     else if (choice.kind === 'draft') next = loadWorlds().find((x) => x.id === choice.id) ?? null;
     else if (choice.kind === 'new') {
       const blank = createBlankWorld(nextBlankWorldName(loadWorlds().map((x) => x.name)));
@@ -1911,7 +1918,7 @@ export default function App() {
   /** Deletes a draft from the library (never the game's world); if it was open, the game's world opens. */
   const handleDeleteDraft = useCallback(
     (id: string) => {
-      if (id === PROTOCOL_WORLD_ID) return;
+      if (id === CAMPAIGN_ID) return;
       setSavedWorlds(deleteWorld(id));
       if (activeWorldRef.current.id === id) handleOpenStudioWorld({ kind: 'game' });
     },
@@ -1926,7 +1933,7 @@ export default function App() {
     setActiveCutscene(null);
     rendererRef.current?.setRemotePeers([]);
     // As in the demo: the studio's last world in dev mode, otherwise the campaign.
-    const latestWorld = devMode ? getActiveWorldForPlay(loadWorlds()) : loadCampaignWorld();
+    const latestWorld = devMode ? getActiveWorldForPlay(loadWorlds()) : loadCampaign();
     setActiveWorld(latestWorld);
     const savedMv = loadMetroidvaniaSave(latestWorld.id);
     setWorldSave(savedMv);
@@ -2785,6 +2792,14 @@ export default function App() {
         />
       )}
 
+      <Asides
+        simRef={simRef}
+        queue={asidesRef}
+        held={mode !== 'playing' || passing || Boolean(activeCutscene) || worldMapOpen || optionsOpen}
+        chapterOf={chapterIndexOf}
+        remarks={playKind === 'world' && activeWorld.id === CAMPAIGN_ID}
+      />
+
       {/* FULL INTERACTIVE LEVEL & METROIDVANIA WORLD STUDIO */}
       {mode === 'editor' && (
         <LevelEditor
@@ -2804,10 +2819,10 @@ export default function App() {
           onImportSharedWorld={handleImportWorldToEditor}
           keyboardLayout={keyboardLayout}
           initialMpConfig={mpConfig}
-          campaignMode={editorWorldMode && activeWorld.id === PROTOCOL_WORLD_ID}
+          campaignMode={editorWorldMode && activeWorld.id === CAMPAIGN_ID}
           onRestoreRoom={(roomId) => {
-            discardRoomEdit(PROTOCOL_WORLD_ID, roomId);
-            const campaign = loadCampaignWorld();
+            discardRoomEdit(CAMPAIGN_ID, roomId);
+            const campaign = loadCampaign();
             return campaign.rooms.some((r) => r.level.id === roomId) ? campaign : null;
           }}
           onAutosaveWorld={editorWorldMode ? handleAutosaveWorld : undefined}

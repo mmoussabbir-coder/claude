@@ -564,7 +564,7 @@ export function solveRoom(room: WorldRoom, opts: SolveOptions): SolveResult {
     const score = (sim: GameSimulation, path: SolverMove[]) =>
       path.length * 0.35 +
       fields.distance(sim.switchBlockOn, sim.player.x / TILE_SIZE, sim.player.y / TILE_SIZE, !!sim.teslaSurf) -
-      (turns ? 0 : (sim.player.gravCharge + path.filter((m) => m.flip).length) * 6) -
+      (turns ? path.filter((m) => m.flip).length * -1.2 : (sim.player.gravCharge + path.filter((m) => m.flip).length) * 6) -
       (sim.teslaSurf ? 12 : sim.teslaExitCd > 0 ? 8 : 0) -
       // A movement held in memory is worth a detour: it is what the next memory block plays back.
       (sim.player.kineticWave ? 6 : 0) -

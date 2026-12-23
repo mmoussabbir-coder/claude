@@ -41,7 +41,7 @@ export const PosterTitle: React.FC<TitleScreenProps> = ({
   return (
     <div className="fixed inset-0 z-30 text-[#15100f]">
       <TitlePoster copy={copy} />
-      <h1 className="sr-only">Gravity Protocol</h1>
+      <h1 className="sr-only">La Doublure</h1>
 
       {/* The type is the level: the menu stands between the floor and the ceiling. */}
       <div className="absolute left-[4.2vw] top-[31vh] bottom-[31vh] flex flex-col justify-center">

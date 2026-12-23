@@ -285,7 +285,10 @@ export type StoryBeatDef =
   | { say: CutsceneSpeakerId; name?: readonly [string, string]; text: readonly [string, string]; mood?: CutsceneMood }
   | { card: readonly [string, string]; title: readonly [string, string]; sub?: readonly [string, string]; zone?: ZoneId }
   | { wait: number }
-  | { fx: 'shake' | 'shockwave' | 'flash' | 'slowmo'; color?: string };
+  | { open: readonly [string, string]; title: readonly [string, string]; sub?: readonly [string, string]; gap?: number; cane?: boolean }
+  | { fx: 'shake' | 'shockwave' | 'flash' | 'slowmo' | 'applause' | 'knock' | 'door'; color?: string; sec?: number }
+  /** A full picture (renderer/tableaux.ts), kept under the lines that follow; null goes back to the play. */
+  | { picture: string | null; sec?: number };
 
 export interface StoryDef {
   id: string;
@@ -296,6 +299,8 @@ export interface StoryDef {
   prop?: StoryProp;
   /** Read only if the player stops at the prop and presses Up (needs a prop); never forced on them. */
   optional?: boolean;
+  /** Said while one plays on, as she passes the column. */
+  aside?: boolean;
   beats: StoryBeatDef[];
 }
 
@@ -317,10 +322,12 @@ export function buildStoryCutscene(story: StoryDef, speakerNames: Record<Cutscen
         durationSec: 2.6,
       };
     }
+    if ('open' in beat) return { id, type: 'opening', number: pick(beat.open), title: pick(beat.title), subtitle: beat.sub ? pick(beat.sub) : undefined, gap: beat.gap ?? 0.7, cane: beat.cane };
     if ('wait' in beat) return { id, type: 'wait', durationSec: beat.wait };
-    return { id, type: 'fx', effect: beat.fx, color: beat.color, durationSec: 0.35 };
+    if ('picture' in beat) return { id, type: 'tableau', picture: beat.picture ?? undefined, durationSec: beat.sec ?? 0.9 };
+    return { id, type: 'fx', effect: beat.fx, color: beat.color, durationSec: beat.sec ?? 0.35 };
   });
-  return { id: story.id, title: pick(story.title), steps };
+  return { id: story.id, title: pick(story.title), steps, ...(story.aside ? { aside: true } : {}) };
 }
 
 /** Adds a story trigger (and its cutscene) to the room of each scene. */
@@ -337,6 +344,7 @@ export function attachStory(world: WorldData, stories: StoryDef[], speakerNames:
       cutsceneId: story.id,
       prop: story.prop,
       optional: story.optional && story.prop ? true : undefined,
+      aside: story.aside || undefined,
     });
     world.cutscenes.push(buildStoryCutscene(story, speakerNames));
   }

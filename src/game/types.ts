@@ -405,7 +405,8 @@ export type EntityKind =
 export type AbilityKey = keyof LevelAbilities;
 
 /** Scenery drawn next to a story trigger: Helios terminal, or the carcass of an earlier Nova unit. */
-export type StoryProp = 'terminal' | 'nova_carcass';
+/** What stands at a story trigger. The people are drawn by renderer/folk.ts. */
+export type StoryProp = 'terminal' | 'nova_carcass' | 'anselme' | 'miette' | 'pelagie' | 'falot' | 'colleur' | 'suzanne' | 'store';
 
 export interface PlacedEntity {
   id: string;
@@ -421,6 +422,8 @@ export interface PlacedEntity {
   prop?: StoryProp;
   /** Story trigger read only on demand: Nova stands at its prop and presses Up. */
   optional?: boolean;
+  /** Story trigger said while one plays on: it goes off as she passes its column, on foot or not. */
+  aside?: boolean;
   moveDist?: number;
   moveSpeed?: number;
   arcDeg?: number;
@@ -698,11 +701,13 @@ export interface HudSnapshot {
 }
 
 /** ai = Helios, perigee = the parasite voice, echo = an old recording (unit logs, Dr Varan). */
-export type CutsceneSpeakerId = 'nova' | 'ai' | 'sentinel' | 'system' | 'perigee' | 'echo';
+export type CutsceneSpeakerId = 'nova' | 'ai' | 'sentinel' | 'system' | 'perigee' | 'echo' | 'anselme' | 'miette' | 'pelagie' | 'falot' | 'colleur' | 'suzanne';
 
 export type CutsceneMood = 'calm' | 'alert' | 'corrupted';
 
 export type CutsceneStep =
+  /** A full picture (renderer/tableaux.ts), kept under the lines until the next one; without a picture, back to the play. */
+  | { id: string; type: 'tableau'; picture?: string; durationSec?: number }
   | {
       id: string;
       type: 'dialogue';
@@ -729,7 +734,7 @@ export type CutsceneStep =
   | {
       id: string;
       type: 'fx';
-      effect: 'shake' | 'shockwave' | 'flash' | 'slowmo';
+      effect: 'shake' | 'shockwave' | 'flash' | 'slowmo' | 'applause' | 'knock' | 'door';
       col?: number;
       row?: number;
       color?: string;
@@ -752,6 +757,16 @@ export type CutsceneStep =
       subtitle?: string;
       zone?: ZoneId;
       durationSec?: number;
+    }
+  | {
+      /** A performance opens: black, three knocks, then its name. `gap`: seconds between two knocks. */
+      id: string;
+      type: 'opening';
+      number: string;
+      title: string;
+      subtitle?: string;
+      gap: number;
+      cane?: boolean;
     }
   | {
       id: string;
@@ -783,6 +798,8 @@ export type CutsceneStep =
     };
 
 export interface CutsceneSequence {
+  /** Said while one plays on (components/Asides.tsx). */
+  aside?: boolean;
   id: string;
   title: string;
   steps: CutsceneStep[];
@@ -857,6 +874,8 @@ export interface MetroidvaniaSaveState {
   elapsedTime: number;
   /** Deaths so far in this run (shown by the precision HUD). */
   deaths?: number;
+  /** Where each understudy fell (simulation/fallen.ts). */
+  fallen?: Array<{ x: number; y: number; n: number; from?: number }>;
   /** Deaths and seconds spent in each room (closed when the player leaves the room). */
   roomStats?: Record<string, { deaths: number; time: number }>;
   /** Room the player is in now, with the clock and death count when they entered it. */

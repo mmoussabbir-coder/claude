@@ -47,7 +47,7 @@ export const WorldMenu: React.FC<{
       )}
       {onOpenWorld && (
         <>
-          <Row title="Gravity Protocol" detail="Le monde du jeu : ce que tu changes ici change la partie" current={isGameWorld} onClick={() => open({ kind: 'game' })} />
+          <Row title="La Doublure" detail="Le monde du jeu : ce que tu changes ici change la partie" current={isGameWorld} onClick={() => open({ kind: 'game' })} />
           <div className={`px-2.5 pt-3 pb-1 text-[12px] ${DIM}`}>Mes mondes, à part du jeu</div>
           {drafts.map((d) => (
             <div key={d.id} className="flex items-center gap-1">

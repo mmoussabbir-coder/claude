@@ -1,3 +1,4 @@
+import { RoomHint } from './RoomHint';
 import React, { useEffect, useRef, useState } from 'react';
 import { Volume2, VolumeX, RotateCcw, Pause, ArrowLeft, ArrowLeftRight, Play, Wrench, SkipForward, Keyboard, Gamepad2, SlidersHorizontal, Timer, Skull } from 'lucide-react';
 import { WorldMinimap } from './WorldMapModal';
@@ -756,6 +757,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           {style === 'neon' && <> &nbsp;·&nbsp; {hud.zoneName}</>}
         </div>
       )}
+
+      {mode === 'playing' && !cutsceneActive && (hud.playerCount ?? 1) <= 1 && <RoomHint room={hud.levelName} hint={hud.hint ?? ''} deaths={hud.deaths} look={style} />}
 
       {/* PAUSE MODAL — sleek compact tabbed dialog */}
       {mode === 'paused' && (

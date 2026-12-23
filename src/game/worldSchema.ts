@@ -54,6 +54,7 @@ export function cloneCutscene(seq: CutsceneSequence): CutsceneSequence {
     id: seq.id,
     title: seq.title,
     steps: seq.steps.map((s) => ({ ...s })),
+    ...(seq.aside ? { aside: true } : {}),
   };
 }
 
@@ -1239,7 +1240,7 @@ export function serializeWorldJson(world: WorldData): string {
   );
 }
 
-const VALID_SPEAKERS = new Set(['nova', 'ai', 'sentinel', 'system']);
+const VALID_SPEAKERS = new Set(['nova', 'ai', 'sentinel', 'system', 'perigee', 'echo', 'anselme', 'miette', 'pelagie', 'falot', 'colleur', 'suzanne']);
 
 function sanitizeStep(raw: unknown, idx: number): CutsceneStep | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -1276,9 +1277,16 @@ function sanitizeStep(raw: unknown, idx: number): CutsceneStep | null {
       durationSec: Math.max(0.1, Math.min(6, Number(obj.durationSec) || 0.8)),
     };
   }
+  if (obj.type === 'tableau') {
+    return { id, type: 'tableau', picture: typeof obj.picture === 'string' ? obj.picture.slice(0, 24) : undefined, durationSec: Math.max(0.1, Math.min(8, Number(obj.durationSec) || 0.9)) };
+  }
+  if (obj.type === 'opening') {
+    const text = (v: unknown, n: number): string => (typeof v === 'string' ? v.slice(0, n) : '');
+    return { id, type: 'opening', number: text(obj.number, 48), title: text(obj.title, 64), subtitle: text(obj.subtitle, 180) || undefined, gap: Math.max(0.2, Math.min(3, Number(obj.gap) || 0.7)), cane: obj.cane === true || undefined };
+  }
   if (obj.type === 'fx') {
     const eff =
-      obj.effect === 'shockwave' || obj.effect === 'flash' || obj.effect === 'slowmo' ? obj.effect : 'shake';
+      obj.effect === 'shockwave' || obj.effect === 'flash' || obj.effect === 'slowmo' || obj.effect === 'applause' || obj.effect === 'knock' || obj.effect === 'door' ? obj.effect : 'shake';
     return {
       id,
       type: 'fx',
@@ -1313,7 +1321,7 @@ function sanitizeStep(raw: unknown, idx: number): CutsceneStep | null {
       id,
       type: 'title_card',
       kicker: typeof obj.kicker === 'string' ? obj.kicker.slice(0, 48) : undefined,
-      title: typeof obj.title === 'string' ? obj.title.slice(0, 64) : 'GRAVITY PROTOCOL',
+      title: typeof obj.title === 'string' ? obj.title.slice(0, 64) : 'LA DOUBLURE',
       subtitle: typeof obj.subtitle === 'string' ? obj.subtitle.slice(0, 180) : undefined,
       zone: typeof obj.zone === 'number' ? (Math.max(0, Math.min(9, obj.zone)) as ZoneId) : undefined,
       durationSec: obj.durationSec !== undefined ? Number(obj.durationSec) : 2.2,
@@ -1323,7 +1331,7 @@ function sanitizeStep(raw: unknown, idx: number): CutsceneStep | null {
     return {
       id,
       type: 'cg_card',
-      title: typeof obj.title === 'string' ? obj.title.slice(0, 64) : 'GRAVITY PROTOCOL',
+      title: typeof obj.title === 'string' ? obj.title.slice(0, 64) : 'LA DOUBLURE',
       subtitle: typeof obj.subtitle === 'string' ? obj.subtitle.slice(0, 220) : '',
       zone: typeof obj.zone === 'number' ? (Math.max(0, Math.min(9, obj.zone)) as ZoneId) : undefined,
       durationSec: obj.durationSec !== undefined ? Number(obj.durationSec) : 2.6,
@@ -1422,6 +1430,7 @@ export function parseWorldJson(raw: string): { ok: true; world: WorldData } | { 
             steps: Array.isArray(c.steps)
               ? c.steps.map((s, si) => sanitizeStep(s, si)).filter((s): s is CutsceneStep => s !== null)
               : [],
+            ...(c.aside === true ? { aside: true } : {}),
           }))
       : [];
 

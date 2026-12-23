@@ -3,10 +3,11 @@
 
 import { TILE_SIZE as T, type ZoneId } from '../../types';
 import type { GameSimulation } from '../../simulation';
+import { drawFallen } from '../fallen';
 import { drawBoards, drawChalk, drawTeeth, inkTooth } from '../faceTiles';
 import type { GravityRenderer } from '../../renderer';
 import { getLang } from '../../i18n';
-import { dipPen, negativeOf, noise1, PAGES, PEN, pageOf, paperZone, Rng, type Ctx, type Page } from './ink';
+import { dipPen, layPaper, negativeOf, noise1, PAGES, PEN, pageOf, paperZone, Rng, type Ctx, type Page } from './ink';
 import { facesNow, frontOf, goneOf, topSide, type Side, type Wave } from '../faces';
 import { bakeShade, bakeWalls, type Area, type Grid } from './walls';
 import { bakeScene, type Mover } from './scene';
@@ -330,9 +331,11 @@ export function renderNotebook(rd: GravityRenderer, ctx: Ctx, sim: GameSimulatio
   ctx.translate(-view.x, -view.y);
   dipPen(side ? page.ink : PEN);
   usePage(page);
+  layPaper(page.paper);
   drawBoards('encre', ctx, sim, view, page);
   drawTeeth(sim, view, inkTooth(ctx));
   drawChalk('encre', ctx, sim, view, page);
+  drawFallen('encre', ctx, sim, view, page);
   drawObjects(rd, ctx, sim, page, view);
   drawPeople(rd, ctx, sim, page, view);
   drawEffects(rd, ctx, sim, page, view);

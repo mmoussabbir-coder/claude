@@ -2174,7 +2174,7 @@ export function runStepMulti(
       continue;
     }
     if (st.triggered) continue;
-    if (living.some((p) => Math.hypot(p.x - st.x, p.y - st.y) < 46)) {
+    if (living.some((p) => (st.aside ? Math.abs(p.x - st.x) < 40 && Math.abs(p.y - st.y) < TILE_SIZE * 9 : Math.hypot(p.x - st.x, p.y - st.y) < 46))) {
       st.triggered = true;
       if (!this.playedCutsceneIds.has(st.cutsceneId)) {
         this.playedCutsceneIds.add(st.cutsceneId);

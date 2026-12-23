@@ -60,7 +60,7 @@ export const AtlasTopBar: React.FC<AtlasTopBarProps> = (p) => {
           className={`max-w-full h-11 pl-2.5 pr-2 flex items-center gap-2.5 rounded-lg text-left cursor-pointer hover:bg-[#172144] focus-visible:outline-2 focus-visible:outline-[#8affc8] ${open === 'worlds' ? 'bg-[#172144]' : ''}`}
         >
           <span className="min-w-0">
-            <span className="block font-display text-[15px] leading-5 font-semibold text-white truncate">{p.isGameWorld ? 'Gravity Protocol' : p.world.name || 'Sans nom'}</span>
+            <span className="block font-display text-[15px] leading-5 font-semibold text-white truncate">{p.isGameWorld ? 'La Doublure' : p.world.name || 'Sans nom'}</span>
             <span role="status" className={`block text-[12px] leading-4 truncate ${full ? 'text-[#ff9db5]' : DIM}`}>
               {full ? 'Pas enregistré : le navigateur est plein. Télécharge le fichier du monde.' : `${p.isGameWorld ? 'Le jeu' : 'Mon monde'}, ${savedText(p.autosaveState).toLowerCase()}`}
             </span>

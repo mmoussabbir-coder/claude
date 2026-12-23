@@ -32,6 +32,9 @@ export const PEN = '#16110f';
 /** What the pen is dipped in now: black, but for the negative of a page. */
 export let INK = PEN;
 export const dipPen = (ink: string): void => void (INK = ink);
+/** The page being drawn on. */
+export let PAPER = '#f3ecd9';
+export const layPaper = (paper: string): void => void (PAPER = paper);
 
 const hex = (s: string) => [parseInt(s.slice(1, 3), 16), parseInt(s.slice(3, 5), 16), parseInt(s.slice(5, 7), 16)];
 export function mix(a: string, b: string, k: number): string {

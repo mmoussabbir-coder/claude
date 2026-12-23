@@ -1,5 +1,4 @@
-// The title: the two words are the level. GRAVITY is the floor, PROTOCOL the same floor for someone who fell the
-// other way. The copies stand in a row in the order they were printed; the first place is empty.
+// The title: the word is the level, and its understudy hangs over it, upside down. The copies stand in a row in the order they were printed; the first place is empty.
 
 import React, { useEffect, useRef } from 'react';
 import { BLACK, WHITE, noticeFont, typeFont, whenType, type Ctx } from '../../../game/renderer/affiche/ink';
@@ -32,8 +31,8 @@ function paint(c: Ctx, w: number, h: number, copy: number, look: { x: number; y:
   const floor = h - cap - h * 0.02;
   const m = w * 0.018;
   c.fillStyle = BLACK;
-  word(c, 'GRAVITY', m, h - h * 0.02, w - 2 * m, cap, 0, false);
-  word(c, 'PROTOCOL', m, h * 0.02, w - 2 * m, cap, 1, true);
+  word(c, 'DOUBLURE', m, h - h * 0.02, w - 2 * m, cap, 0, false);
+  word(c, 'DOUBLURE', m, h * 0.02, w - 2 * m, cap, 1, true);
 
   const s = (h * 0.335) / 58;
   const feet = 23 * s;

@@ -9,6 +9,9 @@ import { holdChapterCard } from '../game/renderer/affiche/cards';
 import { ChapterCard } from './styles/encre/ink';
 import { StageCard } from './styles/theatre/parts';
 import { useStyle } from './styles/look';
+import { Opening } from './cutscene/Opening';
+import { Tableau } from './cutscene/Tableau';
+import { TABLEAUX, type Tableau as Picture } from '../game/renderer/tableaux';
 import { DialogueBox, isWordless, SpeechBubble } from './cutscene/DialogueParts';
 import { GameSimulation } from '../game/simulation';
 import { CutsceneMood, CutsceneSequence, CutsceneSpeakerId, CutsceneStep, TILE_SIZE, ZONES } from '../game/types';
@@ -153,7 +156,7 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
       return () => window.clearTimeout(t);
     }
 
-    if (step.type === 'wait') {
+    if (step.type === 'wait' || step.type === 'tableau') {
       const t = window.setTimeout(() => advanceStep(false), Math.max(100, Math.round((step.durationSec || 0.8) * 1000)));
       return () => window.clearTimeout(t);
     }
@@ -264,7 +267,7 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
 
   // Speech bubble mode: when the speaker stands in the scene, follow it on screen every frame.
   const bubbleRef = useRef<HTMLDivElement>(null);
-  const bubbleMode = step?.type === 'dialogue' && speakerAnchor(sim, sequence.id, step.speaker) !== null;
+  const bubbleMode = step?.type === 'dialogue' && !sequence.steps.some((s) => s.type === 'tableau') && speakerAnchor(sim, sequence.id, step.speaker) !== null;
   useEffect(() => {
     if (!bubbleMode || !step || step.type !== 'dialogue' || !sim) return;
     let raf = 0;
@@ -299,7 +302,13 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
   }, [isOpening]);
 
   if (!step) return null;
+  // The last picture put up stays under what follows.
+  let picture: Picture | null = null;
+  for (const s of sequence.steps.slice(0, stepIdx + 1)) if (s.type === 'tableau') picture = TABLEAUX.find((n) => n === s.picture) ?? null;
 
+
+  // Nobody talks over her: the box goes to the top when she is low on the screen.
+  const high = Boolean(sim && !picture && step.type === 'dialogue' && !bubbleMode && worldToScreen(sim, sim.player.x, sim.player.y, window.innerWidth, window.innerHeight, getViewScale()).y > window.innerHeight * 0.56);
 
   const panStyle =
     step.type === 'media_image'
@@ -317,6 +326,8 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
       className="fixed inset-0 z-40 pointer-events-auto flex flex-col justify-between select-none"
       onClick={() => advanceStep(true)}
     >
+      {picture && <Tableau name={picture} />}
+
       {/* Screen flash pulse */}
       {flashAlpha > 0 && (
         <div
@@ -394,6 +405,7 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
         </div>
       )}
 
+      {step.type === 'opening' && <Opening key={stepIdx} {...step} onDone={() => advanceStep(false)} />}
       {step.type === 'title_card' && style === 'theatre' && <StageCard key={stepIdx} kicker={step.kicker} title={step.title} subtitle={step.subtitle} />}
       {step.type === 'title_card' && style === 'encre' && <ChapterCard key={stepIdx} kicker={step.kicker} title={step.title} subtitle={step.subtitle} roomId={sim?.currentRegionId ?? null} />}
       {step.type === 'title_card' && style === 'neon' && (
@@ -440,7 +452,7 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
       )}
 
       {/* Top Cinema Letterbox Bar */}
-      <div className="ui-bar relative z-10 flex items-stretch justify-end" data-card={step.type === 'title_card'}>
+      <div className="ui-bar relative z-10 flex items-stretch justify-end" data-card={step.type === 'title_card' || step.type === 'opening'}>
         <span className="ui-bar-name">{sequence.title} · {stepIdx + 1}/{sequence.steps.length}</span>
         <div className="flex items-stretch h-10">
           <button
@@ -493,7 +505,7 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
       </div>
 
       {/* Bottom Cinema Bar + Expressive Dialogue */}
-      <div className="ui-bar ui-bar-low relative z-10 px-4 pb-4 flex justify-center" data-card={step.type === 'title_card'}>
+      <div data-high={high} className="ui-bar ui-bar-low relative z-10 px-4 pb-4 flex justify-center" data-card={step.type === 'title_card' || step.type === 'opening'}>
         {step.type === 'dialogue' ? (
           bubbleMode ? (
             <div className="px-3 py-1.5 text-xs font-bold ui-bar-text bg-ui-solid text-ui-on">{t('cs.next')}</div>
@@ -508,7 +520,7 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
               ? t('cs.actor')
               : step.type === 'media_video'
               ? t('cs.video')
-              : t('cs.running')}
+              : step.type === 'opening' || step.type === 'tableau' || step.type === 'fx' || step.type === 'wait' ? '' : t('cs.running')}
           </div>
         )}
       </div>

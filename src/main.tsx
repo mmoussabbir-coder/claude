@@ -44,7 +44,7 @@ class AppErrorBoundary extends React.Component<
     return (
       <main className="fixed inset-0 flex items-center justify-center bg-[#090c1c] text-[#edf6ff] p-6">
         <div className="max-w-md w-full rounded-xl border border-[#32467a] bg-[#0e1430] p-6 text-center shadow-2xl">
-          <h1 className="text-xl font-bold tracking-wide mb-2">Gravity Protocol</h1>
+          <h1 className="text-xl font-bold tracking-wide mb-2">La Doublure</h1>
           <p className="text-sm text-[#a8b8e0] mb-6">
             {isEn
               ? 'An unexpected display issue interrupted startup.'

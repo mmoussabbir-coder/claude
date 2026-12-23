@@ -2,6 +2,8 @@
 // box, the world-anchored speech bubble and the text effects of each speaker.
 
 import React, { useEffect, useState } from 'react';
+import { isFolk } from '../../../game/renderer/folk';
+import { FolkPortrait } from '../../cutscene/FolkPortrait';
 import { t, type I18nKey } from '../../../game/i18n';
 import { isWordless, randomGlyph, scrambleTail } from '../../cutscene/text';
 import type { CutsceneMood, CutsceneSpeakerId } from '../../../game/types';
@@ -22,10 +24,16 @@ const SPEAKER_STYLE: Record<CutsceneSpeakerId, SpeakerStyle> = {
   echo: { color: '#8b8177', tag: 'cs.tag.echo', side: 'left' },
   nova: { color: '#1b35ff', tag: null, side: 'right' },
   sentinel: { color: '#ff3a1d', tag: null, side: 'right' },
+  anselme: { color: '#15100f', tag: 'cs.tag.anselme', side: 'left' },
+  miette: { color: '#0d3a37', tag: 'cs.tag.miette', side: 'left' },
+  pelagie: { color: '#b3275a', tag: null, side: 'right' },
+  falot: { color: '#c62a12', tag: null, side: 'right' },
+  colleur: { color: '#15100f', tag: null, side: 'right' },
+  suzanne: { color: '#1b35ff', tag: null, side: 'right' },
 };
 
 /** A face each, cut from the same parts as everything else: whoever speaks is a piece of the station. */
-const FACES: Record<CutsceneSpeakerId, React.ReactNode> = {
+const FACES: Partial<Record<CutsceneSpeakerId, React.ReactNode>> = {
   // The first washer of the box, and its hole.
   nova: <path fillRule="evenodd" d="M28 8a20 20 0 1 0 0 40 20 20 0 0 0 0-40zm6 9a9 9 0 1 1 0 18 9 9 0 0 1 0-18z" />,
   // An earlier copy: the same face, looking away.
@@ -48,7 +56,7 @@ const FACES: Record<CutsceneSpeakerId, React.ReactNode> = {
   sentinel: <path d="M6 10h44v10l-7 16-7-16-8 16-7-16-8 16-7-16z" />,
 };
 
-const SpeakerPortrait: React.FC<{ speaker: CutsceneSpeakerId; mood?: CutsceneMood; isTalking?: boolean; size?: string }> = ({
+const SignPortrait: React.FC<{ speaker: CutsceneSpeakerId; mood?: CutsceneMood; isTalking?: boolean; size?: string }> = ({
   speaker,
   mood = 'calm',
   isTalking = false,
@@ -64,6 +72,10 @@ const SpeakerPortrait: React.FC<{ speaker: CutsceneSpeakerId; mood?: CutsceneMoo
     {FACES[speaker]}
   </svg>
 );
+
+/** The people of the theatre show their face; the others their sign. */
+const SpeakerPortrait: React.FC<React.ComponentProps<typeof SignPortrait>> = (props) =>
+  isFolk(props.speaker) ? <FolkPortrait who={props.speaker} look="affiche" talking={props.isTalking} className={props.size ?? 'w-14 h-14'} /> : <SignPortrait {...props} />;
 
 /** "█" in a line: a glyph that keeps changing, with a chromatic split. */
 const GlitchGlyph: React.FC = () => {

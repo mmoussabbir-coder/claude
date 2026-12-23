@@ -3,7 +3,7 @@ import { Keyboard, Gamepad2, Power } from 'lucide-react';
 import type { TitleScreenProps } from '../types';
 import { CAMPAIGN_LEVELS } from '../../../game/levelSchema';
 import { t, useLang } from '../../../game/i18n';
-import { PROTOCOL_WORLD_ID } from '../../../game/worlds/protocolWorld';
+import { CAMPAIGN_ID } from '../../../game/doublure/campaign';
 import { LanguageSwitch } from './parts';
 import { TitleStage } from './TitleStage';
 import { isElectronEnv, quitDesktopApp } from '../../../game/platform';
@@ -35,7 +35,7 @@ export const StageTitle: React.FC<TitleScreenProps> = ({
 }) => {
   const lang = useLang();
   const legacyCh1 =
-    activeWorldId !== PROTOCOL_WORLD_ID &&
+    activeWorldId !== CAMPAIGN_ID &&
     activeWorldId !== 'world_starter_chapter2_obsidian' &&
     activeWorldId !== 'world_starter_chapter3_titanium' &&
     activeWorldId !== 'world_starter_chapter4_tesla' &&
@@ -69,7 +69,7 @@ export const StageTitle: React.FC<TitleScreenProps> = ({
 
       {/* Left-anchored cinematic menu */}
       <div className="w-full max-w-[330px] pointer-events-auto my-auto pb-10">
-        <h1 className="sr-only">Gravity Protocol</h1>
+        <h1 className="sr-only">La Doublure</h1>
 
         {IS_DEMO && (
           <span className="th-small inline-block mb-3 px-2 bg-[#f4b62c] text-[#17151a] animate-gp-title-reveal">
@@ -96,7 +96,7 @@ export const StageTitle: React.FC<TitleScreenProps> = ({
               type="button"
               onClick={() => onSelectChapter('world')}
               className={`h-7 px-2.5 rounded text-[11px] font-display font-bold tracking-wider uppercase transition-colors cursor-pointer whitespace-nowrap ${
-                activeWorldId === PROTOCOL_WORLD_ID
+                activeWorldId === CAMPAIGN_ID
                   ? 'bg-[#16204a] text-[#8affc8] border border-[#8affc8]/60'
                   : 'text-[#93a4d1] hover:text-white border border-transparent'
               }`}

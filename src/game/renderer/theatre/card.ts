@@ -66,7 +66,7 @@ export function drawNameCard(c: Ctx, sim: GameSimulation, viewW: number, viewH: 
     c.save();
     c.translate(0, 292);
     c.rotate(-0.02);
-    c.fillText(markOf(sim.player) ? room : `${room} — Nova ${tr('look.numero')} ${sim.deaths + 1}`, 0, 0);
+    c.fillText(markOf(sim.player) ? room : `${room} — ${tr('look.who')} ${tr('look.numero')} ${sim.deaths + 1}`, 0, 0);
     c.restore();
   }
   c.restore();

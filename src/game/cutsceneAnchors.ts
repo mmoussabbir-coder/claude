@@ -22,6 +22,7 @@ export function speakerAnchor(sim: AnchorSource | null, cutsceneId: string, spea
   if (!trigger?.prop) return null;
   const x = trigger.x + 56;
   const y = trigger.y + 32;
+  if (trigger.prop === speaker) return { x, y: y - (speaker === 'miette' ? 74 : 142) };
   if (speaker === 'echo' && trigger.prop === 'nova_carcass') return { x, y: y - 46 };
   if ((speaker === 'ai' || speaker === 'perigee') && trigger.prop === 'terminal') return { x, y: y - 84 };
   return null;

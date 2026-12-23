@@ -47,7 +47,7 @@ export const StageCleared: React.FC<{ info: ChapterClearInfo }> = ({ info }) => 
       <div className="th-hung th-lowered" style={{ animationDelay: '2700ms' }}>
         <div className="th-tag flex items-baseline gap-5 !px-6 !pb-2 text-[22px]">
           <span className="text-[30px]">{t('chapter.cleared', { n: info.index })}</span>
-          <span aria-label={t('hud.deathsAria', { n: info.deaths })}>Nova {t('look.numero')} {info.deaths + 1}</span>
+          <span aria-label={t('hud.deathsAria', { n: info.deaths })}>{t('look.who')} {t('look.numero')} {info.deaths + 1}</span>
           <span>{formatDuration(info.time)}</span>
           <span className="inline-flex items-baseline gap-1.5" style={{ color: allShards ? '#a8691a' : undefined }}>
             <StarMark />

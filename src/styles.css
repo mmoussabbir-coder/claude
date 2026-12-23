@@ -226,3 +226,43 @@
 .gp-chapter-words h2 { font-size: calc(132 * var(--u)); line-height: 0.86; margin: calc(10 * var(--u)) 0 calc(34 * var(--u)) calc(-6 * var(--u)); font-weight: 400; text-wrap: balance; }
 .gp-chapter-kicker { font-size: calc(30 * var(--u)); }
 .gp-chapter-hand { font-family: 'La Belle Aurore', cursive; font-size: calc(45 * var(--u)); line-height: 1; transform: rotate(-2deg); transform-origin: 0 0; }
+
+/* Lines said while one plays on. */
+.aside { position: fixed; left: 0; right: 0; bottom: 70px; z-index: 35; display: flex; justify-content: center; pointer-events: none; }
+.aside[data-high="true"] { bottom: auto; top: 74px; }
+.aside > div { transform: scale(0.8); transform-origin: 50% 100%; max-width: 860px; animation: none; }
+.aside[data-high="true"] > div { transform-origin: 50% 0; }
+
+/* A performance opens. */
+.op { position: fixed; inset: 0; background: #07060a; color: #f5ecd6; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; pointer-events: none; }
+.op-dots { position: absolute; bottom: 12%; display: flex; gap: 26px; transition: opacity 0.4s; }
+.op-dots span { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid currentColor; opacity: 0.35; }
+.op-dots span[data-on="true"] { background: currentColor; opacity: 1; animation: op-knock 0.35s ease-out; }
+.op[data-lit="true"] .op-dots { opacity: 0; }
+.op-name { opacity: 0; }
+.op[data-lit="true"] .op-name { opacity: 1; animation: op-name 0.5s cubic-bezier(0.2, 1.3, 0.4, 1); }
+.op-name h2 { font-size: clamp(64px, 13vw, 190px); line-height: 0.95; margin: 0.08em 0; }
+.op-name p { font-size: clamp(20px, 2.6vw, 36px); }
+.op-sub { opacity: 0.75; }
+.op-theatre { font-family: "League Gothic", sans-serif; }
+.op-theatre[data-lit="true"] { background: radial-gradient(ellipse 46% 60% at 50% 46%, #6e1a1c 0, #3c0d12 55%, #0b0508 100%); }
+.op-affiche { font-family: var(--font-display, "League Gothic", sans-serif); font-weight: 700; }
+.op-affiche[data-lit="true"] { background: #ff3a1d; color: #fff; }
+.op-affiche[data-lit="true"] .op-name { background: #15100f; padding: 0.4em 1.2em; transform: rotate(-2deg); }
+.op-encre { font-family: "La Belle Aurore", cursive; }
+.op-encre[data-lit="true"] { background: #f3ecd9; color: #16110f; }
+@keyframes op-knock { 0% { transform: scale(3.4); } 100% { transform: scale(1); } }
+@keyframes op-name { 0% { opacity: 0; transform: scale(1.12); } 100% { opacity: 1; transform: none; } }
+
+.tableau { position: fixed; inset: 0; width: 100vw; height: 100vh; animation: tableau-in 0.5s ease-out; pointer-events: none; }
+@keyframes tableau-in { from { opacity: 0; } }
+
+/* The box of a scene lies on the picture itself: no band hides the floor she stands on. */
+:is([data-style='theatre'], [data-style='encre'], [data-style='neon']) .ui-bar-low { background: none; }
+.ui-bar-low[data-high='true'] { position: absolute; top: 3.4rem; left: 0; right: 0; }
+
+.room-hint { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); max-width: min(720px, 80vw); margin: 0; padding: 5px 16px 6px; text-align: center; pointer-events: none; opacity: 0; transition: opacity 0.5s; font-size: 20px; line-height: 1.2; background: rgba(16, 14, 19, 0.82); color: #fff6e2; }
+.room-hint[data-on='true'] { opacity: 1; }
+.room-hint[data-look='theatre'] { font-family: "League Gothic", sans-serif; font-size: 24px; letter-spacing: 0.01em; }
+.room-hint[data-look='affiche'] { background: #fff; color: #15100f; font-weight: 700; }
+.room-hint[data-look='encre'] { background: var(--gp-paper); color: var(--gp-ink); font-family: "La Belle Aurore", cursive; font-size: 30px; line-height: 1; }

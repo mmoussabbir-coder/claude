@@ -77,7 +77,7 @@ export const StageHud: React.FC<SoloHudProps> = ({ hud, padInfo, dashRatio, free
                   {/* Precision worlds: no hull and no score, only which Nova this is, and the time */}
                   {!me && <div className="th-hung" style={{ ['--s' as string]: '14px', ['--a' as string]: '-1.4deg' }} aria-label={t('hud.deathsAria', { n: hud.deaths })} title={t('hud.deathsAria', { n: hud.deaths })}>
                     <div className="th-tag">
-                      <span className="text-[19px]">Nova</span> <span className="text-[34px]">{t('look.numero')} {hud.deaths + 1}</span>
+                      <span className="text-[19px]">{t('look.who')}</span> <span className="text-[34px]">{t('look.numero')} {hud.deaths + 1}</span>
                     </div>
                   </div>}
                   <div className="th-hung" style={{ ['--s' as string]: '6px', ['--a' as string]: '0.9deg' }} aria-label={t('hud.timeAria')}>

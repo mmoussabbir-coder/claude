@@ -4,6 +4,7 @@
 import { eachSticky } from '../sticky';
 import { drawGlue } from './tiles';
 import type { GameSimulation, PlayerState } from '../../simulation';
+import { drawFallen } from '../fallen';
 import { drawBoards, drawChalk, drawTeeth } from '../faceTiles';
 import type { GravityRenderer } from '../../renderer';
 import { TILE_SIZE, TileType, ZONES, type RenderPipelineFlags, type ZoneTheme } from '../../types';
@@ -102,6 +103,7 @@ export function renderPoster(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, 
   drawBoards('affiche', ctx, sim, face);
   drawTeeth(sim, face, (x, y, rot) => r.drawSpikeTile(ctx, x, y, rot, theme, now));
   drawChalk('affiche', ctx, sim, face);
+  drawFallen('affiche', ctx, sim, face);
   r.deferPlayer = true;
   r.drawWorldPass3(ctx, sim, theme, camX, w, camY, h);
   r.deferPlayer = false;

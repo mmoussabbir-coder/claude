@@ -108,6 +108,12 @@ const SPEAKER_VOICE_PROFILES: Record<CutsceneSpeakerId, CutsceneVoiceProfile> = 
     glide: 0.94,
     durSec: 0.07,
   },
+  anselme: { baseHz: 196, wave: 'triangle', overtoneWave: 'sine', overtoneMult: 2, overtoneVol: 0.05, keyClickHz: 1500, keyClickVol: 0.02, glide: 0.96, durSec: 0.062 },
+  miette: { baseHz: 720, wave: 'sine', overtoneWave: 'sine', overtoneMult: 1.5, overtoneVol: 0.02, keyClickHz: 1500, keyClickVol: 0.02, glide: 1.03, durSec: 0.034 },
+  pelagie: { baseHz: 392, wave: 'triangle', overtoneWave: 'sine', overtoneMult: 2, overtoneVol: 0.05, keyClickHz: 1500, keyClickVol: 0.02, glide: 1.05, durSec: 0.05 },
+  falot: { baseHz: 131, wave: 'sawtooth', overtoneWave: 'triangle', overtoneMult: 2, overtoneVol: 0.03, keyClickHz: 1500, keyClickVol: 0.02, glide: 0.94, durSec: 0.06 },
+  colleur: { baseHz: 98, wave: 'triangle', overtoneWave: 'sine', overtoneMult: 1.5, overtoneVol: 0.03, keyClickHz: 1500, keyClickVol: 0.02, glide: 0.9, durSec: 0.08 },
+  suzanne: { baseHz: 330, wave: 'sine', overtoneWave: 'triangle', overtoneMult: 2, overtoneVol: 0.03, keyClickHz: 1500, keyClickVol: 0.02, glide: 0.99, durSec: 0.06 },
   // Echo: old recordings (unit logs, Dr Varan) — muffled and wavering.
   echo: {
     baseHz: 400,
@@ -1153,7 +1159,7 @@ const LOOK_LOOPS = { dream: 0.2, current: 0.25, thruster: 0.088, wind: 0.0095 };
 /** The passages of the story are as loud as the airlock's doors. */
 const PASSAGE_LEVEL = 0.32;
 /** Who speaks, and with which voice of the look. */
-const LOOK_VOICES: Record<CutsceneSpeakerId, EffectName> = { nova: 'voiceNova', ai: 'voiceAi', sentinel: 'voiceSentinel', system: 'voiceSystem', perigee: 'voicePerigee', echo: 'voiceEcho' };
+const LOOK_VOICES: Record<CutsceneSpeakerId, EffectName> = { nova: 'voiceNova', ai: 'voiceAi', sentinel: 'voiceSentinel', system: 'voiceSystem', perigee: 'voicePerigee', echo: 'voiceEcho', anselme: 'voiceAi', miette: 'voiceNova', pelagie: 'voicePerigee', falot: 'voiceSentinel', colleur: 'voiceEcho', suzanne: 'voiceNova' };
 
 export class GravityAudioEngine {
   private ctx: AudioContext | null = null;
@@ -1666,6 +1672,13 @@ export class GravityAudioEngine {
     if (!this.ctx) return;
     this.musicFilter?.frequency.setTargetAtTime(this.musicCeiling(), this.ctx.currentTime, 0.09);
     if (!silent && !this.muted) this.look?.play(TURN_SOUNDS[this.look.style][behind ? 1 : 0]);
+  }
+
+  /** Somebody knocks: a fist on an old door, heard from inside. With a cane at the end. */
+  public knock(cane = false): void {
+    this.tone(cane ? 210 : 118, cane ? 120 : 52, cane ? 0.09 : 0.2, 'sine', cane ? 0.3 : 0.42, 0, false);
+    this.tone(cane ? 640 : 320, cane ? 300 : 90, 0.045, 'triangle', cane ? 0.2 : 0.16, 0, false);
+    this.noise(cane ? 0.035 : 0.06, 0.2, cane ? 1900 : 420);
   }
 
   /** The set will not turn: something is in the way. */
@@ -3276,7 +3289,21 @@ export class GravityAudioEngine {
     this.noise(0.18, 0.032, zoom >= 1.1 ? 920 : 640);
   }
 
-  public cutsceneFx(effect: 'shake' | 'shockwave' | 'flash' | 'slowmo'): void {
+  /** Applause: a house clapping, hand by hand; `n` people, from a handful to a full house. */
+  public applause(n = 60, sec = 2.2): void {
+    const claps = Math.min(150, Math.round(n * sec * 1.4));
+    for (let i = 0; i < claps; i++) {
+      const u = Math.random();
+      const at = u * sec;
+      const swell = Math.sin(Math.PI * Math.min(1, u * 1.15 + 0.12)) ** 0.7;
+      window.setTimeout(() => this.noise(0.018 + Math.random() * 0.03, 0.02 + 0.035 * swell, 1100 + Math.random() * 1900), at * 1000);
+    }
+  }
+
+  public cutsceneFx(effect: 'shake' | 'shockwave' | 'flash' | 'slowmo' | 'applause' | 'knock' | 'door'): void {
+    if (effect === 'applause') return this.applause();
+    if (effect === 'knock') return this.knock();
+    if (effect === 'door') return this.doorOpen();
     if (effect === 'slowmo') {
       this.slowTime();
       return;

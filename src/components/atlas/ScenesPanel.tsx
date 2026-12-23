@@ -14,6 +14,8 @@ type StepType = CutsceneStep['type'];
 
 const STEP_NAMES: Record<StepType, string> = {
   title_card: 'Titre',
+  opening: 'Trois coups',
+  tableau: 'Tableau',
   cg_card: 'Titre',
   camera: 'Caméra',
   actor: 'Nova bouge',
@@ -102,6 +104,12 @@ const SPEAKERS: ReadonlyArray<readonly [CutsceneSpeakerId, string]> = [
   ['echo', 'Vieil enregistrement'],
   ['sentinel', 'Sentinelle'],
   ['system', 'Système'],
+  ['anselme', 'Anselme'],
+  ['miette', 'Miette'],
+  ['pelagie', 'Pélagie'],
+  ['falot', 'Falot'],
+  ['colleur', 'Le Colleur'],
+  ['suzanne', 'Suzanne'],
 ];
 
 const StepFields: React.FC<{ step: CutsceneStep; media: CutsceneMediaMeta[]; onChange: (step: CutsceneStep) => void }> = ({ step: st, media, onChange }) => {

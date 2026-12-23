@@ -68,6 +68,8 @@ import * as collisionMethods from './simulation/collision';
 import * as enemiesMethods from './simulation/enemies';
 import * as precisionMethods from './simulation/precision';
 import * as sidesMethods from './simulation/sides';
+import * as fallenMethods from './simulation/fallen';
+import type { Fallen } from './simulation/fallen';
 import type { WorldSide } from './simulation/sides';
 import * as multiplayerMethods from './simulation/multiplayer';
 import {
@@ -931,6 +933,7 @@ export interface StoryTriggerRuntime {
   y: number;
   cutsceneId?: string;
   triggered: boolean;
+  aside?: boolean;
   prop?: StoryProp;
   /** Read on demand (Up at the prop) instead of firing when Nova walks past. */
   optional?: boolean;
@@ -961,6 +964,7 @@ export interface WorldLoadOptions {
     score?: number;
     elapsedTime?: number;
     deaths?: number;
+    fallen?: Fallen[];
     vx?: number;
     vy?: number;
     gravDir?: GravityDir;
@@ -1032,6 +1036,9 @@ export class GameSimulation {
   public sideT0 = -9;
   public sideTurns = 0;
   public sideDenied = 0;
+  /** Those who fell, behind the set, and when they last clapped. */
+  public fallen: Fallen[] = [];
+  public clapT0 = -9;
   public switchGhostSet = new Set<number>();
   public bounceAnimMap = new Map<number, number>();
   public bridgeSagMap = new Map<number, number>();
@@ -1325,6 +1332,8 @@ export class GameSimulation {
   public roomDoors: RoomDoorRuntime[] = [];
   public abilityPickups: AbilityPickupRuntime[] = [];
   public storyTriggers: StoryTriggerRuntime[] = [];
+  /** Who is speaking now, among the people standing in the rooms. */
+  public talking: string | null = null;
   public brokenCrackCells = new Set<number>();
   collectedEntityIds = new Set<string>();
   public playedCutsceneIds = new Set<string>();
@@ -3966,8 +3975,9 @@ export class GameSimulation {
         continue;
       }
       if (st.triggered) continue;
-      if (Math.hypot(p.x - st.x, p.y - st.y) < 46) {
-        if (!p.grounded && !p.inZeroG && Math.abs(p.vy) > 220) continue;
+      const near = st.aside ? Math.abs(p.x - st.x) < 40 && Math.abs(p.y - st.y) < TILE_SIZE * 9 : Math.hypot(p.x - st.x, p.y - st.y) < 46;
+      if (near) {
+        if (!st.aside && !p.grounded && !p.inZeroG && Math.abs(p.vy) > 220) continue;
         st.triggered = true;
         if (!this.playedCutsceneIds.has(st.cutsceneId)) {
           this.playedCutsceneIds.add(st.cutsceneId);
@@ -4150,6 +4160,7 @@ export class GameSimulation {
         this.level.hint = reg.hint;
         this.level.zone = reg.zone;
         this.pendingRoomChange = reg.id;
+        this.applaud();
         this.sectorBanner = {
           title: reg.name,
           subtitle: sectorLabel(reg.name, reg.zone) || ZONES[reg.zone].name,
@@ -4403,9 +4414,10 @@ export interface GameSimulation
     MethodsOf<typeof worldMechanicsMethods>,
     MethodsOf<typeof orbitMethods>,
     MethodsOf<typeof sidesMethods>,
+    MethodsOf<typeof fallenMethods>,
     MethodsOf<typeof grappleMethods>,
     MethodsOf<typeof collisionMethods>,
     MethodsOf<typeof enemiesMethods>,
     MethodsOf<typeof precisionMethods>,
     MethodsOf<typeof multiplayerMethods> {}
-attachMethods(GameSimulation, [levelLoadingMethods, effectsMethods, playerActionsMethods, hackMethods, tubesMethods, worldMechanicsMethods, orbitMethods, grappleMethods, collisionMethods, enemiesMethods, precisionMethods, sidesMethods, multiplayerMethods]);
+attachMethods(GameSimulation, [levelLoadingMethods, effectsMethods, playerActionsMethods, hackMethods, tubesMethods, worldMechanicsMethods, orbitMethods, grappleMethods, collisionMethods, enemiesMethods, precisionMethods, sidesMethods, fallenMethods, multiplayerMethods]);

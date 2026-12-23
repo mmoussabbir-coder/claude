@@ -2,6 +2,8 @@
 // box, the world-anchored speech bubble and the text effects of each speaker.
 
 import React, { useEffect, useState } from 'react';
+import { isFolk } from '../../../game/renderer/folk';
+import { FolkPortrait } from '../../cutscene/FolkPortrait';
 import { t, type I18nKey } from '../../../game/i18n';
 import { isWordless, randomGlyph, scrambleTail } from '../../cutscene/text';
 import type { CutsceneMood, CutsceneSpeakerId } from '../../../game/types';
@@ -22,9 +24,15 @@ const SPEAKER_STYLE: Record<CutsceneSpeakerId, SpeakerStyle> = {
   echo: { color: '#a9b6d6', glow: 'rgba(169,182,214,0.3)', tag: 'cs.tag.echo', side: 'left' },
   nova: { color: '#38f9d7', glow: 'rgba(56,249,215,0.35)', tag: null, side: 'right' },
   sentinel: { color: '#ff3e7f', glow: 'rgba(255,62,127,0.35)', tag: null, side: 'right' },
+  anselme: { color: '#9fb4ff', glow: 'rgba(255,230,180,0.3)', tag: 'cs.tag.anselme', side: 'left' },
+  miette: { color: '#c9a6ff', glow: 'rgba(255,230,180,0.3)', tag: 'cs.tag.miette', side: 'left' },
+  pelagie: { color: '#ff9dbd', glow: 'rgba(255,230,180,0.3)', tag: null, side: 'right' },
+  falot: { color: '#ffb38a', glow: 'rgba(255,230,180,0.3)', tag: null, side: 'right' },
+  colleur: { color: '#a8d8c0', glow: 'rgba(255,230,180,0.3)', tag: null, side: 'right' },
+  suzanne: { color: '#8fd6f0', glow: 'rgba(255,230,180,0.3)', tag: null, side: 'right' },
 };
 
-const SpeakerPortrait: React.FC<{ speaker: CutsceneSpeakerId; mood?: CutsceneMood; isTalking?: boolean; size?: string }> = ({
+const SignPortrait: React.FC<{ speaker: CutsceneSpeakerId; mood?: CutsceneMood; isTalking?: boolean; size?: string }> = ({
   speaker,
   mood = 'calm',
   isTalking = false,
@@ -93,6 +101,10 @@ const SpeakerPortrait: React.FC<{ speaker: CutsceneSpeakerId; mood?: CutsceneMoo
     </svg>
   );
 };
+
+/** The people of the theatre show their face; the others their sign. */
+const SpeakerPortrait: React.FC<React.ComponentProps<typeof SignPortrait>> = (props) =>
+  isFolk(props.speaker) ? <FolkPortrait who={props.speaker} look="neon" talking={props.isTalking} className={props.size ?? 'w-14 h-14'} /> : <SignPortrait {...props} />;
 
 /** "█" in a line: a glyph that keeps changing, with a chromatic split. */
 const GlitchGlyph: React.FC = () => {
