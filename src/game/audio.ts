@@ -10,6 +10,7 @@ import {
 import { footstepPatch, landPatch, playPatch, SFX, type PatchOptions, type SfxName, type SfxPatch } from './audio/sfxPatches';
 import { WorldAmbience, type AudioFrame } from './audio/worldAmbience';
 import { SoundBank } from './audio/looks/bank';
+import { MATTER } from './audio/looks/matter';
 import type { EffectName } from './audio/looks/effects';
 import type { DrawnStyle } from './audio/looks/looks';
 import { MOMENT_NAMES, MOMENTS, SHARED_GAP, type Moment } from './audio/looks/moments';
@@ -1254,6 +1255,14 @@ export class GravityAudioEngine {
     }
   }
 
+  private expected: LookSound | null = null;
+  /** The game will soon put on this look: its room and its sounds are made ready meanwhile, so that nothing stops then. */
+  public expectStyle(style: GameStyle): void {
+    if (style === 'neon' || style === this.style || this.expected?.style === style || !this.ready || !this.ctx) return;
+    this.expected = this.makeLook(style);
+    for (const story of Object.values(PASSAGE_SOUNDS)) for (const h of [...story.before, ...story.after]) for (let k = 0; k < MATTER[h.s].takes; k++) this.bank?.want(1, `matter:${h.s}`, 0, 0, k);
+  }
+
   private makeLook(style: DrawnStyle, prepare = true): LookSound | null {
     if (!this.ctx || !this.musicBus || !this.lookSfxBus || !this.voiceBus) return null;
     this.bank ??= new SoundBank(this.ctx);
@@ -1287,7 +1296,8 @@ export class GravityAudioEngine {
       bus?.gain.cancelScheduledValues(now);
       bus?.gain.setTargetAtTime(drawn ? 0 : 1, now, fade / 4);
     }
-    if (drawn) this.look = this.makeLook(style);
+    if (drawn) this.look = this.expected?.style === style ? this.expected : this.makeLook(style);
+    this.expected = null;
     if (this.fileBus) this.fileBus.gain.setTargetAtTime(this.fileMusicGain(), now, fade / 4);
     this.startSequencer(from === 'neon' || !story ? fade * 0.6 : 0, story?.enter ?? 0);
     if (story && !this.muted) this.look?.play(story.after, { gain: PASSAGE_LEVEL });

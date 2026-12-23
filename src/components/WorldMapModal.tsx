@@ -12,6 +12,8 @@ import { useStyle, wornStyle } from './styles/look';
 import type { GameStyle } from '../game/style';
 import type { LevelData } from '../game/types';
 
+type WorldRoom = WorldData['rooms'][number];
+
 /** The colours of the map in one style. */
 interface MapInks {
   back: string;
@@ -90,207 +92,177 @@ function isCheckpointActivatedInSave(save: MetroidvaniaSaveState, roomId: string
   return act.some((id) => id === cpId || id === composite || id.endsWith(`__${cpId}`));
 }
 
-function computeVisibleRoomIds(world: WorldData, visitedIds: Set<string>): Set<string> {
-  const visible = new Set(visitedIds);
-  for (const r of world.rooms) {
-    if (!visitedIds.has(r.level.id)) continue;
-    for (const nb of getRoomEdgeNeighbors(world, r.level.id)) {
-      visible.add(nb.roomId);
-    }
+/** Rooms on the map: those she has been in, and those that touch them. Kept until she enters a new one. */
+let known: { world: WorldData; visited: readonly string[]; count: number; seen: Set<string>; rooms: WorldRoom[] } | null = null;
+function roomsKnown(world: WorldData, save: MetroidvaniaSaveState): { seen: Set<string>; rooms: WorldRoom[] } {
+  const visited = save.visitedRoomIds;
+  if (known && known.world === world && known.count === visited.length && (known.visited === visited || known.visited.every((id, i) => id === visited[i]))) {
+    known.visited = visited;
+    return known;
   }
-  return visible;
+  const seen = new Set(visited);
+  const shown = new Set(visited);
+  for (const id of seen) for (const nb of getRoomEdgeNeighbors(world, id)) shown.add(nb.roomId);
+  known = { world, visited, count: visited.length, seen, rooms: world.rooms.filter((r) => shown.has(r.level.id)) };
+  return known;
 }
 
 function isStructuralRock(t: TileType): boolean {
   return t === TileType.SOLID || t === TileType.ICE || t === TileType.STICKY;
 }
 
-interface BakedCartoCache {
-  key: string;
+/** Px left around the picture of a room, for the marks near its edges. */
+const PAD = 8;
+
+interface RoomPicture {
   canvas: HTMLCanvasElement;
-  minCol: number;
-  minRow: number;
-  maxCol: number;
-  maxRow: number;
-  tilePx: number;
+  key: string;
+  save: MetroidvaniaSaveState;
+  level: LevelData;
+  style: GameStyle;
   dpr: number;
+  used: number;
 }
+const pictures = new Map<string, RoomPicture>();
+const MAX_PICTURES = 90;
+let pictureClock = 0;
 
-const bakedCartoRegistry = new Map<string, BakedCartoCache>();
-
-function buildSaveCartoKey(
-  world: WorldData,
-  save: MetroidvaniaSaveState,
-  mode: 'minimap' | 'atlas',
-  tilePx: number
-): string {
-  const deltaSig = world.rooms
-    .map((r) => {
-      const d = save.roomDeltas[r.level.id];
-      return `${d?.brokenCrackCells?.length ?? 0}:${d?.collectedEntityIds?.length ?? 0}:${d?.defeatedBoss ? 1 : 0}`;
-    })
-    .join(';');
-  return `${wornStyle()}|${mode}|${tilePx}|${world.id}|${world.updatedAt ?? 0}|${save.currentRoomId}|${save.visitedRoomIds.join(',')}|${(save.activatedCheckpoints ?? []).join(',')}|${deltaSig}`;
-}
-
-function getOrBakeCartography(
-  world: WorldData,
-  save: MetroidvaniaSaveState,
-  tilePx: number,
-  mode: 'minimap' | 'atlas'
-): BakedCartoCache {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const key = buildSaveCartoKey(world, save, mode, tilePx);
-  const cached = bakedCartoRegistry.get(mode);
-  if (cached && cached.key === key && cached.dpr === dpr) {
-    return cached;
+/**
+ * The plan of one room. The map of the whole story would be 20 000 px wide, more than a graphics card takes in one
+ * picture, and would be drawn again at each new room: every room has its own, and only those in the window are used.
+ */
+function pictureOf(r: WorldRoom, save: MetroidvaniaSaveState, seen: boolean, tilePx: number, mode: 'minimap' | 'atlas', dpr: number, style: GameStyle, inks: MapInks): HTMLCanvasElement {
+  const id = `${mode}|${r.level.id}`;
+  const had = pictures.get(id);
+  if (had && had.save === save && had.level === r.level && had.style === style && had.dpr === dpr) {
+    had.used = ++pictureClock;
+    return had.canvas;
   }
-
-  const inks = mapInks(wornStyle(), roomNow(world, save));
-  const visitedSet = new Set(save.visitedRoomIds);
-  const visibleSet = computeVisibleRoomIds(world, visitedSet);
-  const visibleRooms = world.rooms.filter((r) => visibleSet.has(r.level.id));
-  const frameRooms = visibleRooms.length > 0 ? visibleRooms : world.rooms;
-  const minCol = Math.min(...frameRooms.map((r) => r.worldCol)) - 2;
-  const maxCol = Math.max(...frameRooms.map((r) => r.worldCol + r.level.cols)) + 2;
-  const minRow = Math.min(...frameRooms.map((r) => r.worldRow)) - 3;
-  const maxRow = Math.max(...frameRooms.map((r) => r.worldRow + r.level.rows)) + 2;
-
-  const logicalW = Math.max(64, Math.ceil((maxCol - minCol) * tilePx));
-  const logicalH = Math.max(64, Math.ceil((maxRow - minRow) * tilePx));
-  const off = document.createElement('canvas');
-  off.width = Math.round(logicalW * dpr);
-  off.height = Math.round(logicalH * dpr);
+  const isCurrent = r.level.id === save.currentRoomId;
+  const was = save.roomDeltas[r.level.id];
+  const lit = r.level.entities.filter((e) => e.kind === 'checkpoint').map((e) => (isCheckpointActivatedInSave(save, r.level.id, e.id) ? 1 : 0)).join('');
+  const owned = r.level.entities.filter((e) => e.kind === 'ability_pickup' && e.abilityKey && save.unlockedAbilities[e.abilityKey]).length;
+  const key = `${tilePx}|${seen}|${isCurrent}|${was?.brokenCrackCells?.length ?? 0}:${was?.collectedEntityIds?.length ?? 0}:${was?.defeatedBoss ? 1 : 0}|${lit}|${owned}|${inks.mark}${inks.markOff}${inks.line}`;
+  if (had && had.key === key && had.level === r.level && had.style === style && had.dpr === dpr) {
+    had.save = save;
+    had.used = ++pictureClock;
+    return had.canvas;
+  }
+  const w = r.level.cols * tilePx;
+  const h = r.level.rows * tilePx;
+  const off = had?.canvas ?? document.createElement('canvas');
+  off.width = Math.ceil((w + PAD * 2) * dpr);
+  off.height = Math.ceil((h + PAD * 2) * dpr);
   const ctx = off.getContext('2d')!;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-  const grid = new Map<string, { tile: TileType }>();
-  for (const r of visibleRooms) {
-    const broken = new Set(save.roomDeltas[r.level.id]?.brokenCrackCells ?? []);
-    for (let row = 0; row < r.level.rows; row++) {
-      for (let col = 0; col < r.level.cols; col++) {
-        let tile = (r.level.tiles[row]?.[col] ?? TileType.SOLID) as TileType;
-        if (tile === TileType.CRACK && broken.has(row * r.level.cols + col)) tile = TileType.AIR;
-        grid.set(`${r.worldCol + col},${r.worldRow + row}`, { tile });
-      }
-    }
-  }
-
-  // Faint outline hints for adjacent unvisited chambers
-  for (const r of visibleRooms) {
-    if (visitedSet.has(r.level.id)) continue;
-    const rx = (r.worldCol - minCol) * tilePx;
-    const ry = (r.worldRow - minRow) * tilePx;
-    const rw = r.level.cols * tilePx;
-    const rh = r.level.rows * tilePx;
-    ctx.save();
+  if (seen) paintRoom(ctx, r, save, isCurrent, tilePx, mode, inks);
+  else {
+    // A faint patch for a room next door she has not been in.
     ctx.fillStyle = inks.hidden;
-    ctx.fillRect(rx + tilePx, ry + tilePx, Math.max(0, rw - tilePx * 2), Math.max(0, rh - tilePx * 2));
-    if (mode === 'atlas' && rw > 60) {
-      ctx.fillStyle = inks.hiddenText;
-      ctx.font = `600 11px ${inks.font}`;
-      ctx.textAlign = 'center';
-      ctx.fillText('???', rx + rw * 0.5, ry + rh * 0.5 + 3);
-    }
-    ctx.restore();
+    ctx.fillRect(PAD + tilePx, PAD + tilePx, Math.max(0, w - tilePx * 2), Math.max(0, h - tilePx * 2));
   }
+  pictures.set(id, { canvas: off, key, save, level: r.level, style, dpr, used: ++pictureClock });
+  if (pictures.size > MAX_PICTURES) {
+    let oldest = '';
+    let at = Infinity;
+    for (const [k, p] of pictures) if (p.used < at) [oldest, at] = [k, p.used];
+    pictures.delete(oldest);
+  }
+  return off;
+}
 
-  // Carved walkable interiors + contour walls only along solid boundaries
-  for (const r of visibleRooms) {
-    if (!visitedSet.has(r.level.id)) continue;
-    const isCurrent = r.level.id === save.currentRoomId;
-    const broken = new Set(save.roomDeltas[r.level.id]?.brokenCrackCells ?? []);
+/** The hollow of a room, what stands in it, and its marks. */
+function paintRoom(ctx: CanvasRenderingContext2D, r: WorldRoom, save: MetroidvaniaSaveState, isCurrent: boolean, tilePx: number, mode: 'minimap' | 'atlas', inks: MapInks): void {
+  const broken = new Set(save.roomDeltas[r.level.id]?.brokenCrackCells ?? []);
+  for (let row = 0; row < r.level.rows; row++) {
+    for (let col = 0; col < r.level.cols; col++) {
+      let tile = (r.level.tiles[row]?.[col] ?? TileType.SOLID) as TileType;
+      if (tile === TileType.CRACK && broken.has(row * r.level.cols + col)) tile = TileType.AIR;
+      if (isStructuralRock(tile)) continue;
 
-    for (let row = 0; row < r.level.rows; row++) {
-      for (let col = 0; col < r.level.cols; col++) {
-        let tile = (r.level.tiles[row]?.[col] ?? TileType.SOLID) as TileType;
-        if (tile === TileType.CRACK && broken.has(row * r.level.cols + col)) tile = TileType.AIR;
-        if (isStructuralRock(tile)) continue;
+      const gx = PAD + col * tilePx;
+      const gy = PAD + row * tilePx;
 
-        const gx = (r.worldCol + col - minCol) * tilePx;
-        const gy = (r.worldRow + row - minRow) * tilePx;
+      ctx.fillStyle = inks.room(r.level, isCurrent);
+      ctx.fillRect(gx - 0.4, gy - 0.4, tilePx + 0.8, tilePx + 0.8);
 
-        ctx.fillStyle = inks.room(r.level, isCurrent);
-        ctx.fillRect(gx - 0.4, gy - 0.4, tilePx + 0.8, tilePx + 0.8);
-
-        if (tile === TileType.WATER) {
-          ctx.fillStyle = inks.water(r.level);
-          ctx.fillRect(gx, gy, tilePx + 0.25, tilePx + 0.25);
-        } else if (tile === TileType.ANTIGRAV) {
-          ctx.fillStyle = inks.field(r.level);
-          ctx.fillRect(gx, gy, tilePx, tilePx);
-        } else if (tile === TileType.PLASMA || tile === TileType.SPIKE || tile === TileType.LASER_GATE) {
-          ctx.fillStyle = inks.danger;
-          ctx.fillRect(gx, gy + tilePx * 0.45, tilePx, Math.max(1.5, tilePx * 0.55));
-        } else if (tile === TileType.CRACK) {
-          ctx.fillStyle = inks.crack(r.level);
-          ctx.fillRect(gx + 0.5, gy + 0.5, tilePx - 1, tilePx - 1);
-        } else if (tile === TileType.E_GATE || tile === TileType.KEY_DOOR) {
-          ctx.fillStyle = inks.line;
-          ctx.fillRect(gx + tilePx * 0.2, gy, Math.max(1.5, tilePx * 0.6), tilePx);
-        } else if (tile === TileType.ONEWAY || tile === TileType.BRIDGE_DECK || tile === TileType.THIN_SOLID) {
-          ctx.fillStyle = inks.line;
-          const rot = (r.level.rotations?.[row]?.[col] ?? 0) & 3;
-          if (tile === TileType.THIN_SOLID && rot === 1) {
-            ctx.fillRect(gx + tilePx * 0.72, gy, Math.max(1.3, tilePx * 0.28), tilePx + 0.2);
-          } else if (tile === TileType.THIN_SOLID && rot === 2) {
-            ctx.fillRect(gx, gy + tilePx * 0.72, tilePx + 0.2, Math.max(1.3, tilePx * 0.28));
-          } else if (tile === TileType.THIN_SOLID && rot === 3) {
-            ctx.fillRect(gx, gy, Math.max(1.3, tilePx * 0.28), tilePx + 0.2);
-          } else {
-            ctx.fillRect(gx, tile === TileType.THIN_SOLID ? gy : gy + tilePx * 0.15, tilePx + 0.2, Math.max(1.3, tilePx * 0.26));
-          }
+      if (tile === TileType.WATER) {
+        ctx.fillStyle = inks.water(r.level);
+        ctx.fillRect(gx, gy, tilePx + 0.25, tilePx + 0.25);
+      } else if (tile === TileType.ANTIGRAV) {
+        ctx.fillStyle = inks.field(r.level);
+        ctx.fillRect(gx, gy, tilePx, tilePx);
+      } else if (tile === TileType.PLASMA || tile === TileType.SPIKE || tile === TileType.LASER_GATE) {
+        ctx.fillStyle = inks.danger;
+        ctx.fillRect(gx, gy + tilePx * 0.45, tilePx, Math.max(1.5, tilePx * 0.55));
+      } else if (tile === TileType.CRACK) {
+        ctx.fillStyle = inks.crack(r.level);
+        ctx.fillRect(gx + 0.5, gy + 0.5, tilePx - 1, tilePx - 1);
+      } else if (tile === TileType.E_GATE || tile === TileType.KEY_DOOR) {
+        ctx.fillStyle = inks.line;
+        ctx.fillRect(gx + tilePx * 0.2, gy, Math.max(1.5, tilePx * 0.6), tilePx);
+      } else if (tile === TileType.ONEWAY || tile === TileType.BRIDGE_DECK || tile === TileType.THIN_SOLID) {
+        ctx.fillStyle = inks.line;
+        const rot = (r.level.rotations?.[row]?.[col] ?? 0) & 3;
+        if (tile === TileType.THIN_SOLID && rot === 1) {
+          ctx.fillRect(gx + tilePx * 0.72, gy, Math.max(1.3, tilePx * 0.28), tilePx + 0.2);
+        } else if (tile === TileType.THIN_SOLID && rot === 2) {
+          ctx.fillRect(gx, gy + tilePx * 0.72, tilePx + 0.2, Math.max(1.3, tilePx * 0.28));
+        } else if (tile === TileType.THIN_SOLID && rot === 3) {
+          ctx.fillRect(gx, gy, Math.max(1.3, tilePx * 0.28), tilePx + 0.2);
+        } else {
+          ctx.fillRect(gx, tile === TileType.THIN_SOLID ? gy : gy + tilePx * 0.15, tilePx + 0.2, Math.max(1.3, tilePx * 0.26));
         }
       }
     }
-
-    const delta = save.roomDeltas[r.level.id];
-    const collectedSet = new Set(delta?.collectedEntityIds ?? []);
-    for (const ent of r.level.entities) {
-      const ex = (r.worldCol + ent.col + 0.5 - minCol) * tilePx;
-      const ey = (r.worldRow + ent.row + 0.5 - minRow) * tilePx;
-      if (ent.kind === 'checkpoint') {
-        const isAct = isCheckpointActivatedInSave(save, r.level.id, ent.id);
-        // A proof stamp: a ring, inked once the sheet has been passed.
-        ctx.fillStyle = isAct ? inks.mark : inks.markOff;
-        ctx.beginPath();
-        ctx.arc(ex, ey, mode === 'minimap' ? 3.4 : 5.2, 0, Math.PI * 2);
-        ctx.arc(ex, ey, mode === 'minimap' ? 1.3 : 2, 0, Math.PI * 2, true);
-        ctx.fill();
-      } else if (
-        ent.kind === 'ability_pickup' &&
-        !collectedSet.has(ent.id) &&
-        (!ent.abilityKey || !save.unlockedAbilities[ent.abilityKey])
-      ) {
-        ctx.fillStyle = inks.mark;
-        ctx.beginPath();
-        ctx.arc(ex, ey, mode === 'minimap' ? 2.5 : 4.2, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (ent.kind === 'boss' && !delta?.defeatedBoss) {
-        ctx.fillStyle = inks.danger;
-        ctx.beginPath();
-        ctx.arc(ex, ey, mode === 'minimap' ? 2.8 : 4.6, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-
-    if (mode === 'atlas') {
-      const cx = (r.worldCol + r.level.cols * 0.5 - minCol) * tilePx;
-      const rw = r.level.cols * tilePx;
-      const topY = (r.worldRow - minRow) * tilePx - 6;
-      const rawTitle = r.level.name.includes('—') ? r.level.name.split('—').slice(1).join('—').trim() : r.level.name;
-      const maxChars = Math.max(8, Math.floor((rw + 18) / 6.3));
-      const shortTitle = rawTitle.length > maxChars ? `${rawTitle.slice(0, maxChars - 1)}…` : rawTitle;
-      ctx.fillStyle = isCurrent ? inks.nameNow : inks.name;
-      ctx.font = `700 11px ${inks.font}`;
-      ctx.textAlign = 'center';
-      ctx.fillText(shortTitle, cx, Math.max(13, topY));
+  }
+  const delta = save.roomDeltas[r.level.id];
+  const collectedSet = new Set(delta?.collectedEntityIds ?? []);
+  for (const ent of r.level.entities) {
+    const ex = PAD + (ent.col + 0.5) * tilePx;
+    const ey = PAD + (ent.row + 0.5) * tilePx;
+    if (ent.kind === 'checkpoint') {
+      const isAct = isCheckpointActivatedInSave(save, r.level.id, ent.id);
+      // A proof stamp: a ring, inked once the sheet has been passed.
+      ctx.fillStyle = isAct ? inks.mark : inks.markOff;
+      ctx.beginPath();
+      ctx.arc(ex, ey, mode === 'minimap' ? 3.4 : 5.2, 0, Math.PI * 2);
+      ctx.arc(ex, ey, mode === 'minimap' ? 1.3 : 2, 0, Math.PI * 2, true);
+      ctx.fill();
+    } else if (
+      ent.kind === 'ability_pickup' &&
+      !collectedSet.has(ent.id) &&
+      (!ent.abilityKey || !save.unlockedAbilities[ent.abilityKey])
+    ) {
+      ctx.fillStyle = inks.mark;
+      ctx.beginPath();
+      ctx.arc(ex, ey, mode === 'minimap' ? 2.5 : 4.2, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (ent.kind === 'boss' && !delta?.defeatedBoss) {
+      ctx.fillStyle = inks.danger;
+      ctx.beginPath();
+      ctx.arc(ex, ey, mode === 'minimap' ? 2.8 : 4.6, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
+}
 
-  const entry: BakedCartoCache = { key, canvas: off, minCol, minRow, maxCol, maxRow, tilePx, dpr };
-  bakedCartoRegistry.set(mode, entry);
-  return entry;
+/** Lays the rooms that show in a window of `w` x `h` px, the corner (0, 0) of the world being at (x0, y0). */
+function layRooms(ctx: CanvasRenderingContext2D, world: WorldData, save: MetroidvaniaSaveState, tilePx: number, scale: number, mode: 'minimap' | 'atlas', style: GameStyle, inks: MapInks, x0: number, y0: number, w: number, h: number): WorldRoom[] {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const { rooms, seen } = roomsKnown(world, save);
+  const px = tilePx * scale;
+  const pad = PAD * scale;
+  const out: WorldRoom[] = [];
+  for (const r of rooms) {
+    const x = x0 + r.worldCol * px;
+    const y = y0 + r.worldRow * px;
+    if (x - pad > w || y - pad > h || x + r.level.cols * px + pad < 0 || y + r.level.rows * px + pad < 0) continue;
+    const cv = pictureOf(r, save, seen.has(r.level.id), tilePx, mode, dpr, style, inks);
+    ctx.drawImage(cv, x - pad, y - pad, (cv.width / dpr) * scale, (cv.height / dpr) * scale);
+    out.push(r);
+  }
+  return out;
 }
 
 /** Everybody on the map, when several play: where she is, and who. */
@@ -320,6 +292,9 @@ function drawMapPlayers(ctx: CanvasRenderingContext2D, players: MapPlayers, at: 
   });
 }
 
+/** Below this the rooms of the big map are too small to be told apart. */
+const SMALLEST_ATLAS = 0.3;
+
 /** Smooth 60 FPS zero-allocation minimap blit centered on Nova's continuous global coordinate */
 export function drawLiveMinimap(
   canvas: HTMLCanvasElement,
@@ -341,7 +316,7 @@ export function drawLiveMinimap(
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
-  const baked = getOrBakeCartography(world, save, 2.8, 'minimap');
+  const tilePx = 2.8;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const style = wornStyle();
   const inks = mapInks(style, roomNow(world, save));
@@ -364,25 +339,12 @@ export function drawLiveMinimap(
   ctx.fillStyle = inks.back;
   ctx.fillRect(0, 0, widthPx, heightPx);
 
-  const playerOnBakedX = (globalCol - baked.minCol) * baked.tilePx;
-  const playerOnBakedY = (globalRow - baked.minRow) * baked.tilePx;
-  const dx = widthPx * 0.5 - playerOnBakedX;
-  const dy = heightPx * 0.5 - playerOnBakedY;
-
-  ctx.drawImage(
-    baked.canvas,
-    0,
-    0,
-    baked.canvas.width,
-    baked.canvas.height,
-    dx,
-    dy,
-    baked.canvas.width / baked.dpr,
-    baked.canvas.height / baked.dpr
-  );
+  const dx = widthPx * 0.5 - globalCol * tilePx;
+  const dy = heightPx * 0.5 - globalRow * tilePx;
+  layRooms(ctx, world, save, tilePx, 1, 'minimap', style, inks, dx, dy, widthPx, heightPx);
 
   if (players && players.length > 1) {
-    drawMapPlayers(ctx, players, (col, row) => [(col - baked.minCol) * baked.tilePx + dx, (row - baked.minRow) * baked.tilePx + dy], 6.5);
+    drawMapPlayers(ctx, players, (col, row) => [col * tilePx + dx, row * tilePx + dy], 6.5);
     if (style === 'encre') ctx.restore();
     return;
   }
@@ -520,17 +482,24 @@ export const WorldMapModal: React.FC<{
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const baked = getOrBakeCartography(world, save, 6.2, 'atlas');
-    const bakedW = baked.canvas.width / baked.dpr;
-    const bakedH = baked.canvas.height / baked.dpr;
+    const tilePx = 6.2;
+    const { rooms: frameRooms, seen } = roomsKnown(world, save);
+    const all = frameRooms.length > 0 ? frameRooms : world.rooms;
+    const minCol = Math.min(...all.map((r) => r.worldCol)) - 2;
+    const maxCol = Math.max(...all.map((r) => r.worldCol + r.level.cols)) + 2;
+    const minRow = Math.min(...all.map((r) => r.worldRow)) - 3;
+    const maxRow = Math.max(...all.map((r) => r.worldRow + r.level.rows)) + 2;
+    const fullW = (maxCol - minCol) * tilePx;
+    const fullH = (maxRow - minRow) * tilePx;
 
-    // Auto-fit entire explored station inside the modal regardless of how wide/tall the world grows!
-    const fitScale = Math.min(1.4, Math.min((widthPx - 36) / Math.max(1, bakedW), (heightPx - 32) / Math.max(1, bakedH)));
-    const effScale = fitScale * mapZoomMul;
-    const drawW = bakedW * effScale;
-    const drawH = bakedH * effScale;
-    const originX = (widthPx - drawW) * 0.5 + mapPan.x;
-    const originY = (heightPx - drawH) * 0.5 + mapPan.y;
+    // The whole of what she has seen fits in the window as long as rooms stay big enough to read; past that the
+    // window is centred on her, and the rest is one drag away.
+    const fit = Math.min(1.4, (widthPx - 36) / fullW, (heightPx - 32) / fullH);
+    const effScale = Math.max(fit, SMALLEST_ATLAS) * mapZoomMul;
+    const centre = (full: number, size: number, at: number) => (full * effScale <= size ? (size - full * effScale) / 2 : Math.max(size - 18 - full * effScale, Math.min(18, size / 2 - at * effScale)));
+    const originX = centre(fullW, widthPx, (resolvedPos.globalCol - minCol) * tilePx) + mapPan.x;
+    const midRow = fit >= SMALLEST_ATLAS ? (minRow + maxRow) / 2 : resolvedPos.globalRow;
+    const originY = heightPx / 2 - (midRow - minRow) * tilePx * effScale + mapPan.y;
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const inks = mapInks(style, curRoom?.level);
@@ -540,7 +509,7 @@ export const WorldMapModal: React.FC<{
     // Subtle cartography grid scaled with zoom
     ctx.strokeStyle = inks.grid;
     ctx.lineWidth = 1;
-    const gridStep = Math.max(10, baked.tilePx * effScale * 4);
+    const gridStep = Math.max(10, tilePx * effScale * 4);
     for (let x = ((originX % gridStep) + gridStep) % gridStep; x < widthPx; x += gridStep) {
       ctx.beginPath();
       ctx.moveTo(x, 0);
@@ -555,13 +524,33 @@ export const WorldMapModal: React.FC<{
     }
 
     ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(baked.canvas, 0, 0, baked.canvas.width, baked.canvas.height, originX, originY, drawW, drawH);
+    const px0 = tilePx * effScale;
+    const shown = layRooms(ctx, world, save, tilePx, effScale, 'atlas', style, inks, originX - minCol * px0, originY - minRow * px0, widthPx, heightPx);
+    ctx.textAlign = 'center';
+    for (const r of shown) {
+      const rw = r.level.cols * px0;
+      if (rw < 44) continue;
+      const cx = originX + (r.worldCol + r.level.cols * 0.5 - minCol) * px0;
+      const top = originY + (r.worldRow - minRow) * px0;
+      if (!seen.has(r.level.id)) {
+        ctx.fillStyle = inks.hiddenText;
+        ctx.font = `600 11px ${inks.font}`;
+        ctx.fillText('???', cx, top + r.level.rows * px0 * 0.5 + 3);
+        continue;
+      }
+      const isCurrent = r.level.id === save.currentRoomId;
+      const title = r.level.name.includes('—') ? r.level.name.split('—').slice(1).join('—').trim() : r.level.name;
+      const maxChars = Math.max(5, Math.floor((rw - 2) / 6.3));
+      ctx.fillStyle = isCurrent ? inks.nameNow : inks.name;
+      ctx.font = `700 11px ${inks.font}`;
+      ctx.fillText(title.length > maxChars ? `${title.slice(0, maxChars - 1)}…` : title, cx, top - 6);
+    }
 
     // Track screen coordinates of BotW checkpoint beacons & highlight hoverable warp shrines
     const nextScreenPins: Array<{ pin: WorldCheckpointPin; x: number; y: number }> = [];
     for (const pin of checkpointPins) {
-      const sx = originX + (pin.globalCol + 0.5 - baked.minCol) * baked.tilePx * effScale;
-      const sy = originY + (pin.globalRow + 0.5 - baked.minRow) * baked.tilePx * effScale;
+      const sx = originX + (pin.globalCol + 0.5 - minCol) * tilePx * effScale;
+      const sy = originY + (pin.globalRow + 0.5 - minRow) * tilePx * effScale;
       if (pin.activated) {
         nextScreenPins.push({ pin, x: sx, y: sy });
         const isHov = hoveredPinId === pin.id;
@@ -591,11 +580,11 @@ export const WorldMapModal: React.FC<{
 
     // Crisp player marker aligned cleanly at current zoom & pan
     if (players && players.length > 1) {
-      drawMapPlayers(ctx, players, (col, row) => [originX + (col - baked.minCol) * baked.tilePx * effScale, originY + (row - baked.minRow) * baked.tilePx * effScale], 9);
+      drawMapPlayers(ctx, players, (col, row) => [originX + (col - minCol) * tilePx * effScale, originY + (row - minRow) * tilePx * effScale], 9);
       return;
     }
-    const px = originX + (resolvedPos.globalCol - baked.minCol) * baked.tilePx * effScale;
-    const py = originY + (resolvedPos.globalRow - baked.minRow) * baked.tilePx * effScale;
+    const px = originX + (resolvedPos.globalCol - minCol) * tilePx * effScale;
+    const py = originY + (resolvedPos.globalRow - minRow) * tilePx * effScale;
     ctx.fillStyle = inks.nova;
     ctx.strokeStyle = inks.novaEdge;
     ctx.lineWidth = 1.6;

@@ -5,6 +5,9 @@ import { canvas, saltTile, typeFont, T, type Ctx, type Inks } from './ink';
 /** How far the second plate sits from the first, in world px, and where it goes once gravity is reversed. */
 const SLIP = { x: 5, y: -4 };
 
+/** Pixels printed at a time. */
+const STRIP = 420_000;
+
 export class Press {
   readonly a: Ctx;
   readonly b: Ctx;
@@ -84,7 +87,24 @@ export class Press {
     const dy = Math.round((flipped ? -SLIP.y : SLIP.y) * s);
     const [ia, ib] = flipped ? [inks.b, inks.a] : [inks.a, inks.b];
     const [tmp, t] = canvas(this.pw, this.ph);
-    const lay = (color: string, build: () => void, seed: number): void => {
+    // A long sheet is printed strip after strip: a whole one at once would hold up a frame.
+    const strip = Math.max(256, Math.ceil(STRIP / this.ph));
+    const lay = function* (this: Press, color: string, build: () => void, seed: number): Generator<void> {
+      for (let x = 0; x < this.pw; x += strip) {
+        const w = Math.min(strip, this.pw - x);
+        for (const g of [t, out]) {
+          g.save();
+          g.beginPath();
+          g.rect(x, 0, w, this.ph);
+          g.clip();
+        }
+        one(color, build, seed);
+        out.restore();
+        t.restore();
+        yield;
+      }
+    }.bind(this);
+    const one = (color: string, build: () => void, seed: number): void => {
       t.globalCompositeOperation = 'source-over';
       t.clearRect(0, 0, this.pw, this.ph);
       build();
@@ -102,19 +122,21 @@ export class Press {
       t.fillRect(0, 0, this.pw, this.ph);
       out.drawImage(tmp, 0, 0);
     };
-    lay(inks.w, () => t.drawImage(this.w.canvas, 0, 0), 0);
-    yield;
-    lay(ia, () => t.drawImage(this.a.canvas, 0, 0), 211);
-    yield;
-    lay(ib, () => t.drawImage(this.b.canvas, dx, dy), 397);
-    yield;
-    lay(inks.ab, () => {
+    yield* lay(inks.w, () => t.drawImage(this.w.canvas, 0, 0), 0);
+    yield* lay(ia, () => t.drawImage(this.a.canvas, 0, 0), 211);
+    yield* lay(ib, () => t.drawImage(this.b.canvas, dx, dy), 397);
+    yield* lay(inks.ab, () => {
       t.drawImage(this.a.canvas, 0, 0);
       t.globalCompositeOperation = 'destination-in';
       t.drawImage(this.b.canvas, dx, dy);
     }, 131);
-    yield;
-    lay(inks.w, () => t.drawImage(this.top.canvas, 0, 0), 0);
+    yield* lay(inks.w, () => t.drawImage(this.top.canvas, 0, 0), 0);
+    tmp.width = tmp.height = 1;
+  }
+
+  /** Gives the plates back at once: four pictures the size of a room are too much to leave lying about. */
+  clear(): void {
+    for (const g of [this.a, this.b, this.w, this.top]) g.canvas.width = g.canvas.height = 1;
   }
 
   print(out: Ctx, inks: Inks, flipped: boolean): void {

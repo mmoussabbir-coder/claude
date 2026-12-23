@@ -25,6 +25,9 @@ interface Edge {
   glass: boolean;
 }
 interface Chunk {
+  /** The last time it was looked at, and what it was made of. */
+  rev: number;
+  sum: number;
   key: string;
   face: HTMLCanvasElement | null;
   edges: Edge[];
@@ -34,6 +37,24 @@ interface Chunk {
 const chunks = new Map<string, Chunk>();
 export function clearWalls(): void {
   chunks.clear();
+}
+let rev = 0;
+/** Something changed on the map: each piece of wall is looked at again, and painted again only if it is one that changed. */
+export function recheckWalls(): void {
+  rev++;
+}
+/** What a piece of wall is made of, with the squares around it. */
+function sumOf(sim: GameSimulation, c0: number, r0: number, c1: number, r1: number): number {
+  let h = sim.getZoneAtCell(c0, r0) + 2166136261;
+  for (let r = r0 - 3; r < r1 + 3; r++) {
+    const row = sim.tiles[r];
+    const rot = sim.rotations[r];
+    for (let c = c0 - 3; c < c1 + 3; c++) {
+      const t = row?.[c];
+      h = Math.imul(h ^ (isCard(t) || isGlass(t) ? ((t ?? 60) + 1) * 4 + ((rot?.[c] ?? 0) & 3) : 0), 16777619);
+    }
+  }
+  return h;
 }
 
 function buildEdges(sim: GameSimulation, c0: number, r0: number, c1: number, r1: number): Edge[] {
@@ -240,11 +261,16 @@ export function getChunk(sim: GameSimulation, cc: number, cr: number, behind = f
   const id = `${cc}_${cr}${behind ? 'b' : ''}`;
   const key = `${sim.level.id}_${sim.level.updatedAt ?? 0}`;
   const had = chunks.get(id);
-  if (had && had.key === key) return had;
+  if (had && had.key === key && had.rev === rev) return had;
   const c0 = cc * CHUNK;
   const r0 = cr * CHUNK;
   const c1 = Math.min(sim.level.cols, c0 + CHUNK);
   const r1 = Math.min(sim.level.rows, r0 + CHUNK);
+  const sum = sumOf(sim, c0, r0, c1, r1);
+  if (had && had.key === key && had.sum === sum) {
+    had.rev = rev;
+    return had;
+  }
   let any = false;
   for (let r = r0; r < r1 && !any; r++) for (let c = c0; c < c1; c++) if (isCard(sim.tiles[r]?.[c]) || isGlass(sim.tiles[r]?.[c])) { any = true; break; }
   let face: HTMLCanvasElement | null = null;
@@ -257,7 +283,7 @@ export function getChunk(sim: GameSimulation, cc: number, cr: number, behind = f
     paintGlass(g, sim, c0, r0, c1, r1);
     face = cv;
   }
-  const made: Chunk = { key, face, edges: buildEdges(sim, c0, r0, c1, r1), zone: sim.getZoneAtCell(c0, r0) };
+  const made: Chunk = { key, rev, sum, face, edges: buildEdges(sim, c0, r0, c1, r1), zone: sim.getZoneAtCell(c0, r0) };
   chunks.set(id, made);
   if (chunks.size > 90) chunks.delete(chunks.keys().next().value!);
   return made;

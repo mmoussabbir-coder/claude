@@ -28,13 +28,16 @@ function marksOf(sim: GameSimulation): Marks {
   const tiles = sim.tiles;
   const key = `${sim.level.id}|${sim.level.updatedAt ?? 0}|${tiles.length}`;
   const old = kept.get(tiles);
-  if (old && old.key === key && !sim.autoTileDirty) return old.marks;
+  // Nothing that breaks during play is one of these pieces: only the editor changes them in place, in one room.
+  if (old && old.key === key && (!sim.autoTileDirty || sim.continuousRegions.length > 0)) return old.marks;
   const marks: Marks = { boards: [], teeth: [], curtains: [] };
   const done = new Set<number>();
   const cols = sim.level.cols;
-  tiles.forEach((row, r) =>
-    row.forEach((t, c) => {
-      if (t < TileType.FACE_FRONT || t > TileType.CURTAIN || done.has(r * cols + c)) return;
+  for (let r = 0; r < tiles.length; r++) {
+    const row = tiles[r];
+    for (let c = 0; c < row.length; c++) {
+      const t = row[c];
+      if (t < TileType.FACE_FRONT || t > TileType.CURTAIN || done.has(r * cols + c)) continue;
       if (t === TileType.CURTAIN) {
         let h = 0;
         while (tiles[r + h]?.[c] === t) done.add((r + h++) * cols + c);
@@ -50,8 +53,8 @@ function marksOf(sim: GameSimulation): Marks {
         for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) done.add((r + j) * cols + c + i);
         marks.boards.push({ side: sideOfTile(t)!, c, r, w, h });
       }
-    })
-  );
+    }
+  }
   kept.set(tiles, { key, marks });
   return marks;
 }

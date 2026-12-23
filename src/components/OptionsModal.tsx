@@ -608,6 +608,30 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
 
               <div className="p-3.5 rounded-ui bg-ui-card border border-ui-line space-y-2">
                 <div className="text-xs font-mono-tabular uppercase tracking-normal text-ui-dim">
+                  {t('options.fineness')}
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {(['auto', 'fine', 'light'] as const).map((q) => (
+                    <button
+                      key={q}
+                      type="button"
+                      aria-pressed={settings.imageQuality === q}
+                      onClick={() => onUpdateSettings({ imageQuality: q })}
+                      className={`py-1.5 px-2 rounded-ui text-xs font-mono-tabular font-bold border cursor-pointer ${
+                        settings.imageQuality === q
+                          ? 'bg-ui-accent border-ui-accent text-ui-on'
+                          : 'bg-ui-panel border-ui-line text-ui-ink hover:border-ui-accent'
+                      }`}
+                    >
+                      {t(`options.fineness.${q}`)}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-[11px] text-ui-dim">{t('options.fineness.hint')}</p>
+              </div>
+
+              <div className="p-3.5 rounded-ui bg-ui-card border border-ui-line space-y-2">
+                <div className="text-xs font-mono-tabular uppercase tracking-normal text-ui-dim">
                   {t('options.graphics')}
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">

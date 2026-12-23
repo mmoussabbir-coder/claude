@@ -1,3 +1,4 @@
+import type { ImageQuality } from './fluidity';
 import { mirrorSaveToPlatform } from './platform';
 
 const SETTINGS_KEY = 'gravity_protocol_settings_v1';
@@ -45,6 +46,8 @@ export interface AssistConfig {
 
 export interface UserSettings {
   screenShake: boolean;
+  /** How fine the picture is: see fluidity.ts. */
+  imageQuality: ImageQuality;
   reduceFlashes: boolean;
   minimap: boolean;
   vibration: boolean;
@@ -58,6 +61,7 @@ export interface UserSettings {
 
 export const DEFAULT_USER_SETTINGS: UserSettings = {
   screenShake: true,
+  imageQuality: 'auto',
   reduceFlashes: false,
   minimap: true,
   vibration: true,
@@ -109,6 +113,7 @@ export function sanitizeUserSettings(raw: Partial<UserSettings> | null | undefin
 
   return {
     screenShake: src.screenShake !== false,
+    imageQuality: src.imageQuality === 'fine' || src.imageQuality === 'light' ? src.imageQuality : 'auto',
     reduceFlashes: Boolean(src.reduceFlashes),
     minimap: src.minimap !== false,
     vibration: src.vibration !== false,

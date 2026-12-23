@@ -2,6 +2,7 @@
 
 import type { GameSimulation } from '../../simulation';
 import { pick, sectorLabel } from '../../i18n';
+import { campaignStyle } from '../../style';
 import { WHITE, chapterNumber, clamp01, inksOf, chapterOf, noticeFont, typeFont, canvas, T, type Ctx } from './ink';
 import { CAP_HEIGHT, Press } from './press';
 import { bearing, fan, fins, flange, gear, shackle, stamp, strip, washer } from './parts';
@@ -59,18 +60,44 @@ const NAMES: Record<string, (p: Press) => void> = {
   n: (p) => { stamp(p.a, washer(6.6, 0), 21, 7); stamp(p.b, shackle(3.6, 1.2, 3.4), 14.4, 8.6, 0.5); },
 };
 
+/** The colours of a chapter's poster, without its words: printed ahead of time, a strip per step. */
+let sheet: { key: string; img: HTMLCanvasElement | null; work: Generator<void> } | null = null;
+function sheetFor(letter: string, w: number, h: number, a: number): NonNullable<typeof sheet> {
+  const key = `${letter}|${w}x${h}|${a}`;
+  if (sheet?.key === key) return sheet;
+  const own = { key, img: null } as NonNullable<typeof sheet>;
+  own.work = (function* () {
+    const u = h / (16 * T);
+    const press = new Press(w / u, h / u, a * u, 0);
+    NAMES[letter]?.(press);
+    yield;
+    const [cv, g] = canvas(w * a, h * a);
+    yield* press.run(g, inksOf(letter), false);
+    press.clear();
+    own.img = cv;
+  })();
+  return (sheet = own);
+}
+/** Prints a little of the poster of the chapter a room opens. True once there is nothing left to do. */
+export function prepareCard(roomId: string, w: number, h: number, a: number): boolean {
+  const letter = chapterOf(roomId);
+  if (!card.enabled || !letter || letter === card.letter || campaignStyle(roomId) !== 'affiche') return true;
+  const own = sheetFor(letter, w, h, a);
+  return Boolean(own.img) || Boolean(own.work.next().done);
+}
+
 /** Paints the chapter's poster for a screen of this size, in device px. */
 function build(sim: GameSimulation, letter: string, w: number, h: number, a: number): HTMLCanvasElement {
   const k = inksOf(letter);
   const u = h / (16 * T);
   const cols = w / (T * u);
   const s = a * u;
-  const press = new Press(w / u, h / u, s, 0);
-  NAMES[letter]?.(press);
+  const printed = sheetFor(letter, w, h, a);
+  while (!printed.img && !printed.work.next().done);
   const region = sim.continuousRegions.find((g) => chapterOf(g.id) === letter);
   const name = (region ? sectorLabel(region.name, region.zone) || region.name.split(' — ')[0] : sim.level.name).toUpperCase().replace(/’/g, "'");
   const [cv, g] = canvas(w * a, h * a);
-  press.print(g, k, false);
+  g.drawImage(printed.img!, 0, 0);
   g.setTransform(s, 0, 0, s, 0, 0);
   // Number, as tall as the sheet allows; name along the bottom.
   g.textBaseline = 'alphabetic';

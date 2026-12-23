@@ -221,8 +221,19 @@ type Theme = Parameters<GravityRenderer['drawPlatformVisual']>[6];
 import { ZONES } from '../../types';
 const themeStub = (sim: GameSimulation): Theme => ZONES[sim.level.zone];
 
+/** Whether a map has cables to draw. Asked once per map: the story is one map of two million squares. */
+const cabled = new WeakMap<object, boolean>();
+function wired(wires: GameSimulation['wires']): boolean {
+  const look = () => wires.some((row) => row.some((w) => w !== WireType.NONE && w !== WireType.CONDUIT));
+  // A single room is quick to read, and the editor changes it in place.
+  if (wires.length * (wires[0]?.length ?? 0) < 6000) return look();
+  let any = cabled.get(wires);
+  if (any === undefined) cabled.set(wires, (any = look()));
+  return any;
+}
+
 function legacy(rd: GravityRenderer, c: Ctx, sim: GameSimulation, v: View): void {
-  if (!sim.level.precision || sim.wires.some((row) => row.some((w) => w !== WireType.NONE && w !== WireType.CONDUIT)))
+  if (!sim.level.precision || wired(sim.wires))
     rd.drawWiringLayer(c, sim.tiles, sim.wires, sim.rotations, sim.level.cols, sim.level.rows, sim.powered, sim.activeSwitches, sim.capacitorCharges, sim.worldTime, themeStub(sim), null, null, Math.max(0, Math.floor(v.x / T)), Math.min(sim.level.cols - 1, Math.ceil((v.x + v.w) / T)), Math.max(0, Math.floor(v.y / T)), Math.min(sim.level.rows - 1, Math.ceil((v.y + v.h) / T)), sim.leverAnimMap, sim.tubeRotateAnimMap);
   for (const pl of sim.plates) rd.drawPlateVisual(c, pl.col * T, pl.rotation === 2 ? pl.row * T : (pl.row + 1) * T, pl.rotation, sim.plateDepressMap.get(pl.id) ?? 0, themeStub(sim), sim.worldTime);
   for (const z of sim.zipTracks) rd.drawZipTrackVisual(c, z.startX, z.startY, z.endX, z.endY, z.x, z.y, z.w, z.h, z.rotation, z.state, sim.worldTime);

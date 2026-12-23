@@ -25,7 +25,12 @@ function groundsOf(sim: GameSimulation): number {
   let n = grounds.get(sim.tiles);
   if (n === undefined) {
     n = 2166136261;
-    for (const row of sim.tiles) for (const t of row) n = Math.imul(n ^ (t === TileType.SOLID || t === TileType.STICKY || t === TileType.ICE ? t : 0), 16777619);
+    for (const row of sim.tiles) {
+      for (let c = 0; c < row.length; c++) {
+        const t = row[c];
+        n = Math.imul(n ^ (t === TileType.SOLID || t === TileType.STICKY || t === TileType.ICE ? t : 0), 16777619);
+      }
+    }
     grounds.set(sim.tiles, n);
   }
   return n;
@@ -213,12 +218,14 @@ function* printSheet(sim: GameSimulation, g: ContinuousRoomRegion, scale: number
     out.setTransform(scale, 0, 0, scale, 0, 0);
     printWalls(out, sim, box, room, other ? under : inks, wear);
     prints.push(cv);
+    if (other) from.clear();
     yield;
   }
+  press.clear();
   return { room, inks, under, region: box, prints: [prints[0], prints[1]], air: groundPath(sim, box, false), key, used: ++clock };
 }
 
-/** Sheets being printed ahead, one ink per frame. */
+/** Sheets being printed ahead, a few strips per frame. */
 const jobs = new Map<string, { key: string; work: Generator<void, Sheet> }>();
 
 const keyOf = (sim: GameSimulation, g: ContinuousRoomRegion, scale: number): string =>
@@ -240,11 +247,13 @@ function order(sim: GameSimulation, g: ContinuousRoomRegion, scale: number): voi
   jobs.set(g.id, { key, work: printSheet(sim, g, scale, key) });
 }
 
-/** One more ink on the first sheet waiting. */
+/** A little more of the first sheet waiting: as many strips as fit in two milliseconds. */
 function workAhead(sim: GameSimulation): void {
   for (const [id, job] of jobs) {
     const g = regionsOf(sim).find((x) => x.id === id);
-    const step = g ? job.work.next() : null;
+    let step = g ? job.work.next() : null;
+    const t0 = performance.now();
+    for (let n = 0; n < 3 && step && !step.done && performance.now() - t0 < 2; n++) step = job.work.next();
     if (!g || !step) jobs.delete(id);
     else if (step.done) {
       jobs.delete(id);
@@ -344,6 +353,18 @@ export function visibleSheets(sim: GameSimulation, v: View): Sheet[] {
   if (ahead && !jobs.size) order(sim, ahead, v.scale);
   workAhead(sim);
   return out;
+}
+
+/** A room she will be carried to, that is not next door: printed ahead like the others. True once it is ready. */
+export function printAhead(sim: GameSimulation, g: ContinuousRoomRegion, scale: number): boolean {
+  const had = sheets.get(g.id);
+  if (had?.key === keyOf(sim, g, scale)) {
+    had.used = clock;
+    return true;
+  }
+  if (!jobs.size) order(sim, g, scale);
+  workAhead(sim);
+  return false;
 }
 
 /** Copies the ground outside the rooms, then the posters. `ctx` must be in device px. */

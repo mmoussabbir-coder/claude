@@ -3,6 +3,7 @@ import { drawCritters } from './renderer/critters';
 import { drawDuels } from './renderer/duels';
 import { GameSimulation } from './simulation';
 import {
+  type ContinuousRoomRegion,
   EdgeNeighborRoom,
   EditorTool,
   LevelData,
@@ -35,9 +36,14 @@ import * as previewMethods from './renderer/preview';
 import * as precisionFxMethods from './renderer/precisionFx';
 import { drawAirlockSeams, drawFxEventsScreen, drawPortalJump } from './renderer/precisionOverlays';
 import { drawPortalGuides } from './renderer/portalGuides';
-import { styleOfRoom, type GameStyle } from './style';
+import { campaignStyle, styleOfRoom, type GameStyle } from './style';
+import { getPortalSeams } from './portalSeams';
+import { facesNow, topSide } from './renderer/faces';
+import { prepareCard } from './renderer/affiche/cards';
+import { printAhead } from './renderer/affiche/sheets';
+import { drawAhead } from './renderer/encre';
 import { POSTER_METHODS, renderPoster } from './renderer/affiche';
-import { renderStage } from './renderer/theatre/stage';
+import { paintAhead, renderStage } from './renderer/theatre/stage';
 import * as stageProps from './renderer/theatre/props';
 import * as stageProps2 from './renderer/theatre/props2';
 import { dye, SHARED_DRAWINGS } from './renderer/dye';
@@ -249,14 +255,16 @@ export class GravityRenderer {
   }
 
   /** What the camera shows, in world pixels, shake included; also tells the ambience where the ears are. */
-  private frameView(sim: GameSimulation, viewW: number, viewH: number, flags: RenderPipelineFlags): { x: number; y: number; w: number; h: number; z: number } {
+  private frameView(sim: GameSimulation, viewW: number, viewH: number, flags: RenderPipelineFlags, density: number): { x: number; y: number; w: number; h: number; z: number } {
     const amp = flags.screenShake === false ? 0 : sim.trauma * sim.trauma * 10;
     const shake = () => (amp > 0.1 ? (Math.random() - 0.5) * 2 * amp : 0);
     const z = clamp(sim.cameraZoom || 1, 0.65, 2.0);
     const w = viewW / z;
     const h = viewH / z;
-    const x = Math.round(sim.camera.x + shake()) + (viewW - w) * 0.5;
-    const y = Math.round(sim.camera.y + shake()) + (viewH - h) * 0.5;
+    // On whole pixels of the screen, not of the world: on a sharp screen a slow camera would move in steps.
+    const snap = (v: number) => Math.round(v * density) / density;
+    const x = snap(sim.camera.x + shake()) + (viewW - w) * 0.5;
+    const y = snap(sim.camera.y + shake()) + (viewH - h) * 0.5;
     this.audioFrames.camCX = x + w * 0.5;
     this.audioFrames.halfW = Math.max(200, w * 0.5);
     return { x, y, w, h, z };
@@ -268,6 +276,7 @@ export class GravityRenderer {
   /** One frame of the game, in the look of the room. Each look calls drawActors once Nova is there, before its curtains. */
   public renderSimulation(ctx: CanvasRenderingContext2D, sim: GameSimulation, viewW: number, viewH: number, flags: RenderPipelineFlags): void {
     this.renderLook(ctx, sim, viewW, viewH, flags);
+    this.prepareBeyond(ctx, sim, viewW, viewH);
     if (this.look !== 'neon') return;
     const z = clamp(sim.cameraZoom || 1, 0.65, 2.0);
     const w = viewW / z;
@@ -279,6 +288,52 @@ export class GravityRenderer {
     ctx.translate(-x, -y);
     this.drawActors(ctx, sim, x, y, w, h);
     ctx.restore();
+  }
+
+  /** Rooms on the other side of the airlocks of the room she is in: she is carried there at once. */
+  private beyond: { room: string | null; tiles: unknown; rooms: ContinuousRoomRegion[] } = { room: null, tiles: null, rooms: [] };
+  private odd = false;
+  /** The look she will find there, if it is another: told to the music too (see App). */
+  public nextLook: GameStyle | null = null;
+  /**
+   * A chapter opens on a room that is not next door, in another look at the end of two of the parts: it is drawn a
+   * little at a time while she plays the last room, instead of all at once behind the curtain.
+   */
+  private prepareBeyond(ctx: CanvasRenderingContext2D, sim: GameSimulation, viewW: number, viewH: number): void {
+    if (this.beyond.room !== sim.currentRegionId || this.beyond.tiles !== sim.tiles) {
+      const rooms: ContinuousRoomRegion[] = [];
+      const all = sim.continuousRegions;
+      if (all.length > 0 && sim.level.precision) {
+        for (const pair of getPortalSeams(sim)) {
+          for (const [from, to] of [[pair.a, pair.b], [pair.b, pair.a]]) {
+            if (from.regionId !== sim.currentRegionId) continue;
+            const i = all.findIndex((r) => r.id === to.regionId);
+            if (i < 0) continue;
+            // The room itself, then the one after it, that may show from the start.
+            const after = all[i + (to === pair.b ? 1 : -1)];
+            rooms.push(all[i]);
+            if (after && after.localCol0 < all[i].localCol0 + all[i].cols + 24 && all[i].localCol0 < after.localCol0 + after.cols + 24) rooms.push(after);
+          }
+        }
+      }
+      this.beyond = { room: sim.currentRegionId, tiles: sim.tiles, rooms };
+      const here = all.findIndex((r) => r.id === sim.currentRegionId);
+      const look = rooms.filter((r) => all.indexOf(r) > here).map((r) => campaignStyle(r.id)).find((l) => l && l !== this.look);
+      this.nextLook = campaignStyle(sim.currentRegionId ?? '') === this.look ? look ?? null : null;
+    }
+    // One frame out of two, once the room she is in has had time to finish its own.
+    this.odd = !this.odd;
+    if (this.odd || this.beyond.rooms.length === 0) return;
+    const a = ctx.getTransform().a || 1;
+    const faces = facesNow(sim);
+    const side = faces ? topSide(faces) : 0;
+    if (!prepareCard(this.beyond.rooms[0].id, viewW, viewH, a)) return;
+    for (const r of this.beyond.rooms) {
+      const own = campaignStyle(sim.currentRegionId ?? '') === this.look;
+      const look = (own ? campaignStyle(r.id) : null) ?? this.look;
+      const ready = look === 'theatre' ? paintAhead(sim, r, a, viewW, viewH, side) : look === 'affiche' ? printAhead(sim, r, a) : look === 'encre' ? drawAhead(sim, r, a, faces ? side : null) : true;
+      if (!ready) return;
+    }
   }
 
   /** The creatures, the duels and what runs after her, in the world's coordinates. */
@@ -302,7 +357,7 @@ export class GravityRenderer {
     this.drawnLook = this.look;
     if (this.look === 'affiche') return renderPoster(this, ctx, sim, viewW, viewH, flags);
     if (this.look === 'theatre') return renderStage(this, ctx, sim, viewW, viewH, flags);
-    if (this.look === 'encre') return renderNotebook(this, ctx, sim, this.frameView(sim, viewW, viewH, flags), viewW, viewH);
+    if (this.look === 'encre') return renderNotebook(this, ctx, sim, this.frameView(sim, viewW, viewH, flags, ctx.getTransform().a || 1), viewW, viewH);
     const theme = ZONES[sim.level.zone];
     const shakeAmp = flags.screenShake === false ? 0 : sim.trauma * sim.trauma * 10;
     const sx = shakeAmp > 0.1 ? (Math.random() - 0.5) * 2 * shakeAmp : 0;

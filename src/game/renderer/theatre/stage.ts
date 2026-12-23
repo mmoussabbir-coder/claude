@@ -21,7 +21,7 @@ import { clearLight, lightCloth, lightPool, throwOf, type Lamp } from './light';
 import { now } from './props';
 import { BACK_S, NEAR_S, bakeSet, type SetPicture } from './set';
 import { Stagehand } from './actor';
-import { CHUNK, clearWalls, drawDepth, getChunk, isCard, isGlass, type Chunk } from './walls';
+import { CHUNK, clearWalls, drawDepth, getChunk, recheckWalls, isCard, isGlass, type Chunk } from './walls';
 import { drawNameCard } from './card';
 import { facesNow, frontOf, goneOf, topSide, twoFaces, type Faces, type Side } from '../faces';
 import { backGel, bakeBackstage, gelBetween } from './backstage';
@@ -100,6 +100,19 @@ function prepare(reg: Region, viewW: number, viewH: number, ms: number, side: Si
   } while (performance.now() - t0 < ms);
 }
 
+/** A room she will be carried to, that is not next door: painted ahead like the others. True once it is ready. */
+export function paintAhead(sim: GameSimulation, g: { id: string }, density: number, viewW: number, viewH: number, side: Side): boolean {
+  if (setDensity(density)) {
+    clearWalls();
+    sets.clear();
+    jobs.clear();
+  }
+  const reg = regionsOf(sim).find((x) => x.id === g.id);
+  if (!reg || sets.has(keyOf(reg, viewW, viewH, side))) return true;
+  prepare(reg, viewW, viewH, 1.5, side);
+  return false;
+}
+
 export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, viewW: number, viewH: number, flags: RenderPipelineFlags): void {
   const m = ctx.getTransform();
   if (setDensity(m.a)) {
@@ -109,7 +122,8 @@ export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, v
   }
   const levelKey = `${sim.level.id}|${sim.level.updatedAt ?? 0}`;
   if (sim.autoTileDirty || lastTiles !== sim.tiles || lastKey !== levelKey) {
-    clearWalls();
+    if (lastTiles !== sim.tiles || lastKey !== levelKey) clearWalls();
+    else recheckWalls();
     clearLight();
     lastTiles = sim.tiles;
     lastKey = levelKey;
@@ -123,8 +137,10 @@ export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, v
   const z = clamp(sim.cameraZoom || 1, 0.65, 2);
   const vw = viewW / z;
   const vh = viewH / z;
-  const camX = Math.round(sim.camera.x + (Math.random() - 0.5) * 2 * shake) + (viewW - vw) / 2;
-  const camY = Math.round(sim.camera.y + (Math.random() - 0.5) * 2 * shake) + (viewH - vh) / 2;
+  // On whole pixels of the screen, not of the world: on a sharp screen a slow camera would move in steps.
+  const snap = (v: number) => Math.round(v * m.a) / m.a;
+  const camX = snap(sim.camera.x + (Math.random() - 0.5) * 2 * shake) + (viewW - vw) / 2;
+  const camY = snap(sim.camera.y + (Math.random() - 0.5) * 2 * shake) + (viewH - vh) / 2;
   r.audioFrames.camCX = camX + vw / 2;
   r.audioFrames.halfW = Math.max(200, vw / 2);
   const faces = facesNow(sim);
@@ -182,22 +198,27 @@ export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, v
       ctx.restore();
     }
     // The other side is painted ahead, a board at a time: turning round must not wait for the painter.
-    for (const g of regs) for (const side of [0, 1] as const) if (!sets.has(keyOf(g, viewW, viewH, side))) prepare(g, viewW, viewH, 3, side);
+    other: for (const g of regs) for (const side of [0, 1] as const) if (!sets.has(keyOf(g, viewW, viewH, side))) {
+      prepare(g, viewW, viewH, 3, side);
+      break other;
+    }
   }
 
   // the nearest room out of view is painted meanwhile, one board at a time
+  // It will be seen from the side she is on.
+  const shown: Side = faces ? topSide(faces) : 0;
   let next: Region | null = null;
   let best = vw * 1.6;
   for (const g of regionsOf(sim)) {
     const gx = Math.max(g.localCol0 * T - (camX + vw), camX - (g.localCol0 + g.cols) * T, 0);
     const gy = Math.max(g.localRow0 * T - (camY + vh), camY - (g.localRow0 + g.rows) * T, 0);
     const d = Math.max(gx, gy);
-    if (d <= 0 || d >= best || sets.has(keyOf(g, viewW, viewH))) continue;
+    if (d <= 0 || d >= best || sets.has(keyOf(g, viewW, viewH, shown))) continue;
     best = d;
     next = g;
   }
   turn = !turn;
-  if (next && turn) prepare(next, viewW, viewH, 1.5);
+  if (next && turn) prepare(next, viewW, viewH, 1.5, shown);
 
   // 2. light on them, with the shadow of everything that stands in front
   const lampX = p.x + p.facing * 8;

@@ -129,6 +129,19 @@ function work(budgetMs: number): void {
   }
 }
 
+/** A room she will be carried to, that is not next door: drawn ahead like the others. True once it is ready. */
+export function drawAhead(sim: GameSimulation, g: { id: string }, k: number, side: Side | null): boolean {
+  const a = areasOf(sim).find((x) => x.id === g.id);
+  if (!a) return true;
+  frameNo++;
+  loadHands();
+  const b = get(sim, a, k, false, side);
+  b.used = frameNo;
+  if (!b.job) return true;
+  work(2);
+  return false;
+}
+
 function areasOf(sim: GameSimulation): Area[] {
   if (sim.continuousRegions.length > 0) return sim.continuousRegions.map((r) => ({ id: r.id, zone: paperZone(r.id, r.zone), col0: r.localCol0, row0: r.localRow0, cols: r.cols, rows: r.rows }));
   return [{ id: sim.level.id, zone: paperZone(sim.level.id, sim.level.zone), col0: 0, row0: 0, cols: sim.level.cols, rows: sim.level.rows }];

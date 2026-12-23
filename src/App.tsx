@@ -9,6 +9,7 @@ import { TitleScreen } from './components/TitleScreen';
 import { drawLiveMinimap, WorldMapModal, type MapPlayers } from './components/WorldMapModal';
 import { audioEngine } from './game/audio';
 import { musicCueFor } from './game/audio/musicCues';
+import { densityFor, Fluidity } from './game/fluidity';
 import {
   KeyboardLayout,
   assignPlayerInputDevice,
@@ -518,10 +519,15 @@ export default function App() {
     // viewW / viewH are the visible area in world px: the screen divided by the camera's zoom-out.
     let viewW = window.innerWidth;
     let viewH = window.innerHeight;
-    let dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    let dpr = 1;
+    const fluidity = new Fluidity();
+    let quality = userSettingsRef.current.imageQuality;
+    /** A change of the picture's fineness waits for a moment when she stands still, or falls. */
+    let toLevel: number | null = null;
+    let askedAt = 0;
 
     const resize = () => {
-      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      dpr = densityFor(quality, fluidity.level, window.innerHeight, window.devicePixelRatio);
       const cssW = window.innerWidth;
       const cssH = window.innerHeight;
       const scale = viewScaleFor(cssH);
@@ -593,9 +599,24 @@ export default function App() {
     const frame = (now: number) => {
       if (disposed) return;
       const rawDt = Number.isFinite(now) ? Math.max(0, Math.min(0.1, (now - lastNow) / 1000)) : 0;
+      const interval = now - lastNow;
       lastNow = now;
       const curMode = modeRef.current;
       const sim = simRef.current!;
+
+      if (userSettingsRef.current.imageQuality !== quality) {
+        quality = userSettingsRef.current.imageQuality;
+        toLevel = null;
+        resize();
+      }
+      if (quality === 'auto' && curMode === 'playing' && !activeCutsceneRef.current && !worldMapOpenRef.current && !passage.holds) {
+        if (toLevel === null && (toLevel = fluidity.note(interval)) !== null) askedAt = now;
+        if (toLevel !== null && (sim.celesteRespawn || (sim.player.grounded && Math.abs(sim.player.vx) < 5) || now - askedAt > 8000)) {
+          fluidity.moved(toLevel);
+          toLevel = null;
+          resize();
+        }
+      }
 
       if (curMode === 'editor') {
         lastStaticKey = '';
@@ -701,7 +722,7 @@ export default function App() {
 
       if (curMode === 'paused' || curMode === 'gameover') {
         const pf = pipelineRef.current;
-        const staticKey = `${curMode}|${viewW}x${viewH}|${pf.parallax}|${pf.autoTile}|${pf.lightmap}|${pf.emissive}|${pf.foreground}|${pf.grayscale}|${pf.screenShake !== false}`;
+        const staticKey = `${curMode}|${viewW}x${viewH}|${canvas.width}|${pf.parallax}|${pf.autoTile}|${pf.lightmap}|${pf.emissive}|${pf.foreground}|${pf.grayscale}|${pf.screenShake !== false}`;
         if (staticKey !== lastStaticKey) {
           lastStaticKey = staticKey;
           rendererRef.current!.renderSimulation(ctx, sim, viewW, viewH, pf);
@@ -1251,6 +1272,7 @@ export default function App() {
           renderTitle(ctx, viewW, viewH, now / 1000);
         }
         passage.draw(ctx);
+        if (curMode === 'playing' && rd.nextLook) audioEngine.expectStyle(rd.nextLook);
       }
 
       // Audio: recorded-music cue (campaign and title), intensity layer while moving, world ambience.

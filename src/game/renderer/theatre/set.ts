@@ -424,7 +424,8 @@ function* columnsBack(g: Ctx, gel: Gel, W: number, H: number, rnd: () => number)
 const BACKS = { shaft: shaftBack, screens: screensBack, furnace: furnaceBack, sky: skyBack, flies: fliesBack, columns: columnsBack };
 const NEARS = { shaft: shaftNear, screens: screensNear, furnace: furnaceNear, sky: skyNear, flies: fliesNear, columns: null };
 
-const [tick, tickCtx] = typeof document === 'undefined' ? ([null, null] as unknown as [HTMLCanvasElement, Ctx]) : canvas(2, 2);
+// Not a tiny canvas: browsers may keep those in main memory, where a copy brings the picture back from the graphics card.
+const [tick, tickCtx] = typeof document === 'undefined' ? ([null, null] as unknown as [HTMLCanvasElement, Ctx]) : canvas(256, 256);
 /** Makes the browser really paint what was recorded so far, so that the cost falls in this step and not later. */
 export const settle = (cv: HTMLCanvasElement): void => {
   tickCtx.drawImage(cv, 0, 0, 1, 1, 0, 0, 1, 1);

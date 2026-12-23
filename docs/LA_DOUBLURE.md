@@ -15,6 +15,7 @@ personne ne te dit.
   Elles applaudissent quand la suivante réussit. Au final, ce sont elles qui tiennent la corde.
 - Au sol, elle part en marchant et prend sa course en une demi-seconde environ, de plus en plus vite (`src/game/simulation/stride.ts`). En l'air rien ne change : un saut sans élan va aussi loin qu'avant.
 - À plusieurs, on reprend la partie où elle en est (pause, « Continuer à plusieurs d'ici »). Ce qu'on fait ensemble reste dans la sauvegarde ; une course ou un chapitre choisi pour jouer entre amis n'y touche pas.
+- Fluidité : rien de grand ne se dessine d'un coup pendant qu'on joue. Ce qui vient (salle suivante, autre côté, chapitre d'après, sons du style suivant) se prépare par petits morceaux, et rien ne relit tout le monde à chaque image. Si l'ordinateur ne suit pas, `src/game/fluidity.ts` baisse la finesse de l'image.
 
 ## La vérité (ce que personne ne sait au début)
 Le Contrepoids est un théâtre, dans une ville de port. Il y a quarante ans, le soir de la première de *La Traversée*,
