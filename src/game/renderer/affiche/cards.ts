@@ -2,7 +2,7 @@
 
 import type { GameSimulation } from '../../simulation';
 import { sectorLabel } from '../../i18n';
-import { WHITE, chapterNumber, clamp01, inksOf, letterOf, noticeFont, typeFont, canvas, T, type Ctx } from './ink';
+import { WHITE, chapterNumber, clamp01, inksOf, chapterOf, noticeFont, typeFont, canvas, T, type Ctx } from './ink';
 import { CAP_HEIGHT, Press } from './press';
 import { bearing, fan, fins, flange, gear, shackle, stamp, strip, washer } from './parts';
 
@@ -31,7 +31,8 @@ export function holdChapterCard(on: boolean): void {
 
 export function stepChapterCard(sim: GameSimulation): void {
   if (!card.enabled) return;
-  const letter = letterOf(sim.currentRegionId || sim.level.id, sim.level.zone);
+  // A room tried alone, or a world of one's own, opens no chapter.
+  const letter = sim.continuousRegions.length ? chapterOf(sim.currentRegionId ?? '') : '';
   const now = performance.now() / 1000;
   if (letter !== card.letter) {
     card.letter = letter;
@@ -66,7 +67,7 @@ function build(sim: GameSimulation, letter: string, w: number, h: number, a: num
   const s = a * u;
   const press = new Press(w / u, h / u, s, 0);
   NAMES[letter]?.(press);
-  const region = sim.continuousRegions.find((g) => letterOf(g.id, g.zone) === letter);
+  const region = sim.continuousRegions.find((g) => chapterOf(g.id) === letter);
   const name = (region ? sectorLabel(region.name, region.zone) || region.name.split(' — ')[0] : sim.level.name).toUpperCase().replace(/’/g, "'");
   const [cv, g] = canvas(w * a, h * a);
   press.print(g, k, false);
@@ -91,7 +92,11 @@ function build(sim: GameSimulation, letter: string, w: number, h: number, a: num
 }
 
 export function drawChapterCard(c: Ctx, sim: GameSimulation, w: number, h: number): void {
-  if (!card.enabled || !card.letter) return;
+  if (!card.enabled) return;
+  if (!card.letter) {
+    if (card.covering) document.documentElement.toggleAttribute('data-poster', (card.covering = false));
+    return;
+  }
   const now = performance.now() / 1000;
   const out = card.leaving < 0 ? 0 : clamp01((now - card.leaving) / 0.42);
   // The control strip belongs to the room's sheet: it waits under the poster.

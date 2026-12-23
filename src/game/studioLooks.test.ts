@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { createEmptyLevel } from './levelSchema';
 import { computeRoomPreviewSignature } from './renderer';
 import { frozenRoom, STUDIO_LOOKS } from './renderer/studio/board';
+import { letterOf } from './renderer/affiche/ink';
+import { regionsOf } from './renderer/affiche/sheets';
 import { styleOfRoom, withStyle } from './style';
 import { TileType, WireType } from './types';
 
@@ -32,4 +34,14 @@ test('walls are walls in every look, and air is not', () => {
     assert.notEqual(look.wallCode(TileType.STICKY, 0), 0);
     assert.equal(look.wallCode(TileType.AIR, 0), 0);
   }
+});
+
+test('affiche: changing the ambiance of a room changes its inks and its poster, even alone', () => {
+  assert.equal(letterOf('pw_g10_securite', 5), 'g');
+  assert.notEqual(letterOf('pw_g10_securite', 3), letterOf('pw_g10_securite', 5));
+  const level = { ...withStyle(createEmptyLevel('seule', 4, 20, 12), 'affiche'), precision: true };
+  const { sim } = frozenRoom(level);
+  sim.continuousRegions = [];
+  assert.equal(regionsOf(sim).length, 1);
+  assert.equal(regionsOf(sim)[0].cols, level.cols);
 });

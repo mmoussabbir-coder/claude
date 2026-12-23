@@ -7,7 +7,7 @@ import { BLACK, inksOf, letterOf, useInks, wearOf } from './ink';
 import { drawFields } from './frame';
 import { compose } from './posters';
 import { Press } from './press';
-import { printWalls, roomOf, typeReady, widestWall } from './sheets';
+import { numberOnTable, printWalls, roomOf, typeReady, widestWall } from './sheets';
 import { drawGlue } from './tiles';
 
 const inksFor = (room: StudioRoom) => inksOf(letterOf(room.level.id, room.level.zone));
@@ -23,6 +23,7 @@ export const POSTER_STUDIO: StudioLook = {
     return [p.title, p.letter, p.free.c0, p.free.r0, p.free.c1, p.free.r1, typeReady()].join('|');
   },
   *decor(room, d) {
+    numberOnTable.set(room.level.id, room.sheet);
     const p = posterRoom(room);
     const inks = inksFor(room);
     // Six plates are open at once while a sheet is pressed: a very large room is pressed a little smaller.

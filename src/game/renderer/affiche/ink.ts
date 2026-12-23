@@ -59,10 +59,19 @@ export const CHAPTERS: Record<string, Inks> = {
 
 const ZONE_LETTER = ['c', 'd', 'h', 'e', 'f', 'g', 'i', 'j', 'l', 'k', 'n', 'm'];
 
-/** Chapter letter of a campaign room ("pw_c10_examen" is "c"), or the zone's own when it is another world. */
+/** The atmosphere each chapter of the story has in the maps. */
+const HOME_ZONE: Record<string, number> = { c: 0, d: 1, e: 3, f: 4, g: 5, h: 2, i: 6, j: 7, k: 2, l: 8, m: 11, n: 10 };
+
+/** Letter of the chapter a room of the story belongs to; empty for the rooms made in the editor. */
+export const chapterOf = (roomId: string): string => /^pw_([a-n])\d/.exec(roomId)?.[1] ?? '';
+
+/**
+ * Whose inks a room is printed with: those of its chapter ("pw_c10_examen" is "c") while it keeps the atmosphere of
+ * that chapter, else those of the atmosphere it was given.
+ */
 export function letterOf(roomId: string, zone: number): string {
-  const m = /^pw_([a-n])\d/.exec(roomId);
-  return m ? m[1] : ZONE_LETTER[zone] ?? 'c';
+  const chapter = chapterOf(roomId);
+  return chapter && HOME_ZONE[chapter] === zone ? chapter : ZONE_LETTER[zone] ?? 'c';
 }
 
 export const inksOf = (letter: string): Inks => CHAPTERS[letter] ?? CHAPTERS.c;

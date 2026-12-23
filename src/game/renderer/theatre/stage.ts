@@ -47,7 +47,7 @@ function regionsOf(sim: GameSimulation): Region[] {
 
 interface Job { key: string; gen: Generator<void, SetPicture> }
 const jobs = new Map<string, Job>();
-const keyOf = (reg: Region, viewW: number, viewH: number) => `${reg.id}|${Math.round(viewW)}x${Math.round(viewH)}`;
+const keyOf = (reg: Region, viewW: number, viewH: number) => `${reg.id}|${reg.zone}|${reg.cols}x${reg.rows}|${Math.round(viewW)}x${Math.round(viewH)}`;
 
 function keep(key: string, s: SetPicture): SetPicture {
   sets.delete(key);

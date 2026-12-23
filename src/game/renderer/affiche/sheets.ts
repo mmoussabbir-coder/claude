@@ -6,6 +6,31 @@ import { compose, type Room } from './posters';
 import { Press } from './press';
 import { canvas, inksOf, letterOf, typeFont, wearOf, whenType, T, type Ctx, type Inks } from './ink';
 
+/** The rooms to print: those of the world, or the one room played alone (a room tried from the editor, a single level). */
+export function regionsOf(sim: GameSimulation): ContinuousRoomRegion[] {
+  if (sim.continuousRegions.length) return sim.continuousRegions;
+  const { id, name, hint, zone, cols, rows } = sim.level;
+  if (!alone || alone.id !== id || alone.name !== name || alone.zone !== zone || alone.cols !== cols || alone.rows !== rows)
+    alone = { id, name, hint, zone, localCol0: 0, localRow0: 0, cols, rows };
+  return [alone];
+}
+let alone: ContinuousRoomRegion | null = null;
+
+/** Number painted on the wall of a room played alone: the one it has on the table of the editor. */
+export const numberOnTable = new Map<string, number>();
+
+/** Tells two states of the same room apart: a room changed in the editor keeps its name and its number. */
+function groundsOf(sim: GameSimulation): number {
+  let n = grounds.get(sim.tiles);
+  if (n === undefined) {
+    n = 2166136261;
+    for (const row of sim.tiles) for (const t of row) n = Math.imul(n ^ (t === TileType.SOLID || t === TileType.STICKY || t === TileType.ICE ? t : 0), 16777619);
+    grounds.set(sim.tiles, n);
+  }
+  return n;
+}
+const grounds = new WeakMap<object, number>();
+
 export interface Sheet {
   room: Room;
   inks: Inks;
@@ -160,7 +185,7 @@ export function printWalls(g: Ctx, sim: GameSimulation, box: { c0: number; r0: n
 }
 
 function* printSheet(sim: GameSimulation, g: ContinuousRoomRegion, scale: number, key: string): Generator<void, Sheet> {
-  const room = roomOf(sim, g, sim.continuousRegions.indexOf(g) + 1);
+  const room = roomOf(sim, g, sim.continuousRegions.length ? regionsOf(sim).indexOf(g) + 1 : numberOnTable.get(g.id) ?? 1);
   const inks = inksOf(room.letter);
   const wear = wearOf(room.letter, spoiledOf(g.id).length);
   const press = new Press(g.cols * T, g.rows * T, scale, wear);
@@ -185,7 +210,7 @@ function* printSheet(sim: GameSimulation, g: ContinuousRoomRegion, scale: number
 const jobs = new Map<string, { key: string; work: Generator<void, Sheet> }>();
 
 const keyOf = (sim: GameSimulation, g: ContinuousRoomRegion, scale: number): string =>
-  `${sim.level.id}|${sim.level.updatedAt ?? 0}|${scale}|${typeEpoch}|${g.name}|${wearOf(letterOf(g.id, g.zone), spoiledOf(g.id).length)}`;
+  `${sim.level.id}|${groundsOf(sim)}|${scale}|${typeEpoch}|${g.name}|${letterOf(g.id, g.zone)}|${wearOf(letterOf(g.id, g.zone), spoiledOf(g.id).length)}`;
 
 function file(g: ContinuousRoomRegion, s: Sheet): Sheet {
   sheets.set(g.id, s);
@@ -206,7 +231,7 @@ function order(sim: GameSimulation, g: ContinuousRoomRegion, scale: number): voi
 /** One more ink on the first sheet waiting. */
 function workAhead(sim: GameSimulation): void {
   for (const [id, job] of jobs) {
-    const g = sim.continuousRegions.find((x) => x.id === id);
+    const g = regionsOf(sim).find((x) => x.id === id);
     const step = g ? job.work.next() : null;
     if (!g || !step) jobs.delete(id);
     else if (step.done) {
@@ -245,10 +270,10 @@ const outside = new Map<string, { key: string; img: HTMLCanvasElement | null }>(
 /** Ground outside every room (between chapters, above and below): plain key ink, printed by blocks of 12 tiles. */
 function outsideBlock(sim: GameSimulation, bc: number, br: number, scale: number): HTMLCanvasElement | null {
   const id = `${bc}_${br}`;
-  const key = `${sim.level.id}|${sim.level.updatedAt ?? 0}|${scale}`;
+  const zone = sim.getZoneAtCell(bc * OUT + 6, br * OUT + 6);
+  const key = `${sim.level.id}|${groundsOf(sim)}|${zone}|${scale}`;
   const had = outside.get(id);
   if (had && had.key === key) return had.img;
-  const zone = sim.getZoneAtCell(bc * OUT + 6, br * OUT + 6);
   const near = nearestRegion(sim, bc * OUT + 6, br * OUT + 6);
   const inks = inksOf(near ? letterOf(near.id, near.zone) : letterOf('', zone));
   const [img, g] = canvas(OUT * T * scale, OUT * T * scale);
@@ -264,7 +289,7 @@ function outsideBlock(sim: GameSimulation, bc: number, br: number, scale: number
 function nearestRegion(sim: GameSimulation, col: number, row: number): ContinuousRoomRegion | null {
   let best: ContinuousRoomRegion | null = null;
   let bd = Infinity;
-  for (const g of sim.continuousRegions) {
+  for (const g of regionsOf(sim)) {
     const dx = Math.max(g.localCol0 - col, 0, col - (g.localCol0 + g.cols));
     const dy = Math.max(g.localRow0 - row, 0, row - (g.localRow0 + g.rows));
     const d = dx * dx + dy * dy;
@@ -292,7 +317,7 @@ export function visibleSheets(sim: GameSimulation, v: View): Sheet[] {
   let ahead: ContinuousRoomRegion | null = null;
   const near = 20 * T;
   let bd = near;
-  for (const g of sim.continuousRegions) {
+  for (const g of regionsOf(sim)) {
     const x = g.localCol0 * T;
     const y = g.localRow0 * T;
     const dx = Math.max(x - v.camX - v.w, v.camX - x - g.cols * T);
@@ -323,7 +348,7 @@ export function layOutside(ctx: Ctx, sim: GameSimulation, v: View): void {
 }
 
 function covered(sim: GameSimulation, c: number, r: number): boolean {
-  return sim.continuousRegions.some((g) => c >= g.localCol0 && r >= g.localRow0 && c + OUT <= g.localCol0 + g.cols && r + OUT <= g.localRow0 + g.rows);
+  return regionsOf(sim).some((g) => c >= g.localCol0 && r >= g.localRow0 && c + OUT <= g.localCol0 + g.cols && r + OUT <= g.localRow0 + g.rows);
 }
 
 export function layPart(ctx: Ctx, sheet: Sheet, which: 0 | 1, v: View, y0 = 0, y1 = Infinity): void {

@@ -66,7 +66,7 @@ export const PAGES: Record<ZoneId, Page> = {
 };
 
 /** Chapter 6 (the Abyss) and chapter 9 (Cryo) share a zone in the maps, not a paper. */
-export const paperZone = (roomId: string | null | undefined, zone: ZoneId): ZoneId => (roomId?.startsWith('pw_h') ? 9 : zone);
+export const paperZone = (roomId: string | null | undefined, zone: ZoneId): ZoneId => (zone === 2 && roomId?.startsWith('pw_h') ? 9 : zone);
 export const pageOf = (roomId: string | null | undefined, zone: ZoneId): Page => PAGES[paperZone(roomId, zone)];
 
 /* ------------------------------------------------------------------ chance */
