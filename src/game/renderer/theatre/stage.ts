@@ -19,8 +19,10 @@ import { clearLight, lightCloth, lightPool, throwOf, type Lamp } from './light';
 import { now } from './props';
 import { BACK_S, NEAR_S, bakeSet, type SetPicture } from './set';
 import { Stagehand } from './actor';
-import { CHUNK, clearWalls, drawDepth, getChunk, type Chunk } from './walls';
+import { CHUNK, clearWalls, drawDepth, getChunk, isCard, isGlass, type Chunk } from './walls';
 import { drawNameCard } from './card';
+import { facesNow, frontOf, goneOf, topSide, twoFaces, type Faces, type Side } from '../faces';
+import { backGel, bakeBackstage, gelBetween } from './backstage';
 
 const T = TILE_SIZE;
 
@@ -48,30 +50,30 @@ function regionsOf(sim: GameSimulation): Region[] {
 
 interface Job { key: string; gen: Generator<void, SetPicture> }
 const jobs = new Map<string, Job>();
-const keyOf = (reg: Region, viewW: number, viewH: number) => `${reg.id}|${reg.zone}|${reg.cols}x${reg.rows}|${Math.round(viewW)}x${Math.round(viewH)}`;
+const keyOf = (reg: Region, viewW: number, viewH: number, side: Side = 0) => `${side ? 'back|' : ''}${reg.id}|${reg.zone}|${reg.cols}x${reg.rows}|${Math.round(viewW)}x${Math.round(viewH)}`;
 
 function keep(key: string, s: SetPicture): SetPicture {
   sets.delete(key);
   sets.set(key, s);
-  if (sets.size > 5) sets.delete(sets.keys().next().value!);
+  if (sets.size > (twoFaces() ? 8 : 5)) sets.delete(sets.keys().next().value!);
   return s;
 }
-function jobFor(reg: Region, viewW: number, viewH: number): Job {
-  const key = keyOf(reg, viewW, viewH);
+function jobFor(reg: Region, viewW: number, viewH: number, side: Side): Job {
+  const key = keyOf(reg, viewW, viewH, side);
   let j = jobs.get(key);
   if (!j) {
-    j = { key, gen: bakeSet(reg.id, GELS[reg.zone], reg.cols * T, reg.rows * T, viewW, viewH) };
+    j = { key, gen: (side ? bakeBackstage : bakeSet)(reg.id, GELS[reg.zone], reg.cols * T, reg.rows * T, viewW, viewH) };
     jobs.set(key, j);
     if (jobs.size > 4) jobs.delete(jobs.keys().next().value!);
   }
   return j;
 }
 /** The picture of a room in view: normally ready; finished on the spot otherwise. */
-function setFor(reg: Region, viewW: number, viewH: number): SetPicture {
-  const key = keyOf(reg, viewW, viewH);
+function setFor(reg: Region, viewW: number, viewH: number, side: Side = 0): SetPicture {
+  const key = keyOf(reg, viewW, viewH, side);
   const had = sets.get(key);
   if (had) return keep(key, had);
-  const j = jobFor(reg, viewW, viewH);
+  const j = jobFor(reg, viewW, viewH, side);
   for (;;) {
     const r = j.gen.next();
     if (r.done) {
@@ -81,10 +83,10 @@ function setFor(reg: Region, viewW: number, viewH: number): SetPicture {
   }
 }
 /** Works a few milliseconds on the room the camera is getting close to. */
-function prepare(reg: Region, viewW: number, viewH: number, ms: number): void {
-  const key = keyOf(reg, viewW, viewH);
+function prepare(reg: Region, viewW: number, viewH: number, ms: number, side: Side = 0): void {
+  const key = keyOf(reg, viewW, viewH, side);
   if (sets.has(key)) return;
-  const j = jobFor(reg, viewW, viewH);
+  const j = jobFor(reg, viewW, viewH, side);
   const t0 = performance.now();
   do {
     const r = j.gen.next();
@@ -123,7 +125,8 @@ export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, v
   const camY = Math.round(sim.camera.y + (Math.random() - 0.5) * 2 * shake) + (viewH - vh) / 2;
   r.audioFrames.camCX = camX + vw / 2;
   r.audioFrames.halfW = Math.max(200, vw / 2);
-  const gel = GELS[sim.level.zone];
+  const faces = facesNow(sim);
+  const gel = faces ? gelNow(faces, sim.worldTime, GELS[sim.level.zone]) : GELS[sim.level.zone];
   const vpx = camX + vw / 2;
   const vpy = camY + vh / 2 - 30;
   const p = sim.player;
@@ -135,12 +138,13 @@ export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, v
 
   // 1. the painted flats of each room in view, clipped to its walls
   const regs = regionsOf(sim).filter((g) => g.localCol0 * T < camX + vw && (g.localCol0 + g.cols) * T > camX && g.localRow0 * T < camY + vh && (g.localRow0 + g.rows) * T > camY);
+  const paintSets = (side: Side): void => {
   for (const g of regs) {
     const x0 = g.localCol0 * T - camX;
     const y0 = g.localRow0 * T - camY;
     const w = g.cols * T;
     const h = g.rows * T;
-    const s = setFor(g, viewW, viewH);
+    const s = setFor(g, viewW, viewH, side);
     const dx = x0 + w / 2 - vw / 2;
     const dy = y0 + h / 2 - vh / 2;
     ctx.save();
@@ -148,9 +152,35 @@ export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, v
     ctx.rect(x0, y0, w, h);
     ctx.clip();
     layer(ctx, s.back, vw / 2 + dx * BACK_S - s.bw / 2, vh / 2 + dy * BACK_S - s.bh / 2, z);
-    if (g.zone === sim.level.zone && hasBeat(sim, g)) drawMetronome(ctx, sim, GELS[g.zone], vw / 2 + dx * 0.65 - w * 0.04, vh / 2 + dy * 0.65 + 330, hand.up);
+    if (!side && g.zone === sim.level.zone && hasBeat(sim, g)) drawMetronome(ctx, sim, GELS[g.zone], vw / 2 + dx * 0.65 - w * 0.04, vh / 2 + dy * 0.65 + 330, hand.up);
     layer(ctx, s.near, vw / 2 + dx * NEAR_S - s.nw / 2, vh / 2 + dy * NEAR_S - s.nh / 2, z);
     ctx.restore();
+  }
+  };
+  if (!faces) paintSets(0);
+  else {
+    paintSets(faces.base);
+    for (const w of faces.waves) {
+      // An opening cut in the cloth, that grows: its card edge shows, and drops a shadow on what is behind.
+      const R = frontOf(w, sim.worldTime, { x: camX, y: camY, w: vw, h: vh });
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(w.x - camX, w.y - camY, R, 0, Math.PI * 2);
+      ctx.fillStyle = '#f3e4c4';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(w.x - camX, w.y - camY, R - 7, 0, Math.PI * 2);
+      ctx.clip();
+      paintSets(w.side);
+      ctx.beginPath();
+      ctx.arc(w.x - camX + 8, w.y - camY + 14, R + 6, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(5,4,12,0.5)';
+      ctx.lineWidth = 44;
+      ctx.stroke();
+      ctx.restore();
+    }
+    // The other side is painted ahead, a board at a time: turning round must not wait for the painter.
+    for (const g of regs) for (const side of [0, 1] as const) if (!sets.has(keyOf(g, viewW, viewH, side))) prepare(g, viewW, viewH, 3, side);
   }
 
   // the nearest room out of view is painted meanwhile, one board at a time
@@ -211,15 +241,17 @@ export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, v
   for (let a = cr0; a <= cr1; a++) {
     for (let b = cc0; b <= cc1; b++) {
       const f = list[i++].face;
-      if (f) layerWorld(ctx, f, b * CHUNK * T, a * CHUNK * T, camX, camY, z);
+      if (f && !faces?.waves.length) layerWorld(ctx, faces?.base ? getChunk(sim, b, a, true).face! : f, b * CHUNK * T, a * CHUNK * T, camX, camY, z);
     }
   }
+  if (faces?.waves.length) turnBoards(ctx, sim, faces, camX, camY, vw, vh, gel);
   // the next chunk is prepared one per frame, ahead of Nova
   if (!turn || !next) ahead: for (let a = Math.max(0, cr0 - 1); a <= cr1 + 1; a++) {
     for (let b = Math.max(0, cc0 - 1); b <= cc1 + 1; b++) {
       if (a * CHUNK >= sim.level.rows || b * CHUNK >= sim.level.cols) continue;
       const before = performance.now();
       getChunk(sim, b, a);
+      if (faces) getChunk(sim, b, a, true);
       if (performance.now() - before > 0.6) break ahead;
     }
   }
@@ -272,6 +304,62 @@ export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, v
   screenPowers(r, ctx, sim, viewW, viewH);
   if (sim.sectorBanner) drawNameCard(ctx, sim, viewW, viewH);
   if (sim.portalJump) drawCurtainJump(ctx, sim, viewW, viewH);
+}
+
+/** The lamps change their gels while the set turns. */
+function gelNow(f: Faces, now: number, gel: Gel): Gel {
+  const w = f.waves[f.waves.length - 1];
+  const u = w ? goneOf(w, now) : 1;
+  return gelBetween(gel, backGel(gel), topSide(f) ? u : 1 - u);
+}
+
+/** World px over which a board goes from one side to the other. */
+const BAND = 300;
+
+/** The boards turn over one square after the other, like the letters of a departure board, as the wave reaches them. */
+function turnBoards(c: Ctx, sim: GameSimulation, f: Faces, camX: number, camY: number, vw: number, vh: number, gel: Gel): void {
+  const k = getDensity();
+  const now = sim.worldTime;
+  const fronts = f.waves.map((w) => ({ w, R: frontOf(w, now, { x: camX, y: camY, w: vw, h: vh }) * (1 + (BAND * goneOf(w, now)) / 1400) }));
+  const c0 = Math.max(0, Math.floor(camX / T));
+  const c1 = Math.min(sim.level.cols - 1, Math.floor((camX + vw) / T));
+  const r0 = Math.max(0, Math.floor(camY / T));
+  const r1 = Math.min(sim.level.rows - 1, Math.floor((camY + vh) / T));
+  const dark = mix(gel.shade, '#000000', 0.3);
+  for (let r = r0; r <= r1; r++) {
+    for (let col = c0; col <= c1; col++) {
+      const t = sim.tiles[r][col];
+      if (!isCard(t) && !isGlass(t)) continue;
+      // Which side this square shows, and how far round it is.
+      let side: Side = f.base;
+      let turnBy = 1;
+      for (const { w, R } of fronts) {
+        const d = Math.hypot((col + 0.5) * T - w.x, (r + 0.5) * T - w.y);
+        const u = clamp((R - d) / BAND, 0, 1);
+        if (u <= 0) continue;
+        const shown = Math.cos(u * Math.PI);
+        if (shown < 0) side = w.side;
+        turnBy = Math.abs(shown);
+      }
+      const cc = Math.floor(col / CHUNK);
+      const cr = Math.floor(r / CHUNK);
+      const face = getChunk(sim, cc, cr, side === 1).face;
+      if (!face) continue;
+      const sx = (col - cc * CHUNK) * T * k;
+      const sy = (r - cr * CHUNK) * T * k;
+      if (turnBy > 0.995) {
+        c.drawImage(face, sx, sy, T * k, T * k, col * T, r * T, T + 0.4, T + 0.4);
+        continue;
+      }
+      const h = T * Math.max(0.03, turnBy);
+      const y = r * T + (T - h) / 2;
+      c.fillStyle = dark;
+      c.fillRect(col * T, r * T, T + 0.4, T + 0.4);
+      c.drawImage(face, sx, sy, T * k, T * k, col * T, y, T, h);
+      c.fillStyle = `rgba(6,5,14,${((1 - turnBy) * 0.55).toFixed(3)})`;
+      c.fillRect(col * T, y, T, h);
+    }
+  }
 }
 
 /** Copies a baked picture at whole pixels: 1:1, no resampling. */

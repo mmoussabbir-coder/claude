@@ -8,6 +8,8 @@ export type Ctx = CanvasRenderingContext2D;
 
 /** One page of the notebook: the colour of its paper, and the ink diluted on it. */
 export interface Page {
+  /** The negative of a page: see negativeOf. */
+  night?: boolean;
   paper: string;
   /** Diluted ink, from the palest wash to the one that nearly closes the page. */
   wash1: string;
@@ -26,7 +28,10 @@ export const RED = '#d9261c';
 export const RED_DEEP = '#8e140f';
 /** White gouache: what helps, and Nova while she still has a dash in her. */
 export const WHITE = '#fffdf3';
-export const INK = '#16110f';
+export const PEN = '#16110f';
+/** What the pen is dipped in now: black, but for the negative of a page. */
+export let INK = PEN;
+export const dipPen = (ink: string): void => void (INK = ink);
 
 const hex = (s: string) => [parseInt(s.slice(1, 3), 16), parseInt(s.slice(3, 5), 16), parseInt(s.slice(5, 7), 16)];
 export function mix(a: string, b: string, k: number): string {
@@ -35,7 +40,7 @@ export function mix(a: string, b: string, k: number): string {
   return '#' + p.map((v, i) => Math.round(v + (q[i] - v) * k).toString(16).padStart(2, '0')).join('');
 }
 
-function page(paper: string, ink = INK): Page {
+function page(paper: string, ink = PEN): Page {
   // The wash keeps the hue of the paper: ink diluted in water, not grey.
   const deep = mix(paper, ink, 0.86);
   return {
@@ -64,6 +69,14 @@ export const PAGES: Record<ZoneId, Page> = {
   10: page('#e2b49c', '#1a0f12'), // The Moorings: evening
   11: page('#9f9fbd', '#100f1b'), // Observatory: dusk
 };
+
+const negatives = new Map<Page, Page>();
+/** The same page the other way round: night for paper, and the colour of the paper for ink. */
+export function negativeOf(p: Page): Page {
+  let n = negatives.get(p);
+  if (!n) negatives.set(p, (n = { ...page(p.ink, mix(p.paper, '#ffffff', 0.14)), night: true }));
+  return n;
+}
 
 /** Chapter 6 (the Abyss) and chapter 9 (Cryo) share a zone in the maps, not a paper. */
 export const paperZone = (roomId: string | null | undefined, zone: ZoneId): ZoneId => (zone === 2 && roomId?.startsWith('pw_h') ? 9 : zone);

@@ -6,6 +6,7 @@ import type { GameSimulation } from '../../simulation';
 import { TILE_SIZE, TileType, type ZoneId } from '../../types';
 import { canvas, fibreOver, getDensity, hash, type Ctx } from './bake';
 import { GELS, mix, rgba, type Gel } from './gels';
+import { backGel, paintBack } from './backstage';
 
 const T = TILE_SIZE;
 export const CHUNK = 16;
@@ -234,8 +235,9 @@ export function paintGlass(g: Ctx, sim: GameSimulation, c0: number, r0: number, 
   g.restore();
 }
 
-export function getChunk(sim: GameSimulation, cc: number, cr: number): Chunk {
-  const id = `${cc}_${cr}`;
+/** `behind`: the same boards from the other side (see ../faces). */
+export function getChunk(sim: GameSimulation, cc: number, cr: number, behind = false): Chunk {
+  const id = `${cc}_${cr}${behind ? 'b' : ''}`;
   const key = `${sim.level.id}_${sim.level.updatedAt ?? 0}`;
   const had = chunks.get(id);
   if (had && had.key === key) return had;
@@ -250,7 +252,8 @@ export function getChunk(sim: GameSimulation, cc: number, cr: number): Chunk {
     const k = getDensity();
     const [cv, g] = canvas((c1 - c0) * T * k, (r1 - r0) * T * k);
     g.scale(k, k);
-    paintFace(g, sim, c0, r0, c1, r1);
+    if (behind) paintBack(g, sim, backGel(GELS[sim.getZoneAtCell(c0, r0)]), c0, r0, c1, r1);
+    else paintFace(g, sim, c0, r0, c1, r1);
     paintGlass(g, sim, c0, r0, c1, r1);
     face = cv;
   }

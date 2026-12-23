@@ -905,7 +905,8 @@ function crystal(c: Ctx, p: Page, x: number, y: number, kind: 'dash' | 'gravity'
   const flip = cyc < 1 ? 1 : -1;
   const near = Math.min(cyc % 1, 1 - (cyc % 1));
   c.scale(1, flip * Math.min(1, near * 9 + 0.1));
-  c.fillStyle = on ? INK : p.far;
+  // On white, whatever the page: the drop is dark.
+  c.fillStyle = on ? (p.night ? p.paper : INK) : p.far;
   c.beginPath();
   c.moveTo(-2, -20);
   c.bezierCurveTo(0, -9, -12, -6, -12, 5);

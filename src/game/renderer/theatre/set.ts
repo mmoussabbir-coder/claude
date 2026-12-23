@@ -426,7 +426,7 @@ const NEARS = { shaft: shaftNear, screens: screensNear, furnace: furnaceNear, sk
 
 const [tick, tickCtx] = typeof document === 'undefined' ? ([null, null] as unknown as [HTMLCanvasElement, Ctx]) : canvas(2, 2);
 /** Makes the browser really paint what was recorded so far, so that the cost falls in this step and not later. */
-const settle = (cv: HTMLCanvasElement): void => {
+export const settle = (cv: HTMLCanvasElement): void => {
   tickCtx.drawImage(cv, 0, 0, 1, 1, 0, 0, 1, 1);
   void tick;
 };

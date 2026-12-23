@@ -13,7 +13,7 @@ import { SoundBank } from './audio/looks/bank';
 import type { EffectName } from './audio/looks/effects';
 import type { DrawnStyle } from './audio/looks/looks';
 import { MOMENT_NAMES, MOMENTS, SHARED_GAP, type Moment } from './audio/looks/moments';
-import { PASSAGE_SOUNDS, SIGNATURES } from './audio/looks/passages';
+import { PASSAGE_SOUNDS, SIGNATURES, TURN_SOUNDS } from './audio/looks/passages';
 import { LookSound, type EffectOptions } from './audio/looks/sound';
 import { TRIMS } from './audio/looks/trims';
 import type { GameStyle } from './style';
@@ -1189,6 +1189,7 @@ export class GravityAudioEngine {
   private bossMode = false;
   private bossOverdrive = false;
   private slowTimeActive = false;
+  private behind = false;
   public muted = false;
   public masterVolume: number = loadAudioSettings().masterVolume ?? 1.0;
   public musicVolume: number = loadAudioSettings().musicVolume;
@@ -1401,7 +1402,7 @@ export class GravityAudioEngine {
 
       this.musicFilter = this.ctx.createBiquadFilter();
       this.musicFilter.type = 'lowpass';
-      this.musicFilter.frequency.value = this.slowTimeActive ? 680 : 18000;
+      this.musicFilter.frequency.value = this.musicCeiling();
       this.musicFilter.Q.value = 0.85;
 
       // Soft music sub-limiter keeps layered chords & melodies smooth and always mixed cleanly under SFX.
@@ -1653,12 +1654,26 @@ export class GravityAudioEngine {
     }
   }
 
+  /** Highest frequency the music keeps: slow time drowns it, and from behind the set it comes through the boards. */
+  private musicCeiling(): number {
+    return this.slowTimeActive ? 680 : this.behind ? 1150 : 18000;
+  }
+
+  /** The picture shows its other face (renderer/faces.ts): the sound of the turning, and the music heard from there. */
+  public setOtherFace(behind: boolean, silent = false): void {
+    if (behind === this.behind) return;
+    this.behind = behind;
+    if (!this.ctx) return;
+    this.musicFilter?.frequency.setTargetAtTime(this.musicCeiling(), this.ctx.currentTime, 0.09);
+    if (!silent && !this.muted) this.look?.play(TURN_SOUNDS[this.look.style][behind ? 1 : 0]);
+  }
+
   public setGameplayState(slowTimeActive: boolean, bossActive: boolean, bossOverdrive = false): void {
     if (this.slowTimeActive !== slowTimeActive) {
       this.slowTimeActive = slowTimeActive;
       if (this.musicFilter && this.ctx) {
         this.musicFilter.frequency.setTargetAtTime(
-          slowTimeActive ? 680 : 18000,
+          this.musicCeiling(),
           this.ctx.currentTime,
           slowTimeActive ? 0.08 : 0.16
         );

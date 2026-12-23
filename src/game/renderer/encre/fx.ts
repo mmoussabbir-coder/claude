@@ -4,6 +4,7 @@ import type { GameSimulation } from '../../simulation';
 import type { GravityRenderer } from '../../renderer';
 import { getLang } from '../../i18n';
 import { arcPts, HAND, INK, noise1, pageOf, PRINT, Rng, stroke, strokePath, WHITE, write, type Ctx, type Page, type Pt } from './ink';
+import { twoFaces } from '../faces';
 import { worldAnswers } from '../powers';
 import { ENCRE_POWERS } from './powers';
 import type { View } from './index';
@@ -51,7 +52,7 @@ export function drawEffects(rd: GravityRenderer, c: Ctx, sim: GameSimulation, p:
   for (const e of sim.fxEvents) {
     const age = now - e.t0;
     if (age < 0) continue;
-    if (e.kind === 'flip' && age < FLIP_TIME) {
+    if (e.kind === 'flip' && age < FLIP_TIME && !twoFaces()) {
       // The edge of the page being turned: ticks of the pen, all thrown toward the new ground.
       const k = age / FLIP_TIME;
       const r = new Rng(Math.floor(e.t0 * 100));

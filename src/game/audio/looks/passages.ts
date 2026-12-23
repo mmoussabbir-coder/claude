@@ -54,6 +54,16 @@ export const PASSAGE_SOUNDS: Readonly<Record<'fall' | 'tear', PassageSound>> = {
   },
 };
 
+/** The boards of the set turning over one after the other, from her to the walls. */
+const boards = (r: number): Hit[] => Array.from({ length: 11 }, (_, i) => ({ s: i % 3 ? 'peg' : 'boards', v: 0.3 - i * 0.016, at: 0.02 + i * 0.036, r: r * (0.85 + ((i * 5) % 7) * 0.09), pan: (i % 2 ? 1 : -1) * Math.min(0.8, i * 0.08) }));
+
+/** The world turned over (renderer/faces.ts): [back to its face, to its other side]. */
+export const TURN_SOUNDS: Readonly<Record<DrawnStyle, readonly [Effect, Effect]>> = {
+  theatre: [[...boards(1.25), { s: 'curtain', v: 0.3, r: 1.5 }], [...boards(0.9), { s: 'curtain', v: 0.34, r: 1.2 }, { s: 'creak', v: 0.2, at: 0.2, r: 0.8 }]],
+  affiche: [[{ s: 'rip', v: 0.7, r: 1.1 }, { s: 'sheet', v: 0.3, at: 0.3, pan: -0.4 }], [{ s: 'rip', v: 0.75, r: 0.9 }, { s: 'sheet', v: 0.32, at: 0.32, r: 0.8, pan: 0.4 }]],
+  encre: [[{ s: 'blot', v: 0.5, r: 1.25 }, { s: 'inhale', v: 0.3 }], [{ s: 'blot', v: 0.6, r: 0.85 }, { s: 'drop', v: 0.25, hz: 420, at: 0.16, pan: 0.5 }, { s: 'drop', v: 0.2, hz: 610, at: 0.24, pan: -0.5 }]],
+};
+
 const motif = (s: string, on: number, beat: number, v: number, dur?: number): Hit[] =>
   (['5,', '1', '2', '3'] as const).map((d, i) => ({ s, v: v * (0.85 + i * 0.05), d, on, at: beat * i, ...(dur ? { dur: i === 3 ? dur * 2.4 : dur } : {}) }));
 

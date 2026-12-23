@@ -11,6 +11,8 @@ export interface Room {
   id: string;
   /** Title of the room alone, in capitals. */
   title: string;
+  /** Title of the poster glued under this one, when it has one of its own. */
+  under?: string;
   letter: string;
   cols: number;
   rows: number;
@@ -177,6 +179,55 @@ const generic: Poster = (p, room, rnd) => {
   if (w > 20) stamp(p.w, parts[2](big * 0.36, rnd), c0 + w * (0.4 + rnd() * 0.25), r0 + h * (0.15 + rnd() * 0.2), (rnd() - 0.5) * 0.6);
   setTitle(p, p.b, room.title, c0 + 0.7, r0 + 0.8, w - 1.4, h - 1.6, rnd() < 0.6);
 };
+
+/**
+ * The poster under the poster: the first campaign of the station, when the units were still something to look up to.
+ * Its head and its title are the right way up for somebody walking on the ceiling.
+ */
+export function composeUnder(p: Press, room: Room): void {
+  const { c0, r0, c1, r1 } = room.free;
+  const w = c1 - c0;
+  const h = r1 - r0;
+  const band = h * 0.27;
+  const foot = r1 - 2.4;
+  const top = foot - band;
+  // One sun for each screen's width of wall, its rays over everything but the band of the title.
+  const suns = Math.max(1, Math.round(w / 26));
+  for (let i = 0; i < suns; i++) {
+    const x = c0 + (w * (i + 0.5)) / suns;
+    const span = w / suns / 2;
+    const y = r0 + h * 0.32;
+    const R = Math.min(h * 0.33, span * 0.62);
+    p.a.save();
+    p.a.beginPath();
+    p.a.rect((x - span) * T, r0 * T, span * 2 * T, (top - 0.3 - r0) * T);
+    p.a.clip();
+    p.a.beginPath();
+    for (let q = 0; q < 22; q++) {
+      const a = (q / 22) * Math.PI * 2 + 0.07;
+      p.a.moveTo(x * T, y * T);
+      p.a.arc(x * T, y * T, 60 * T, a, a + Math.PI / 22);
+      p.a.closePath();
+    }
+    p.a.fill();
+    p.a.restore();
+    stamp(p.b, washer(R, 0), x, y);
+    // The unit in front of it, cut out of the inks: upside down, like whoever looks at it now.
+    const u = (R * T) / 32;
+    for (const plate of [p.a, p.b]) {
+      plate.save();
+      plate.globalCompositeOperation = 'destination-out';
+      plate.translate(x * T, y * T - 28 * u);
+      plate.scale(i % 2 ? -u : u, -u);
+      plate.fill(standingUnit(PROUD));
+      plate.fill(unitHead(PROUD), 'evenodd');
+      plate.restore();
+    }
+  }
+  const { lines, size } = setLarge(room.under ?? room.title, w * 0.96, band);
+  lines.forEach((line, i) => p.text(p.a, line, (c0 + c1) / 2, foot - size * (lines.length - 1 - i) * 1.14 - size, size, { turn: Math.PI, align: 'center' }));
+}
+const PROUD: Partial<Pose> = { gx: 0.6, gy: -0.5, lean: 0, headX: 0, hbx: -17, hby: 6, hfx: 16, hfy: 6, f1x: -7, f2x: 7 };
 
 export function compose(p: Press, room: Room): void {
   (POSTERS[room.id] ?? generic)(p, room, random(seedOf(room.id)));

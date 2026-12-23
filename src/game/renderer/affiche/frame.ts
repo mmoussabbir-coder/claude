@@ -9,7 +9,7 @@ import { TILE_SIZE, TileType, ZONES, type RenderPipelineFlags, type ZoneTheme } 
 import { MAX_PARTICLES } from '../../simulation';
 import { getPortalSeams } from '../../portalSeams';
 import { windStreamCells } from '../precisionFx';
-import { BLACK, BLUE, CHAPTERS, RED, WHITE, chapterNumber, clamp01, easeOut, inks, inksOf, letterOf, noticeFont, typeFont, useInks, T, type Ctx } from './ink';
+import { BLACK, BLUE, CHAPTERS, RED, UNDER, WHITE, chapterNumber, clamp01, easeOut, inks, inksOf, letterOf, noticeFont, typeFont, useInks, T, type Ctx } from './ink';
 import { drawMovers } from './moving';
 import { drawNova, drawTag, poseOf, STAND, type Pose } from './nova';
 import { drawGravChargeCue, windStrips } from './things';
@@ -19,6 +19,8 @@ import { AFFICHE_POWERS } from './powers';
 import { fallenOf, markOf, markOfTrail } from '../players';
 import { layOutside, layPart, spoil, spoiledOf, titleOf, visibleSheets, type Sheet, type View } from './sheets';
 import { drawChapterCard, stepChapterCard } from './cards';
+import { facesNow, topSide } from '../faces';
+import { layFaces } from './tear';
 
 /** Seconds the squeegee takes from the old floor to the new one. */
 const PULL = 0.3;
@@ -41,7 +43,8 @@ export function renderPoster(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, 
   r.audioFrames.camCX = camX + w * 0.5;
   r.audioFrames.halfW = Math.max(200, w * 0.5);
   const theme = ZONES[sim.level.zone];
-  const k = useInks(sim);
+  const faces = facesNow(sim);
+  const k = useInks(sim, faces ? topSide(faces) : 0);
   const v: View = { camX, camY, w, h, scale: a };
   const now = sim.worldTime;
 
@@ -60,9 +63,12 @@ export function renderPoster(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, 
   ctx.fillStyle = k.key;
   ctx.fillRect(0, 0, w * a + 2, h * a + 2);
   layOutside(ctx, sim, v);
-  const sheets = visibleSheets(sim, v);
+  const printed = visibleSheets(sim, v);
+  // What is drawn on the sheets later on wears the inks of the one on top.
+  const sheets = faces && topSide(faces) ? printed.map((s) => ({ ...s, inks: s.under })) : printed;
   const pull = clamp01((now - press.t0) / PULL);
-  if (pull >= 1) for (const s of sheets) layPart(ctx, s, press.up, v);
+  if (faces) layFaces(ctx, printed, faces, now, v);
+  else if (pull >= 1) for (const s of sheets) layPart(ctx, s, press.up, v);
   else {
     // Gravity is reversed: the squeegee is pulled toward the new floor, and the sheet behind it is printed anew.
     const H = h * a;
@@ -151,7 +157,7 @@ export function drawFields(c: Ctx, sim: GameSimulation, v: View): void {
         const x = col * T;
         const y = row * T;
         // Bare paper: no ink holds here. The two negative chapters have light walls, so there it is ink.
-        c.fillStyle = k.stock === CHAPTERS.h.stock || k.stock === CHAPTERS.m.stock ? k.b : k.w;
+        c.fillStyle = k.stock === CHAPTERS.h.stock || k.stock === CHAPTERS.m.stock || k.stock === UNDER.e.stock ? k.b : k.w;
         c.fillRect(x, y, T, T);
         // Rings that rise: nothing holds them down.
         const u = (t * 0.22 + ((col * 7 + row * 3) % 11) / 11) % 1;

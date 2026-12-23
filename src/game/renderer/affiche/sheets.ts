@@ -2,9 +2,10 @@
 
 import type { GameSimulation } from '../../simulation';
 import { TileType, type ContinuousRoomRegion } from '../../types';
-import { compose, type Room } from './posters';
+import { twoFaces } from '../faces';
+import { compose, composeUnder, type Room } from './posters';
 import { Press } from './press';
-import { canvas, inksOf, letterOf, typeFont, wearOf, whenType, T, type Ctx, type Inks } from './ink';
+import { canvas, inksOf, letterOf, typeFont, wearOf, underOf, whenType, T, type Ctx, type Inks } from './ink';
 
 /** The rooms to print: those of the world, or the one room played alone (a room tried from the editor, a single level). */
 export function regionsOf(sim: GameSimulation): ContinuousRoomRegion[] {
@@ -34,6 +35,8 @@ const grounds = new WeakMap<object, number>();
 export interface Sheet {
   room: Room;
   inks: Inks;
+  /** Inks of the second print: the same plates pulled again, or another poster (see ../faces). */
+  under: Inks;
   region: { c0: number; r0: number; cols: number; rows: number };
   /** Index 0: gravity down; 1: gravity up. */
   prints: [HTMLCanvasElement, HTMLCanvasElement];
@@ -86,7 +89,7 @@ export function roomOf(sim: GameSimulation, g: Pick<ContinuousRoomRegion, 'id' |
     }
   }
   if (c1 <= c0) [c0, r0, c1, r1] = [0, 0, g.cols, g.rows];
-  return { id: g.id, title: titleOf(g.name), letter: letterOf(g.id, g.zone), cols: g.cols, rows: g.rows, sheet, free: { c0, r0, c1, r1 } };
+  return { id: g.id, title: titleOf(g.name), under: titleOf(g.name) === "L'ENDROIT" ? "L'ENVERS" : undefined, letter: letterOf(g.id, g.zone), cols: g.cols, rows: g.rows, sheet, free: { c0, r0, c1, r1 } };
 }
 
 /** Largest rectangle of plain wall, at least 3 tiles by 2: room for a painted number. */
@@ -194,23 +197,32 @@ function* printSheet(sim: GameSimulation, g: ContinuousRoomRegion, scale: number
   yield;
   const box = { c0: g.localCol0, r0: g.localRow0, cols: g.cols, rows: g.rows };
   const prints: HTMLCanvasElement[] = [];
+  const two = twoFaces();
+  const under = two ? underOf(room.letter) : inks;
   for (const flipped of [false, true]) {
+    const other = two && flipped;
+    let from = press;
+    if (other) {
+      from = new Press(g.cols * T, g.rows * T, scale, Math.min(4, wear + 2));
+      composeUnder(from, room);
+      yield;
+    }
     const [cv, out] = canvas(g.cols * T * scale, g.rows * T * scale);
-    yield* press.run(out, inks, flipped);
+    yield* from.run(out, other ? under : inks, flipped && !two);
     yield;
     out.setTransform(scale, 0, 0, scale, 0, 0);
-    printWalls(out, sim, box, room, inks, wear);
+    printWalls(out, sim, box, room, other ? under : inks, wear);
     prints.push(cv);
     yield;
   }
-  return { room, inks, region: box, prints: [prints[0], prints[1]], air: groundPath(sim, box, false), key, used: ++clock };
+  return { room, inks, under, region: box, prints: [prints[0], prints[1]], air: groundPath(sim, box, false), key, used: ++clock };
 }
 
 /** Sheets being printed ahead, one ink per frame. */
 const jobs = new Map<string, { key: string; work: Generator<void, Sheet> }>();
 
 const keyOf = (sim: GameSimulation, g: ContinuousRoomRegion, scale: number): string =>
-  `${sim.level.id}|${groundsOf(sim)}|${scale}|${typeEpoch}|${g.name}|${letterOf(g.id, g.zone)}|${wearOf(letterOf(g.id, g.zone), spoiledOf(g.id).length)}`;
+  `${sim.level.id}|${groundsOf(sim)}|${scale}|${typeEpoch}${twoFaces() ? 'f' : ''}|${g.name}|${letterOf(g.id, g.zone)}|${wearOf(letterOf(g.id, g.zone), spoiledOf(g.id).length)}`;
 
 function file(g: ContinuousRoomRegion, s: Sheet): Sheet {
   sheets.set(g.id, s);

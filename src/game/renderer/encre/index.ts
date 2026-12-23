@@ -5,7 +5,8 @@ import { TILE_SIZE as T, type ZoneId } from '../../types';
 import type { GameSimulation } from '../../simulation';
 import type { GravityRenderer } from '../../renderer';
 import { getLang } from '../../i18n';
-import { PAGES, pageOf, paperZone, type Ctx } from './ink';
+import { dipPen, negativeOf, noise1, PAGES, PEN, pageOf, paperZone, Rng, type Ctx, type Page } from './ink';
+import { facesNow, frontOf, goneOf, topSide, type Side, type Wave } from '../faces';
 import { bakeShade, bakeWalls, type Area, type Grid } from './walls';
 import { bakeScene, type Mover } from './scene';
 import { drawNotes } from './notes';
@@ -32,6 +33,9 @@ interface Baked {
   ready: boolean;
   used: number;
   hands: number;
+  page: Page;
+  /** With two faces each side is a page of its own, and needs the shadows of one gravity only. */
+  gravs: ReadonlyArray<1 | -1>;
 }
 
 const baked = new Map<string, Baked>();
@@ -71,13 +75,14 @@ function signature(g: Grid, a: Area): number {
 }
 
 function* bake(b: Baked, g: Grid, a: Area, k: number): Generator<void> {
-  const page = PAGES[b.zone];
+  const page = b.page;
   const W = a.cols * T;
   const H = a.rows * T;
   const sc = b.scene.getContext('2d')!;
   yield* bakeScene(sc, g, a, page, SLIDE, k, b.movers);
+  if (b.gravs.length === 1 && b.gravs[0] === -1) nightSky(sc, g, a, page);
   yield* bakeWalls(b.walls.getContext('2d')!, g, a, page);
-  for (const grav of [1, -1] as const) {
+  for (const grav of b.gravs) {
     const [cv, c] = sheet(W, H, k);
     yield* bakeShade(c, g, a, page, grav);
     drawNotes(c, a, page, grav);
@@ -86,15 +91,16 @@ function* bake(b: Baked, g: Grid, a: Area, k: number): Generator<void> {
     c.drawImage(b.walls, 0, 0);
     c.restore();
     b.front[grav] = cv;
-    if (grav === 1) b.ready = true;
+    b.ready = true;
     yield;
   }
   b.walls.width = b.walls.height = 1;
 }
 
-function get(sim: GameSimulation, a: Area, k: number, now: boolean): Baked {
+function get(sim: GameSimulation, a: Area, k: number, now: boolean, side: Side | null = null): Baked {
+  const id = side === null ? a.id : `${a.id}/${side}`;
   const g: Grid = { tiles: sim.tiles, rot: sim.rotations, cols: sim.level.cols, rows: sim.level.rows };
-  let b = baked.get(a.id);
+  let b = baked.get(id);
   // The map of a room only changes when a wall breaks: look again from time to time.
   if (!b || b.hands !== hands || frameNo % 40 === 0 || !b.key.startsWith(k.toFixed(3)) || sim.autoTileDirty) {
     const key = `${k.toFixed(3)}|${hands}${getLang()}|${a.zone}|${sim.level.id}|${signature(g, a)}`;
@@ -102,9 +108,9 @@ function get(sim: GameSimulation, a: Area, k: number, now: boolean): Baked {
       const [scene, sc] = sheet(a.cols * T + SLIDE * 2, a.rows * T, k);
       sc.translate(SLIDE, 0);
       const [walls] = sheet(a.cols * T, a.rows * T, k);
-      b = { key, zone: a.zone as ZoneId, scene, movers: [], walls, front: { 1: null, [-1]: null }, job: null, ready: false, used: frameNo, hands };
+      b = { key, zone: a.zone as ZoneId, scene, movers: [], walls, front: { 1: null, [-1]: null }, job: null, ready: false, used: frameNo, hands, page: side ? negativeOf(PAGES[a.zone as ZoneId]) : PAGES[a.zone as ZoneId], gravs: side === null ? [1, -1] : [side ? -1 : 1] };
       b.job = bake(b, g, a, k);
-      baked.set(a.id, b);
+      baked.set(id, b);
     }
   }
   if (b.job && now) {
@@ -142,6 +148,74 @@ export function setPageColours(paper: string, ink: string): void {
   document.documentElement.style.setProperty('--gp-ink', ink);
 }
 
+/** What only the negative of a page shows: the dots the point of the pen left, that are stars once the page is night. */
+function nightSky(c: Ctx, g: Grid, a: Area, p: Page): void {
+  const r = new Rng(`night${a.id}`);
+  const dots = (n: number, s0: number, s1: number, col: string): void => {
+    c.fillStyle = col;
+    c.beginPath();
+    for (let i = 0; i < n; i++) {
+      const x = r.range(0, a.cols * T);
+      // More of them high up.
+      const y = r.range(0, 1) * r.range(0.25, 1) * a.rows * T;
+      if (g.tiles[a.row0 + Math.floor(y / T)]?.[a.col0 + Math.floor(x / T)] === 1) continue;
+      const s = r.range(s0, s1);
+      c.moveTo(x + s, y);
+      c.ellipse(x, y, s, s * r.range(0.75, 1), r.range(0, 3), 0, Math.PI * 2);
+    }
+    c.fill();
+  };
+  const area = a.cols * a.rows;
+  dots(Math.round(area * 0.5), 0.9, 1.7, p.far);
+  dots(Math.round(area * 0.16), 1.6, 2.8, p.ink);
+  // A few that shine: four strokes of the pen.
+  c.fillStyle = p.ink;
+  for (let i = 0; i < area / 70; i++) {
+    const x = r.range(1, a.cols - 1) * T;
+    const y = r.range(1, a.rows * 0.7) * T;
+    if (g.tiles[a.row0 + Math.floor(y / T)]?.[a.col0 + Math.floor(x / T)] === 1) continue;
+    const s = r.range(8, 17);
+    c.beginPath();
+    for (let q = 0; q < 8; q++) {
+      const d = q % 2 ? s * 0.16 : q % 4 ? s * 0.7 : s;
+      const t = (q / 8) * Math.PI * 2 - Math.PI / 2;
+      if (q) c.lineTo(x + Math.cos(t) * d, y + Math.sin(t) * d);
+      else c.moveTo(x + Math.cos(t) * d, y + Math.sin(t) * d);
+    }
+    c.fill();
+  }
+}
+
+/** Ink spilt from where she let go: a blot that runs ahead in places, and the drops it throws. Clips to the new face. */
+function spill(c: Ctx, w: Wave, now: number, v: View, z: number): void {
+  const R = frontOf(w, now, v) * z;
+  const x = (w.x - v.x) * z;
+  const y = (w.y - v.y) * z;
+  const u = goneOf(w, now);
+  const r = new Rng(w.seed * 31 + 7);
+  const n = 220;
+  c.beginPath();
+  for (let i = 0; i <= n; i++) {
+    const a = ((i % n) / n) * Math.PI * 2;
+    // Broad lobes, and a few runs of ink well ahead of the rest.
+    const run = Math.max(0, noise1((i % n) * 0.3, w.seed + 9) - 0.35) ** 1.5 * 0.8;
+    const d = R * (0.93 + noise1((i % n) * 0.09, w.seed) * 0.12 + noise1((i % n) * 0.5, w.seed + 4) * 0.025 + run * (0.4 + 0.6 * (1 - u)));
+    if (i) c.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d);
+    else c.moveTo(x + Math.cos(a) * d, y + Math.sin(a) * d);
+  }
+  c.closePath();
+  for (let i = 0; i < 46; i++) {
+    const a = r.range(0, 6.283);
+    const d = R * r.range(1.02, 1.42) + r.range(4, 60) * z;
+    const s = r.range(2, 15) * r.range(0.4, 1.3) * z * (0.6 + u * 0.8);
+    const px = x + Math.cos(a) * d;
+    const py = y + Math.sin(a) * d;
+    // A drop is thrown: longer along its flight.
+    c.moveTo(px + Math.cos(a) * s * 1.7, py + Math.sin(a) * s * 1.7);
+    c.ellipse(px, py, s * 1.7, s, a, 0, Math.PI * 2);
+  }
+}
+
 export function renderNotebook(rd: GravityRenderer, ctx: Ctx, sim: GameSimulation, view: View & { z: number }, screenW: number, screenH: number): void {
   const z = view.z;
   frameNo++;
@@ -149,11 +223,11 @@ export function renderNotebook(rd: GravityRenderer, ctx: Ctx, sim: GameSimulatio
   const m = ctx.getTransform();
   const k = m.a * z;
   const p = sim.player;
-  const page = pageOf(sim.currentRegionId ?? sim.level.id, sim.level.zone);
-
-  setPageColours(page.paper, page.ink);
-  ctx.fillStyle = page.ink;
-  ctx.fillRect(0, 0, screenW, screenH);
+  const recto = pageOf(sim.currentRegionId ?? sim.level.id, sim.level.zone);
+  const faces = facesNow(sim);
+  const pageFor = (side: Side): Page => (side ? negativeOf(recto) : recto);
+  const top = pageFor(faces ? topSide(faces) : 0);
+  setPageColours(top.paper, top.ink);
 
   const near: Area[] = [];
   const shown: Area[] = [];
@@ -166,11 +240,16 @@ export function renderNotebook(rd: GravityRenderer, ctx: Ctx, sim: GameSimulatio
     else if (x1 > view.x - 900 && x0 < view.x + view.w + 900 && y1 > view.y - 600 && y0 < view.y + view.h + 600) near.push(a);
   }
 
+  /** The whole page, on one of its faces. */
+  const lay = (side: Side): void => {
+  const page = pageFor(side);
+  ctx.fillStyle = page.ink;
+  ctx.fillRect(0, 0, screenW, screenH);
   // Bitmaps go down in device pixels: one baked pixel is one screen pixel, or the line turns to felt.
-  const grav = p.gravDir;
-  const wipe = flipWipe(sim, view);
+  const grav = faces ? (side ? -1 : 1) : p.gravDir;
+  const wipe = faces ? null : flipWipe(sim, view);
   for (const a of shown) {
-    const b = get(sim, a, k, true);
+    const b = get(sim, a, k, true, faces ? side : null);
     b.used = frameNo;
     const dx = Math.round((a.col0 * T - view.x) * k);
     const dy = Math.round((a.row0 * T - view.y) * k);
@@ -245,18 +324,10 @@ export function renderNotebook(rd: GravityRenderer, ctx: Ctx, sim: GameSimulatio
         }
       }
     }
-  for (const a of near) get(sim, a, k, false).used = frameNo;
-  sim.autoTileDirty = false;
-  work(sim.worldTime < 1 ? 12 : 3.5);
-  if (baked.size > 7) {
-    let old: [string, Baked] | null = null;
-    for (const e of baked) if (e[1].used < frameNo - 1 && (!old || e[1].used < old[1].used)) old = e;
-    if (old) baked.delete(old[0]);
-  }
-
   ctx.save();
   if (z !== 1) ctx.scale(z, z);
   ctx.translate(-view.x, -view.y);
+  dipPen(side ? page.ink : PEN);
   usePage(page);
   drawObjects(rd, ctx, sim, page, view);
   drawPeople(rd, ctx, sim, page, view);
@@ -264,6 +335,32 @@ export function renderNotebook(rd: GravityRenderer, ctx: Ctx, sim: GameSimulatio
   rd.drawNeuralHackWorldFX(ctx, sim);
   if (sim.outcome === 'none') rd.drawNeuralHackScreenHUD(ctx, sim, view.x, view.y, view.w, view.h);
   ctx.restore();
+  dipPen(PEN);
+  };
+
+  if (faces) {
+    lay(faces.base);
+    for (const w of faces.waves) {
+      ctx.save();
+      spill(ctx, w, sim.worldTime, view, z);
+      ctx.clip();
+      lay(w.side);
+      ctx.restore();
+    }
+    // The other face is drawn ahead: a flip must not wait for it.
+    for (const a of shown) for (const side of [0, 1] as const) get(sim, a, k, false, side).used = frameNo;
+    for (const a of near) get(sim, a, k, false, topSide(faces)).used = frameNo;
+  } else {
+    lay(0);
+    for (const a of near) get(sim, a, k, false).used = frameNo;
+  }
+  sim.autoTileDirty = false;
+  work(sim.worldTime < 1 ? 12 : 3.5);
+  if (baked.size > 9) {
+    let old: [string, Baked] | null = null;
+    for (const e of baked) if (e[1].used < frameNo - 1 && (!old || e[1].used < old[1].used)) old = e;
+    if (old) baked.delete(old[0]);
+  }
 
   screenPowers(rd, ctx, sim, screenW, screenH);
   drawBanner(ctx, sim, screenW, screenH);

@@ -12,7 +12,7 @@ import { EFFECT_NAMES, EFFECTS } from './audio/looks/effects';
 import { PIECE_LEVEL } from './audio/looks/levels';
 import { LOOPS, MATTER } from './audio/looks/matter';
 import { MOMENT_NAMES, MOMENTS } from './audio/looks/moments';
-import { PASSAGE_SOUNDS, SIGNATURES } from './audio/looks/passages';
+import { PASSAGE_SOUNDS, SIGNATURES, TURN_SOUNDS } from './audio/looks/passages';
 import { computeSound } from './audio/looks/recipes';
 import { compile, hasMotif, MODES, noteName } from './audio/looks/score';
 import { LOOK_MUSIC } from './audio/looks/sound';
@@ -214,7 +214,7 @@ const SCENES = ['title', 'ending', 'finale', 'rest', 'heart', 'boss', 0, 1, 2, 3
 
 test('looks: every sound method of the engine has its version in the drawn looks', () => {
   // What is not a one-shot sound: settings, music, and the held sounds, which the engine turns over to the look itself.
-  const other = /^(constructor|init|set.*|updateWorld|silenceWorld|previewStyle|currentStyle|play|playNamed|playMoment|dialogueTypeTick|makeLook|runLooks|stopHeld|start.*|load.*|persistVolumes|fadeOutVoices|apply.*|fileMusicGain|mpGainTrim|canPlayDedup|midiHz|enemyBus|tone|fmTone|noise|noiseAt|sweptNoise|softTone|voiceTone|voiceNoise|kick|snare|hat)$/;
+  const other = /^(constructor|init|set.*|updateWorld|silenceWorld|previewStyle|currentStyle|play|playNamed|playMoment|dialogueTypeTick|makeLook|runLooks|stopHeld|start.*|load.*|persistVolumes|fadeOutVoices|apply.*|fileMusicGain|musicCeiling|mpGainTrim|canPlayDedup|midiHz|enemyBus|tone|fmTone|noise|noiseAt|sweptNoise|softTone|voiceTone|voiceNoise|kick|snare|hat)$/;
   const sounds = Object.getOwnPropertyNames(GravityAudioEngine.prototype).filter((n) => !other.test(n));
   assert.ok(sounds.length > 120);
   assert.deepEqual(sounds.filter((n) => !(n in MOMENTS)), [], 'a sound that would stay neon in every look');
@@ -232,7 +232,7 @@ test('looks: every effect exists in every look, is made of known matter, and no 
         assert.ok(!(h.hz || h.d) || MATTER[h.s].base, `${look}.${name}: ${h.s} has no pitch to change`);
       }
     }
-    for (const h of [...SIGNATURES[look], ...PASSAGE_SOUNDS.fall.before, ...PASSAGE_SOUNDS.fall.after, ...PASSAGE_SOUNDS.tear.before, ...PASSAGE_SOUNDS.tear.after]) assert.ok(MATTER[h.s], h.s);
+    for (const h of [...SIGNATURES[look], ...TURN_SOUNDS[look][0], ...TURN_SOUNDS[look][1], ...PASSAGE_SOUNDS.fall.before, ...PASSAGE_SOUNDS.fall.after, ...PASSAGE_SOUNDS.tear.before, ...PASSAGE_SOUNDS.tear.after]) assert.ok(MATTER[h.s], h.s);
   }
   const matter = DRAWN.map((l) => new Set(EFFECT_NAMES.flatMap((n) => EFFECTS[l][n].map((h) => h.s))));
   for (const [a, b] of [[0, 1], [1, 2], [0, 2]]) assert.deepEqual([...matter[a]].filter((s) => matter[b].has(s)), []);

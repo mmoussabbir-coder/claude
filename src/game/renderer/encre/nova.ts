@@ -6,7 +6,7 @@
 import type { GameSimulation, PlayerState } from '../../simulation';
 import type { PlayerMark } from '../players';
 import { hairOf, tress } from './hair';
-import { arcPts, curvePts, INK, noise1, PRINT, Rng, strokePath, WHITE, type Ctx, type Pt } from './ink';
+import { arcPts, curvePts, INK, noise1, PEN, PRINT, Rng, strokePath, WHITE, type Ctx, type Pt } from './ink';
 
 /** Her head alone, for the counter, the map and the portraits. Box 43 x 36, eyes at (27.4, 24) and (36.2, 24). */
 export const NOVA_HEAD =
@@ -167,6 +167,10 @@ export function drawNova(c: Ctx, x: number, y: number, pose: Pose, paper: string
   const { state, take, time } = pose;
   const K = pose.ink ?? INK;
   const WH = pose.white ?? WHITE;
+  // On the negative of a page she is one too: her face is the night, and dark lines cut her clothes out of her.
+  const night = K === INK && INK !== PEN;
+  const FACE = night ? paper : WH;
+  const CUT = night && pose.dash ? paper : K;
   const bend = body?.bend ?? 0;
   const lift = body?.lift ?? 0;
   const sway = body?.sway ?? 0;
@@ -332,7 +336,7 @@ export function drawNova(c: Ctx, x: number, y: number, pose: Pose, paper: string
   const who = pose.mark;
   const cloth = !pose.dash ? paper : who ? who.ink : WH;
   // Seams and pocket show on any gouache; the hatching of a spent dash keeps her colour.
-  const seam = who && pose.dash ? who.on : K;
+  const seam = who && pose.dash ? who.on : pose.dash ? CUT : K;
   const spent = who && !who.pale ? who.ink : K;
   const boot = (l: Pt[]) => {
     c.save();
@@ -348,7 +352,7 @@ export function drawNova(c: Ctx, x: number, y: number, pose: Pose, paper: string
     boot(l);
     const t = trouser(l);
     fillPts(c, t, cloth);
-    c.fillStyle = K;
+    c.fillStyle = CUT;
     c.beginPath();
     strokePath(c, t, 2.3, r, { taper: 0, wob: 0.2, vary: 0.3 });
     c.fill();
@@ -378,7 +382,7 @@ export function drawNova(c: Ctx, x: number, y: number, pose: Pose, paper: string
   leg(legs[0]);
   leg(legs[1]);
   fillPts(c, bib, cloth);
-  c.fillStyle = K;
+  c.fillStyle = CUT;
   c.beginPath();
   // Seat and bib are one piece with the legs: only the sides and the top are inked.
   strokePath(c, [bib[6], bib[7], bib[8], bib[0]], 2.4, r, { taper: 0, wob: 0.2, vary: 0.3 });
@@ -428,7 +432,7 @@ export function drawNova(c: Ctx, x: number, y: number, pose: Pose, paper: string
   // Her face: the paper the brush went round, and a fringe that came back over it.
   const fx = hx + 2.9;
   const fy = hy + 2;
-  fillPts(c, J(arcPts(fx, fy, 8.9, 7.6, 0, Math.PI * 2, 30), take, 0.35, 91, 0.3), WH);
+  fillPts(c, J(arcPts(fx, fy, 8.9, 7.6, 0, Math.PI * 2, 30), take, 0.35, 91, 0.3), FACE);
   fillPts(c, J([[hx - 8, hy - 1], [hx - 7, hy - 8], [hx + 4, hy - 9.5], [hx + 12.6, hy - 5], [hx + 13, hy - 0.8], [hx + 9.6, hy - 3.2], [hx + 5.4, hy - 4.4], [hx + 2.6, hy - 1.8], [hx - 0.6, hy - 3.6], [hx - 4, hy + 1.4]], take, 0.35, 95), K);
   if (pose.charge) {
     // A gravity flip held: the end of the brush has been dipped in white.

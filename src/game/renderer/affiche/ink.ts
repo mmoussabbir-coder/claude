@@ -57,6 +57,13 @@ export const CHAPTERS: Record<string, Inks> = {
   n: { stock: '#cdbbea', a: '#ffe08a', b: '#efa3b8', ab: '#f2a66e', w: '#f6effc', key: '#2b1645', deep: '#41245f' },
 };
 
+/** The posters glued under those of the campaign: older, darker, printed by somebody else. They show when gravity is up. */
+export const UNDER: Record<string, Inks> = {
+  // Under the Core: a night green, with walls of bare cream.
+  e: { stock: '#0f3f3c', a: '#1f6a5c', b: '#e8a33a', ab: '#c9762f', w: '#f8efd8', key: '#f3e2bd', deep: '#dcc490' },
+};
+export const underOf = (letter: string): Inks => UNDER[letter] ?? (letter === 'h' || letter === 'm' ? CHAPTERS.l : UNDER.e);
+
 const ZONE_LETTER = ['c', 'd', 'h', 'e', 'f', 'g', 'i', 'j', 'l', 'k', 'n', 'm'];
 
 /** The atmosphere each chapter of the story has in the maps. */
@@ -80,8 +87,8 @@ export const chapterNumber = (letter: string): number => Math.max(1, 'cdefghijkl
 let now: Inks = CHAPTERS.c;
 /** The inks of the room Nova is in: what the moving things of the frame are printed with. */
 export const inks = (): Inks => now;
-export function useInks(sim: GameSimulation): Inks {
-  now = inksOf(letterOf(sim.currentRegionId || sim.level.id, sim.level.zone));
+export function useInks(sim: GameSimulation, side: 0 | 1 = 0): Inks {
+  now = (side ? underOf : inksOf)(letterOf(sim.currentRegionId || sim.level.id, sim.level.zone));
   return now;
 }
 
