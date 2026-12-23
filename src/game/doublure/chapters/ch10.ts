@@ -20,6 +20,13 @@ export const CHAPTER_10: CampaignChapter = {
       portals: ['A>!', 'A<'],
       map: draw(`50x18 .0,10,49,12 .1,2,48,12 #14,1,16,13 014,12,14,12 016,5,16,5 .17,13,40,16 ^17,16,40,16 □22,12,25,12 ■31,11,33,11 □37,2,37,8 ■38,12,39,12 O20,3`),
     },
+    {
+      id: 'pw_l54_masques',
+      name: ['Comédie, tragédie', 'Comedy, Tragedy'],
+      hint: ['Il rit devant, il pleure derrière. Reste trop longtemps du même côté, et il mord. Tourne le décor : il se rendort.', 'It laughs in front, it weeps behind. Stay on one side for too long, and it bites. Turn the set: it goes back to sleep.'],
+      map: draw(`62x18 .0,10,61,12 .1,2,60,12 .14,13,30,16 ^14,16,30,16 ■17,11,18,11 ■22,9,23,9 ■27,11,28,11 #38,8,38,12 #44,6,44,12 □39,10,40,10 □42,8,43,8 #50,2,50,9`),
+      extra: beasts('masque22,5 masque41,4 masque55,6'),
+    },
     { old: 'pw_l6_vitrail', name: ['Les vitres', 'The Panes'], hint: ['Une ruée traverse le verre. En l’air aussi.', 'A dash goes through glass. In mid-air too.'] },
     { old: 'pw_l7_fusee', name: ['Retour à la ligne', 'New Line'], hint: ['Tomber de haut, c’est repartir haut.', 'To fall from high is to start again high.'] },
     {
@@ -72,6 +79,18 @@ export const CHAPTER_10: CampaignChapter = {
         { say: 'miette', text: ['Note 1 : voir note 2.', 'Note 1: see note 2.'] },
         { say: 'nova', text: ['Et la note 2 ?', 'And note 2?'] },
         { say: 'miette', text: ['Je n’ai jamais su m’arrêter.', 'I never knew how to stop.'] },
+      ],
+    },
+    {
+      id: 'ld10_critique',
+      title: ['Un critique', 'A critic'],
+      roomId: 'pw_l54_masques',
+      col: 4,
+      row: 12,
+      aside: true,
+      beats: [
+        { say: 'nova', text: ['Il rit.', 'He is laughing.'] },
+        { say: 'anselme', text: ['Devant. Derrière, il pleure. C’est un critique : ne lui laissez pas le temps de se faire une opinion.', 'In front. Behind, he weeps. He is a critic: do not give him time to form an opinion.'] },
       ],
     },
     {

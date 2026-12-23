@@ -290,7 +290,7 @@ function stateKey(sim: GameSimulation, timePhase: boolean, coarse = false): stri
     p.kineticWave ? `k${Math.round(p.kineticWave.vx / 50)}.${Math.round(p.kineticWave.vy / 50)}.${Math.ceil(p.kineticWave.timer * 2)}` : '',
     // Only the glass within reach: every pattern of panes broken far behind her would be a new state.
     sim.glassBlocks.filter((g) => Math.abs(g.col * TILE_SIZE - p.x) < 3 * TILE_SIZE && Math.abs(g.row * TILE_SIZE - p.y) < 3 * TILE_SIZE).map((g) => g.state[1]).join(''),
-    sim.critters.length ? sim.critters.filter((k) => Math.abs(k.x - p.x) < 9 * TILE_SIZE).map((k) => `${k.state[0]}${Math.round(k.x / 40)}.${Math.round(k.y / 40)}`).join('/') : '',
+    sim.critters.length ? sim.critters.filter((k) => Math.abs(k.x - p.x) < 9 * TILE_SIZE).map((k) => `${k.state[0]}${Math.round(k.x / 40)}.${Math.round(k.y / 40)}${k.kind === 'masque' && k.state === 'warn' ? Math.floor(k.t * 5) : k.kind === 'aiguille' && k.facing < 0 ? '-' : ''}`).join('/') : '',
     p.freezeTimer > 0 ? `f${Math.ceil(p.freezeTimer * 4)}.${p.frozenCells.size}` : p.freezeCd > 0 ? 'fc' : '',
   ].join(',');
 }

@@ -1,6 +1,6 @@
 // 40th performance: THE ROPE. Everybody holds it. She crosses the house, from the stage to the door.
 
-import { draw } from '../draw';
+import { beasts, draw } from '../draw';
 import type { CampaignChapter } from '../campaign';
 
 export const CHAPTER_12: CampaignChapter = {
@@ -22,6 +22,13 @@ export const CHAPTER_12: CampaignChapter = {
     { old: 'pw_n5_plongeon', name: ['Le contrepoids', 'The Counterweight'], hint: ['Tire vers le bas, et elle te jette vers le bas.', 'Shoot downwards, and it flings you downwards.'] },
     { old: 'pw_n7_longueur', name: ['Deux doigts', 'Two Fingers'], hint: ['Elle garde sa longueur. Accroche-toi de près pour passer au-dessus.', 'It keeps its length. Hook on from close to pass above.'] },
     { old: 'pw_n9_metronome', name: ['Suspendue', 'Hanging'], hint: ['Au bout, tu as tout ton temps. Attends que le mur s’ouvre.', 'At the end of it you have all the time in the world. Wait for the wall to open.'] },
+    {
+      id: 'pw_n54_cousu',
+      name: ['Cousu main', 'Hand-Sewn'],
+      hint: ['Un point devant, un point derrière, et la corde entre les deux.', 'A stitch in front, a stitch behind, and the rope in between.'],
+      map: draw(`72x18 .0,10,71,12 .1,2,70,12 .9,13,62,16 ^9,16,62,16 +13,9,13,9 #19,12,24,16 +28,9,28,9 □33,12,39,12 +44,9,44,9 ■49,12,54,12 +58,9,58,9`),
+      extra: beasts('aiguille21,11b masque36,5 aiguille51,11'),
+    },
     { old: 'pw_n12_songe', name: ['Sans filet', 'Without a Net'] },
     { old: 'pw_n15_chariot', name: ['Le chariot', 'The Carriage'], hint: ['Le crochet roule sur son rail. Voyage avec lui.', 'The hook rolls on its rail. Travel with it.'] },
     { old: 'pw_n19_examen', name: ['Répétition générale', 'Dress Rehearsal'], hint: ['Sans toucher le sol.', 'Without touching the ground.'] },

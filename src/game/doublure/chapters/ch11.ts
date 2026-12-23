@@ -1,6 +1,6 @@
 // 39th performance: THE ASTERISKS. Small stars at the foot of a page, and the hand that strikes things out.
 
-import { draw } from '../draw';
+import { beasts, draw } from '../draw';
 import type { CampaignChapter } from '../campaign';
 
 export const CHAPTER_11: CampaignChapter = {
@@ -21,6 +21,13 @@ export const CHAPTER_11: CampaignChapter = {
     },
     { old: 'pw_m7_filante', name: ['Une étoile qui file', 'A Shooting Star'], hint: ['Arrive vite, tu repars vite. Entre avec une ruée.', 'Arrive fast, leave fast. Go in with a dash.'] },
     { old: 'pw_m9_cadran', name: ['Le cadran', 'The Dial'], hint: ['À chaque passage, tu frappes le tampon. Compte avant de lâcher.', 'At each pass you hit the stamp. Count before you let go.'] },
+    {
+      id: 'pw_m54_regards',
+      name: ['Deux critiques', 'Two Critics'],
+      hint: ['Tu peux tourner le décor pendant que l’étoile te tient.', 'You can turn the set while the star holds you.'],
+      map: draw(`62x18 .0,10,61,12 .1,2,60,12 .10,13,50,16 ^10,16,50,16 z14,10,14,10 #19,12,24,16 z29,10,29,10 □34,12,38,12 z43,10,43,10 ■48,12,50,12`),
+      extra: beasts('masque14,5 masque29,5 aiguille36,11b'),
+    },
     { old: 'pw_m10_lucarne', name: ['La lucarne', 'The Skylight'], hint: ['L’ouverture est étroite. Vise, puis lâche.', 'The opening is narrow. Aim, then let go.'] },
     {
       id: 'pw_m51_barre',

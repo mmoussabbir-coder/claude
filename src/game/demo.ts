@@ -24,8 +24,8 @@ export const FULL_GAME_CHAPTERS: ReadonlyArray<{
   { index: 6, zone: 2, title: ['Les Palissades', 'The Hoardings'], rooms: 13 },
   { index: 7, zone: 6, title: ['Les Enseignes', 'The Signs'], rooms: 13 },
   { index: 8, zone: 7, title: ['Le Guichet', 'The Box Office'], rooms: 14 },
-  { index: 9, zone: 2, title: ['La Marge', 'The Margin'], rooms: 14 },
-  { index: 10, zone: 8, title: ['Les Renvois', 'The Footnotes'], rooms: 14 },
-  { index: 11, zone: 11, title: ['Les Astérisques', 'The Asterisks'], rooms: 13 },
-  { index: 12, zone: 10, title: ['La Corde', 'The Rope'], rooms: 14 },
+  { index: 9, zone: 2, title: ['La Marge', 'The Margin'], rooms: 16 },
+  { index: 10, zone: 8, title: ['Les Renvois', 'The Footnotes'], rooms: 15 },
+  { index: 11, zone: 11, title: ['Les Astérisques', 'The Asterisks'], rooms: 14 },
+  { index: 12, zone: 10, title: ['La Corde', 'The Rope'], rooms: 15 },
 ];

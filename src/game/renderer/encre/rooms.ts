@@ -1,6 +1,7 @@
 // The small rooms inside the walls. The station is drawn in section: where a wall is thick enough, the cut
 // shows who lived there. Everything is at Nova's scale (a person is about 84 px tall) and nobody is up.
 
+import { Brush, type Mat } from '../brush';
 import { arcPts, box, curvePts, hatch, line, mix, noise1, shape, stroke, strokePath, type Ctx, type Page, type Pt, type Rng } from './ink';
 
 interface Pen {
@@ -180,17 +181,32 @@ const THINGS: Record<string, Thing> = {
   pods: {
     w: 128, h: 118,
     draw: (p, x, y) => {
-      // Sleepers standing in their capsules: the people the Heart keeps.
+      // Marionettes put away for the night, each on its peg, strings wound round the cross.
+      const b = new Brush(p.c, 'encre', { ink: p.ink, paper: p.pale }, 1.1);
+      const W: Mat = ['#ffffff', 'W', 'p'];
+      const K: Mat = ['#000000', 'K', 'k'];
+      B(p, x, y - 118, 126, 7, p.ink, 1);
       for (let i = 0; i < 3; i++) {
-        const q = x + 4 + i * 42;
-        const out: Pt[] = [[q, y], ...arcPts(q + 17, y - 92, 17, 20, Math.PI, Math.PI * 2, 12), [q + 34, y]];
-        shape(p.c, out, i === 2 ? p.ink : p.pale, 3, p.ink, p.r);
-        if (i === 2) continue;
-        S(p, arcPts(q + 17, y - 82, 8, 9, 0, 6.3), 2);
-        L(p, q + 12, y - 81, q + 15.5, y - 81, 1.6);
-        L(p, q + 19, y - 81, q + 22.5, y - 81, 1.6);
-        shape(p.c, [[q + 9, y - 70], [q + 25, y - 70], [q + 27, y - 12], [q + 7, y - 12]], null, 2, p.ink, p.r);
-        lines(p, q + 17, y - 66, 9, 52, 1.57, 4, 1.2);
+        const q = x + 21 + i * 42;
+        const k = i === 1 ? 6 : 0;
+        const lean = [0.07, -0.05, 0.1][i];
+        L(p, q, y - 112, q, y - 104 + k, 2.4);
+        b.at(q, y - 102 + k, lean * 2, 1, () => { b.solid(W, [-16, -2.4, 16, -2.4, 16, 2.4, -16, 2.4], { shade: 0 }); });
+        for (const [dx, y1] of [[-13, 40], [0, 9], [13, 44]]) S(p, [[q + dx, y - 101 + k], [q + dx * 0.9 + 1, y - 96 + k + y1 * 0.5], [q + dx * 0.86, y - 97 + k + y1]], 0.9);
+        b.at(q, y - 74 + k, lean, 1, () => {
+          // Legs first, then what it was dressed as: a queen, a soldier, a crow.
+          for (const s of [-1, 1]) { b.limb(W, [s * 4, 30, 2.6, s * 5.4, 42, 2.4, s * 4.4, 54, 2.2], { shade: 0 }); b.blob(K, [s * 2, 53, s * 7, 52, s * 11, 57, s * 2, 58], { shade: 0 }); }
+          for (const s of [-1, 1]) { b.limb(W, [s * 8, 12, 2.6, s * 13, 24, 2.4, s * 11.4, 36, 2], { shade: 0 }); b.egg(W, s * 11.2, 39, 2.8, 3.2, 0, { shade: 0 }); }
+          if (i === 0) { b.blob(K, [-7, 9, 7, 9, 9, 20, 17, 41, 0, 45, -17, 41, -9, 20], { shade: 0 }); b.stroke([-14, 36, 0, 40, 14, 36], 1.6, p.pale); b.stroke([0, 12, 0, 34], 1.4, p.pale); }
+          else if (i === 1) { b.solid(W, [-9, 9, 9, 9, 10, 33, -10, 33], { shade: 3 }); b.stroke([-8, 10, 8, 32], 2.6, p.ink); for (let n = 0; n < 3; n++) b.dot(p.ink, 5, 13 + n * 6, 1.3); }
+          else { b.blob(K, [-8, 8, 8, 8, 14, 26, 11, 38, 11, 38, 6, 33, 4, 40, 4, 40, 0, 34, -4, 40, -4, 40, -6, 33, -11, 38, -11, 38, -14, 26], { shade: 0 }); }
+          b.egg(i === 2 ? K : W, 0, 0, 9, 9.6, 0, { shade: i === 2 ? 0 : 2.6 });
+          const c = i === 2 ? p.pale : p.ink;
+          for (const s of [-1, 1]) b.stroke([s * 5.6, -0.6, s * 3.6, 1, s * 1.8, -0.6], 1.3, c);
+          if (i === 0) { b.solid(W, [-8, -7, -9, -16, -4, -11, 0, -18, 4, -11, 9, -16, 8, -7], { shade: 0 }); b.dot(p.ink, 0, 5, 1.4); }
+          else if (i === 1) { b.solid(K, [-9, -6, 9, -6, 8, -21, -8, -21], { shade: 0 }); b.stroke([-5, 4.6, 0, 3, 5, 4.6], 1.8, c); }
+          else b.solid(W, [-3.4, 1.6, 3.4, 1.6, 0, 14], { shade: 0 });
+        });
       }
     },
   },

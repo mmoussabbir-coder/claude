@@ -380,6 +380,8 @@ export type EntityKind =
   | 'sac'
   | 'ciseaux'
   | 'pate'
+  | 'aiguille'
+  | 'masque'
   | 'shard'
   | 'mega_shard'
   | 'key'
@@ -597,6 +599,8 @@ export const PALETTE_ITEMS: PaletteItem[] = [
   { id: 'ent_sac', label: 'Sac', shortDesc: 'Tombe sur qui passe dessous, puis remonte. Tampon en affiche, encrier à l’encre', category: 'enemies', layer: 'entity', entityKind: 'sac', accentColor: '#c9a25a' },
   { id: 'ent_ciseaux', label: 'Ciseaux', shortDesc: 'Foncent sur leur ligne et se plantent dans le mur : un tremplin pendant une seconde et demie', category: 'enemies', layer: 'entity', entityKind: 'ciseaux', accentColor: '#ff5a4f' },
   { id: 'ent_pate', label: 'Pâté', shortDesc: 'Une tache d’encre qui saute quand le joueur saute', category: 'enemies', layer: 'entity', entityKind: 'pate', accentColor: '#8d7bff' },
+  { id: 'ent_aiguille', label: 'Aiguille', shortDesc: 'Coud sa ligne à travers le décor : trois cases devant, trois cases derrière. Elle ne pique que de son côté', category: 'enemies', layer: 'entity', entityKind: 'aiguille', accentColor: '#d8e2ee' },
+  { id: 'ent_masque', label: 'Masque', shortDesc: 'Un visage de chaque côté. Il se réveille si on reste devant, puis mord. Tourner le décor le rendort', category: 'enemies', layer: 'entity', entityKind: 'masque', accentColor: '#f1d9a6' },
   { id: 'ent_sentinel', label: 'Sentinelle', shortDesc: 'Patrouille, gratte le sol, puis fonce tout droit. [R] tourne', category: 'enemies', layer: 'entity', entityKind: 'sentinel', rotatable: true, accentColor: '#e879f9' },
   { id: 'ent_drone', label: 'Drone', shortDesc: 'Vole et tire là où sa ligne rouge s’arrête', category: 'enemies', layer: 'entity', entityKind: 'drone', accentColor: '#4ef2d2' },
   { id: 'ent_turret', label: 'Tourelle', shortDesc: 'Vise puis tire, au sol, au mur ou au plafond. [R] tourne', category: 'enemies', layer: 'entity', entityKind: 'turret', rotatable: true, accentColor: '#ff3e7f' },

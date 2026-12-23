@@ -326,6 +326,19 @@ export const PaletteIcon: React.FC<{ item: PaletteItem }> = ({ item }) => {
           <circle cx="17" cy="16" r="2" fill="#fff" />
         </>
       )}
+      {item.id === 'ent_aiguille' && (
+        <>
+          <path d="M7 12 Q12 9 17 13 T26 14" fill="none" stroke="#c4281c" strokeWidth="1.8" />
+          <path d="M2 14 Q4 9 9 10 L26 20 L8 18 Q3 18 2 14Z" fill={c} />
+          <circle cx="7" cy="14" r="2" fill="#1b1216" />
+        </>
+      )}
+      {item.id === 'ent_masque' && (
+        <>
+          <path d="M4 5 Q14 1 24 5 Q26 19 14 26 Q2 19 4 5Z" fill={c} />
+          <path d="M7 11 Q10 8 12 11 M16 11 Q18 8 21 11 M8 16 Q14 24 20 16 Q14 19 8 16Z" fill="#1b1216" stroke="#1b1216" strokeWidth="1.4" />
+        </>
+      )}
       {item.id === 'ent_sentinel' && (
         <>
           <path d="M5 11 L10 8 L20 9 L23 14 L21 19 L7 19 Z" fill="#1b2238" stroke="#536599" strokeWidth="1.2" />

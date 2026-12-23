@@ -25,6 +25,13 @@ export const CHAPTER_9: CampaignChapter = {
       hint: ['Une page se lit des deux côtés. L’encre aussi traverse.', 'A page reads on both sides. The ink goes through too.'],
       map: draw(`62x16 .0,8,61,10 .1,2,60,10 ~9,11,25,11 □14,2,14,10 ■20,2,20,10 ~32,11,51,11 ■36,2,36,10 □41,2,41,10 ■46,2,46,10 O54,6`),
     },
+    {
+      id: 'pw_k55_reliure',
+      name: ['La reliure', 'The Binding'],
+      hint: ['L’aiguille coud le livre : trois cases devant, trois cases derrière. Là où le fil est en pointillé, elle passe de l’autre côté.', 'The needle sews the book: three cells in front, three behind. Where the thread is dotted, it runs on the other side.'],
+      map: draw(`60x16 .0,8,59,10 .1,3,58,10 #14,3,29,9 #38,3,54,9 □44,10,44,10 ■49,10,49,10`),
+      extra: beasts('aiguille22,10 aiguille46,10b'),
+    },
     { old: 'pw_k6_chute', name: ['La chute', 'The Fall'], hint: ['En bas, de l’encre. Sèche-la juste avant d’arriver.', 'Ink at the bottom. Dry it just before you land.'] },
     { old: 'pw_k3_rail', name: ['La ligne rouge', 'The Red Line'], hint: ['Une ligne rouge séchée devient un rail. E au bord, puis encore pendant que tu glisses.', 'A red line, once dry, is a rail. E at the edge, then again as you slide.'] },
     {
@@ -35,6 +42,13 @@ export const CHAPTER_9: CampaignChapter = {
     },
     { old: 'pw_k7_cascade', name: ['La coulure', 'The Drip'], hint: ['Une coulure sèche est un mur : rebondis dessus, réappuie sur E en montant.', 'A dry drip is a wall: bounce off it, press E again as you climb.'] },
     { old: 'pw_k9_bon_endroit', name: ['Le bon endroit', 'The Right Spot'], hint: ['Le presse-papiers du plafond ferme le passage si tu le sèches. Appuie un peu avant le bord.', 'The paperweight in the ceiling shuts the way if you dry it. Press a little before the edge.'] },
+    {
+      id: 'pw_k56_point_arriere',
+      name: ['Point arrière', 'Backstitch'],
+      hint: ['La glace tient le temps que l’aiguille passe. Et l’aiguille revient.', 'The ice holds as long as the needle takes to pass. And the needle comes back.'],
+      map: draw(`66x16 .0,8,65,10 .1,2,64,10 ~10,11,29,11 #14,2,25,8 ~38,11,57,11 ■44,2,44,10 □51,2,51,10 #46,2,49,8`),
+      extra: beasts('aiguille20,10 aiguille47,10b aiguille33,5'),
+    },
     { old: 'pw_k14_rails_montants', name: ['Souligné trois fois', 'Underlined Three Times'], hint: ['Chaque ligne te rend ta ruée : sers-t’en pour atteindre la suivante.', 'Each line gives your dash back: use it to reach the next.'] },
     {
       id: 'pw_k52_rature',
@@ -85,6 +99,19 @@ export const CHAPTER_9: CampaignChapter = {
       beats: [
         { say: 'nova', text: ['Il y a des choses écrites dans la marge. « Lait. Encre. Chat. »', 'There are things written in the margin. “Milk. Ink. Cat.”'] },
         { say: 'miette', text: ['Les génies aussi font leurs courses.', 'Geniuses also have shopping to do.'] },
+      ],
+    },
+    {
+      id: 'ld9_reliure',
+      title: ['La reliure', 'The binding'],
+      roomId: 'pw_k55_reliure',
+      col: 4,
+      row: 10,
+      aside: true,
+      beats: [
+        { say: 'pelagie', text: ['Ça, c’est ma grosse aiguille. Je l’ai plantée dans le livre un mardi, et elle n’a pas voulu s’arrêter.', 'That is my big needle. I stuck it in the book one Tuesday, and it would not stop.'] },
+        { say: 'nova', text: ['Elle coud quoi ?', 'What is it sewing?'] },
+        { say: 'pelagie', text: ['Le devant avec le derrière. Comme toi.', 'The front to the back. Like you.'] },
       ],
     },
     {

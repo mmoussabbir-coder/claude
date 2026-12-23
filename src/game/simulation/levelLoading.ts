@@ -630,6 +630,8 @@ export function loadLevel(this: GameSimulation, level: LevelData, fullReset = tr
       case 'sac':
       case 'ciseaux':
       case 'pate':
+      case 'aiguille':
+      case 'masque':
         this.addCritter(e);
         break;
       case 'grapple_node':

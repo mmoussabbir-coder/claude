@@ -454,6 +454,8 @@ export function parseLevelJson(raw: string): { ok: true; level: LevelData } | { 
       'sac',
       'ciseaux',
       'pate',
+      'aiguille',
+      'masque',
       'shard',
       'mega_shard',
       'key',
