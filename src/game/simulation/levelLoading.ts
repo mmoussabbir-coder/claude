@@ -1,6 +1,7 @@
 // Level and world loading, room deltas, respawn and fast travel.
 // Methods of GameSimulation, attached to its prototype in ../simulation.ts.
 
+import { t } from '../i18n';
 import { cloneLevel, ensureRotationsGrid } from '../levelSchema';
 import { ContinuousRoomRegion, GravityDir, LevelData, RoomDeltaState, Rotation, TILE_SIZE, TileType, WireType, ZoneId, ZONES } from '../types';
 import { LatticeShardState, TetherNodeState } from '../enemyRendererNew';
@@ -1716,7 +1717,7 @@ export function fastTravelToPoint(this: GameSimulation, localX: number, localY: 
   this.spawnParticles(localX, localY, 32, '#38f9d7', 230, 0.58, 3.8, -120);
   this.spawnParticles(localX, localY, 16, theme.accent, 160, 0.45, 3.2, -90);
   this.audio?.fastTravelWarp();
-  this.showToast(label ? `Téléportation Balise : ${label}` : 'Téléportation vers la Balise');
+  this.showToast(label ? t('toast.warpTo', { room: label }) : t('toast.warp'));
 }
 
 export function triggerCelesteRespawn(this: GameSimulation, restoreFullHp: boolean, returnToCheckpoint = false, targetPlayer?: PlayerState): void {

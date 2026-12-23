@@ -38,7 +38,7 @@ export const CHAPTER_1: CampaignChapter = {
       name: ['La porte du fond', 'The Back Door'],
       hint: ['F : passer derrière le décor, et revenir.', 'F: go behind the set, and back.'],
       abilities: { 1: 'envers' },
-      map: draw(`40x16 .0,9,38,11 .1,3,38,11 111,10 ■17,3,18,11 □25,3,26,11 .39,9,39,11 ■31,8,33,8`),
+      map: draw(`40x16 .0,9,38,11 .1,3,38,11 111,11 ■17,3,18,11 □25,3,26,11 .39,9,39,11 ■31,8,33,8`),
     },
     {
       id: 'pw_c55_cote',

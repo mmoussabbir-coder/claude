@@ -179,7 +179,7 @@ function ropeMoves(canFlip: boolean, swing: boolean): SolverMove[] {
   return list;
 }
 
-function applyMove(sim: GameSimulation, move: SolverMove, frameRef: { f: number }): boolean {
+function applyMove(sim: GameSimulation, move: SolverMove, frameRef: { f: number }, each?: (sim: GameSimulation) => void): boolean {
   const deaths = sim.deaths;
   const input: InputState = {
     ...IDLE,
@@ -202,6 +202,7 @@ function applyMove(sim: GameSimulation, move: SolverMove, frameRef: { f: number 
       if (move.grab) sim.triggerInteract();
     }
     sim.step(1 / 60, input);
+    each?.(sim);
     if (sim.deaths !== deaths || sim.celesteRespawn) return false;
   }
   return true;
@@ -760,14 +761,14 @@ export function timingTolerance(room: WorldRoom, opts: SolveOptions, moves: Solv
   return { at2: share(2), at4: share(4) };
 }
 
-/** Replays a path from a fresh start; true if it still reaches the exit (the path is real). */
-export function replayPath(room: WorldRoom, opts: SolveOptions, moves: SolverMove[]): boolean {
+/** Replays a path from a fresh start; true if it still reaches the exit (the path is real). `each` sees every frame. */
+export function replayPath(room: WorldRoom, opts: SolveOptions, moves: SolverMove[], each?: (sim: GameSimulation) => void): boolean {
   const realRandom = Math.random;
   Math.random = deterministicRandom;
   try {
     const sim = makeRoomSim(room, opts);
     const frameRef = { f: 0 };
-    for (const m of moves) if (!applyMove(sim, m, frameRef)) return false;
+    for (const m of moves) if (!applyMove(sim, m, frameRef, each)) return false;
     return sim.outcome === 'victory' || sim.player.x >= (room.level.cols - 0.7) * TILE_SIZE;
   } finally {
     Math.random = realRandom;

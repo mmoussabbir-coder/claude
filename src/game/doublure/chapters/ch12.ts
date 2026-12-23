@@ -12,7 +12,7 @@ export const CHAPTER_12: CampaignChapter = {
     { old: 'pw_n1_crochet', name: ['Le crochet', 'The Hook'], hint: ['C : lance la… lance-la. Elle te tire, puis te jette de l’autre côté.', 'C: throw the… throw it. It pulls you, then flings you to the other side.'] },
     { old: 'pw_n2_ligne', name: ['Dans l’axe', 'In Line'], hint: ['Tu pars dans l’axe. Tire d’en dessous, tu montes.', 'You leave along its line. Shoot from below, and you rise.'] },
     { old: 'pw_n3_corde', name: ['D’un crochet à l’autre', 'Hook to Hook'], hint: ['Un crochet ne sert qu’une fois tant que tu n’as pas touché le sol.', 'A hook works only once until you touch the ground.'] },
-    { old: 'pw_n6_balancier', name: ['Le balancier', 'The Swing'], hint: ['Le crochet bleu te garde. Saute pour lâcher, en montant.', 'The blue hook keeps you. Jump to let go, as you rise.'] },
+    { old: 'pw_n6_balancier', name: ['Le balancier', 'The Swing'], hint: ['Le crochet qui porte un plomb te garde. Saute pour lâcher, en montant.', 'The hook with a lead weight keeps you. Jump to let go, as you rise.'] },
     {
       id: 'pw_n50_deux_bouts',
       name: ['Les deux bouts', 'Both Ends'],

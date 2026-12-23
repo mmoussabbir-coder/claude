@@ -265,10 +265,10 @@ export class GravityRenderer {
   /* =========================================================================
      GAMEPLAY RENDER ENTRYPOINT (ALL 6 PASSES)
      ========================================================================= */
-  /** One frame of the game: the look's picture, then what runs after her, over everything. */
+  /** One frame of the game, in the look of the room. Each look calls drawActors once Nova is there, before its curtains. */
   public renderSimulation(ctx: CanvasRenderingContext2D, sim: GameSimulation, viewW: number, viewH: number, flags: RenderPipelineFlags): void {
     this.renderLook(ctx, sim, viewW, viewH, flags);
-    if (!sim.chases.some((q) => q.on) && !sim.duels.length && !sim.critters.length) return;
+    if (this.look !== 'neon') return;
     const z = clamp(sim.cameraZoom || 1, 0.65, 2.0);
     const w = viewW / z;
     const h = viewH / z;
@@ -277,10 +277,15 @@ export class GravityRenderer {
     ctx.save();
     ctx.scale(z, z);
     ctx.translate(-x, -y);
+    this.drawActors(ctx, sim, x, y, w, h);
+    ctx.restore();
+  }
+
+  /** The creatures, the duels and what runs after her, in the world's coordinates. */
+  public drawActors(ctx: CanvasRenderingContext2D, sim: GameSimulation, x: number, y: number, w: number, h: number): void {
     drawCritters(this.look, ctx, sim, x, y, w, h);
     drawDuels(this.look, ctx, sim);
     drawChases(this.look, ctx, sim, x, y, w, h);
-    ctx.restore();
   }
 
   private renderLook(

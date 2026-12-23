@@ -61,7 +61,7 @@ export const ControlStrip: React.FC<{
         {me ? <PlayerToken look="affiche" mark={me} size={56} className="-m-2.5" label={t('hud.meAria', { n: me.n })} /> : (
           <>
             <span className="text-[13px] font-bold leading-none self-start mt-[9px]">N°</span>
-            <span key={copy} className="gp-head text-[27px] leading-none animate-gp-stamp" style={{ lineHeight: 1 }}>{copy}</span>
+            <span key={copy} className="text-[27px] font-bold tabular-nums tracking-[-0.04em] leading-none animate-gp-stamp">{copy}</span>
           </>
         )}
       </div>

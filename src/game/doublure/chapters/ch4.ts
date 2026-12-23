@@ -9,7 +9,7 @@ export const CHAPTER_4: CampaignChapter = {
   sub: ['Sortie de secours au fond', 'Emergency exit at the back'],
   zone: 4,
   rooms: [
-    { old: 'pw_f1_apesanteur', name: ['La machine à voler', 'The Flying Machine'], hint: ['Dans la lumière verte, tu flottes. Ta ruée n’y coûte rien.', 'In the green light you float. Dashing costs nothing there.'] },
+    { old: 'pw_f1_apesanteur', name: ['La machine à voler', 'The Flying Machine'], hint: ['Dans le ciel en pointillés, tu flottes. Ta ruée n’y coûte rien.', 'In the dotted sky you float. Dashing costs nothing there.'] },
     { old: 'pw_f8_slalom', name: ['Le slalom', 'The Slalom'], hint: ['Dessous, dessus, dessous.', 'Under, over, under.'] },
     {
       id: 'pw_f50_nuages',

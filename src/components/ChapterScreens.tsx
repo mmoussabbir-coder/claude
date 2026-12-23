@@ -49,7 +49,12 @@ export const ChapterClearedPill: React.FC<{ info: ChapterClearInfo; onDone: () =
   doneRef.current = onDone;
   useEffect(() => {
     const id = window.setTimeout(() => doneRef.current(), CLEAR_PILL_SECONDS * 1000);
-    return () => window.clearTimeout(id);
+    // What is said at the top of the picture goes under it (styles.css).
+    document.documentElement.setAttribute('data-cleared', '');
+    return () => {
+      window.clearTimeout(id);
+      document.documentElement.removeAttribute('data-cleared');
+    };
   }, [info]);
   const style = useStyle();
   if (style === 'theatre') return <StageCleared info={info} />;

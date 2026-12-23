@@ -18,6 +18,7 @@ import {
 } from '../types';
 import {
   ABILITY_LABELS,
+  touchesPickup,
   type Collectible,
   type CrateEntity,
   type GameSimulation,
@@ -1138,7 +1139,7 @@ export function runStepMulti(
           this.audio?.wavedash();
           this.addShockwave(p.x, p.y + p.gravDir * 18, 76, '#38f9d7', 420);
           this.spawnParticles(p.x, p.y + p.gravDir * 18, 16, '#facc15', 220, 0.34, 3.4, 80, 'spark');
-          this.addFloatingText(p.x, p.y - 26, isTrueWavedash ? 'WAVEDASH!' : 'HYPER!', '#facc15', 0.95);
+          this.addFloatingText(p.x, p.y - 26, t(isTrueWavedash ? 'fx.wavedash' : 'fx.hyper'), '#facc15', 0.95);
         } else {
           p.dashTimer = Math.max(0, p.dashTimer - dt);
           const dashSpd = p.inDreamBlock ? 780 : 820;
@@ -2140,8 +2141,9 @@ export function runStepMulti(
 
   for (const ap of this.abilityPickups) {
     if (ap.collected) continue;
-    if (living.some((p) => Math.hypot(p.x - ap.x, p.y - ap.y) < 40)) {
+    if (living.some((p) => touchesPickup(p, ap))) {
       ap.collected = true;
+      ap.takenAt = this.worldTime;
       this.collectedEntityIds.add(ap.id);
       this.level.abilities[ap.abilityKey] = true;
       if (ap.abilityKey === 'doubleJump') {
@@ -2149,12 +2151,11 @@ export function runStepMulti(
       }
       this.pendingAbilityUnlock = ap.abilityKey;
       this.unlockBannerKey = ap.abilityKey;
-      this.unlockBannerTimer = 3.2;
+      this.unlockBannerTimer = 5;
       const meta = ABILITY_LABELS[ap.abilityKey];
       this.score += 500;
       this.audio?.powerUp();
       this.addShockwave(ap.x, ap.y, 150, meta.color, 420);
-      this.showToast(t('toast.moduleAcquired', { title: meta.title }));
     }
   }
 

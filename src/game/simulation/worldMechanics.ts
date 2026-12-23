@@ -1,6 +1,7 @@
 // Interactive world: cracked walls, switches, wiring, portals, key doors, special platforming blocks, moving platforms.
 // Methods of GameSimulation, attached to its prototype in ../simulation.ts.
 
+import { t } from '../i18n';
 import { FREEZE_FLASH_TIME, FREEZE_RADIUS, Rotation, TILE_SIZE, TileType, WireType, ZONES } from '../types';
 import { canPortConnect, computeWiringPower, getCellPortMask, isElectricTube, PORT_D, PORT_L, PORT_R, PORT_U } from '../wiring';
 import type { CryoPistonState, GameSimulation, InputState, PlayerState } from '../simulation';
@@ -349,7 +350,7 @@ export function triggerSwitchBlocks(this: GameSimulation, hitCol: number, hitRow
   this.addShockwave(cx, cy, 120, col, 480);
   this.spawnParticles(cx, cy, 18, col, 220, 0.36, 3.4, 20);
   this.trauma = Math.min(1, this.trauma + 0.2);
-  this.showToast(this.switchBlockOn ? 'SWITCH ON — Blocs Cyan [A] actifs' : 'SWITCH OFF — Blocs Magenta [B] actifs');
+  if (!this.level.precision) this.showToast(t(this.switchBlockOn ? 'toast.switchOn' : 'toast.switchOff'));
 }
 
 /** Speed multiplier of the conveyor belt at a cell (1 = normal; set per belt in the studio). */
@@ -1302,7 +1303,7 @@ export function updatePlayerPlatformingBlocks(
           this.audio?.kineticRecord();
           this.addShockwave(kx, ky, 86, '#fbbf24', 420);
           this.spawnParticles(kx, ky, 16, '#fbbf24', 200, 0.36, 3.2, 0, 'spark');
-          this.addFloatingText(kx, ky - 26, 'VECTEUR ENREGISTRÉ', '#fbbf24', 0.9);
+          this.addFloatingText(kx, ky - 26, t('fx.recorded'), '#fbbf24', 0.9);
         }
       } else if (kIdx !== this.kineticWave.sourceIdx || this.kineticWave.cooldown <= 0) {
         p.vx = this.kineticWave.vx;
@@ -1323,7 +1324,7 @@ export function updatePlayerPlatformingBlocks(
         this.audio?.kineticReplay();
         this.addShockwave(kx, ky, 102, '#38f9d7', 500);
         this.spawnParticles(kx, ky, 20, '#38f9d7', 260, 0.38, 3.6, 0, 'spark');
-        this.addFloatingText(kx, ky - 26, 'REPLAY CINÉTIQUE !', '#38f9d7', 0.95);
+        this.addFloatingText(kx, ky - 26, t('fx.replayed'), '#38f9d7', 0.95);
       }
     }
   }

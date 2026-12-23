@@ -369,6 +369,11 @@ export function renderNotebook(rd: GravityRenderer, ctx: Ctx, sim: GameSimulatio
     if (old) baked.delete(old[0]);
   }
 
+  ctx.save();
+  if (z !== 1) ctx.scale(z, z);
+  ctx.translate(-view.x, -view.y);
+  rd.drawActors(ctx, sim, view.x, view.y, view.w, view.h);
+  ctx.restore();
   screenPowers(rd, ctx, sim, screenW, screenH);
   drawBanner(ctx, sim, screenW, screenH);
   drawRespawnWipe(ctx, sim, screenW, screenH);

@@ -929,6 +929,8 @@ export interface AbilityPickupRuntime {
   y: number;
   collected: boolean;
   phase: number;
+  /** worldTime at which it was taken (undefined: owned before coming in). */
+  takenAt?: number;
 }
 
 export interface StoryTriggerRuntime {
@@ -999,6 +1001,11 @@ export const ABILITY_LABELS: Record<AbilityKey, { title: string; subtitle: strin
   envers: { title: 'L’ENVERS DU DÉCOR [F]', subtitle: 'Passe derrière le décor, et reviens', color: '#ffe2a0' },
   hacking: { title: 'NEURAL HACK [H]', subtitle: 'Prend le contrôle des unités en fenêtre cyan à distance', color: '#38f9d7' },
 };
+
+/** The back door is a whole door: one opens it by walking into it, whatever the height. */
+export function touchesPickup(p: { x: number; y: number }, ap: AbilityPickupRuntime): boolean {
+  return Math.abs(p.x - ap.x) < 40 && (ap.abilityKey === 'envers' ? Math.abs(p.y - ap.y) < 170 : Math.hypot(p.x - ap.x, p.y - ap.y) < 40);
+}
 
 /** Momentum from a belt or a moving platform lasts the whole jump (the timer stops at landing anyway). */
 const INHERITED_MOMENTUM_TIME = 2.5;
@@ -2442,7 +2449,7 @@ export class GameSimulation {
         this.audio?.wavedash();
         this.addShockwave(p.x, p.y + p.gravDir * 18, 76, '#38f9d7', 420);
         this.spawnParticles(p.x, p.y + p.gravDir * 18, 16, '#facc15', 220, 0.34, 3.4, 80, 'spark');
-        this.addFloatingText(p.x, p.y - 26, isTrueWavedash ? 'WAVEDASH!' : 'HYPER!', '#facc15', 0.95);
+        this.addFloatingText(p.x, p.y - 26, t(isTrueWavedash ? 'fx.wavedash' : 'fx.hyper'), '#facc15', 0.95);
       } else {
         p.dashTimer = Math.max(0, p.dashTimer - dt);
         const dashSpd = p.inDreamBlock ? 780 : 820;
@@ -2791,7 +2798,7 @@ export class GameSimulation {
       this.applySquash(0.72, 1.36);
       if (wasSlam) {
         this.audio?.slamImpact();
-        this.addFloatingText(p.x, p.y - 26, 'SUPER BOUNCE!', '#38f9d7', 1.05);
+        this.addFloatingText(p.x, p.y - 26, t('fx.bounce'), '#38f9d7', 1.05);
       }
       this.audio?.bounce();
       this.haptic('bounce');
@@ -3803,8 +3810,8 @@ export class GameSimulation {
           dur: 0.34,
         });
         this.spawnParticles(col.x, col.y, 18, '#ffd166', 180, 0.45, 3.5, 20, 'spark');
-        this.addFloatingText(col.x, col.y - 20, '+150 🔑', '#ffd166', 1.1);
-        this.showToast('Security Key acquired!');
+        this.addFloatingText(col.x, col.y - 20, this.level.precision ? '🔑' : '+150 🔑', '#ffd166', 1.1);
+        this.showToast(t('toast.key'));
       } else {
         const isMega = col.kind === 'mega_shard';
         this.shardComboCount = this.shardComboTimer > 0 ? this.shardComboCount + 1 : 0;
@@ -3834,7 +3841,7 @@ export class GameSimulation {
           20,
           'shard'
         );
-        this.addFloatingText(col.x, col.y - 18, `+${addPts}`, burstCol, isMega ? 1.25 : 0.95);
+        if (!this.level.precision) this.addFloatingText(col.x, col.y - 18, `+${addPts}`, burstCol, isMega ? 1.25 : 0.95);
         if (isMega) {
           this.addShockwave(col.x, col.y, 140, '#fff275', 420);
           this.showToast(t('toast.megaShard'));
@@ -3949,8 +3956,9 @@ export class GameSimulation {
     // Metroidvania Ability Capsules
     for (const ap of this.abilityPickups) {
       if (ap.collected) continue;
-      if (Math.hypot(p.x - ap.x, p.y - ap.y) < 40) {
+      if (touchesPickup(p, ap)) {
         ap.collected = true;
+        ap.takenAt = this.worldTime;
         this.collectedEntityIds.add(ap.id);
         this.level.abilities[ap.abilityKey] = true;
         if (ap.abilityKey === 'doubleJump') {
@@ -3958,7 +3966,7 @@ export class GameSimulation {
         }
         this.pendingAbilityUnlock = ap.abilityKey;
         this.unlockBannerKey = ap.abilityKey;
-        this.unlockBannerTimer = 3.2;
+        this.unlockBannerTimer = 5;
         const meta = ABILITY_LABELS[ap.abilityKey];
         this.score += 500;
         this.audio?.powerUp();
@@ -3975,8 +3983,8 @@ export class GameSimulation {
         });
         this.addShockwave(ap.x, ap.y, 150, meta.color, 420);
         this.spawnParticles(ap.x, ap.y, 28, meta.color, 230, 0.58, 4.2, 10, 'shard');
-        this.addFloatingText(ap.x, ap.y - 30, this.level.precision ? t('fx.module') : `+500 ${t('fx.module')}`, meta.color, 1.25);
-        this.showToast(t('toast.moduleAcquired', { title: meta.title }));
+        // The card at the top of the screen says what it is.
+        if (!this.level.precision) this.addFloatingText(ap.x, ap.y - 30, '+500', meta.color, 1.25);
       }
     }
 

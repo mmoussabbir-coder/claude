@@ -99,7 +99,7 @@ function Pick<T extends string>({ text, value, options, onChange }: { text: stri
 
 const SPEAKERS: ReadonlyArray<readonly [CutsceneSpeakerId, string]> = [
   ['nova', 'Nova'],
-  ['ai', 'Helios (la station)'],
+  ['ai', 'La voix (haut-parleur)'],
   ['perigee', 'Périgée'],
   ['echo', 'Vieil enregistrement'],
   ['sentinel', 'Sentinelle'],

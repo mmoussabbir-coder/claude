@@ -182,11 +182,13 @@ function street(c: C, t: number, seen: number): void {
   poly(c, '#c4281c', [40, 500, 330, 500, 350, 556, 20, 556]);
   for (let i = 0; i < 5; i++) poly(c, '#efe6cf', [40 + i * 58 + 29, 500, 40 + i * 58 + 58, 500, 20 + i * 66 + 66, 556, 20 + i * 66 + 33, 556]);
   fill(c, '#f7cf7a', 84, 578, 200, 122);
+  fill(c, '#1b1216', 44, 432, 282, 70);
+  fill(c, '#5c1d18', 50, 438, 270, 58);
   c.font = `46px ${FONT}`;
   c.textAlign = 'center';
   c.textBaseline = 'alphabetic';
   c.fillStyle = '#efe6cf';
-  c.fillText('CAFÉ DE LA GARE', 184, 488);
+  c.fillText('CAFÉ DE LA GARE', 185, 484);
   fill(c, '#2a3644', 0, 700, 1600, 200);
   for (let i = 0; i < 9; i++) {
     c.fillStyle = 'rgba(243,212,138,0.13)';

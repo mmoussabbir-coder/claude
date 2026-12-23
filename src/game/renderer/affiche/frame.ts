@@ -112,6 +112,7 @@ export function renderPoster(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, 
   if (!r.hidePlayer) playerPowers(AFFICHE_POWERS, ctx, sim);
   r.drawPlayerLayer(ctx, sim, theme);
   drawCompany(r, ctx, sim, { x: camX, y: camY, w, h });
+  r.drawActors(ctx, sim, camX, camY, w, h);
   ctx.restore();
 
   if (sim.players.some((pl) => pl.hackedEnemyId !== null) && sim.outcome === 'none') {

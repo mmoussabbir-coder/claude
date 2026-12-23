@@ -25,6 +25,10 @@ import { useStyle } from './styles/look';
 import { PlayerToken } from './PlayerToken';
 import { castOf, type Roster } from '../game/renderer/players';
 import type { GameStyle } from '../game/style';
+import type { AbilityKey } from '../game/types';
+
+/** What to press for a power just found: the pad action, then the key. */
+const UNLOCK_KEYS: Partial<Record<AbilityKey, ['flip' | 'dash' | 'freeze', string]>> = { envers: ['flip', 'F'], dash: ['dash', 'SHIFT'], freeze: ['freeze', 'E'] };
 
 const SOLO_HUD = { affiche: ControlStrip, encre: InkHud, neon: NeonHud, theatre: StageHud };
 /** Where the HUD, the buttons and the map sit, and what a button is made of. */
@@ -636,10 +640,15 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           >
             {t('hud.moduleUnlocked')}
           </div>
-          <div className="font-display text-lg font-bold text-ui-ink tracking-normal">
+          <div className="font-display text-[34px] leading-none font-bold text-ui-ink tracking-normal">
             {unlockMeta.title}
           </div>
-          <div className="text-xs text-ui-ink mt-0.5">
+          <div className="text-[17px] leading-snug text-ui-ink mt-1.5">
+            {hud.unlockBannerKey && UNLOCK_KEYS[hud.unlockBannerKey] && (
+              <kbd className="inline-grid place-items-center min-w-7 h-7 px-1.5 mr-2 align-middle rounded-[3px] border-2 border-ui-ink font-bold text-[15px] leading-none">
+                {padInfo ? padKeyCap(padInfo.family, padInfo.scheme, UNLOCK_KEYS[hud.unlockBannerKey]![0]) : UNLOCK_KEYS[hud.unlockBannerKey]![1]}
+              </kbd>
+            )}
             {unlockMeta.subtitle}
           </div>
         </div>

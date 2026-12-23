@@ -15,6 +15,7 @@ import { clamp } from './helpers';
 import { drawFxEventsWorld } from './precisionOverlays';
 import * as neonRopes from './grapple';
 import * as posterRopes from './affiche/things';
+import { drawBackDoor } from './theatre/backDoor';
 import * as stageRopes from './theatre/rigging';
 import { handOfSim } from './theatre/stage';
 import { drawCreatures, neonTells, reachOf } from './creatures';
@@ -1071,6 +1072,10 @@ export function drawWorldPass3(this: GravityRenderer,
   }
 
   for (const ap of sim.abilityPickups) {
+    if (ap.abilityKey === 'envers' && this.look === 'theatre') {
+      drawBackDoor(c, ap.x, (Math.floor(ap.y / TILE_SIZE) + 1) * TILE_SIZE, sim.worldTime, ap.collected ? sim.worldTime - (ap.takenAt ?? -99) : -1);
+      continue;
+    }
     if (ap.collected) continue;
     const bobY = ap.y + Math.sin(sim.worldTime * 3.2 + ap.phase) * 5;
     this.drawAbilityCapsule(c, ap.x, bobY, ap.abilityKey, sim.worldTime);

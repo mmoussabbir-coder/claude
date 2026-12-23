@@ -25,7 +25,7 @@ export const CHAPTER_5: CampaignChapter = {
       extra: beasts('ciseaux10,14 ciseaux42,14 mite46,8b'),
     },
     { old: 'pw_g3_tri', name: ['Le tri', 'Sorting'], hint: ['On passe à travers un tapis par en dessous.', 'You can go through a belt from below.'] },
-    { old: 'pw_g15_trois_coups', name: ['Trois coups', 'Three Knocks'], hint: ['Frappe le tampon en l’air : ce qui est cyan et ce qui est rouge échangent leur place.', 'Hit the stamp in mid-air: what is cyan and what is red trade places.'] },
+    { old: 'pw_g15_trois_coups', name: ['Trois coups', 'Three Knocks'], hint: ['Frappe le tampon en l’air : ce qui est plein se vide, ce qui est vide se remplit.', 'Hit the stamp in mid-air: what is solid empties, what is empty fills.'] },
     {
       id: 'pw_g51_epreuves',
       name: ['Les épreuves', 'The Proofs'],

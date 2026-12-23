@@ -277,6 +277,7 @@ export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, v
   if (cr) lamps.push({ x: hand.spot.x, y: hand.spot.y, r: hand.spot.r * 1.7, color: '#fff0d6', power: cr.phase === 'burst' ? 1 : 0.6 });
   for (const cp of sim.checkpoints) if (cp.active) lamps.push({ x: cp.x + 16, y: cp.y - 98, r: 360, color: '#ffd9a0', power: 0.6 });
   for (const co of sim.collectibles) if (!co.collected) lamps.push({ x: co.x, y: co.y, r: 230, color: '#ffe2ac', power: 0.6 });
+  for (const ap of sim.abilityPickups) if (ap.abilityKey === 'envers') lamps.push({ x: ap.x, y: ap.y - 60, r: ap.collected ? 420 : 300, color: '#ffdca0', power: ap.collected ? 0.85 : 0.7 });
   for (const dc of sim.dashCrystals) if (dc.active) lamps.push({ x: dc.x, y: dc.y, r: 170, color: '#ffe0b0', power: 0.62 });
   for (const gn of sim.grappleNodes) lamps.push({ x: gn.x, y: gn.y, r: 200, color: '#ffe0b0', power: 0.6 });
   lightPool(ctx, sim, gel, state, camX, camY, vw, vh, lamps);
@@ -304,6 +305,7 @@ export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, v
   if (!r.hidePlayer) playerPowers(THEATRE_POWERS, ctx, sim);
   r.drawPlayerLayer(ctx, sim, ZONES[sim.level.zone]);
   drawCompany(r, ctx, sim, { x: camX, y: camY, w: vw, h: vh });
+  r.drawActors(ctx, sim, camX, camY, vw, vh);
   ctx.restore();
   ctx.restore();
 
