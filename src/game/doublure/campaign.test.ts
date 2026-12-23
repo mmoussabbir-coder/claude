@@ -1,3 +1,4 @@
+import { hintForPad } from '../controls';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
@@ -126,4 +127,11 @@ test('starting from a chapter gives what the ones before it give', () => {
   assert.equal(at(2).envers, true);
   assert.equal(at(9).freeze, undefined);
   assert.equal(at(10).freeze, true);
+});
+
+test('on a controller the hints name its buttons, and nothing else changes in them', () => {
+  assert.equal(hintForPad('F : passer derrière le décor, et revenir.', 'xbox', 'precision'), 'B : passer derrière le décor, et revenir.');
+  assert.equal(hintForPad('C : lance le… lance-le.', 'playstation', 'precision'), '△ : lance le… lance-le.');
+  assert.equal(hintForPad('Une fois sèche, réappuie sur E en montant.', 'xbox', 'precision'), 'Une fois sèche, réappuie sur LB en montant.');
+  assert.equal(hintForPad('C’est à côté. Fais Encore.', 'xbox', 'precision'), 'C’est à côté. Fais Encore.');
 });

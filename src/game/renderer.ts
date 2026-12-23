@@ -288,6 +288,7 @@ export class GravityRenderer {
     drawChases(this.look, ctx, sim, x, y, w, h);
   }
 
+  private drawnLook: GameStyle | null = null;
   private renderLook(
     ctx: CanvasRenderingContext2D,
     sim: GameSimulation,
@@ -296,6 +297,9 @@ export class GravityRenderer {
     flags: RenderPipelineFlags
   ): void {
     setCast(this.look, sim.players, this.roster);
+    // Another look has its own copy of the set to make.
+    if (this.drawnLook !== this.look) sim.autoTileDirty = true;
+    this.drawnLook = this.look;
     if (this.look === 'affiche') return renderPoster(this, ctx, sim, viewW, viewH, flags);
     if (this.look === 'theatre') return renderStage(this, ctx, sim, viewW, viewH, flags);
     if (this.look === 'encre') return renderNotebook(this, ctx, sim, this.frameView(sim, viewW, viewH, flags), viewW, viewH);

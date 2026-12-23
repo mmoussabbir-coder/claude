@@ -533,13 +533,20 @@ export function drawPortalTile(c: Ctx, x: number, y: number, tile: number, value
 /** The live line she can ride: one blue rule from node to node, with paper on both sides. */
 const inMachineInk = dye(drawMachineWiring as (...a: unknown[]) => unknown, 'affiche');
 
+/** Something else than her line is wired in what the camera shows. */
+function oldMachine(wires: number[][], c0: number, c1: number, r0: number, r1: number): boolean {
+  for (let r = Math.max(0, r0); r <= Math.min(wires.length - 1, r1); r++)
+    for (let c = Math.max(0, c0); c <= c1; c++) if (wires[r][c] && wires[r][c] !== WireType.CONDUIT) return true;
+  return false;
+}
+
 export function drawWiringLayer(this: GravityRenderer, 
   c: Ctx, tiles: number[][], wires: number[][], _rot: number[][] | undefined, cols: number, rows: number, _powered: Uint8Array,
   _switches: ReadonlySet<number>, _caps: ReadonlyMap<number, number>, time: number, _theme: ZoneTheme, _s: number | null, _t: number | null,
   c0 = 0, c1 = cols - 1, r0 = 0, r1 = rows - 1,
 ): void {
   // Switches, tubes and capacitors only exist in the player's own worlds: the shared drawing, in these inks.
-  if (wires.some((row) => row.some((w) => w !== WireType.NONE && w !== WireType.CONDUIT))) {
+  if (oldMachine(wires, c0, c1, r0, r1)) {
     inMachineInk.apply(this, arguments as unknown as unknown[]);
     return;
   }

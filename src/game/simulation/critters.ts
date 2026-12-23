@@ -72,8 +72,8 @@ export function resetCritters(this: GameSimulation): void {
 
 export function updateCritters(this: GameSimulation, dt: number): void {
   if (!this.critters.length || this.celesteRespawn) return;
-  if (this.deaths !== this.critterDeaths) {
-    this.critterDeaths = this.deaths;
+  if (this.wipes !== this.critterWipes) {
+    this.critterWipes = this.wipes;
     this.resetCritters();
   }
   const living = this.livingPlayers();

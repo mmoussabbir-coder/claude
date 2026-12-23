@@ -6,6 +6,7 @@ import {
   KeyboardLayout,
   deviceKey,
   listInputDeviceChoices,
+  hintForPad,
   padKeyCap,
   type GamepadScheme,
   type InputDeviceChoice,
@@ -661,8 +662,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           className={`fixed ${
             unlockMeta
               ? hud.boss
-                ? 'top-[202px]'
-                : 'top-[186px]'
+                ? 'top-[222px]'
+                : 'top-[206px]'
               : hud.boss
               ? 'top-[92px]'
               : 'top-[76px]'
@@ -767,7 +768,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         </div>
       )}
 
-      {mode === 'playing' && !cutsceneActive && (hud.playerCount ?? 1) <= 1 && <RoomHint room={hud.levelName} hint={hud.hint ?? ''} deaths={hud.deaths} look={style} />}
+      {mode === 'playing' && !cutsceneActive && (hud.playerCount ?? 1) <= 1 && <RoomHint room={hud.levelName} hint={padInfo && hud.hint ? hintForPad(hud.hint, padInfo.family, padInfo.scheme) : hud.hint ?? ''} deaths={hud.deaths} look={style} />}
 
       {/* PAUSE MODAL — sleek compact tabbed dialog */}
       {mode === 'paused' && (
@@ -818,7 +819,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                         : 'text-ui-dim hover:text-ui-accent'
                     }`}
                   >
-                    Audio / FX
+                    {t('pause.sound')}
                   </button>
                 </div>
               </div>

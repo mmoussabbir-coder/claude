@@ -40,7 +40,7 @@ export interface Duel {
   x: number;
   y: number;
   count: number;
-  deaths: number;
+  wipes: number;
 }
 
 const BODY = 17;
@@ -70,7 +70,7 @@ export function addDuel(this: GameSimulation, e: PlacedEntity): void {
     x: (left + right) / 2,
     y: top + 3 * T,
     count: 0,
-    deaths: 0,
+    wipes: 0,
   });
 }
 
@@ -82,7 +82,7 @@ export function updateDuels(this: GameSimulation, dt: number): void {
   for (const d of this.duels) {
     if (d.beaten) continue;
     const inside = this.livingPlayers().filter((p) => p.x > d.left + T * 2.4 && p.x < d.right && p.y > d.top && p.y < d.bottom);
-    if (d.on && (this.deaths !== d.deaths || !inside.length)) {
+    if (d.on && (this.wipes !== d.wipes || !inside.length)) {
       d.on = false;
       d.strikes = [];
       d.hits = d.kept;
@@ -91,7 +91,7 @@ export function updateDuels(this: GameSimulation, dt: number): void {
     if (!d.on) {
       d.on = true;
       d.t0 = now;
-      d.deaths = this.deaths;
+      d.wipes = this.wipes;
       d.next = now + 1.1;
       d.count = 0;
       this.audio?.alarmPing();
@@ -124,7 +124,7 @@ export function updateDuels(this: GameSimulation, dt: number): void {
       if (now < s.at) continue;
       for (const q of inside) if ((s.side === 2 || s.side === this.worldSide) && touches(s, q.x, q.y, now)) this.damagePlayer(true, q);
     }
-    if (this.deaths !== d.deaths) continue;
+    if (this.wipes !== d.wipes) continue;
     const m = markOf(d);
     if (m && inside.some((q) => Math.hypot(q.x - m.x, q.y - m.y) < 46) && (m.side === 2 || m.side === this.worldSide)) {
       d.hits++;

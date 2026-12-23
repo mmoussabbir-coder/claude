@@ -192,7 +192,7 @@ export function drawObjects(rd: GravityRenderer, c: Ctx, sim: GameSimulation, p:
   for (const s of sim.collectibles) if (!s.collected && s.kind === 'key' && seen(s.x, s.y)) doorKey(c, s.x, s.y + Math.sin(time * 2.2 + s.phase) * 4);
   for (const s of sim.collectibles) if (!s.collected && s.kind === 'mega_shard' && seen(s.x, s.y)) drawLetter(c, s.x, s.y, time);
   for (const s of sim.collectibles) if (!s.collected && s.kind === 'shard' && seen(s.x, s.y)) drawTicket(c, s.x, s.y + (s.carriedByEnemyId ? 0 : Math.sin(time * 2.2 + s.phase) * 4), time + s.phase, { paper: WHITE, ink: INK, band: '#d9261c' });
-  for (const ap of sim.abilityPickups) if (!ap.collected && seen(ap.x, ap.y)) gift(c, p, ap.x, ap.y + Math.sin(time * 2 + ap.phase) * 4, time);
+  for (const ap of sim.abilityPickups) if (!ap.collected && seen(ap.x, ap.y)) (ap.abilityKey === 'freeze' ? blotter : gift)(c, p, ap.x, ap.y + Math.sin(time * 2 + ap.phase) * 4, time);
   if (sim.hasExit && seen(sim.exitPoint.x, sim.exitPoint.y)) well(c, p, sim.exitPoint.x, sim.exitPoint.y - 50, 40, 56, time);
   airlocks(c, sim, v, time);
   drawCreatures('encre', c, sim, v);
@@ -969,6 +969,28 @@ function lantern(c: Ctx, p: Page, x: number, y: number, on: boolean, time: numbe
       k.bezierCurveTo(12, -77, 11, -86, 18, -97);
       k.fill();
     } else hatch(k, 6, -101, 30, -74, 1, 5, 2.4, INK, r, () => 0.8, { step: 4 });
+  });
+}
+
+/** A desk blotter: a rocker with a knob, its paper already stained, and what it has dried under it. */
+function blotter(c: Ctx, p: Page, x: number, y: number, time: number): void {
+  sprite(c, `blotter${take(time, 1)}${p.paper}`, x, y - 4, 56, 50, 112, 100, (k, r) => {
+    k.lineCap = 'round';
+    // the paper, curved under the wood
+    shape(k, [[-40, -4], [-34, 14], [-18, 26], [0, 30], [18, 26], [34, 14], [40, -4]], WHITE, 5, INK, r);
+    k.fillStyle = INK;
+    for (const [bx, by, br] of [[-14, 19, 5], [6, 22, 7], [20, 14, 3.5]]) {
+      k.beginPath();
+      k.ellipse(bx, by, br, br * 0.6, 0.2, 0, 7);
+      k.fill();
+    }
+    // the board and the knob
+    shape(k, [[-44, -14], [44, -14], [44, -2], [-44, -2]], INK, 4, INK, r);
+    shape(k, arcPts(0, -31, 11, 10, 0, 6.1, 16), WHITE, 5, INK, r);
+    k.beginPath();
+    strokePath(k, [[0, -22], [0, -13]], 8, r, { taper: 0.05 });
+    for (const s of [-1, 1]) strokePath(k, [[s * 50, 24], [s * 46, 34]], 3, r, { taper: 0.1 });
+    k.fill();
   });
 }
 

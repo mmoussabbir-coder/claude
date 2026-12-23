@@ -21,7 +21,7 @@ export interface Chase {
   woken: boolean;
   /** When it woke. */
   t0: number;
-  deaths: number;
+  wipes: number;
 }
 
 export const CHASE_SPEED = 4.1;
@@ -45,15 +45,15 @@ export function addChase(this: GameSimulation, e: PlacedEntity): void {
     on: false,
     woken: false,
     t0: 0,
-    deaths: 0,
+    wipes: 0,
   });
 }
 
 export function updateChases(this: GameSimulation, dt: number): void {
   for (const ch of this.chases) {
     const inside = this.livingPlayers().filter((p) => p.x > ch.left - 8 && p.x < ch.right + 8 && p.y > ch.top - T * 2 && p.y < ch.bottom + T * 2);
-    if (ch.on && (this.deaths !== ch.deaths || !inside.length)) {
-      // Somebody fell, or everybody is out: back behind the wall.
+    if (ch.on && (this.wipes !== ch.wipes || !inside.length)) {
+      // Everybody fell, or is out: back behind the wall.
       ch.on = false;
       ch.x = ch.left - START;
     }
@@ -64,7 +64,7 @@ export function updateChases(this: GameSimulation, dt: number): void {
       ch.on = true;
       ch.woken = true;
       ch.t0 = this.worldTime;
-      ch.deaths = this.deaths;
+      ch.wipes = this.wipes;
       this.audio?.alarmPing();
       this.trauma = Math.min(1, this.trauma + 0.35);
     }

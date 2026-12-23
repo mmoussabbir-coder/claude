@@ -57,7 +57,7 @@ export const DemoEndModal: React.FC<DemoEndModalProps> = ({
       aria-label={t('demo.endTitle')}
       data-testid="demo-end-modal"
     >
-      <div className="w-full max-w-5xl max-h-[94vh] overflow-y-auto gp-scroll rounded-ui bg-ui-card border border-ui-line p-5 sm:p-7 animate-gp-modal-in">
+      <div className="w-full max-w-5xl max-h-[94vh] overflow-y-auto gp-scroll rounded-ui bg-ui-card border border-ui-line p-5 sm:px-7 sm:py-5 animate-gp-modal-in">
         <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-5">
           <div className="max-w-2xl">
             <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-normal text-ui-ink">{t('demo.endTitle')}</h1>
@@ -92,7 +92,7 @@ export const DemoEndModal: React.FC<DemoEndModalProps> = ({
                 alt=""
                 width={480}
                 height={270}
-                className="block w-full aspect-[2/1] object-cover border-b border-ui-line"
+                className="block w-full aspect-[5/2] object-cover border-b border-ui-line"
               />
               <div className="px-3 py-2.5">
                 <h3 className="font-display text-sm font-bold text-ui-ink leading-tight">

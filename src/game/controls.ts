@@ -330,6 +330,16 @@ export function padKeyCap(
   }
 }
 
+/** A room's hint names keys (F, E, C): on a controller it names the buttons instead. */
+export function hintForPad(hint: string, family: PadFamily, scheme: GamepadScheme): string {
+  const cap: Record<string, string> = {
+    F: padKeyCap(family, scheme, 'flip'),
+    E: padKeyCap(family, scheme, 'freeze'),
+    C: faceButtonLabel(family, scheme === 'precision' ? 'top' : 'right'),
+  };
+  return hint.replace(/(?<![\p{L}’'])[FEC](?![\p{L}’'])/gu, (k) => cap[k]);
+}
+
 export function padButtonIndexLabel(family: PadFamily, idx: number): string {
   switch (idx) {
     case 0: return faceButtonLabel(family, 'bottom');

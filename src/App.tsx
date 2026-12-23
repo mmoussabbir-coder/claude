@@ -109,7 +109,7 @@ import { CAMPAIGN_ID, createCampaign, loadCampaign, relabelCampaign, roomLabel }
 import { Asides } from './components/Asides';
 import { discardRoomEdit, editedRoomIds, storeRoomEdits } from './game/roomEdits';
 import { createBlankWorld, draftFromTemplate, nextBlankWorldName, summarizeDraft, type StudioWorldChoice } from './game/studioWorlds';
-import { useLang } from './game/i18n';
+import { useLang, t } from './game/i18n';
 import { isDevMode } from './game/devMode';
 import { getViewScale, setViewScale, viewScaleFor } from './game/viewScale';
 import {
@@ -226,6 +226,12 @@ function makeFreshWorldSave(world: WorldData, overrideRoomId?: string): Metroidv
     roomDeltas: {},
     updatedAt: Date.now(),
   };
+}
+
+/** What the title says before the room to go back to: the name given to the save, or else its chapter. */
+function savePlace(name: string, ch: { index: number } | null | undefined): string | null {
+  if (name && !/^\d+$/.test(name)) return name;
+  return ch ? t('title.chapterShort', { n: ch.index }) : null;
 }
 
 export default function App() {
@@ -2459,7 +2465,7 @@ export default function App() {
             activeWorldId={activeWorld.id}
             hasWorldSave={Boolean(persistedSave)}
             copy={(persistedSave?.deaths ?? 0) + 1}
-            activeSaveName={activeSlot?.name ?? null}
+            activeSaveName={savePlace(activeSlot?.name ?? '', savedRoom ? chapterOfRoom(chaptersOf(activeWorld), savedRoom.level.id) : null)}
             saveCount={allSlots.length}
             customCount={customLevels.length}
             keyboardLayout={keyboardLayout}

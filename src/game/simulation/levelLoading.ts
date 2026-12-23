@@ -305,7 +305,7 @@ export function loadLevel(this: GameSimulation, level: LevelData, fullReset = tr
   this.chases = [];
   this.duels = [];
   this.critters = [];
-  this.critterDeaths = 0;
+  this.critterWipes = this.wipes;
   this.grappleActive = null;
   this.beatPhaseOn = true;
   this.beatTimer = 0;
@@ -1726,6 +1726,7 @@ export function triggerCelesteRespawn(this: GameSimulation, restoreFullHp: boole
   this.withPlayer(p, () => {
     this.returnCarriedTubeToOrigin();
     this.deaths++;
+    this.wipes++;
     p.deaths++;
     this.sitDown(p.x, p.y);
     p.vx = 0;

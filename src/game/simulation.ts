@@ -1059,7 +1059,9 @@ export class GameSimulation {
   public duels: Duel[] = [];
   public critters: Critter[] = [];
   /** Falls counted by the creatures: at the next one they all go home. */
-  public critterDeaths = 0;
+  public critterWipes = 0;
+  /** Falls that left nobody standing: alone, every fall; with friends, only when the last one falls. */
+  public wipes = 0;
   public switchGhostSet = new Set<number>();
   public bounceAnimMap = new Map<number, number>();
   public bridgeSagMap = new Map<number, number>();

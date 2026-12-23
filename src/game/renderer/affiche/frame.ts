@@ -128,6 +128,8 @@ export function renderPoster(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, 
   if (sim.celesteRespawn) drawNewCopy(ctx, sim, viewW, viewH);
   stepChapterCard(sim);
   drawChapterCard(ctx, sim, viewW, viewH);
+  // Everything that keeps a copy of the set has read it by now.
+  sim.autoTileDirty = false;
 }
 
 /* ------------------------------------------------------------------ on the sheet */
