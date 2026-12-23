@@ -1,5 +1,6 @@
 // One frame of the model theatre, from the back cloth to the curtain. Drawing only: nothing here changes the game.
 
+import { drawCreatures } from '../creatures';
 import { eachSticky } from '../sticky';
 import { drawFelt } from './props2';
 import type { GravityRenderer } from '../../renderer';
@@ -258,6 +259,7 @@ export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, v
   drawCurtains(ctx, sim, camX, camY, vw, vh);
   drawPortalGuides(ctx, sim, camX, camY, vw, vh);
   // After the light, like her: what acts must be seen wherever it is.
+  drawCreatures('theatre', ctx, sim, { x: camX, y: camY, w: vw, h: vh });
   shotPowers(THEATRE_POWERS, ctx, sim);
   if (!r.hidePlayer) playerPowers(THEATRE_POWERS, ctx, sim);
   r.drawPlayerLayer(ctx, sim, ZONES[sim.level.zone]);

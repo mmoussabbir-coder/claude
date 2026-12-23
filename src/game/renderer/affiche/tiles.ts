@@ -327,27 +327,6 @@ export function drawElectroWallTile(c: Ctx, x: number, y: number, col: number, r
   }
 }
 
-/** A press gun: a square housing and a barrel. Loaded, it shows its red. */
-export function drawTurret(c: Ctx, x: number, y: number, aim: number, loading: boolean, charge: number, recoil: number): void {
-  const k = inks();
-  c.save();
-  c.translate(x, y);
-  c.save();
-  c.rotate(aim);
-  c.fillStyle = WHITE;
-  c.fillRect(-4 - recoil * 6, -12, 42, 24);
-  c.fillStyle = RED;
-  c.fillRect(-recoil * 6, -8, 34, 16);
-  c.fillStyle = BLACK;
-  c.fillRect(26 - recoil * 6, -8, 8, 16);
-  c.restore();
-  disc(c, 0, 0, 25, WHITE);
-  disc(c, 0, 0, 21, k.key);
-  c.fillStyle = RED;
-  teeth(c, -12, 7, 24, 12 + (loading ? 4 * clamp01(charge) : 0), 2, 0);
-  c.restore();
-}
-
 export function drawBullet(c: Ctx, x: number, y: number, vx: number, vy: number, r: number): void {
   c.save();
   c.translate(x, y);

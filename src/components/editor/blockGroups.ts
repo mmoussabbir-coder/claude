@@ -146,7 +146,7 @@ export const BLOCK_GROUPS: readonly BlockGroup[] = [
       ent_lattice: 'Fractale',
       ent_horizon: 'Trou noir',
       ent_pendulum: 'Pendule',
-      ent_manta: 'Raie',
+      ent_manta: 'Poisson',
     },
   },
   { category: 'enemies', title: 'Boss', blocks: { ent_boss: 'Grande Sentinelle' } },

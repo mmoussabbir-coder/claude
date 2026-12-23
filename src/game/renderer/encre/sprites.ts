@@ -30,7 +30,7 @@ export const dropSprites = (): void => kept.clear();
 export function sprite(ctx: Ctx, key: string, x: number, y: number, ox: number, oy: number, w: number, h: number, draw: (c: Ctx, r: Rng) => void): void {
   const k = held || Math.max(0.5, Math.abs(ctx.getTransform().a) || Math.abs(ctx.getTransform().b));
   const scale = Math.round(k * 100) / 100;
-  if (Math.abs(scale - keptScale) > 0.02 && (held || !isTurned(ctx))) {
+  if (Math.abs(scale - keptScale) > 0.02 && (held || !keptScale || !isTurned(ctx))) {
     kept.clear();
     keptScale = scale;
   }

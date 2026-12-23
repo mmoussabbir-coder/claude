@@ -10,6 +10,7 @@ import { take } from './sprites';
 let page: Page = PAGES[0];
 /** The paper everything is drawn on now. */
 export const usePage = (p: Page): void => void (page = p);
+export const pageNow = (): Page => page;
 
 const TAU = Math.PI * 2;
 /** Several strokes of one colour in one go. */

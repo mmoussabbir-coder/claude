@@ -1,7 +1,6 @@
 // Entity drawing: player robot, enemies, crates, plates, platforms, pickups, checkpoints, doors.
 // Methods of GravityRenderer, attached to its prototype in ../renderer.ts.
 
-import { drawTurret } from './affiche/tiles';
 import { drawAnchor, drawAnchorRail } from './grapple';
 import { ABILITY_LABELS, EnemyEntity, GameSimulation, PlayerState } from '../simulation';
 import { drawAlarmA10, drawBlinkerB07, drawCoilW15, drawCutterC13, drawDroneD02, drawJumperJ04, drawLensL14, drawMagnetM11, drawMantaH12, drawParasiteP06, drawSentinelPrimeBoss, drawSentinelS04, drawShieldSH05, drawTurretT03 } from '../enemyRenderer';
@@ -315,8 +314,6 @@ export function drawEnemyEntity(this: GravityRenderer,
     drawSentinelS04(c, e.x, e.y, e.facing, worldTime, e.hitFlash, emissiveOnly);
   } else if (e.kind === 'drone') {
     drawDroneD02(c, e.x, e.y, e.facing, worldTime, e.hitFlash, e.alive, emissiveOnly);
-  } else if (e.kind === 'turret' && this.look === 'affiche') {
-    drawTurret(c, e.x, e.y, e.aimAngle, e.alive && e.state === 'telegraph', e.chargeAmt, e.recoil);
   } else if (e.kind === 'turret') {
     drawTurretT03(
       c,

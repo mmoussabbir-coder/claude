@@ -75,7 +75,7 @@ chapter's one motif placed automatically: each still needs an eye, and notes of 
 - **White has two strengths.** A breakable wall is a very large white surface and can pull the eye more than the crystal beside it.
 - **Menus are only dressed.** Title, HUD, pause and chapter card are drawn for this; options, lobby and sharing are the old layouts in ink
   and paper, still made of framed boxes.
-- **Still in the old drawing** (none of it is in the campaign): enemies other than the turret, the boss and its bar, switched wires,
+- **Still in the old drawing** (none of it is in the campaign): the bar of the boss, switched wires,
   levers, plates and crates of the old worlds, three editor tiles (energy gate, bridge, key door), the room editor.
 - **Local co-op** was dressed (rope between chained players, white respawn ring) but not judged in play; its counters are only recoloured.
 - **Colour blindness:** no rule rests on colour alone (points kill, solid masses hold, small filled objects help), but it was not tested

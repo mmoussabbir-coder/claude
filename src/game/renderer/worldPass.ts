@@ -16,9 +16,10 @@ import * as neonRopes from './grapple';
 import * as posterRopes from './affiche/things';
 import * as stageRopes from './theatre/rigging';
 import { handOfSim } from './theatre/stage';
+import { drawCreatures, neonTells, reachOf } from './creatures';
 import { drawChips, drawWords } from './affiche/frame';
 import { drawCold, drawWarpKey } from './affiche/tiles';
-import { enemyPowers, keyPowers, platePowers, powersOf, threadPowers, trackPowers, worldAnswers } from './powers';
+import { keyPowers, platePowers, powersOf, threadPowers, trackPowers, worldAnswers } from './powers';
 import { isSwingAnchor } from '../simulation/grapple';
 import { tileReach } from '../reach';
 import { windStreamCells } from './precisionFx';
@@ -669,16 +670,20 @@ export function drawWorldPass3(this: GravityRenderer,
   }
 
   // 7. Enemies (viewport-culled! Only render enemies on or near screen)
-  for (const e of sim.enemies) {
+  // On the stage they come after the light, with Nova (theatre/stage.ts).
+  if (this.look === 'affiche') drawCreatures('affiche', c, sim, { x: camX, y: camY, w: viewW, h: viewH });
+  if (!own) for (const e of sim.enemies) {
     if (!e.alive && e.koTimer <= 0) continue;
-    if (e.x < vx0 || e.x > vx1 || e.y < vy0 || e.y > vy1) continue;
+    const far = reachOf(e);
+    if (e.x < vx0 - far || e.x > vx1 + far || e.y < vy0 - far || e.y > vy1 + far) continue;
     const alpha = e.alive ? 1 : clamp(e.koTimer / (e.kind === 'boss' ? 0.85 : 0.36), 0, 1);
     c.save();
     c.globalAlpha = alpha;
+    neonTells(c, e, sim.worldTime);
     this.drawEnemyEntity(c, e, sim.worldTime, false, alpha);
-    if (!own && e.alive && !sim.players.some((pl) => pl.hackedEnemyId === e.id)) {
+    if (e.alive && !sim.players.some((pl) => pl.hackedEnemyId === e.id)) {
       // Cryo Frost crystal rim on units inside a freeze circle (they are slowed and hackable)
-      if (freezeOn && sim.isFrozenAt(e.x, e.y)) {
+      if (e.frozenLeft > 0) {
         c.strokeStyle = '#7ff0ff';
         c.globalAlpha = 0.55;
         c.lineWidth = 1.8;
@@ -720,8 +725,7 @@ export function drawWorldPass3(this: GravityRenderer,
   }
 
   // 7b. Live Tactical Telemetry Overlays: Alarm A-10 Radar Relay Beams, Alerted Unit Reticles & Magnet M-11 Pull Arcs
-  if (own) enemyPowers(own, c, sim);
-  else for (const e of sim.enemies) {
+  if (!own) for (const e of sim.enemies) {
     if (!e.alive) continue;
     if (e.x < vx0 - 260 || e.x > vx1 + 260 || e.y < vy0 - 260 || e.y > vy1 + 260) continue;
 

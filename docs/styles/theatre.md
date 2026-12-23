@@ -55,7 +55,7 @@ The Heart replays the same descent with one Nova after another: that is a rehear
 - Every wall is the same card: long corridors with few openings are plain. They need more flats, pins and pencil notes.
 - Six set motifs serve twelve chapters. 5 to 11 have their gels but still borrow their scenery.
 - The title and the chapter card are stronger than an average room: rooms should be composed one by one, not by seed.
-- Still in the old neon look: portals, tesla nodes and wiring, electro wall, laser and energy gates, cryo piston, kinetic blocks, light bridges, key doors, pressure plates, enemies and boss, exit door; pause, options, full map, chapter select, saves, multiplayer and editor screens.
+- Still in the old neon look: portals, tesla nodes and wiring, electro wall, laser and energy gates, cryo piston, kinetic blocks, light bridges, key doors, pressure plates, exit door; pause, options, full map, chapter select, saves, multiplayer and editor screens.
 
 ## Powers and devices
 

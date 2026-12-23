@@ -1,6 +1,7 @@
 // The model theatre with the house lights on: a room to work in. The set and its boxes are those of the play, but the
 // light is even, the decor stays where the room is, and the boxes have a small depth that never hides a cell.
 
+import { drawCreatures } from '../creatures';
 import { TILE_SIZE as T, ZONES } from '../../types';
 import { eachSticky } from '../sticky';
 import { sheetOfPaper, type Bake, type Ctx, type StudioLook, type StudioRoom } from '../studio/look';
@@ -66,6 +67,7 @@ export const STAGE_STUDIO: StudioLook = {
     r.drawWorldPass3(ctx, sim, ZONES[room.level.zone], v.x, v.w, v.y, v.h);
     r.deferPlayer = false;
     r.drawZeroGFieldsUnlit(ctx, sim, v.x, v.y, v.w, v.h);
+    drawCreatures('theatre', ctx, sim, v);
   },
   nova: (r, ctx, room, _v, d) => {
     setDensity(d);

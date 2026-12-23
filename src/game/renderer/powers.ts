@@ -8,6 +8,7 @@ import type { EnemyShockwave } from '../simulation';
 import { FREEZE_FLASH_TIME, FREEZE_RADIUS, FREEZE_WARN_TIME, TILE_SIZE as T } from '../types';
 import type { GameStyle } from '../style';
 import type { GravityRenderer } from '../renderer';
+import { bobOf } from '../simulation/enemyAI/zones';
 import { clamp } from './helpers';
 import { markOf } from './players';
 import { AFFICHE_POWERS } from './affiche/powers';
@@ -119,7 +120,6 @@ export function trackPowers(d: Powers, c: Ctx, sim: GameSimulation): void {
 export function enemyPowers(d: Powers, c: Ctx, sim: GameSimulation): void {
   const time = sim.worldTime;
   const slow = sim.players.some((p) => p.slowTimer > 0);
-  const cold = sim.anyFreezeActive();
   for (const e of sim.enemies) {
     if (!e.alive) continue;
     if (e.kind === 'alarm') for (const to of e.alarmRelayTargets) d.relay(c, e, to, time);
@@ -134,7 +134,11 @@ export function enemyPowers(d: Powers, c: Ctx, sim: GameSimulation): void {
       }
     }
     if (sim.players.some((p) => p.hackedEnemyId === e.id)) continue;
-    if (cold && sim.isFrozenAt(e.x, e.y)) d.frozen(c, e.x, e.y, e.radius + 9);
+    if (e.frozenLeft > 0) {
+      // On what would hurt her, when that is not where it hangs.
+      const held = e.kind === 'pendulum' ? [bobOf(e)] : e.kind === 'tether' ? e.tetherNodes : [e];
+      for (const at of held) d.frozen(c, at.x, at.y, held[0] === e ? e.radius + 9 : 24);
+    }
     if (slow) d.slowed(c, e.x, e.y, e.radius + 14, time);
     if (e.alertFlashTimer > 0) d.spotted(c, e.x, e.y, e.radius + 8, 1 - clamp(e.alertFlashTimer / 0.42, 0, 1));
     if (e.alertedTimer > 0 && e.kind !== 'alarm') d.told(c, e.x, e.y - (e.kind === 'boss' ? 92 : e.kind === 'horizon' ? 58 : 44), time);

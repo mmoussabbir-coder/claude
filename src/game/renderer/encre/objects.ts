@@ -15,7 +15,8 @@ import { windStreamCells } from '../precisionFx';
 import { tracePortalSymbol } from '../portalSymbols';
 import { arcPts, blot, box, curvePts, hatch, INK as BLACK, line, mix, noise1, pageOf, PRINT, RED, RED_DEEP, Rng, shape, stroke, strokePath, WHITE, write, type Ctx, type Page, type Pt } from './ink';
 import { drawNova, type Pose } from './nova';
-import { enemyPowers, keyPowers, platePowers, shotPowers, threadPowers, trackPowers } from '../powers';
+import { keyPowers, platePowers, shotPowers, threadPowers, trackPowers } from '../powers';
+import { drawCreatures } from '../creatures';
 import { ENCRE_POWERS } from './powers';
 import { sprite, take, useInk } from './sprites';
 import type { View } from './index';
@@ -186,53 +187,9 @@ export function drawObjects(rd: GravityRenderer, c: Ctx, sim: GameSimulation, p:
   for (const ap of sim.abilityPickups) if (!ap.collected && seen(ap.x, ap.y)) gift(c, p, ap.x, ap.y + Math.sin(time * 2 + ap.phase) * 4, time);
   if (sim.hasExit && seen(sim.exitPoint.x, sim.exitPoint.y)) well(c, p, sim.exitPoint.x, sim.exitPoint.y - 50, 40, 56, time);
   airlocks(c, sim, v, time);
-  for (const e of sim.enemies) {
-    if ((!e.alive && e.koTimer <= 0) || !seen(e.x, e.y)) continue;
-    if (e.kind === 'turret') turret(c, p, sim, e, time);
-    else rd.drawEnemyEntity(c, e, time, false, e.alive ? 1 : clamp01(e.koTimer / 0.36));
-  }
-  enemyPowers(ENCRE_POWERS, c, sim);
+  drawCreatures('encre', c, sim, v);
   shotPowers(ENCRE_POWERS, c, sim);
   keyPowers(ENCRE_POWERS, c, sim, () => doorKey(c, -4, 0));
-}
-
-/** An eye on a bracket. The barrel is red because the shot is; before it fires, it draws where. */
-function turret(c: Ctx, p: Page, sim: GameSimulation, e: GameSimulation['enemies'][number], time: number): void {
-  const mount = [0, -Math.PI / 2, Math.PI, Math.PI / 2][e.rotation] ?? 0;
-  const id = p.paper;
-  if (e.alive && e.state === 'telegraph') {
-    const r = new Rng(take(time, 1) + 4);
-    const n = 5 + Math.round(e.chargeAmt * 9);
-    for (let i = 0; i < n; i++) {
-      const d = 52 + i * 30;
-      line(c, e.x + Math.cos(e.aimAngle) * d, e.y + Math.sin(e.aimAngle) * d, e.x + Math.cos(e.aimAngle) * (d + 17), e.y + Math.sin(e.aimAngle) * (d + 17), 4, RED, r, { taper: 0.2 });
-    }
-  }
-  c.save();
-  c.translate(e.x, e.y);
-  c.save();
-  c.rotate(e.aimAngle);
-  c.translate(-e.recoil * 8, 0);
-  sprite(c, 'tbar|' + id, 0, 0, 4, 14, 56, 28, (q, r) => {
-    shape(q, [[0, -8], [34, -6], [34, 6], [0, 8]], INK, 0, null, r);
-    shape(q, [[33, -10], [48, 0], [33, 10]], RED, 0, null, r);
-  });
-  c.restore();
-  c.rotate(mount);
-  sprite(c, 'tbody|' + id, 0, 0, 32, 28, 64, 52, (q, r) => {
-    shape(q, [[-28, -24], [28, -24], [20, -11], [-20, -11]], INK, 0, null, r);
-    shape(q, arcPts(0, 2, 19, 19, 0, 6.283, 26), INK, 0, null, r);
-    q.fillStyle = p.paper;
-    q.beginPath();
-    q.arc(0, 2, 11, 0, 7);
-    q.fill();
-  });
-  c.restore();
-  // The pupil looks where it aims.
-  c.fillStyle = e.hitFlash > 0 ? WHITE : INK;
-  c.beginPath();
-  c.arc(e.x + Math.cos(e.aimAngle) * 5 + Math.sin(-mount) * -2, e.y + Math.sin(e.aimAngle) * 5 + Math.cos(mount) * 2, 5, 0, 7);
-  c.fill();
 }
 
 /** An old iron key, cut out in white. */

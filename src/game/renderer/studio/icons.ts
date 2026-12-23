@@ -54,6 +54,8 @@ function draw(room: LevelData, look: LookName, item: PaletteItem, rot: Rotation)
   const level = withStyle({ ...createEmptyLevel('x', room.zone, SIDE, SIDE), id: room.id }, look);
   for (const row of level.tiles) row.fill(0);
   level.entities = [];
+  // No ring of the hacking power round the enemies of the palette.
+  level.abilities = { ...level.abilities, hacking: false };
   if (item.layer === 'entity' && item.entityKind) level.entities.push({ id: 'icon', kind: item.entityKind, col: MID, row: MID, rotation: rot, abilityKey: item.abilityKey } as LevelData['entities'][number]);
   else if (item.layer === 'wire' && item.wireType !== undefined) level.wires[MID][MID] = item.wireType;
   else if (item.tileType !== undefined) level.tiles[MID][MID] = item.tileType;

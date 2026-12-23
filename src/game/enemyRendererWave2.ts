@@ -577,16 +577,6 @@ export function drawPendulumV18(
         ctx.roundRect(-4.6, -1.5, 9.2, 2.8, 1.4);
         ctx.fill();
         ctx.restore();
-
-        // Crisp diegetic [SHIFT] hint when clutch core is exposed
-        if (!emissiveOnly && exp > 0.55) {
-          ctx.save();
-          ctx.font = '700 9px ui-monospace, SFMono-Regular, Menlo, monospace';
-          ctx.fillStyle = PAL.cyan;
-          ctx.textAlign = 'center';
-          ctx.fillText('[SHIFT]', 0, 21);
-          ctx.restore();
-        }
       }
       ctx.restore();
     }
@@ -1720,27 +1710,12 @@ export function drawDredgeD30(
 
   ctx.restore(); // end angle + flipY
 
-  // Diegetic counter key hints (accurate game bindings: [E] Freeze, [X/V] Magnet, [SHIFT] Dash!)
-  if (!emissiveOnly) {
-    const hintKey = isFrozen ? '[X/V] / [SHIFT]' : isBreach ? '[SHIFT] / [E]' : null;
-    if (hintKey) {
-      ctx.save();
-      ctx.font = '700 9px ui-monospace, SFMono-Regular, Menlo, monospace';
-      ctx.fillStyle = PAL.cyan;
-      ctx.textAlign = 'center';
-      ctx.fillText(hintKey, 0, -34);
-      ctx.restore();
-    }
-  }
-
   ctx.restore(); // end translate
   ctx.restore(); // end sub-surface clip
 
-  // 5. Glowing Surface Rupture Seam during swim or telegraph!
+  // 5. Glowing Surface Rupture Seam while it is about to come out
   if (isTelegraph) {
     drawSurfaceRupture(ctx, d.telegraphX, d.surfaceY, d.surface < 0, d.telegraphProgress, time, emissiveOnly);
-  } else if (isSwim) {
-    drawSurfaceRupture(ctx, d.x, d.surfaceY, d.surface < 0, 0.34, time, emissiveOnly);
   }
 
   if (!emissiveOnly && d.maxHp > 1 && d.hp < d.maxHp) {
@@ -2455,16 +2430,7 @@ export function drawShooterR08(
     ctx.restore();
   }
 
-  // Diegetic cyan [SHIFT] punish hint during 0.85s cooling window + compact HP pips
   if (!emissiveOnly && d.alive) {
-    if (d.coolingTimer > 0.05) {
-      ctx.save();
-      ctx.font = '700 9px ui-monospace, SFMono-Regular, Menlo, monospace';
-      ctx.fillStyle = PAL.cyan;
-      ctx.textAlign = 'center';
-      ctx.fillText('[SHIFT CRIT]', piv.x, piv.y - 26);
-      ctx.restore();
-    }
     if (d.maxHp > 1 && d.hp < d.maxHp) {
       drawCompactHpPips(ctx, piv.x, piv.y - 24, d.hp, d.maxHp, d.coolingMix > 0.25 ? PAL.cyan : PAL.magenta);
     }
