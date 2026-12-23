@@ -7,6 +7,7 @@ import { blurred, canvas, fibreOver, getDensity, hash, rng, seedOf, type Ctx } f
 import { BRASS, BRASS_DARK, BRASS_LIGHT, BULB, INK, mix, rgba, type Gel } from './gels';
 import { BACK_S, NEAR_S, flat, settle, strings, type SetPicture } from './set';
 import { isCard } from './walls';
+import { drawSitter, sitterAt } from '../audience';
 import { TILE_SIZE } from '../../types';
 
 const T = TILE_SIZE;
@@ -26,83 +27,7 @@ export function backGel(gel: Gel): Gel {
 export const gelBetween = (a: Gel, b: Gel, u: number): Gel =>
   u <= 0 ? a : u >= 1 ? b : { ...a, shade: mix(a.shade, b.shade, u), card: mix(a.card, b.card, u), cardShade: mix(a.cardShade, b.cardShade, u), dim: mix(a.dim, b.dim, u), skyDark: mix(a.skyDark, b.skyDark, u), skyGlow: mix(a.skyGlow, b.skyGlow, u) };
 
-/* --------------------------------------------------------------- the public */
-
-const COATS = ['#3c4a6e', '#54466c', '#2f5560', '#6b5a4c', '#454a5a', '#735468'];
-
-/** Somebody of card, seen from the stage: lit from below by what happens there. (x, y) is the chin. */
-function spectator(g: Ctx, x: number, y: number, s: number, rnd: () => number, far: number, night: string): void {
-  const coat = mix(COATS[Math.floor(rnd() * COATS.length)], night, far);
-  const skin = mix(['#ecd8b8', '#d9b48c', '#b98a66', '#8d6650'][Math.floor(rnd() * 4)], night, far * 0.8);
-  const hair = mix(['#2a2230', '#5a3a2a', '#c9c2b8', '#8a5a34'][Math.floor(rnd() * 4)], night, far);
-  const kind = Math.floor(rnd() * 7);
-  const lean = (rnd() - 0.5) * 0.14;
-  g.save();
-  g.translate(x, y);
-  g.rotate(lean);
-  g.scale(s, s);
-  // coat and collar
-  g.fillStyle = coat;
-  g.beginPath();
-  g.moveTo(-31, 60);
-  g.bezierCurveTo(-32, 22, -24, 12, -8, 8);
-  g.lineTo(8, 8);
-  g.bezierCurveTo(24, 12, 32, 22, 31, 60);
-  g.fill();
-  g.fillStyle = mix('#f2ead8', night, far);
-  g.beginPath();
-  g.moveTo(-8, 8);
-  g.lineTo(8, 8);
-  g.lineTo(0, 24);
-  g.fill();
-  // hair behind, head, hat
-  g.fillStyle = hair;
-  g.beginPath();
-  if (kind === 1) g.arc(0, -34, 9, 0, 7);
-  if (kind === 2) g.ellipse(0, -8, 20, 21, 0, 0, 7);
-  g.ellipse(0, -14, 15.5, 17.5, 0, 0, 7);
-  g.fill();
-  g.fillStyle = skin;
-  g.beginPath();
-  g.ellipse(0, -9, 13, 15.5, 0, 0, 7);
-  g.fill();
-  if (kind === 3 || kind === 4) {
-    g.fillStyle = mix('#201c28', night, far * 0.6);
-    g.beginPath();
-    g.roundRect(-20, -23, 40, 4.6, 2);
-    if (kind === 3) g.roundRect(-13, -50, 26, 29, 3);
-    else g.ellipse(0, -23, 14, 14, 0, Math.PI, 0);
-    g.fill();
-  }
-  g.fillStyle = mix('#1b1520', night, far * 0.4);
-  if (kind === 5) {
-    // opera glasses, on their stick
-    g.fillStyle = mix(BRASS_DARK, night, far * 0.6);
-    g.fillRect(9, -9, 3, 30);
-    g.fillStyle = mix(BRASS_LIGHT, night, far * 0.6);
-    g.beginPath();
-    g.arc(-5.6, -10, 6, 0, 7);
-    g.arc(5.6, -10, 6, 0, 7);
-    g.fill();
-    g.fillStyle = mix('#1b1520', night, far * 0.4);
-    g.beginPath();
-    g.arc(-5.6, -10, 3.6, 0, 7);
-    g.arc(5.6, -10, 3.6, 0, 7);
-    g.fill();
-  } else {
-    g.beginPath();
-    g.ellipse(-4.6, -9, 1.5, 2.2, 0, 0, 7);
-    g.ellipse(4.6, -9, 1.5, 2.2, 0, 0, 7);
-    g.fill();
-    if (kind === 6) {
-      // a mouth open: somebody did not expect that
-      g.beginPath();
-      g.ellipse(0, -1.5, 2.6, 3.4, 0, 0, 7);
-      g.fill();
-    }
-  }
-  g.restore();
-}
+/* --------------------------------------------------------------- the house */
 
 function lamp(g: Ctx, x: number, y: number, r: number): void {
   const gr = g.createRadialGradient(x, y, 0, x, y, r * 7);
@@ -128,6 +53,9 @@ function* house(g: Ctx, gel: Gel, W: number, H: number, rnd: () => number): Gene
   yield;
   // Three balconies: the higher, the farther. Their fronts bend towards the stage at the sides of the house.
   const tiers = 3;
+  let seat = Math.floor(rnd() * 36);
+  // One sheet for the whole house, fine enough for the nearest row.
+  const px = Math.min(1.1, 0.36 * 2.2 * getDensity());
   for (let t = 0; t < tiers; t++) {
     const s = 0.8 + t * 0.2;
     const far = 0.3 - t * 0.12;
@@ -154,7 +82,7 @@ function* house(g: Ctx, gel: Gel, W: number, H: number, rnd: () => number): Gene
     for (const row of [1, 0]) {
       for (let x = -W / 2 + rnd() * 40; x < W / 2; x += (50 + rnd() * 34) * s) {
         if (rnd() < 0.16) continue;
-        spectator(g, x, bend(x) - (20 + row * 30 + rnd() * 9) * s, s * 0.9, rnd, far + row * 0.14, night);
+        drawSitter(g, sitterAt(t * 3 + row, seat++), x, bend(x) - (20 + row * 30 + rnd() * 9) * s, s * 0.94, { px, lean: (rnd() - 0.5) * 0.12, flip: rnd() < 0.5, dark: far + row * 0.14, night });
       }
       yield;
     }
@@ -193,7 +121,7 @@ function* house(g: Ctx, gel: Gel, W: number, H: number, rnd: () => number): Gene
     const y = H * 0.27 + row * H * 0.1;
     for (let x = -W / 2 + rnd() * 60; x < W / 2 + 60; x += (66 + rnd() * 22) * s) {
       if (rnd() < 0.12) continue;
-      spectator(g, x, y + rnd() * 12, s, rnd, 0.22 + row * 0.14, night);
+      drawSitter(g, sitterAt(20 + row, seat++), x, y + rnd() * 12, s, { px, lean: (rnd() - 0.5) * 0.1, flip: rnd() < 0.5, dark: 0.2 + row * 0.13, night });
     }
     yield;
   }

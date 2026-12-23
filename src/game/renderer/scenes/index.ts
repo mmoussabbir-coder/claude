@@ -3,8 +3,8 @@
 // What happened forty years ago is always told in shadows, on a lit sheet: the same three seconds, once for each of
 // the people who think they are to blame, and one last time as it really was.
 
-import { drawFolk, type Folk } from './folk';
-import { paintPuppet, REST, SKIN, type Pose } from './theatre/puppet';
+import { drawFolk, type Folk } from '../folk';
+import { paintPuppet, REST, SKIN, type Pose } from '../theatre/puppet';
 
 type C = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
