@@ -27,6 +27,7 @@ export const PosterTitle: React.FC<TitleScreenProps> = ({
   onOpenCouchPlay,
   onOpenOnlinePlay,
   onOpenShareCodes,
+  onFeedback,
   onOpenChapters,
   onOpenDressing,
   onOpenSaveSlots,
@@ -68,6 +69,7 @@ export const PosterTitle: React.FC<TitleScreenProps> = ({
           {onOpenOnlinePlay && <button type="button" onClick={onOpenOnlinePlay} className={item}>{lang === 'fr' ? 'En ligne' : 'Online'}</button>}
           {onOpenWorldStudio && <button type="button" onClick={onOpenWorldStudio} className={item}>{t(devMode ? 'title.worldStudio' : 'title.createWorld')}</button>}
           {onOpenShareCodes && <button type="button" onClick={onOpenShareCodes} className={item}>Codes</button>}
+          {onFeedback && <button type="button" onClick={onFeedback} className={item}>{t('title.feedback')}</button>}
           <button type="button" onClick={onOpenOptions} className={item}>{t('title.options')}</button>
           {devMode && <button type="button" onClick={onOpenSectors} className={item}>{t('title.sectors')} ({customCount || CAMPAIGN_LEVELS.length})</button>}
           {isElectronEnv() && <button type="button" onClick={quitDesktopApp} className={item}>{lang === 'fr' ? 'Quitter' : 'Quit'}</button>}

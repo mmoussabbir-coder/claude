@@ -28,7 +28,15 @@ export interface ChapterRecord {
   clears: number;
 }
 
-/** Test versions open every chapter at once (a line in their page sets this). */
+/** Test versions open every chapter at once (a line in their page sets this); friends have a button for it. */
+export function openEveryChapter(): void {
+  try {
+    localStorage.setItem('la_doublure_all_chapters', '1');
+  } catch {
+    /* storage unavailable */
+  }
+}
+
 export function everyChapterOpen(): boolean {
   try {
     return typeof localStorage !== 'undefined' && localStorage.getItem('la_doublure_all_chapters') === '1';

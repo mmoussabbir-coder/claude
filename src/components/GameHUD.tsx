@@ -2,7 +2,7 @@ import type { Encore } from '../game/doublure/encores';
 import { loadBestScores } from '../game/storage';
 import { RoomHint } from './RoomHint';
 import React, { useEffect, useRef, useState } from 'react';
-import { Volume2, VolumeX, RotateCcw, Pause, ArrowLeft, ArrowLeftRight, Play, Wrench, SkipForward, Keyboard, Gamepad2, SlidersHorizontal, Timer, Skull, Users } from 'lucide-react';
+import { Volume2, VolumeX, RotateCcw, Pause, ArrowLeft, ArrowLeftRight, Play, Wrench, SkipForward, Keyboard, Gamepad2, SlidersHorizontal, Timer, Skull, Users, MessageCircle } from 'lucide-react';
 import { WorldMinimap } from './WorldMapModal';
 import {
   KeyboardLayout,
@@ -99,6 +99,8 @@ interface GameHUDProps {
   onReturnEditor: () => void;
   /** Absent in the demo, which has no editor. */
   onEditSector?: () => void;
+  /** The version for friends. */
+  onFeedback?: () => void;
   onNextLevel: () => void;
   onTogglePipeline: (key: keyof RenderPipelineFlags) => void;
   onOpenOptions?: () => void;
@@ -148,6 +150,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onReturnTitle,
   onReturnEditor,
   onEditSector,
+  onFeedback,
   onNextLevel,
   onTogglePipeline,
   onOpenOptions,
@@ -1174,6 +1177,12 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   </button>
                 ) : (
                   <span />
+                )}
+                {onFeedback && (
+                  <button type="button" onClick={onFeedback} className="inline-flex items-center gap-1.5 text-ui-accent cursor-pointer transition-colors">
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    {t('title.feedback')}
+                  </button>
                 )}
                 {!isPlaytest && onEditSector && (
                   <button

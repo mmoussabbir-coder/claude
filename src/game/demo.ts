@@ -7,6 +7,15 @@ declare const __GP_DEMO__: boolean | undefined;
 
 export const IS_DEMO: boolean = typeof __GP_DEMO__ !== 'undefined' && __GP_DEMO__ === true;
 
+declare const __GP_FRIENDS__: boolean | undefined;
+
+/** The version sent to friends (npm run build:friends): the whole game and its multiplayer, without the editor and the
+ *  level codes, and with a way to say what they think. */
+export const IS_FRIENDS: boolean = typeof __GP_FRIENDS__ !== 'undefined' && __GP_FRIENDS__ === true;
+
+/** Neither the editor nor shared levels. */
+export const GAME_ONLY = IS_DEMO || IS_FRIENDS;
+
 /** Chapters in the demo. */
 export const DEMO_CHAPTERS = 4;
 

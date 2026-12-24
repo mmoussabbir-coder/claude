@@ -110,9 +110,11 @@ interface ChapterSelectProps {
   onExport?: () => Promise<boolean>;
   /** Demo: how many chapters only the full game has. */
   moreChapters?: number;
+  /** The version for friends: go anywhere at once. */
+  onOpenAll?: () => void;
 }
 
-export const ChapterSelect: React.FC<ChapterSelectProps> = ({ chapters, currentIndex, runTotals, onPick, onClose, onExport, moreChapters }) => {
+export const ChapterSelect: React.FC<ChapterSelectProps> = ({ chapters, currentIndex, runTotals, onPick, onClose, onExport, moreChapters, onOpenAll }) => {
   useLang();
   const style = useStyle();
   useEffect(() => {
@@ -142,6 +144,11 @@ export const ChapterSelect: React.FC<ChapterSelectProps> = ({ chapters, currentI
             <h2 className="font-display text-xl font-bold tracking-normal text-ui-ink">{t('chapter.selectTitle')}</h2>
             <p className="text-xs text-ui-dim">{t('chapter.selectHelp')}</p>
           </div>
+          {onOpenAll && chapters.some((c) => !c.unlocked) && (
+            <button type="button" onClick={onOpenAll} className="ml-auto mr-2 h-9 px-3 rounded-ui border border-ui-line text-ui-ink hover:border-ui-accent hover:text-ui-accent cursor-pointer text-xs">
+              {t('chapter.openAll')}
+            </button>
+          )}
           <button
             type="button"
             onClick={onClose}

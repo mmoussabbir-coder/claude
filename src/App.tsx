@@ -86,8 +86,8 @@ import { RaceSummaryModal } from './components/RaceSummaryModal';
 import { OnlineLobbyModal } from './components/OnlineLobbyModal';
 import { OnlineChip } from './components/OnlineChip';
 import { ShareLevelModal } from './components/ShareLevelModal';
-import { onlineClient } from './game/onlineClient';
-import type { OnlineRoomSnapshot } from './game/onlineProtocol';
+import { onlineClient, PLAYS_BY_PAGE } from './game/onlineClient';
+import { isValidRoomCode, normalizeRoomCode, type OnlineRoomSnapshot } from './game/onlineProtocol';
 import { recordChapterRaceWin } from './game/raceRecords';
 import {
   GhostRecorder,
@@ -135,6 +135,7 @@ import {
   countCards,
   countShards,
   everyChapterOpen,
+  openEveryChapter,
 } from './game/chapterStats';
 import { ChapterClearedPill, ChapterSelect } from './components/ChapterScreens';
 import { DressingRoom, TrunkNotice } from './components/DressingRoom';
@@ -143,7 +144,9 @@ import { COSTUMES, fillTrunk, type CostumeId } from './game/doublure/wardrobe';
 import { STATS_ARE_COPIED } from './components/ExportStatsButton';
 import { EndingCreditsModal } from './components/EndingCreditsModal';
 import { DemoEndModal } from './components/DemoEndModal';
-import { FULL_GAME_CHAPTERS, IS_DEMO } from './game/demo';
+import { FULL_GAME_CHAPTERS, GAME_ONLY, IS_DEMO, IS_FRIENDS } from './game/demo';
+import { KeyboardNeeded } from './components/KeyboardNeeded';
+import { FeedbackModal, type PlayedSoFar } from './components/FeedbackModal';
 import { OptionsModal } from './components/OptionsModal';
 import { FirstLaunchModal } from './components/FirstLaunchModal';
 import {
@@ -270,7 +273,10 @@ export default function App() {
   const [bought, setBought] = useState<Array<{ costume?: CostumeId; encore?: number }>>([]);
   const [campaignEndingOpen, setCampaignEndingOpen] = useState(false);
   const [mpLobbyOpen, setMpLobbyOpen] = useState(false);
-  const [onlineLobbyOpen, setOnlineLobbyOpen] = useState(false);
+  const [feedback, setFeedback] = useState<PlayedSoFar | null>(null);
+  // Somebody sent the address of their room (?salon=AB23).
+  const [invitedTo] = useState(() => (IS_DEMO || PLAYS_BY_PAGE || typeof window === 'undefined' ? '' : normalizeRoomCode(new URLSearchParams(window.location.search).get('salon') ?? '')));
+  const [onlineLobbyOpen, setOnlineLobbyOpen] = useState(isValidRoomCode(invitedTo));
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [saveSlotsMode, setSaveSlotsMode] = useState<'list' | 'create' | null>(null);
   const [saveSlotsVersion, setSaveSlotsVersion] = useState(0);
@@ -424,6 +430,8 @@ export default function App() {
   useEffect(() => { dressingOpenRef.current = dressingOpen; }, [dressingOpen]);
   useEffect(() => { mpLobbyOpenRef.current = mpLobbyOpen; }, [mpLobbyOpen]);
   useEffect(() => { onlineLobbyOpenRef.current = onlineLobbyOpen; }, [onlineLobbyOpen]);
+  const feedbackOpenRef = useRef(false);
+  useEffect(() => { feedbackOpenRef.current = feedback !== null; }, [feedback]);
   useEffect(() => { shareModalOpenRef.current = shareModalOpen; }, [shareModalOpen]);
   useEffect(() => { saveSlotsOpenRef.current = saveSlotsMode !== null; }, [saveSlotsMode]);
   useEffect(() => { onlineRoomRef.current = onlineRoom; }, [onlineRoom]);
@@ -700,6 +708,7 @@ export default function App() {
         dressingOpenRef.current ||
         mpLobbyOpenRef.current ||
         onlineLobbyOpenRef.current ||
+        feedbackOpenRef.current ||
         shareModalOpenRef.current ||
         raceSummaryOpenRef.current ||
         firstLaunchOpenRef.current ||
@@ -708,7 +717,7 @@ export default function App() {
         worldMapOpenRef.current;
 
       if (curMode === 'paused') {
-        if (optionsOpenRef.current || mpLobbyOpenRef.current || onlineLobbyOpenRef.current) {
+        if (optionsOpenRef.current || mpLobbyOpenRef.current || onlineLobbyOpenRef.current || feedbackOpenRef.current) {
           if (pad.connectedName) padMenu.update(menuInput, now);
         } else if (pad.edges.pause || pad.edges.back) {
           padMenu.reset();
@@ -1759,6 +1768,7 @@ export default function App() {
           dressingOpenRef.current ||
           mpLobbyOpenRef.current ||
           onlineLobbyOpenRef.current ||
+          feedbackOpenRef.current ||
           shareModalOpenRef.current ||
           saveSlotsOpenRef.current ||
           firstLaunchOpenRef.current;
@@ -1769,7 +1779,7 @@ export default function App() {
       }
 
       if (curMode === 'paused') {
-        if (optionsOpenRef.current || mpLobbyOpenRef.current || onlineLobbyOpenRef.current) return;
+        if (optionsOpenRef.current || mpLobbyOpenRef.current || onlineLobbyOpenRef.current || feedbackOpenRef.current) return;
         if (!e.repeat && (e.code === 'Escape' || e.code === 'KeyP')) {
           setMode('playing');
         }
@@ -2106,6 +2116,8 @@ export default function App() {
       }
       if (ev.type === 'started') {
         setOnlineLobbyOpen(false);
+        setFirstLaunchOpen(false);
+        setFeedback(null);
         setMpLobbyOpen(false);
         setShareModalOpen(false);
         lastSentDeathsRef.current = 0;
@@ -2177,6 +2189,21 @@ export default function App() {
       if (toastTimer) window.clearTimeout(toastTimer);
     };
   }, [handleReturnTitle, lang, launchWorldSession, loadIntoSimulation]);
+
+  const handleFeedback = () => {
+    flushCampaignSave();
+    // The game under way (a friend playing online has no save of their own), or the save.
+    const sim = mode === 'paused' && playKind === 'world' ? simRef.current : null;
+    const save = loadMetroidvaniaSave(activeWorld.id);
+    const roomId = sim?.currentRegionId || save?.currentRoomId;
+    const room = activeWorld.rooms.find((r) => r.level.id === roomId);
+    setFeedback({
+      chapter: room ? chapterOfRoom(chaptersOf(activeWorld), room.level.id)?.index ?? null : null,
+      room: room ? room.level.name.split('—').at(-1)!.trim() : null,
+      deaths: sim?.deaths ?? save?.deaths ?? 0,
+      time: sim?.elapsedTime ?? save?.elapsedTime ?? 0,
+    });
+  };
 
   const buildMpTestSlots = (count: number): PlayerSlotConfig[] => {
     const clampedCount = Math.max(2, Math.min(8, Math.round(count)));
@@ -2603,12 +2630,13 @@ export default function App() {
             onSelectChapter={handleSelectChapter}
             onStartWorld={handleStartOrContinueWorld}
             onNewWorld={handleStartNewWorld}
-            onOpenWorldStudio={IS_DEMO ? undefined : handleOpenWorldStudio}
+            onOpenWorldStudio={GAME_ONLY ? undefined : handleOpenWorldStudio}
             onOpenSectors={() => setSectorModalOpen(true)}
             onOpenOptions={() => setOptionsOpen(true)}
             onOpenCouchPlay={() => setMpLobbyOpen(true)}
             onOpenOnlinePlay={IS_DEMO ? undefined : () => setOnlineLobbyOpen(true)}
-            onOpenShareCodes={IS_DEMO ? undefined : () => setShareModalOpen(true)}
+            onOpenShareCodes={GAME_ONLY ? undefined : () => setShareModalOpen(true)}
+            onFeedback={IS_FRIENDS ? handleFeedback : undefined}
             onOpenChapters={() => setChapterSelectOpen(true)}
             onOpenDressing={activeWorld.id === CAMPAIGN_ID ? () => setDressingOpen(true) : undefined}
             onOpenSaveSlots={() => setSaveSlotsMode('list')}
@@ -2691,6 +2719,7 @@ export default function App() {
             onClose={() => setChapterSelectOpen(false)}
             onExport={save?.roomStats ? handleExportChapterStats : undefined}
             moreChapters={IS_DEMO ? FULL_GAME_CHAPTERS.length : undefined}
+            onOpenAll={IS_FRIENDS ? () => { openEveryChapter(); setSaveSlotsVersion((v) => v + 1); } : undefined}
           />
         );
       })()}
@@ -2830,7 +2859,8 @@ export default function App() {
               handleReturnTitle();
             }}
             onReturnEditor={handleReturnEditor}
-            onEditSector={IS_DEMO || (playKind === 'standalone' && ENCORES.some((e) => e.id === activeLevel.id)) ? undefined : () => {
+            onFeedback={IS_FRIENDS ? handleFeedback : undefined}
+            onEditSector={GAME_ONLY || (playKind === 'standalone' && ENCORES.some((e) => e.id === activeLevel.id)) ? undefined : () => {
               flushCampaignSave();
               if (playKind === 'world' || playKind === 'world_playtest') {
                 const curId = simRef.current?.currentRegionId;
@@ -2867,9 +2897,13 @@ export default function App() {
         <OnlineLobbyModal
           chapters={chaptersOf(activeWorld)}
           here={herePlace}
+          invitedTo={invitedTo}
           onClose={() => setOnlineLobbyOpen(false)}
         />
       )}
+
+      <KeyboardNeeded />
+      {feedback && <FeedbackModal played={feedback} onClose={() => setFeedback(null)} />}
 
       {mode === 'gameover' && raceSummary && (
         <RaceSummaryModal

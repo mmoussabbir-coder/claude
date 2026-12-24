@@ -15,7 +15,8 @@ import {
 } from 'lucide-react';
 import type { ChapterInfo } from '../game/chapterStats';
 import { t, useLang, zoneLabel } from '../game/i18n';
-import { onlineClient } from '../game/onlineClient';
+import { GAME_ONLY } from '../game/demo';
+import { onlineClient, PLAYS_BY_PAGE } from '../game/onlineClient';
 import { MAX_ONLINE_PLAYERS, normalizeRoomCode, type OnlineGameMode, type OnlineRoomSnapshot } from '../game/onlineProtocol';
 import { formatShareCode, normalizeShareCode } from '../game/shareCode';
 import { fetchSharedLevelByCode } from '../game/sharedLevelsApi';
@@ -30,10 +31,45 @@ interface OnlineLobbyModalProps {
   chapters: ChapterInfo[];
   /** The game under way: the host can take everybody there. */
   here?: HerePlace | null;
+  /** The room whose address was opened. */
+  invitedTo?: string;
   onClose: () => void;
 }
 
-export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, here = null, onClose }) => {
+/** The name and colour of last time. */
+const KEPT = 'la_doublure_online_';
+function remembered(what: 'name' | 'color'): string | null {
+  try {
+    return localStorage.getItem(KEPT + what);
+  } catch {
+    return null;
+  }
+}
+function remember(name: string, color: string): void {
+  try {
+    localStorage.setItem(`${KEPT}name`, name.trim());
+    localStorage.setItem(`${KEPT}color`, color);
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+/** What went wrong, in the player's words. */
+const REFUSED: Record<string, readonly [string, string]> = {
+  NOT_FOUND: ['Aucune partie avec ce code. Vérifie-le, ou demande si le salon est encore ouvert.', 'No game with that code. Check it, or ask whether the room is still open.'],
+  ROOM_FULL: ['Ce salon est complet (8 joueurs).', 'That room is full (8 players).'],
+  INVALID_CODE: ['Le code fait 4 lettres ou chiffres.', 'The code is 4 letters or digits.'],
+};
+const noOnline = (fr: boolean): string =>
+  PLAYS_BY_PAGE
+    ? fr
+      ? 'Ici, le jeu en ligne marche pour les personnes connectées à leur compte Claude et invitées à cette page. Sans compte, tout le reste marche, et on peut jouer à plusieurs sur le même ordinateur.'
+      : 'Here, online play works for people signed in to their Claude account and invited to this page. Without an account everything else works, including several players on one computer.'
+    : fr
+      ? 'Le jeu en ligne ne répond pas. Vérifie ta connexion et réessaie dans une minute.'
+      : 'Online play is not answering. Check your connection and try again in a minute.';
+
+export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, here = null, invitedTo = '', onClose }) => {
   const lang = useLang();
   const fr = lang === 'fr';
 
@@ -41,9 +77,10 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, he
   const [room, setRoom] = useState<OnlineRoomSnapshot | null>(onlineClient.room);
   const [selfId, setSelfId] = useState<string | null>(onlineClient.selfId);
 
-  const [name, setName] = useState('Pilote');
-  const [colorHex, setColorHex] = useState<string>(MP_COLOR_PALETTE[3].hex);
-  const [joinCode, setJoinCode] = useState('');
+  const [name, setName] = useState(() => remembered('name') ?? '');
+  const [colorHex, setColorHex] = useState<string>(() => MP_COLOR_PALETTE.find((c) => c.hex === remembered('color'))?.hex ?? MP_COLOR_PALETTE[3].hex);
+  const [joinCode, setJoinCode] = useState(invitedTo);
+  const [openRooms, setOpenRooms] = useState(onlineClient.openRooms);
   const [mode, setMode] = useState<OnlineGameMode>('coop');
   const [chapterIndex, setChapterIndex] = useState(() => (here && chapters.find((c) => c.roomIds.includes(here.roomId))?.index) || 1);
   const [fromHere, setFromHere] = useState(Boolean(here));
@@ -55,19 +92,30 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, he
 
   useEffect(() => {
     const unsub = onlineClient.subscribe((ev) => {
-      if (ev.type === 'status') setConnStatus(ev.status);
+      if (ev.type === 'status') {
+        setConnStatus(ev.status);
+        if (ev.status === 'disconnected') setBusy(false);
+      }
       else if (ev.type === 'room') {
         setRoom(ev.room);
         setSelfId(ev.selfId);
+        if (ev.room) setBusy(false);
       } else if (ev.type === 'error') {
-        setError(ev.message);
+        setError(REFUSED[ev.code]?.[fr ? 0 : 1] ?? noOnline(fr));
         setBusy(false);
+      } else if (ev.type === 'open_rooms') {
+        setOpenRooms(ev.rooms);
       } else if (ev.type === 'started') {
         onClose();
       }
     });
     return unsub;
-  }, [onClose]);
+  }, [onClose, fr]);
+
+  // On a page, the open rooms show by themselves.
+  useEffect(() => {
+    if (PLAYS_BY_PAGE) onlineClient.connect().catch(() => setError(noOnline(fr)));
+  }, [fr]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -119,9 +167,10 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, he
   const handleCreate = async () => {
     setBusy(true);
     setError(null);
+    remember(name, colorHex);
     try {
       await onlineClient.createRoom({
-        name: name.trim() || 'Hôte',
+        name: name.trim() || (fr ? 'Hôte' : 'Host'),
         colorHex,
         mode,
         chapterIndex,
@@ -131,29 +180,28 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, he
         customLevel: loadedCustom?.level ?? null,
       });
     } catch {
-      setError(fr ? 'Connexion au serveur WebSocket impossible.' : 'Could not connect to WebSocket server.');
-    } finally {
+      setError(noOnline(fr));
       setBusy(false);
     }
   };
 
-  const handleJoin = async () => {
-    const code = normalizeRoomCode(joinCode);
+  const handleJoin = async (which = joinCode) => {
+    const code = normalizeRoomCode(which);
     if (code.length !== 4) {
       setError(fr ? 'Entre un code de salon à 4 caractères.' : 'Enter a 4-character room code.');
       return;
     }
     setBusy(true);
     setError(null);
+    remember(name, colorHex);
     try {
       await onlineClient.joinRoom({
         code,
-        name: name.trim() || 'Pilote',
+        name: name.trim() || (fr ? 'Invité' : 'Guest'),
         colorHex,
       });
     } catch {
-      setError(fr ? 'Connexion au serveur WebSocket impossible.' : 'Could not connect to WebSocket server.');
-    } finally {
+      setError(noOnline(fr));
       setBusy(false);
     }
   };
@@ -161,7 +209,8 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, he
   const handleCopyCode = async () => {
     if (!room) return;
     try {
-      await navigator.clipboard.writeText(room.code);
+      // Where the game has its own address, the friend only has to open it.
+      await navigator.clipboard.writeText(PLAYS_BY_PAGE ? room.code : `${window.location.origin}${window.location.pathname}?salon=${room.code}`);
       setCopied(true);
       setTimeout(() => setCopied(false), 1600);
     } catch {
@@ -183,12 +232,12 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, he
             <Globe className="w-5 h-5 text-ui-dim" />
             <div>
               <h2 className="font-display text-lg font-bold text-ui-ink tracking-normal">
-                {fr ? 'Multijoueur en Ligne (Salon à Code)' : 'Online Multiplayer (Room Code)'}
+                {fr ? 'Jouer en ligne' : 'Play online'}
               </h2>
               <p className="text-xs text-ui-dim">
                 {fr
-                  ? 'Jusqu’à 8 joueurs en temps réel · Aucune limite de manettes locales'
-                  : 'Up to 8 players in real time · No local gamepad hardware limits'}
+                  ? 'Jusqu’à 8 joueurs, chacun chez soi. Ouvre un salon, ou rejoins celui d’un ami.'
+                  : 'Up to 8 players, each at home. Open a room, or join a friend’s.'}
               </p>
             </div>
           </div>
@@ -222,20 +271,20 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, he
               <div className="p-4 rounded-ui bg-ui-card border border-ui-line grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-[11px] font-mono-tabular uppercase tracking-normal text-ui-dim mb-1.5">
-                    {fr ? 'Ton pseudo' : 'Your nickname'}
+                    {fr ? 'Ton nom dans le jeu' : 'Your name in the game'}
                   </label>
                   <input
                     type="text"
                     value={name}
                     onChange={(e) => setName(e.target.value.slice(0, 20))}
                     maxLength={20}
-                    placeholder="Pilote"
+                    placeholder={fr ? 'Ton prénom' : 'Your name'}
                     className="w-full h-10 px-3 rounded-ui bg-ui-card border border-ui-line text-sm text-ui-ink focus:outline-none focus:border-ui-accent"
                   />
                 </div>
                 <div>
                   <div className="text-[11px] font-mono-tabular uppercase tracking-normal text-ui-dim mb-1.5">
-                    {fr ? 'Couleur (10 choix)' : 'Color (10 choices)'}
+                    {fr ? 'Couleur' : 'Colour'}
                   </div>
                   <div className="flex items-center gap-4">
                     <div className="rounded-ui" style={{ backgroundColor: ground }}>
@@ -304,7 +353,7 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, he
                       )}
                     </select>
 
-                    <div className="flex gap-1.5">
+                    <div className={GAME_ONLY ? 'hidden' : 'flex gap-1.5'}>
                       <input
                         type="text"
                         value={customCodeInput}
@@ -329,7 +378,7 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, he
                     onClick={() => void handleCreate()}
                     className="w-full h-10 rounded-ui bg-ui-accent text-ui-on font-display font-bold text-xs uppercase tracking-normal hover:bg-ui-accent cursor-pointer disabled:opacity-50"
                   >
-                    {fr ? 'Ouvrir le salon' : 'Open Room'}
+                    {busy ? (fr ? 'Un instant…' : 'One moment…') : fr ? 'Ouvrir le salon' : 'Open Room'}
                   </button>
                 </div>
 
@@ -341,9 +390,26 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, he
                     </div>
                     <p className="text-xs text-ui-dim leading-relaxed">
                       {fr
-                        ? 'Demande le code à 4 lettres/chiffres à l’hôte du salon et rejoins instantanément.'
-                        : 'Ask the room host for the 4-character code and join instantly.'}
+                        ? 'Ton ami ouvre un salon et te donne son code de 4 caractères.'
+                        : 'Your friend opens a room and gives you its 4-character code.'}
                     </p>
+                    {openRooms.length > 0 && (
+                      <ul className="space-y-1.5" aria-label={fr ? 'Salons ouverts' : 'Open rooms'}>
+                        {openRooms.slice(0, 4).map((r) => (
+                          <li key={r.code}>
+                            <button
+                              type="button"
+                              disabled={busy || r.players >= MAX_ONLINE_PLAYERS}
+                              onClick={() => void handleJoin(r.code)}
+                              className="w-full px-3 py-2 flex items-center justify-between gap-2 rounded-ui bg-ui-panel border border-ui-line text-sm text-ui-ink hover:border-ui-accent cursor-pointer disabled:opacity-50"
+                            >
+                              <span className="truncate">{fr ? `Rejoindre ${r.host}` : `Join ${r.host}`}</span>
+                              <span className="shrink-0 text-xs text-ui-dim">{r.players}/{MAX_ONLINE_PLAYERS}{r.playing ? (fr ? ', en jeu' : ', playing') : ''}</span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                     <input
                       type="text"
                       value={joinCode}
@@ -362,7 +428,7 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, he
                     onClick={() => void handleJoin()}
                     className="w-full h-10 rounded-ui bg-ui-accent text-ui-on font-display font-bold text-xs uppercase tracking-normal hover:bg-ui-accent cursor-pointer disabled:opacity-50"
                   >
-                    {fr ? 'Rejoindre' : 'Join Room'}
+                    {busy ? (fr ? 'Un instant…' : 'One moment…') : fr ? 'Rejoindre' : 'Join Room'}
                   </button>
                 </div>
               </div>
@@ -385,7 +451,7 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, he
                       className="h-8 px-2.5 rounded-ui bg-ui-panel border border-ui-line text-xs text-ui-accent hover:border-ui-accent inline-flex items-center gap-1 cursor-pointer"
                     >
                       {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                      {copied ? (fr ? 'Copié' : 'Copied') : fr ? 'Copier' : 'Copy'}
+                      {copied ? (fr ? 'Copié' : 'Copied') : PLAYS_BY_PAGE ? (fr ? 'Copier' : 'Copy') : fr ? 'Copier le lien à envoyer' : 'Copy the link to send'}
                     </button>
                   </div>
                 </div>

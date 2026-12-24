@@ -46,6 +46,8 @@ export interface TitleScreenProps {
   onOpenCouchPlay?: () => void;
   onOpenOnlinePlay?: () => void;
   onOpenShareCodes?: () => void;
+  /** The version for friends: say what one thinks of the game. */
+  onFeedback?: () => void;
   /** Present when the player has a save to pick a chapter from. */
   onOpenChapters?: () => void;
   /** La loge: costumes and encores. */

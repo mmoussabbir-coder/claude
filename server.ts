@@ -14,9 +14,9 @@ import {
   ONLINE_COLOR_HEXES,
   ROOM_CODE_ALPHABET,
   sanitizeDisplayName,
+  sanitizeMotionState,
   type ClientWsMessage,
   type OnlineGameMode,
-  type OnlinePeerMotionState,
   type OnlinePlayerInfo,
   type OnlineRoomSnapshot,
   type ServerWsMessage,
@@ -211,41 +211,6 @@ function detachSocket(ws: WebSocket, immediateLeave: boolean): void {
   reindexSlots(room);
   room.lastActiveAt = Date.now();
   broadcast(room, { type: 'room:snapshot', room: toRoomSnapshot(room, false) });
-}
-
-function sanitizeMotionState(raw: unknown): OnlinePeerMotionState | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const s = raw as Record<string, unknown>;
-  const num = (v: unknown, min: number, max: number, fallback = 0): number => {
-    const n = Number(v);
-    if (!Number.isFinite(n)) return fallback;
-    return Math.max(min, Math.min(max, n));
-  };
-  const validStates = new Set(['idle', 'run', 'jump', 'fall', 'dash', 'zerog']);
-  return {
-    // The story is one world, some hundred thousand pixels wide: a tighter limit pins everybody to its start.
-    x: num(s.x, -4000, 4e6),
-    y: num(s.y, -4000, 4e6),
-    vx: num(s.vx, -2000, 2000),
-    vy: num(s.vy, -2000, 2000),
-    facing: s.facing === -1 ? -1 : 1,
-    gravDir: s.gravDir === -1 ? -1 : 1,
-    visualFlip: num(s.visualFlip, -1.5, 1.5, 1),
-    tiltAngle: num(s.tiltAngle, -1.2, 1.2, 0),
-    sx: num(s.sx, 0.2, 2.5, 1),
-    sy: num(s.sy, 0.2, 2.5, 1),
-    state: validStates.has(String(s.state)) ? (s.state as OnlinePeerMotionState['state']) : 'idle',
-    runCycle: num(s.runCycle, -1e6, 1e6, 0),
-    dashActive: Boolean(s.dashActive),
-    inBubble: Boolean(s.inBubble),
-    hp: Math.round(num(s.hp, 0, 20, 3)),
-    maxHp: Math.round(num(s.maxHp, 1, 20, 3)),
-    gravCharge: Math.round(num(s.gravCharge, 0, 99, 0)),
-    roomId: typeof s.roomId === 'string' ? s.roomId.slice(0, 64) : '',
-    raceRoomWins: Math.round(num(s.raceRoomWins, 0, 999, 0)),
-    deaths: Math.round(num(s.deaths, 0, 9999, 0)),
-    seq: Math.round(num(s.seq, 0, 1e9, 0)),
-  };
 }
 
 function handleWsMessage(ws: WebSocket, raw: string): void {
@@ -557,7 +522,8 @@ async function startServer(): Promise<void> {
     });
     app.use(vite.middlewares);
   } else {
-    const distDir = path.resolve(process.cwd(), 'dist');
+    // The version for friends is built elsewhere (npm run build:friends): GP_DIST=build/friends.
+    const distDir = path.resolve(process.cwd(), process.env.GP_DIST || 'dist');
     if (fs.existsSync(distDir)) {
       app.use(express.static(distDir));
       app.get('*', (_req, res) => {
@@ -582,7 +548,7 @@ async function startServer(): Promise<void> {
   });
 
   server.listen(PORT, '0.0.0.0', () => {
-    console.log(`Gravity Protocol server listening on http://0.0.0.0:${PORT} (ws:/ws)`);
+    console.log(`La Doublure server listening on http://0.0.0.0:${PORT} (ws:/ws)`);
   });
 }
 

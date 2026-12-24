@@ -7,9 +7,11 @@ import {defineConfig} from 'vite';
 export default defineConfig(({mode}) => {
   // `--mode demo`: the free demo (chapters 1 to 4), see src/game/demo.ts.
   const demo = mode === 'demo';
+  // `--mode friends`: the whole game to send to friends, without the editor.
+  const friends = mode === 'friends';
   return {
-    base: demo || process.env.ELECTRON_BUILD === '1' ? './' : '/',
-    define: {__GP_DEMO__: JSON.stringify(demo)},
+    base: demo || friends || process.env.ELECTRON_BUILD === '1' ? './' : '/',
+    define: {__GP_DEMO__: JSON.stringify(demo), __GP_FRIENDS__: JSON.stringify(friends)},
     plugins: [
       react(),
       tailwindcss(),
@@ -27,6 +29,16 @@ export default defineConfig(({mode}) => {
             .replace(/^.*<meta (?:name="description"|property="og:|name="twitter:).*\n/gm, ''),
         // Pictures no longer used by the game: they would double the size of the demo.
         closeBundle: () => fs.rmSync(path.resolve(__dirname, 'build/demo/assets/aistudio'), {recursive: true, force: true}),
+      },
+      friends && {
+        name: 'friends-build',
+        // No editor and no level codes, so no account service either: the only thing reached is the online room.
+        load: (id: string): string | null => {
+          const screen = /\/src\/components\/(LevelEditor|ShareLevelModal)\.tsx$/.exec(id)?.[1];
+          if (screen) return `export const ${screen} = () => null;`;
+          return /\/src\/game\/sharedLevelsApi\.ts$/.test(id) ? 'export const fetchSharedLevelByCode = async () => ({ ok: false });' : null;
+        },
+        closeBundle: () => fs.rmSync(path.resolve(__dirname, 'build/friends/assets/aistudio'), {recursive: true, force: true}),
       },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve

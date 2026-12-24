@@ -145,6 +145,23 @@ La mite, le sac (tampon, bouteille), les ciseaux, la tache, et dans les chapitre
 **l'aiguille**, qui coud à travers le décor et change de face à chaque point, et **le masque**, une face de chaque
 côté : qui reste devant lui le réveille, et il mord ; tourne le décor, il se rendort (`simulation/critters.ts`, `renderer/critters.ts`).
 
+## Le chapitre 1, refait (le modèle pour les onze autres)
+
+Ce qui a changé, et qu'il faudra faire aux autres chapitres :
+
+- **Un seul personnage, trois styles** : abat-jour sur la tête, visage éclairé avec deux yeux, clé dans le dos. À l'encre,
+  le fil électrique et sa prise ; sur l'affiche, l'abat-jour bleu. Tout part de `Eyes` et `paintShade` (`theatre/puppet.ts`).
+  Il retombe, tourne comme une feuille de papier, remonte sa clé quand on attend, regarde qui parle (`renderer/acting.ts`).
+  Rien de tout cela ne change le jeu : seulement le dessin.
+- **Les gens sont dans les salles** (`doublure/residents.ts`, `renderer/residents.ts`) : Pélagie tourne la manivelle, Falot
+  court dans son couloir de portes, Miette sort de sa trappe, le pavillon d'Anselme tremble quand il parle. Ils sursautent à
+  une ruée et s'inquiètent d'une chute. La carte de texte se pose à côté de celui qui parle.
+- **Chaque salle montre un lieu** (`theatre/scenes1.ts`, `theatre/finish.ts`) : une place, un jardin peint, un vestiaire...
+- **Des voix différentes** : Miette écrit à la main et ne finit pas ses phrases, Falot récite, Pélagie tutoie, Anselme vouvoie.
+  Une réplique finie par « — » est coupée par la suivante. `feel` donne l'humeur du visage. Moitié moins de texte.
+- **Une salle dont on se souvient** : « La tempête » (`pw_c65_tempete`), une traversée de la scène en barque de carton,
+  L'INSUBMERSIBLE, entre les vagues de bois et une baleine peinte. La barque est un `zip_track` avec `moveSpeed`.
+
 ## Plan de travail
 - [x] A. Moteur : l'envers (tuiles, touche, solveur, éditeur, dessin dans les trois styles)
 - [x] B. Répliques pendant le jeu, trois coups, cartons de chapitre
@@ -157,5 +174,7 @@ côté : qui reste devant lui le réveille, et il mord ; tourne le décor, il se
 - [x] H. Billets et cartes : ce qu'ils ouvrent
 - [x] I. Musique : le motif des trois coups
 - [x] J. Tests, versions jouables, compte rendu honnête
+
+La version à envoyer aux amis est décrite dans `docs/amis.md`.
 
 L'ancien jeu (Gravity Protocol, 204 salles) reste entier sur la branche `main`.

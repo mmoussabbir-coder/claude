@@ -5,6 +5,7 @@ import type {
   OnlineRoomSnapshot,
   ServerWsMessage,
 } from './onlineProtocol';
+import { RoomWire, type OpenRoom, type PageLobby } from './roomWire';
 import type { LevelData } from './types';
 
 export interface RenderableOnlinePeer {
@@ -55,6 +56,7 @@ export type OnlineClientEvent =
   | { type: 'started'; room: OnlineRoomSnapshot; startedAt: number }
   | { type: 'returned'; room: OnlineRoomSnapshot }
   | { type: 'peer_event'; peerId: string; kind: 'exit' | 'death' | 'room_win' | 'emote'; roomId?: string; elapsedTime?: number; emote?: string }
+  | { type: 'open_rooms'; rooms: OpenRoom[] }
   | { type: 'error'; code: string; message: string };
 
 function getWsUrl(): string {
@@ -62,8 +64,21 @@ function getWsUrl(): string {
   return `${proto}//${window.location.host}/ws`;
 }
 
+type PageRuntime = { use: (name: string) => Promise<unknown> };
+const pageRuntime = (): PageRuntime | null => {
+  const c = typeof window === 'undefined' ? null : (window as unknown as { claude?: PageRuntime }).claude;
+  return c && typeof c.use === 'function' ? c : null;
+};
+
+/** Opened as a page on claude.ai there is no server: everything goes through the page's own room (see roomWire.ts). */
+export const PLAYS_BY_PAGE = pageRuntime() !== null;
+
 export class OnlineMultiplayerClient {
   private ws: WebSocket | null = null;
+  private wire: RoomWire | null = null;
+  private lobby: Promise<PageLobby | null> | null = null;
+  /** Rooms anybody on the page can walk into. */
+  public openRooms: OpenRoom[] = [];
   private listeners = new Set<Listener>();
   private status: 'disconnected' | 'connecting' | 'connected' = 'disconnected';
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -97,7 +112,46 @@ export class OnlineMultiplayerClient {
     return this.status;
   }
 
+  private setStatus(status: 'disconnected' | 'connecting' | 'connected'): void {
+    if (this.status === status) return;
+    this.status = status;
+    this.emit({ type: 'status', status });
+  }
+
+  /** The page's room, asked for once. It may take a while to say no: the screens stay usable meanwhile. */
+  private async connectByPage(): Promise<void> {
+    if (this.wire) return;
+    this.setStatus('connecting');
+    this.lobby ??= pageRuntime()!
+      .use('room')
+      .then((r) => (r as PageLobby | null) ?? null)
+      .catch(() => null);
+    const lobby = await this.lobby;
+    if (this.wire) return;
+    if (!lobby) {
+      this.setStatus('disconnected');
+      throw new Error('No room on this page');
+    }
+    this.wire = new RoomWire(
+      lobby,
+      (msg) => this.handleServerMessage(msg),
+      (rooms) => {
+        this.openRooms = rooms;
+        this.emit({ type: 'open_rooms', rooms });
+      },
+      () => {
+        this.wire = null;
+        this.lobby = Promise.resolve(null);
+        this.openRooms = [];
+        this.setStatus('disconnected');
+        this.emit({ type: 'error', code: 'UNAVAILABLE', message: 'Online play is not available here.' });
+      }
+    );
+    this.setStatus('connected');
+  }
+
   public connect(): Promise<void> {
+    if (PLAYS_BY_PAGE) return this.connectByPage();
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       return Promise.resolve();
     }
@@ -146,7 +200,11 @@ export class OnlineMultiplayerClient {
       });
 
       ws.addEventListener('message', (ev) => {
-        this.handleServerMessage(String(ev.data));
+        try {
+          this.handleServerMessage(JSON.parse(String(ev.data)) as ServerWsMessage);
+        } catch {
+          // Not one of ours.
+        }
       });
 
       ws.addEventListener('error', () => {
@@ -189,6 +247,8 @@ export class OnlineMultiplayerClient {
       this.ws.close();
       this.ws = null;
     }
+    this.wire?.close();
+    this.wire = null;
     this.room = null;
     this.selfId = null;
     this.lastRoomCode = null;
@@ -200,18 +260,16 @@ export class OnlineMultiplayerClient {
   }
 
   private send(msg: ClientWsMessage): void {
+    if (this.wire) {
+      this.wire.send(msg);
+      return;
+    }
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       this.ws.send(JSON.stringify(msg));
     }
   }
 
-  private handleServerMessage(raw: string): void {
-    let msg: ServerWsMessage;
-    try {
-      msg = JSON.parse(raw) as ServerWsMessage;
-    } catch {
-      return;
-    }
+  private handleServerMessage(msg: ServerWsMessage): void {
     if (!msg || typeof msg !== 'object') return;
 
     if (msg.type === 'room:joined') {
@@ -401,7 +459,8 @@ export class OnlineMultiplayerClient {
   }
 
   public sendLocalState(state: Omit<OnlinePeerMotionState, 'seq'>): void {
-    if (!this.room || this.room.status !== 'playing' || !this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+    if (!this.room || this.room.status !== 'playing') return;
+    if (!this.wire && this.ws?.readyState !== WebSocket.OPEN) return;
     const now = performance.now();
     // 25 Hz outbound updates keep motion crisp with minimal bandwidth
     if (now - this.lastSendAt < 40) return;

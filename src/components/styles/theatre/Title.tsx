@@ -30,6 +30,7 @@ export const StageTitle: React.FC<TitleScreenProps> = ({
   onOpenCouchPlay,
   onOpenOnlinePlay,
   onOpenShareCodes,
+  onFeedback,
   onOpenChapters,
   onOpenDressing,
   onOpenSaveSlots,
@@ -249,6 +250,13 @@ export const StageTitle: React.FC<TitleScreenProps> = ({
               <button type="button" onClick={onOpenShareCodes} className={navBtnClass}>
                 <span className={navIndicator} />
                 Codes
+              </button>
+            )}
+
+            {onFeedback && (
+              <button type="button" onClick={onFeedback} className={navBtnClass}>
+                <span className={navIndicator} />
+                {t('title.feedback')}
               </button>
             )}
           </div>
