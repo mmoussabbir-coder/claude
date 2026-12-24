@@ -71,7 +71,7 @@ export function nova(c: C, x: number, y: number, s: number, t: number, o: { pose
   }
   c.scale(s * (o.facing ?? 1), s);
   glow(c, 0, -22, 78, '255,206,120', 0.5 * (o.light ?? bulb));
-  paintPuppet(c, pose, SKIN(bulb, true), bulb, { spin: t, filament: bulb });
+  paintPuppet(c, pose, SKIN(bulb, true), bulb, { spin: t, eyes: { x: 0.5, y: 0.1, open: bulb > 0.3 ? 1 : 0.1, kind: 'plain' } });
   c.restore();
 }
 

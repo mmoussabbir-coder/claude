@@ -7,6 +7,7 @@ import {
   ContinuousRoomRegion,
   EdgeDirection,
   EdgeNeighborRoom,
+  Feeling,
   FootstepMaterial,
   GravityDir,
   HudPlayerBadge,
@@ -1368,6 +1369,10 @@ export class GameSimulation {
   public storyTriggers: StoryTriggerRuntime[] = [];
   /** Who is speaking now, among the people standing in the rooms. */
   public talking: string | null = null;
+  /** And what their face says meanwhile. Read by the picture only. */
+  public talkingFeel: Feeling | null = null;
+  /** Where they are, when they can be seen. */
+  public voiceAt: { x: number; y: number } | null = null;
   public brokenCrackCells = new Set<number>();
   collectedEntityIds = new Set<string>();
   public playedCutsceneIds = new Set<string>();

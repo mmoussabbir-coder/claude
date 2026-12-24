@@ -1,5 +1,6 @@
 // Nova: an enamel lampshade, a bulb, a turned wooden body, a brass key in the back, and the strings that hold her.
-// She has no face. She acts with the tilt of the shade, the light under it, and the weight of her limbs.
+// Her face is the light itself: two drops of ink on the bulb. The rest she says with the tilt of the shade and the weight
+// of her limbs. Shade, lit face, key and rope: the same four things make her in the three styles.
 
 import { runAmount } from '../../simulation/stride';
 import type { CostumeId } from '../../doublure/wardrobe';
@@ -23,6 +24,11 @@ export interface Pose {
   lb: [number, number];
   lf: [number, number];
 }
+/** Her eyes: where they look (−1 to 1), how open they are, and what is in them. */
+export interface Eyes { x: number; y: number; open: number; kind: 'plain' | 'wide' | 'slit' | 'joy' | 'out' }
+const CALM: Eyes = { x: 0.5, y: 0, open: 1, kind: 'plain' };
+/** Height of the rim of her shade. */
+const RIM = -15.6;
 export const REST: Pose = { lean: 0, bob: 0, head: -0.16, lift: 0, ab: [0.2, -0.2], af: [-0.14, -0.3], lb: [0.1, 0.05], lf: [-0.08, 0.06] };
 /** What is left when nobody holds the strings. */
 export const LIMP: Pose = { lean: 0.05, bob: 0, head: 0.55, lift: -1, ab: [0.06, 0.04], af: [-0.05, -0.02], lb: [0.08, 0.1], lf: [-0.03, 0.12] };
@@ -157,8 +163,43 @@ export const shadeOf = (who: PlayerMark | null | undefined): ShadeShape => SHADE
 /** How far a number may lean on its shade and still be read at a glance (radians). */
 const MAX_LEAN = 0.3;
 
+/** Her face under the shade. */
+const FX = 1.8;
+const FY = 5.8;
+const FR = 8.3;
+
+/** Two drops of ink. They do most of the acting, in every style. */
+export function drawEyes(c: Ctx, x: number, y: number, e: Eyes, ink: string, size = 1): void {
+  c.fillStyle = ink;
+  c.strokeStyle = ink;
+  c.lineWidth = 1.7 * size;
+  c.lineCap = 'round';
+  for (const s of [-1, 1]) {
+    const px = x + s * 2.9 * size;
+    c.beginPath();
+    if (e.kind === 'out') {
+      c.moveTo(px - 1.6 * size, y - 1.6 * size);
+      c.lineTo(px + 1.6 * size, y + 1.6 * size);
+      c.moveTo(px + 1.6 * size, y - 1.6 * size);
+      c.lineTo(px - 1.6 * size, y + 1.6 * size);
+      c.stroke();
+    } else if (e.kind === 'joy') {
+      c.arc(px, y + 0.9 * size, 1.9 * size, Math.PI * 1.08, Math.PI * 1.92);
+      c.stroke();
+    } else if (e.kind === 'slit' || e.open < 0.25) {
+      c.moveTo(px - 1.8 * size, y - (e.kind === 'slit' ? 0.9 * s * size : 0));
+      c.lineTo(px + 1.8 * size, y);
+      c.stroke();
+    } else {
+      const w = e.kind === 'wide' ? 1.25 : 1;
+      c.ellipse(px, y, 1.45 * w * size, 2.6 * w * size * e.open, 0, 0, 7);
+      c.fill();
+    }
+  }
+}
+
 /** `straight`: how the drawing is mirrored, so that the number can be painted the right way round. */
-export function paintShade(c: Ctx, k: Skin, bulb: number, filament = 0, straight: readonly [number, number] = [1, 1]): void {
+export function paintShade(c: Ctx, k: Skin, bulb: number, eyes: Eyes = CALM, straight: readonly [number, number] = [1, 1]): void {
   const S = shadeOf(k.who);
   const shadePath = S.path;
   const up = S.top - 22.5;
@@ -177,7 +218,7 @@ export function paintShade(c: Ctx, k: Skin, bulb: number, filament = 0, straight
     c.stroke();
     c.fillStyle = k.ink;
     c.beginPath();
-    c.arc(1.5, 4.6, 7.2, 0, 7);
+    c.arc(FX, FY, FR + 1.1, 0, 7);
     c.fill();
   }
   c.fillStyle = k.shade;
@@ -232,26 +273,20 @@ export function paintShade(c: Ctx, k: Skin, bulb: number, filament = 0, straight
   c.fill();
   c.fillStyle = k.bulb;
   c.beginPath();
-  c.arc(1.5, 4.6, 6.2, 0, 7);
+  c.arc(FX, FY, FR, 0, 7);
   c.fill();
   if (k.ink) {
-    // the dark hollow behind the bulb, then the filament: the only thing like an eye
-    // a coil, taut or sagging: never a smile
-    const sag = (0.6 - filament) * 1.5;
-    c.strokeStyle = bulb > 0.5 ? '#b9732c' : '#2c2820';
-    c.lineWidth = 0.7;
+    // The shade throws a little shadow on the top of her face.
+    c.save();
     c.beginPath();
-    c.moveTo(-1.6, 9);
-    c.lineTo(-1.6, 4);
-    c.moveTo(4.6, 9);
-    c.lineTo(4.6, 4);
-    c.stroke();
-    c.strokeStyle = bulb > 0.5 ? '#ee8a1d' : '#2c2820';
-    c.lineWidth = 1.5;
+    c.arc(FX, FY, FR, 0, 7);
+    c.clip();
+    c.fillStyle = `rgba(214,140,40,${(0.18 + 0.3 * bulb).toFixed(2)})`;
     c.beginPath();
-    c.moveTo(-1.6, 4);
-    c.quadraticCurveTo(1.5, 4 + sag * 2, 4.6, 4);
-    c.stroke();
+    c.ellipse(FX - 2, FY - FR, FR * 1.3, 4.4, 0, 0, 7);
+    c.fill();
+    c.restore();
+    drawEyes(c, FX + eyes.x * 2.7, FY + 1.1 + eyes.y * 2.3, eyes, '#2a1a1c');
     c.fillStyle = k.ink;
     c.fillRect(-3.4, -26.6 - up, 6.8, 4.8);
     c.fillStyle = BRASS;
@@ -321,14 +356,14 @@ const SH_B: [number, number] = [-4.4, -4];
 const SH_F: [number, number] = [4.4, -4];
 
 /** The whole puppet around (0, 0), looking right, feet at y = 23. */
-export function paintPuppet(c: Ctx, q: Pose, k: Skin, bulb: number, o: { spin?: number; filament?: number; mark?: string; straight?: readonly [number, number]; robe?: { id: CostumeId; air: Air } | null } = {}): void {
+export function paintPuppet(c: Ctx, q: Pose, k: Skin, bulb: number, o: { spin?: number; eyes?: Eyes; mark?: string; straight?: readonly [number, number]; robe?: { id: CostumeId; air: Air } | null } = {}): void {
   c.save();
   c.rotate(q.lean);
   c.translate(0, q.bob);
   const robe = (under: boolean): void => {
     if (!o.robe || k.who || !k.ink) return;
     c.save();
-    c.translate(0.5, -13.5 - q.lift);
+    c.translate(0.5, RIM - q.lift);
     if (!under) c.rotate(q.head * 0.8);
     c.translate(0, -7);
     drawCostume(c, 'theatre', o.robe.id, under, o.robe.air, new Brush(c, 'theatre', undefined, 1));
@@ -360,10 +395,10 @@ export function paintPuppet(c: Ctx, q: Pose, k: Skin, bulb: number, o: { spin?: 
   limb(c, 2.4, 6, q.lf, 8, 7.4, 3.6, k, false, true);
   // neck rod
   c.fillStyle = k.ink ?? k.wood;
-  c.fillRect(-1.8, -16 - q.lift, 3.6, 12 + q.lift);
+  c.fillRect(-1.8, -17 - q.lift, 3.6, 13 + q.lift);
   if (k.ink) {
     c.fillStyle = BRASS;
-    c.fillRect(-0.8, -15 - q.lift, 1.6, 10 + q.lift);
+    c.fillRect(-0.8, -16 - q.lift, 1.6, 11 + q.lift);
   }
   // turned body
   const body = () => {
@@ -427,9 +462,9 @@ export function paintPuppet(c: Ctx, q: Pose, k: Skin, bulb: number, o: { spin?: 
   limb(c, SH_F[0], SH_F[1], q.af, 8.4, 8, 3.4, k, false, false);
   // the shade
   c.save();
-  c.translate(0.5, -13.5 - q.lift);
+  c.translate(0.5, RIM - q.lift);
   c.rotate(q.head);
-  paintShade(c, k, bulb, o.filament ?? 0.6, o.straight);
+  paintShade(c, k, bulb, o.eyes, o.straight);
   c.restore();
   robe(false);
   c.restore();
@@ -441,7 +476,7 @@ export function stringPoints(q: Pose, who: PlayerMark | null = null): Array<[num
   const co = Math.cos(q.lean);
   const si = Math.sin(q.lean);
   const turn = (p: [number, number]): [number, number] => [p[0] * co - (p[1] + q.bob) * si, p[0] * si + (p[1] + q.bob) * co];
-  return [turn([0.5 + Math.sin(q.head) * knob, -13.5 - q.lift - Math.cos(q.head) * knob]), turn(handOf(SH_B[0], SH_B[1], q.ab)), turn(handOf(SH_F[0], SH_F[1], q.af))];
+  return [turn([0.5 + Math.sin(q.head) * knob, RIM - q.lift - Math.cos(q.head) * knob]), turn(handOf(SH_B[0], SH_B[1], q.ab)), turn(handOf(SH_F[0], SH_F[1], q.af))];
 }
 
 /** One of the earlier units, hung in the wings: a flat picture for the painted set. */

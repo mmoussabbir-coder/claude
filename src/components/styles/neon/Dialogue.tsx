@@ -6,7 +6,7 @@ import { isFolk } from '../../../game/renderer/folk';
 import { FolkPortrait } from '../../cutscene/FolkPortrait';
 import { t, type I18nKey } from '../../../game/i18n';
 import { isWordless, randomGlyph, scrambleTail } from '../../cutscene/text';
-import type { CutsceneMood, CutsceneSpeakerId } from '../../../game/types';
+import type { CutsceneMood, Feeling, CutsceneSpeakerId } from '../../../game/types';
 
 interface SpeakerStyle {
   color: string;
@@ -103,8 +103,8 @@ const SignPortrait: React.FC<{ speaker: CutsceneSpeakerId; mood?: CutsceneMood; 
 };
 
 /** The people of the theatre show their face; the others their sign. */
-const SpeakerPortrait: React.FC<React.ComponentProps<typeof SignPortrait>> = (props) =>
-  isFolk(props.speaker) ? <FolkPortrait who={props.speaker} look="neon" talking={props.isTalking} className={props.size ?? 'w-14 h-14'} /> : <SignPortrait {...props} />;
+const SpeakerPortrait: React.FC<React.ComponentProps<typeof SignPortrait> & { feel?: Feeling }> = ({ feel, ...props }) =>
+  isFolk(props.speaker) ? <FolkPortrait who={props.speaker} look="neon" talking={props.isTalking} feel={feel} className={props.size ?? 'w-14 h-14'} /> : <SignPortrait {...props} />;
 
 /** "█" in a line: a glyph that keeps changing, with a chromatic split. */
 const GlitchGlyph: React.FC = () => {
@@ -142,6 +142,7 @@ interface DialogueStepLike {
   name: string;
   text: string;
   mood?: CutsceneMood;
+  feel?: Feeling;
 }
 
 const DialogueText: React.FC<{ step: DialogueStepLike; typedLen: number; className?: string }> = ({ step, typedLen, className = '' }) => {
@@ -200,7 +201,7 @@ export const DialogueBox: React.FC<{ step: DialogueStepLike; typedLen: number }>
       style={{ borderColor: style.color, boxShadow: `0 0 28px ${style.glow}, 0 12px 40px rgba(2,4,12,0.85)` }}
     >
       <div className="relative shrink-0">
-        <SpeakerPortrait speaker={step.speaker} mood={step.mood} isTalking={typing} size="w-24 h-24" />
+        <SpeakerPortrait speaker={step.speaker} mood={step.mood} feel={step.feel} isTalking={typing} size="w-24 h-24" />
         <div className={`absolute -bottom-1 ${right ? '-left-1' : '-right-1'} flex items-end gap-[2px] px-1 py-0.5 rounded bg-[#050814]/90`}>
           {[0, 1, 2, 3].map((i) => (
             <span
@@ -237,7 +238,7 @@ export const SpeechBubble = React.forwardRef<HTMLDivElement, { step: DialogueSte
         style={{ borderColor: style.color, boxShadow: `0 0 22px ${style.glow}, 0 10px 30px rgba(2,4,12,0.8)` }}
       >
         <div className="flex items-center gap-2.5 mb-1">
-          <SpeakerPortrait speaker={step.speaker} mood={step.mood} isTalking={typing} size="w-9 h-9" />
+          <SpeakerPortrait speaker={step.speaker} mood={step.mood} feel={step.feel} isTalking={typing} size="w-9 h-9" />
           <NameLine step={step} compact />
         </div>
         <DialogueText step={step} typedLen={typedLen} />

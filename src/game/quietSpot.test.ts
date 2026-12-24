@@ -49,3 +49,12 @@ test('dangers, creatures and the corners of the interface are left in view', () 
   for (const t of taken) assert.ok(c.x >= t.x + t.w || c.x + c.w <= t.x || c.y >= t.y + t.h, 'over the interface');
   assert.ok(away(c, 640, 80) >= 60);
 });
+
+test('the words stay near whoever is speaking, but never on them', () => {
+  const tiles = Array.from({ length: 12 }, () => new Array<number>(20).fill(1));
+  const base = { tiles, tileSize: 64, camX: 0, camY: 0, scale: 1, screenW: 1280, screenH: 720, players: [], busy: [], taken: [] };
+  const left = quietSpot({ ...base, voice: { x: 120, y: 360 } }, 300, 100);
+  const right = quietSpot({ ...base, voice: { x: 1160, y: 360 } }, 300, 100);
+  assert.ok(left.x + 150 < 640 && right.x + 150 > 640);
+  assert.ok(away(left, 120, 360) >= 60 && away(right, 1160, 360) >= 60);
+});

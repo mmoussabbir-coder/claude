@@ -21,8 +21,8 @@ export const Brush: React.FC<{ children: React.ReactNode; seed?: number; classNa
 const Head: React.FC = () => (
   <svg viewBox="0 0 43 36" className="h-[33px] w-auto" aria-hidden="true">
     <path d={NOVA_HEAD} fill="currentColor" />
-    <ellipse cx="27" cy="24" rx="2.4" ry="4.3" fill="var(--gp-ink)" />
-    <ellipse cx="35.6" cy="24" rx="2.4" ry="4.3" fill="var(--gp-ink)" />
+    <ellipse cx="27" cy="25" rx="1.9" ry="3.4" fill="var(--gp-ink)" />
+    <ellipse cx="33.4" cy="25" rx="1.9" ry="3.4" fill="var(--gp-ink)" />
   </svg>
 );
 

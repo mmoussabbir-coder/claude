@@ -41,7 +41,7 @@ export function drawToken(c: Ctx, look: GameStyle, mark: PlayerMark, x: number, 
   if (look === 'theatre') {
     c.scale(0.94, 0.94);
     c.translate(0, 12);
-    paintShade(c, enamelled(SKIN(1, false), mark), 1, 0.6);
+    paintShade(c, enamelled(SKIN(1, false), mark), 1);
   }
   if (look === 'encre') {
     // Head and scarf; her number on its dab, over the shoulder.

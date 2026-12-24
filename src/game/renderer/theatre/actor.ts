@@ -9,6 +9,7 @@ import { INK, mix, rgba } from './gels';
 import { fallenOf, markOf, type PlayerMark } from '../players';
 import { robeOf } from '../affiche/nova';
 import { FLATSKIN, LIMP, REST, SKIN, blend, enamelled, paintPuppet, paintShade, postureOf, stringPoints, type Pose } from './puppet';
+import { act, newActing, type Acting } from '../acting';
 import { throwOf } from './light';
 import { isCard, isGlass } from './walls';
 
@@ -21,6 +22,7 @@ interface Actor {
   t: number;
   sway: Str[];
   spin: number;
+  acting: Acting;
 }
 interface Part {
   kind: 'shade' | 'body' | 'arm' | 'leg' | 'bulb';
@@ -67,6 +69,23 @@ export const standIn = (c: Ctx, color: string, size: number): void => {
   silhouette(c, REST, color, 1, 1);
   c.restore();
 };
+
+/** The posture as it is played: her weight, what loose parts do after the rest has stopped, and what she thinks. */
+function played(q: Pose, m: Acting, p: PlayerState): Pose {
+  const d = m.dip;
+  const quiet = p.state === 'run' || p.dashTimer > 0 ? 0 : 1;
+  return {
+    lean: q.lean + m.lean,
+    bob: q.bob + d * 6.5,
+    head: q.head + m.head + m.nod,
+    lift: Math.max(-1.5, q.lift + m.pop),
+    ab: [q.ab[0] + d * 0.9 + m.arms * 1.1 + (m.wind > 0 ? 0.75 : 0), q.ab[1] - m.arms * 0.5 - (m.wind > 0 ? 1.5 + Math.sin(m.wind * 22) * 0.35 : 0)],
+    af: [q.af[0] - d * 0.9 - m.arms * 1.1 - m.wave * 2.5, q.af[1] - m.wave * Math.sin(m.clock * 13) * 0.5 - m.scratch * 2.2],
+    // The knees take what the body gives.
+    lb: [q.lb[0] - d * 0.75 * quiet, q.lb[1] + d * 1.5 * quiet],
+    lf: [q.lf[0] - d * 0.95 * quiet - m.tap * 0.12, q.lf[1] + d * 1.5 * quiet - m.tap * 0.1],
+  };
+}
 
 export class Stagehand {
   up = 1;
@@ -233,7 +252,7 @@ export class Stagehand {
         c.rotate(q.a);
         if (q.kind === 'shade') {
           c.translate(0, 9);
-          paintShade(c, k, 0, -0.5);
+          paintShade(c, k, 0, { x: 0.2, y: 0.2, open: 1, kind: 'out' });
         } else {
           c.fillStyle = INK;
           const [w, l] = q.kind === 'body' ? [14, 17] : q.kind === 'leg' ? [6.6, 14] : [5.6, 17];
@@ -253,7 +272,7 @@ export class Stagehand {
   private actor(sim: GameSimulation, p: PlayerState): Actor {
     let a = this.actors.get(p.playerIndex);
     if (!a) {
-      a = { pose: REST, x: p.x, y: p.y, t: sim.worldTime, sway: [{ x: 0, v: 0 }, { x: 0, v: 0 }, { x: 0, v: 0 }], spin: 0.5 };
+      a = { pose: REST, x: p.x, y: p.y, t: sim.worldTime, sway: [{ x: 0, v: 0 }, { x: 0, v: 0 }, { x: 0, v: 0 }], spin: 0.5, acting: newActing(p) };
       this.actors.set(p.playerIndex, a);
     }
     const dt = clamp(sim.worldTime - a.t, 0, 0.05);
@@ -262,7 +281,8 @@ export class Stagehand {
     if (dt > 0) {
       const speed = p.dashTimer > 0 ? 34 : p.state === 'run' ? 26 : p.state === 'fall' ? 11 : 17;
       a.pose = blend(a.pose, postureOf(p, sim.worldTime), 1 - Math.exp(-speed * dt));
-      a.spin += dt * (p.dashTimer > 0 ? 46 : 1.4);
+      act(a.acting, sim, p, dt);
+      a.spin += dt * (p.dashTimer > 0 ? 46 : a.acting.wind > 0 ? 9 : 1.4);
       for (let i = 0; i < 3; i++) {
         const s = a.sway[i];
         const pull = clamp(-p.vx * 0.16, -90, 90);
@@ -306,15 +326,16 @@ export class Stagehand {
       return;
     }
     const slack = p.state === 'fall' ? 1 : 0;
-    if (Math.abs(vFlip) > 0.35 && !p.orbit) this.strings(c, a.pose, x, y, facing, Math.sign(vFlip), a.sway, slack, p.dashTimer > 0 ? 0.35 : 0.8, who);
+    const m = a.acting;
+    const q = still ? a.pose : played(a.pose, m, p);
+    if (Math.abs(vFlip) > 0.35 && !p.orbit) this.strings(c, q, x, y, facing, Math.sign(vFlip), a.sway, slack, p.dashTimer > 0 ? 0.35 : 0.8, who);
     c.save();
     c.globalAlpha = p.invuln > 0 && Math.floor(sim.worldTime * 18) % 2 === 0 && sim.level.precision !== true ? 0.45 : 1;
     c.translate(x, y);
-    c.scale(facing * p.sx, vFlip * p.sy);
+    c.scale((facing < 0 ? -1 : 1) * p.sx * m.page, vFlip * p.sy);
     c.rotate(tilt);
-    const fil = p.dashTimer > 0 ? 0 : p.state === 'fall' ? -0.7 : p.hitFlash > 0 ? -1 : 0.7;
     const key = !p.airDashUsed || p.grounded;
-    paintPuppet(c, a.pose, enamelled(SKIN(this.glow, sim.level.abilities.dash && (key || p.dashTimer > 0)), who), this.glow, { spin: a.spin, filament: fil, robe: who ? null : robeOf(sim, p), mark: who?.n ?? String(sim.deaths + 1), straight: [facing < 0 ? -1 : 1, vFlip < 0 ? -1 : 1] });
+    paintPuppet(c, q, enamelled(SKIN(this.glow, sim.level.abilities.dash && (key || p.dashTimer > 0)), who), this.glow, { spin: a.spin, eyes: m.eyes, robe: who ? null : robeOf(sim, p), mark: who?.n ?? String(sim.deaths + 1), straight: [facing < 0 ? -1 : 1, vFlip < 0 ? -1 : 1] });
     c.restore();
   }
 
@@ -348,7 +369,7 @@ export class Stagehand {
     c.translate(0, 6);
     c.scale(p.facing * 0.86, 0.86);
     a.pose = LIMP;
-    paintPuppet(c, LIMP, enamelled(SKIN(0.3, false), who), 0.3, { filament: -0.8, straight: [p.facing < 0 ? -1 : 1, 1] });
+    paintPuppet(c, LIMP, enamelled(SKIN(0.3, false), who), 0.3, { eyes: { x: 0.2, y: 0.6, open: 0.1, kind: 'plain' }, straight: [p.facing < 0 ? -1 : 1, 1] });
     c.restore();
   }
 
@@ -364,7 +385,7 @@ export class Stagehand {
     c.translate(x, yy);
     c.scale(facing, flip);
     c.rotate(Math.sin(sim.worldTime * 9) * 0.1 * (1 - e));
-    paintPuppet(c, q, enamelled(SKIN(this.glow, true), who), this.glow, { filament: -0.4, robe: who ? null : robeOf(sim, p), mark: who?.n ?? String(sim.deaths + 1), straight: [facing < 0 ? -1 : 1, flip < 0 ? -1 : 1] });
+    paintPuppet(c, q, enamelled(SKIN(this.glow, true), who), this.glow, { eyes: { x: 0.3, y: 0.4, open: clamp(u * 3 - 1.6, 0.1, 1), kind: 'plain' }, robe: who ? null : robeOf(sim, p), mark: who?.n ?? String(sim.deaths + 1), straight: [facing < 0 ? -1 : 1, flip < 0 ? -1 : 1] });
     c.restore();
     this.actor(sim, p).pose = q;
   }

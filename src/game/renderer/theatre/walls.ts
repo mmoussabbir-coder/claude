@@ -5,7 +5,9 @@
 import type { GameSimulation } from '../../simulation';
 import { TILE_SIZE, TileType, type ZoneId } from '../../types';
 import { canvas, fibreOver, getDensity, hash, type Ctx } from './bake';
-import { GELS, mix, rgba, type Gel } from './gels';
+import { mix, rgba, type Gel } from './gels';
+import { finishAt, gelAt, paintFinish, roomAt } from './finish';
+import type { Finish } from './scenes1';
 import { backGel, paintBack } from './backstage';
 import { forgetOld, letGo } from '../memory';
 
@@ -116,12 +118,29 @@ export function paintFace(g: Ctx, sim: GameSimulation, c0: number, r0: number, c
   for (let r = r0; r < r1; r++) {
     for (let c = c0; c < c1; c++) {
       if (!card(c, r) || at(c, r) === undefined) continue;
-      const gel = GELS[sim.getZoneAtCell(c, r)];
+      const gel = gelAt(sim, c, r);
       const v = hash(flatCol(c), flatRow(c, r), 5);
       g.fillStyle = mix(gel.card, gel.cardShade, 0.02 + v * 0.13);
       g.fillRect(c * T, r * T, T + 0.5, T + 0.5);
     }
   }
+  // or what this set is made of
+  const made = new Map<Finish, Array<[number, number]>>();
+  for (let r = r0; r < r1; r++) for (let c = c0; c < c1; c++) if (card(c, r) && at(c, r) !== undefined) {
+    const f = finishAt(sim, c, r);
+    if (f) made.set(f, [...(made.get(f) ?? []), [c, r]]);
+  }
+  for (const [f, cells] of made) {
+    g.save();
+    g.beginPath();
+    for (const [c, r] of cells) g.rect(c * T, r * T, T + 0.5, T + 0.5);
+    g.clip();
+    const cs = cells.map((q) => q[0]);
+    const rs = cells.map((q) => q[1]);
+    paintFinish(g, f, Math.min(...cs), Math.min(...rs), Math.max(...cs) + 1, Math.max(...rs) + 1);
+    g.restore();
+  }
+  const plain = (c: number, r: number): boolean => made.size === 0 || !finishAt(sim, c, r);
   // 2. the tooth of the card
   g.save();
   g.beginPath();
@@ -132,7 +151,7 @@ export function paintFace(g: Ctx, sim: GameSimulation, c0: number, r0: number, c
   // 3. joints between flats: a hairline of shadow and the lit edge of the next board
   for (let r = r0; r < r1; r++) {
     for (let c = c0; c < c1; c++) {
-      if (!card(c, r)) continue;
+      if (!card(c, r) || !plain(c, r)) continue;
       const x = c * T;
       const y = r * T;
       if (card(c - 1, r) && flatCol(c) !== flatCol(c - 1)) {
@@ -160,6 +179,26 @@ export function paintFace(g: Ctx, sim: GameSimulation, c0: number, r0: number, c
           }
         }
       }
+    }
+  }
+  // where one set stops and the next one begins: a post, nailed over the joint
+  if (made.size) for (let r = r0; r < r1; r++) for (let c = c0 - 1; c <= c1; c++) {
+    if (!card(c, r) || !card(c - 1, r) || roomAt(sim, c, r)?.id === roomAt(sim, c - 1, r)?.id) continue;
+    const x = c * T;
+    const y = r * T;
+    g.fillStyle = 'rgba(28,18,32,0.4)';
+    g.fillRect(x - 11, y, 28, T + 0.5);
+    g.fillStyle = '#d8b27e';
+    g.fillRect(x - 13, y, 24, T + 0.5);
+    g.fillStyle = 'rgba(255,248,228,0.55)';
+    g.fillRect(x - 13, y, 2.4, T + 0.5);
+    g.fillStyle = 'rgba(60,34,16,0.42)';
+    g.fillRect(x + 8, y, 3, T + 0.5);
+    g.fillRect(x - 5, y + 6, 1.4, T - 16);
+    if (r % 2 === 0) for (const dx of [-7, 5]) {
+      g.beginPath();
+      g.arc(x + dx, y + 32, 2.6, 0, 7);
+      g.fill();
     }
   }
   // 4. the cut edge of the board, all around the opening
@@ -202,7 +241,7 @@ export function paintGlass(g: Ctx, sim: GameSimulation, c0: number, r0: number, 
   for (let r = r0; r < r1; r++) {
     for (let c = c0; c < c1; c++) {
       if (!glass(c, r)) continue;
-      const gel = GELS[sim.getZoneAtCell(c, r)];
+      const gel = gelAt(sim, c, r);
       const x = c * T;
       const y = r * T;
       g.fillStyle = rgba(gel.glass, 0.34);
@@ -286,7 +325,7 @@ export function getChunk(sim: GameSimulation, cc: number, cr: number, behind = f
     const k = getDensity();
     const [cv, g] = canvas((c1 - c0) * T * k, (r1 - r0) * T * k);
     g.scale(k, k);
-    if (behind) paintBack(g, sim, backGel(GELS[sim.getZoneAtCell(c0, r0)]), c0, r0, c1, r1);
+    if (behind) paintBack(g, sim, backGel(gelAt(sim, c0, r0)), c0, r0, c1, r1);
     else paintFace(g, sim, c0, r0, c1, r1);
     paintGlass(g, sim, c0, r0, c1, r1);
     face = cv;

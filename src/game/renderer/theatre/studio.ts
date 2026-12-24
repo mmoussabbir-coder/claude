@@ -8,13 +8,14 @@ import { drawBoards, drawChalk, drawTeeth } from '../faceTiles';
 import { sheetOfPaper, type Bake, type Ctx, type StudioLook, type StudioRoom } from '../studio/look';
 import { handOfSim } from './stage';
 import { setDensity } from './bake';
-import { GELS, INK, mix, rgba } from './gels';
+import { INK, mix, rgba } from './gels';
+import { gelOfRoom } from './finish';
 import { now } from './props';
 import { drawFelt } from './props2';
 import { bakeSet, type SetPicture } from './set';
 import { isCard, isGlass, paintFace, paintGlass, tones } from './walls';
 
-const gelFor = (room: StudioRoom) => GELS[room.level.zone];
+const gelFor = (room: StudioRoom) => gelOfRoom(room.level.id, room.level.zone);
 /** Depth of the boxes, and where the house light throws their shadow: less than a cell, so an edit stays local. */
 const DEEP = 13;
 const THROW: [number, number] = [26, 34];

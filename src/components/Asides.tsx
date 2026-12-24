@@ -9,12 +9,12 @@ import { getLang } from '../game/i18n';
 import { getViewScale } from '../game/viewScale';
 import { worldToScreen } from '../game/cutsceneAnchors';
 import type { GameSimulation } from '../game/simulation';
-import type { CutsceneMood, CutsceneSequence, CutsceneSpeakerId } from '../game/types';
+import type { CutsceneMood, CutsceneSequence, CutsceneSpeakerId, Feeling } from '../game/types';
 import { away, quietSpot, type Box, type Scene } from '../game/quietSpot';
 import { TILE_SIZE } from '../game/types';
 import { SpeechBubble } from './cutscene/DialogueParts';
 
-interface Line { speaker: CutsceneSpeakerId; name: string; text: string; mood?: CutsceneMood }
+interface Line { speaker: CutsceneSpeakerId; name: string; text: string; mood?: CutsceneMood; feel?: Feeling }
 
 interface Props {
   simRef: React.RefObject<GameSimulation | null>;
@@ -52,6 +52,7 @@ function sceneOf(sim: GameSimulation): Scene {
       ...sim.duels.map((d) => ({ ...on(d.x, d.y), r: 90 * scale })),
       ...sim.platforms.map((p) => ({ ...on(p.x, p.y), r: (p.w / 2) * scale })),
     ].filter((b) => b.x > -200 && b.y > -200 && b.x < screenW + 200 && b.y < screenH + 200),
+    voice: sim.voiceAt && on(sim.voiceAt.x, sim.voiceAt.y),
     taken: [
       ...taken.map((r) => ({ x: r.x, y: r.y, w: r.width, h: r.height })),
       // The counters, the buttons and the plan; the sum of a chapter just finished.
@@ -68,6 +69,8 @@ const STILL = 22;
 export const Asides: React.FC<Props> = ({ simRef, queue, held, chapterOf, remarks, onCard }) => {
   const [lines, setLines] = useState<Line[]>([]);
   const [typed, setTyped] = useState(0);
+  /** When the next letter is due: a slow screen shows several at once rather than speak slowly. */
+  const due = useRef(0);
   const box = useRef<HTMLDivElement | null>(null);
   const line = lines[0];
 
@@ -116,7 +119,7 @@ export const Asides: React.FC<Props> = ({ simRef, queue, held, chapterOf, remark
       e.x = sim.player.x;
 
       if (story) {
-        const said = story.steps.flatMap((s) => (s.type === 'dialogue' ? [{ speaker: s.speaker, name: s.name, text: s.text, mood: s.mood }] : []));
+        const said = story.steps.flatMap((s) => (s.type === 'dialogue' ? [{ speaker: s.speaker, name: s.name, text: s.text, mood: s.mood, feel: s.feel }] : []));
         setLines((was) => (was.length ? [was[0], ...said] : said));
         e.next = performance.now() + 9000;
         return;
@@ -135,7 +138,23 @@ export const Asides: React.FC<Props> = ({ simRef, queue, held, chapterOf, remark
     return () => window.clearInterval(id);
   }, [held, busy, remarks, simRef, queue, chapterOf, onCard]);
 
-  useEffect(() => setTyped(0), [line]);
+  useEffect(() => {
+    setTyped(0);
+    due.current = performance.now();
+  }, [line]);
+
+  // Whoever is in the room moves while the words come.
+  const speaking = line && !held && typed < line.text.length;
+  useEffect(() => {
+    const sim = simRef.current;
+    if (!sim || !line || held) return;
+    sim.talking = speaking ? line.speaker : null;
+    sim.talkingFeel = line.feel ?? null;
+    return () => {
+      sim.talking = null;
+      sim.talkingFeel = null;
+    };
+  }, [speaking, line, held, simRef]);
 
   // Whatever is pinned to the screen (advice, plan, cards) turns nearly clear while she is behind it.
   useEffect(() => {
@@ -189,17 +208,24 @@ export const Asides: React.FC<Props> = ({ simRef, queue, held, chapterOf, remark
   useEffect(() => {
     if (!line || held) return;
     if (typed >= line.text.length) {
-      const id = window.setTimeout(() => setLines((l) => l.slice(1)), 1300 + line.text.length * 34);
+      // A sentence that stops on a dash was cut short by the next one.
+      const cut = line.text.endsWith('—') && lines.length > 1;
+      const id = window.setTimeout(() => setLines((l) => l.slice(1)), cut ? 90 : 1300 + line.text.length * 34);
       return () => window.clearTimeout(id);
     }
-    const ch = line.text[typed];
-    const { pauseMs } = computeDialogueCharAudio(ch, typed, line.speaker, line.mood ?? 'calm');
+    const after = (i: number): number => {
+      const c = line.text[i];
+      return c === '…' ? 360 : Math.min(150, computeDialogueCharAudio(c, i, line.speaker, line.mood ?? 'calm').pauseMs + 8);
+    };
+    due.current = Math.max(due.current, performance.now() - 400) + after(typed);
     const id = window.setTimeout(() => {
-      audioEngine.dialogueTypeTick(line.speaker, line.mood ?? 'calm', ch, typed);
-      setTyped((n) => Math.min(line.text.length, n + 1));
-    }, ch === '…' ? 360 : Math.min(150, pauseMs + 8));
+      audioEngine.dialogueTypeTick(line.speaker, line.mood ?? 'calm', line.text[typed], typed);
+      let n = typed + 1;
+      while (n < line.text.length && due.current + after(n) < performance.now()) due.current += after(n++);
+      setTyped(n);
+    }, Math.max(0, due.current - performance.now()));
     return () => window.clearTimeout(id);
-  }, [line, typed, held]);
+  }, [line, typed, held, lines.length]);
 
   if (!line || held) return null;
   return (

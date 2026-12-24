@@ -6,7 +6,7 @@
 import { createEmptyLevel } from '../levelSchema';
 import {
   AbilityKey,
-  CutsceneMood,
+  CutsceneMood, Feeling,
   CutsceneSequence,
   CutsceneSpeakerId,
   CutsceneStep,
@@ -282,7 +282,7 @@ export function chainRooms(rooms: ChainedRoom[], startCol: number, startExitRow:
 /* ---------------------------------------------------------------- story */
 
 export type StoryBeatDef =
-  | { say: CutsceneSpeakerId; name?: readonly [string, string]; text: readonly [string, string]; mood?: CutsceneMood }
+  | { say: CutsceneSpeakerId; name?: readonly [string, string]; text: readonly [string, string]; mood?: CutsceneMood; feel?: Feeling }
   | { card: readonly [string, string]; title: readonly [string, string]; sub?: readonly [string, string]; zone?: ZoneId }
   | { wait: number }
   | { open: readonly [string, string]; title: readonly [string, string]; sub?: readonly [string, string]; gap?: number; cane?: boolean }
@@ -310,7 +310,7 @@ export function buildStoryCutscene(story: StoryDef, speakerNames: Record<Cutscen
   const steps: CutsceneStep[] = story.beats.map((beat, i) => {
     const id = `${story.id}_${i}`;
     if ('say' in beat) {
-      return { id, type: 'dialogue', speaker: beat.say, name: pick(beat.name ?? speakerNames[beat.say]), text: pick(beat.text), mood: beat.mood };
+      return { id, type: 'dialogue', speaker: beat.say, name: pick(beat.name ?? speakerNames[beat.say]), text: pick(beat.text), mood: beat.mood, ...(beat.feel ? { feel: beat.feel } : {}) };
     }
     if ('card' in beat) {
       return {

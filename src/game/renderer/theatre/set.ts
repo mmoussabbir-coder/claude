@@ -2,10 +2,13 @@
 // of focus) and the near set piece (sharp, standing just behind the action). Each flat drops its shadow on the next.
 // Coordinates: world units around the middle of the room.
 
+import { TILE_SIZE } from '../../types';
 import { letGo } from '../memory';
 import { blurred, canvas, fibreOver, getDensity, hash, rng, seedOf, type Ctx } from './bake';
 import { mix, rgba, type Gel } from './gels';
+import { Shop } from './pieces';
 import { paintPuppetHung } from './puppet';
+import { sceneOf } from './scenes1';
 
 export const BACK_S = 0.5;
 export const NEAR_S = 0.8;
@@ -440,10 +443,13 @@ export function* bakeSet(roomId: string, gel: Gel, roomW: number, roomH: number,
   const [bw, bh] = size(BACK_S);
   const [nw, nh] = size(NEAR_S);
   const seed = seedOf(roomId);
+  // A room of the first chapter has a set of its own; the others are made of the boards of their chapter.
+  const scene = sceneOf(roomId);
+  const row = (r: number, s: number): number => (r * TILE_SIZE - roomH / 2) * s;
   const [b, bg] = canvas(bw * k, bh * k);
   bg.scale(k, k);
   bg.translate(bw / 2, bh / 2);
-  for (const _ of BACKS[gel.motif](bg, gel, bw, bh, rng(seed))) {
+  for (const _ of scene ? scene.back(new Shop(bg, gel, bw, bh, row(scene.floor, BACK_S), row(scene.top, BACK_S), 0.22, seed, 1.2)) : BACKS[gel.motif](bg, gel, bw, bh, rng(seed))) {
     settle(b);
     yield;
   }
@@ -459,7 +465,7 @@ export function* bakeSet(roomId: string, gel: Gel, roomW: number, roomH: number,
   const [near, ng] = canvas(nw * k, nh * k);
   ng.scale(k, k);
   ng.translate(nw / 2, nh / 2);
-  for (const _ of NEARS[gel.motif]?.(ng, gel, nw, nh, rng(seed ^ 77)) ?? []) {
+  for (const _ of scene ? scene.near(new Shop(ng, gel, nw, nh, row(scene.floor, NEAR_S), row(scene.top, NEAR_S), 0.06, seed ^ 77)) : NEARS[gel.motif]?.(ng, gel, nw, nh, rng(seed ^ 77)) ?? []) {
     settle(near);
     yield;
   }

@@ -190,7 +190,7 @@ export function house(c: C, t: number, lit: number, age: number): void {
   c.translate(800, 766);
   c.scale(3.6, 3.6);
   glow(c, 0, -22, 66, '255,214,140', 0.34 + lit * 0.4);
-  paintPuppet(c, pose, SKIN(0.7 + lit * 0.3, true), 0.7 + lit * 0.3, { spin: t, filament: 1 });
+  paintPuppet(c, pose, SKIN(0.7 + lit * 0.3, true), 0.7 + lit * 0.3, { spin: t });
   c.restore();
 }
 

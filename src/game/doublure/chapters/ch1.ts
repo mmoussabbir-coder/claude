@@ -113,7 +113,7 @@ export const CHAPTER_1: CampaignChapter = {
       beats: [
         { picture: 'lever', sec: 21 },
         { open: ['29e représentation', '29th performance'], title: ['La Scène', 'The Stage'], sub: ['Le soir de la première', 'Opening night'], gap: 0.55 },
-        { say: 'anselme', text: ['Vous êtes la doublure ? Parfait. Nova est souffrante. C’est juste pour ce soir.', 'You are the understudy? Splendid. Nova is unwell. It is only for tonight.'] },
+        { say: 'anselme', feel: 'worry', text: ['Allô ? Ah, ça marche. C’est vous, la doublure ? Ouf ! Nova est souffrante, la salle est pleine, et moi je n’ai plus d’ongles. Juste pour ce soir, promis.', 'Hello? Ah, it works. You are the understudy? Phew! Nova is unwell, the house is full, and I have no fingernails left. Only for tonight, I promise.'] },
       ],
     },
     {
@@ -124,18 +124,10 @@ export const CHAPTER_1: CampaignChapter = {
       row: 12,
       aside: true,
       beats: [
-        { say: 'anselme', text: ['Le rôle est simple. Vous entrez à gauche, vous sortez à droite.', 'The part is simple. You enter on the left, you leave on the right.'] },
-        { say: 'anselme', text: ['Entre les deux, vous évitez de tomber. C’est très apprécié.', 'In between, you avoid falling. It is much appreciated.'] },
+        { say: 'anselme', text: ['Le rôle n’est pas sorcier : vous entrez à gauche, vous sortez à droite, et entre les deux vous —', 'The part is no riddle: you enter on the left, you leave on the right, and in between you —'] },
+        { say: 'miette', feel: 'worry', text: ['Psst ! Elle tombe ! Page deux, c’est écrit, elle tombe !', 'Psst! She falls! Page two, it is written down, she falls!'] },
+        { say: 'anselme', text: ['… et entre les deux, vous évitez la page deux.', '… and in between, you avoid page two.'] },
       ],
-    },
-    {
-      id: 'ld1_jardin',
-      title: ['Côté jardin', 'Stage left'],
-      roomId: 'pw_c51_jardin',
-      col: 3,
-      row: 10,
-      aside: true,
-      beats: [{ say: 'anselme', text: ['Le mur à votre droite a été repeint ce matin. Prenez appui dessus, tant pis.', 'The wall on your right was painted this morning. Push off it anyway.'] }],
     },
     {
       id: 'ld1_pelagie',
@@ -143,12 +135,11 @@ export const CHAPTER_1: CampaignChapter = {
       roomId: 'pw_c52_cour',
       col: 3,
       row: 9,
-      prop: 'pelagie',
       aside: true,
       beats: [
-        { say: 'pelagie', text: ['Bouge pas, il reste une épingle. Voilà. Tu flottes un peu dedans. Elles flottent toutes.', 'Hold still, there is a pin left. There. It hangs loose on you. It hangs loose on all of them.'] },
-        { say: 'nova', text: ['Toutes ?', 'All of them?'] },
-        { say: 'pelagie', text: ['Toutes les robes. Allez, file. Maj, c’est pour filer.', 'All the dresses. Go on, dash. Shift is for dashing.'] },
+        { say: 'pelagie', text: ['Ah non non non, bouge pas, y a une épingle ! … Tu flottes là-dedans, ma puce. Elles flottent toutes.', 'No no no, hold still, there’s a pin! … You’re swimming in that thing, sweetie. They all swim in it.'] },
+        { say: 'nova', text: ['Toutes qui ?', 'All of who?'] },
+        { say: 'pelagie', feel: 'worry', text: ['Les… les robes ! Toutes les robes ! Allez, file, tu vas me faire rater mon ourlet.', 'The… the dresses! All the dresses! Go on, off with you, you’ll make me botch my hem.'] },
       ],
     },
     {
@@ -157,12 +148,11 @@ export const CHAPTER_1: CampaignChapter = {
       roomId: 'pw_c53_trou',
       col: 6,
       row: 10,
-      prop: 'miette',
       aside: true,
       beats: [
-        { say: 'miette', text: ['« Qui va là ? » … Acte I, scène 1.', '“Who goes there?” … Act I, scene 1.'] },
+        { say: 'miette', text: ['Mmf, pardon, un biscuit. Alors… acte un, scène un : « Qui va là ? »', 'Mmf, sorry, a biscuit. So… act one, scene one: “Who goes there?”'] },
         { say: 'nova', text: ['C’est moi.', 'It’s me.'] },
-        { say: 'miette', text: ['Ce n’est pas dans le texte. … C’est mieux.', 'That is not in the script. … It is better.'] },
+        { say: 'miette', feel: 'joy', text: ['Mais c’est pas du tout dans le texte ! … C’est drôlement mieux. Bouge pas, je le note.', 'But that’s not in the script at all! … It’s so much better. Wait, I’m writing it down.'] },
       ],
     },
     {
@@ -172,7 +162,7 @@ export const CHAPTER_1: CampaignChapter = {
       col: 4,
       row: 11,
       aside: true,
-      beats: [{ say: 'anselme', text: ['N’ouvrez pas la porte du fond. Elle donne sur… Elle ne donne sur rien.', 'Do not open the back door. It leads to… It leads to nothing.'] }],
+      beats: [{ say: 'anselme', feel: 'worry', text: ['La porte du fond, on n’y touche pas. Il n’y a rien derrière. C’est même pour ça que je l’ai fermée à clé. … Elle est ouverte ?', 'The back door, we do not touch it. There is nothing behind it. That is precisely why I locked it. … It is open?'] }],
     },
     {
       id: 'ld1_derriere',
@@ -182,19 +172,21 @@ export const CHAPTER_1: CampaignChapter = {
       row: 11,
       aside: true,
       beats: [
-        { say: 'anselme', text: ['La lumière a bougé. Vous avez touché à quelque chose ?', 'The light moved. Did you touch something?'] },
-        { say: 'nova', text: ['Il y a quelqu’un, derrière.', 'There is somebody back there.'] },
-        { say: 'anselme', text: ['C’est du mobilier.', 'That is furniture.'] },
+        { say: 'nova', text: ['Il y a des gens, derrière.', 'There are people back there.'] },
+        { say: 'anselme', text: ['Du mobilier, voyons. Du très vieux mobilier.', 'Furniture, come now. Very old furniture.'] },
       ],
     },
     {
       id: 'ld1_public',
-      title: ['Le public', 'The audience'],
+      title: ['La mer', 'The sea'],
       roomId: 'pw_c56_vol',
       col: 4,
       row: 11,
       aside: true,
-      beats: [{ say: 'anselme', text: ['Excellente salle, ce soir. Très attentive. Pas une toux depuis le début.', 'An excellent house tonight. Very attentive. Not one cough since we began.'] }],
+      beats: [
+        { say: 'anselme', text: ['La tempête, à présent ! Pélagie, vos vagues, je vous prie. La salle est aux anges : pas une toux depuis le début.', 'And now, the storm! Pélagie, your waves, if you please. The house is spellbound: not one cough since we began.'] },
+        { say: 'pelagie', feel: 'anger', text: ['Ça fait quarante ans que je la tourne, sa mer ! Elle n’est jamais arrivée nulle part !', 'Forty years I’ve been cranking that sea of his! It has never got anywhere!'] },
+      ],
     },
     {
       id: 'ld1_falot',
@@ -204,8 +196,9 @@ export const CHAPTER_1: CampaignChapter = {
       row: 11,
       aside: true,
       beats: [
-        { say: 'falot', text: ['Article 12 : il est interdit de courir en scène.', 'Article 12: running on stage is forbidden.'] },
-        { say: 'falot', text: ['Article 13 : sauf si le plancher a des dents.', 'Article 13: unless the floor has teeth.'] },
+        { say: 'falot', feel: 'anger', text: ['PRRRIT ! Article 12 : on ne court PAS en scène !', 'TWEEET! Article 12: NO running on stage!'] },
+        { say: 'nova', text: ['Et les dents, par terre ?', 'What about the teeth, on the floor?'] },
+        { say: 'falot', feel: 'worry', text: ['Les… Article 13 ! Courez ! Mais courez donc !', 'The… Article 13! Run! Well, run then!'] },
       ],
     },
     {
@@ -215,7 +208,19 @@ export const CHAPTER_1: CampaignChapter = {
       col: 4,
       row: 25,
       aside: true,
-      beats: [{ say: 'anselme', text: ['Il y a une fuite, là-haut. J’ai mis un seau. Il faudra que je change le seau.', 'There is a leak up there. I put a bucket. I should see about the bucket.'] }],
+      beats: [{ say: 'anselme', text: ['Ça goutte, là-haut ? Je sais, je sais. J’ai mis un seau. Et un seau sous le seau.', 'It drips, up there? I know, I know. I put a bucket. And a bucket under the bucket.'] }],
+    },
+    {
+      id: 'ld1_portes',
+      title: ['Les portes', 'The doors'],
+      roomId: 'pw_c59_battantes',
+      col: 6,
+      row: 11,
+      aside: true,
+      beats: [
+        { say: 'falot', feel: 'anger', text: ['Article 22, madame ! On ne claque pas les —', 'Article 22, madam! No slamming the —'] },
+        { say: 'pelagie', feel: 'joy', text: ['CLAC ! Oups. Et celle-là, elle compte aussi ?', 'SLAM! Oops. Does that one count too?'] },
+      ],
     },
     {
       id: 'ld1_epaules',
@@ -223,12 +228,8 @@ export const CHAPTER_1: CampaignChapter = {
       roomId: 'pw_c60_facade',
       col: 3,
       row: 16,
-      prop: 'pelagie',
       aside: true,
-      beats: [
-        { say: 'pelagie', text: ['Ça va, les épaules ? Je les ai cousues pour quelqu’un de plus petit.', 'How are the shoulders? I sewed them for somebody smaller.'] },
-        { say: 'pelagie', text: ['Enfin, non. De ta taille. Exactement de ta taille.', 'Well, no. Your size. Exactly your size.'] },
-      ],
+      beats: [{ say: 'pelagie', feel: 'worry', text: ['Ça va, les épaules ? Je les ai coupées pour une plus petite. … Enfin non ! Pour toi. Mais oui, pour toi, qu’est-ce que je raconte.', 'Shoulders all right? I cut them for a smaller one. … I mean, no! For you. Of course for you, what am I saying.'] }],
     },
     {
       id: 'ld1_rails',
@@ -238,7 +239,7 @@ export const CHAPTER_1: CampaignChapter = {
       row: 10,
       prop: 'store',
       aside: true,
-      beats: [{ say: 'anselme', text: ['Le magasin. Des costumes, rien que des costumes. On ne s’arrête pas.', 'The store. Costumes, only costumes. We do not stop.'] }],
+      beats: [{ say: 'anselme', text: ['Le magasin. Des costumes, rien que des costumes. Ne ralentissez pas. … Vous ralentissez.', 'The store. Costumes, nothing but costumes. Do not slow down. … You are slowing down.'] }],
     },
     {
       id: 'ld1_crochet',
@@ -248,10 +249,8 @@ export const CHAPTER_1: CampaignChapter = {
       row: 10,
       aside: true,
       beats: [
-        { say: 'nova', text: ['Vingt-six, vingt-sept, vingt-huit. Il y a un crochet vide.', 'Twenty-six, twenty-seven, twenty-eight. There is an empty hook.'] },
-        { say: 'anselme', text: ['De vieux costumes.', 'Old costumes.'] },
-        { say: 'nova', text: ['Ils ont des pieds.', 'They have feet.'] },
-        { say: 'anselme', text: ['On faisait des costumes très complets, à l’époque.', 'Costumes were very thorough, in those days.'] },
+        { say: 'nova', text: ['Vingt-huit costumes, et un crochet vide. … Ils ont des pieds.', 'Twenty-eight costumes, and an empty hook. … They have feet.'] },
+        { say: 'anselme', feel: 'worry', text: ['On ne lésinait pas, à l’époque !', 'We never cut corners, in those days!'] },
       ],
     },
     {
@@ -261,10 +260,7 @@ export const CHAPTER_1: CampaignChapter = {
       col: 3,
       row: 10,
       aside: true,
-      beats: [
-        { say: 'anselme', text: ['On baisse le rideau de fer dans dix secondes. Ne restez pas dessous.', 'The safety curtain comes down in ten seconds. Do not stay under it.'] },
-        { say: 'anselme', text: ['Dix. Neuf. Je compte assez vite.', 'Ten. Nine. I count rather fast.'] },
-      ],
+      beats: [{ say: 'falot', feel: 'anger', text: ['Article 1 : en cas de fumée, on baisse le rideau de fer ! … Comment ça, quelle fumée ?', 'Article 1: in case of smoke, lower the safety curtain! … What do you mean, what smoke?'] }],
     },
     {
       id: 'ld1_salut',
@@ -273,29 +269,16 @@ export const CHAPTER_1: CampaignChapter = {
       col: 55,
       row: 13,
       beats: [
-        { say: 'anselme', text: ['Et voilà. Avancez jusqu’au bord. Saluez.', 'And there we are. Walk to the edge. Take your bow.'] },
+        { say: 'anselme', feel: 'joy', text: ['Jusqu’au bord. Là. Saluez !', 'Up to the edge. There. Take your bow!'] },
         { picture: 'salle', sec: 0.8 },
         { fx: 'applause', sec: 2 },
-        { say: 'anselme', text: ['Plus bas. Voilà. Ils ont adoré.', 'Lower. There. They loved it.'] },
+        { say: 'anselme', feel: 'joy', text: ['Plus bas, plus bas ! Ils vous adorent !', 'Lower, lower! They adore you!'] },
         { say: 'nova', text: ['Ils ne bougent pas.', 'They are not moving.'] },
-        { say: 'anselme', text: ['Ils sont émus.', 'They are touched.'] },
         { picture: 'carton', sec: 2.4 },
-        { say: 'nova', text: ['Ils sont en carton.', 'They are cardboard.'] },
-        { say: 'anselme', text: ['… Le premier rang est en contreplaqué. Ce sont les meilleures places.', '… The front row is plywood. Those are the best seats.'] },
-        { say: 'anselme', text: ['Très bonne soirée. Allez vous reposer. On rejoue demain.', 'A very good evening. Go and rest. We play again tomorrow.'] },
+        { say: 'nova', feel: 'worry', text: ['Ils sont en carton.', 'They are cardboard.'] },
+        { say: 'anselme', feel: 'worry', text: ['Allons ! Seulement le premier rang. Ce sont des places très demandées.', 'Now, now! Only the front row. Those are very sought-after seats.'] },
         { say: 'nova', text: ['Vous aviez dit : juste pour ce soir.', 'You said it was only for tonight.'] },
-        { say: 'anselme', text: ['Oui. C’est toujours ce soir.', 'Yes. It is always tonight.'] },
-      ],
-    },
-    {
-      id: 'ld1_sacs',
-      title: ['Les contrepoids', 'The counterweights'],
-      roomId: 'pw_c64_sacs',
-      col: 3,
-      row: 10,
-      aside: true,
-      beats: [
-        { say: 'anselme', text: ['Les contrepoids tiennent les décors. Ne les regardez pas en face, ils se sentent visés.', 'The counterweights hold the scenery. Do not look them in the eye, they take it personally.'] },
+        { say: 'anselme', feel: 'sad', text: ['Oui. … Et c’est toujours ce soir.', 'Yes. … And it is always tonight.'] },
       ],
     },
   ],

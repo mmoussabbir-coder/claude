@@ -726,6 +726,8 @@ export interface HudSnapshot {
 export type CutsceneSpeakerId = 'nova' | 'ai' | 'sentinel' | 'system' | 'perigee' | 'echo' | 'anselme' | 'miette' | 'pelagie' | 'falot' | 'colleur' | 'suzanne';
 
 export type CutsceneMood = 'calm' | 'alert' | 'corrupted';
+/** What the face says while the words are said. */
+export type Feeling = 'worry' | 'anger' | 'joy' | 'sad';
 
 export type CutsceneStep =
   /** A full picture (renderer/tableaux.ts), kept under the lines until the next one; without a picture, back to the play. */
@@ -737,6 +739,7 @@ export type CutsceneStep =
       name: string;
       text: string;
       mood?: CutsceneMood;
+      feel?: Feeling;
       accent?: string;
     }
   | {

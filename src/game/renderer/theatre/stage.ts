@@ -27,6 +27,8 @@ import { letGo } from '../memory';
 import { drawNameCard } from './card';
 import { facesNow, frontOf, goneOf, topSide, twoFaces, type Faces, type Side } from '../faces';
 import { backGel, bakeBackstage, gelBetween } from './backstage';
+import { gelOfRoom } from './finish';
+import { sceneOf } from './scenes1';
 
 const T = TILE_SIZE;
 
@@ -78,7 +80,7 @@ function jobFor(reg: Region, viewW: number, viewH: number, side: Side): Job {
   const key = keyOf(reg, viewW, viewH, side);
   let j = jobs.get(key);
   if (!j) {
-    j = { key, gen: (side ? bakeBackstage : bakeSet)(reg.id, GELS[reg.zone], reg.cols * T, reg.rows * T, viewW, viewH) };
+    j = { key, gen: (side ? bakeBackstage : bakeSet)(reg.id, gelOfRoom(reg.id, reg.zone), reg.cols * T, reg.rows * T, viewW, viewH) };
     jobs.set(key, j);
     if (jobs.size > 4) jobs.delete(jobs.keys().next().value!);
   }
@@ -155,7 +157,8 @@ export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, v
   r.audioFrames.camCX = camX + vw / 2;
   r.audioFrames.halfW = Math.max(200, vw / 2);
   const faces = facesNow(sim);
-  const gel = faces ? gelNow(faces, sim.worldTime, GELS[sim.level.zone]) : GELS[sim.level.zone];
+  const front = gelHere(sim);
+  const gel = faces ? gelNow(faces, sim.worldTime, front) : front;
   const vpx = camX + vw / 2;
   const vpy = camY + vh / 2 - 30;
   const p = sim.player;
@@ -183,6 +186,13 @@ export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, v
     layer(ctx, s.back, vw / 2 + dx * BACK_S - s.bw / 2, vh / 2 + dy * BACK_S - s.bh / 2, z);
     if (!side && g.zone === sim.level.zone && hasBeat(sim, g)) drawMetronome(ctx, sim, GELS[g.zone], vw / 2 + dx * 0.65 - w * 0.04, vh / 2 + dy * 0.65 + 330, hand.up);
     layer(ctx, s.near, vw / 2 + dx * NEAR_S - s.nw / 2, vh / 2 + dy * NEAR_S - s.nh / 2, z);
+    const scene = side ? null : sceneOf(g.id);
+    if (scene?.live) {
+      ctx.save();
+      ctx.translate(vw / 2 + dx * NEAR_S, vh / 2 + dy * NEAR_S);
+      scene.live({ g: ctx, t: sim.worldTime, floor: (scene.floor * T - h / 2) * NEAR_S, W: s.nw, H: s.nh, gel: scene.gel });
+      ctx.restore();
+    }
     ctx.restore();
   }
   };
@@ -354,6 +364,22 @@ export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, v
   screenPowers(r, ctx, sim, viewW, viewH);
   if (sim.sectorBanner) drawNameCard(ctx, sim, viewW, viewH);
   if (sim.portalJump) drawCurtainJump(ctx, sim, viewW, viewH);
+}
+
+/** The gels in front of the lamps, for the room she is in: they are changed over half a second when she goes to the next. */
+const hung = { id: '', level: '', from: GELS[0], to: GELS[0], t0: -9 };
+function gelHere(sim: GameSimulation): Gel {
+  const id = sim.currentRegionId ?? sim.level.id;
+  const want = gelOfRoom(id, sim.level.zone);
+  const now = performance.now() / 1000;
+  const u = clamp((now - hung.t0) / 0.6, 0, 1);
+  if (want !== hung.to) {
+    // Another chapter hangs its lamps behind a curtain: nothing to be seen changing.
+    const near = hung.id !== '' && hung.level === sim.level.id;
+    Object.assign(hung, { from: near ? gelBetween(hung.from, hung.to, u) : want, to: want, t0: near ? now : -9, level: sim.level.id, id });
+    return hung.from;
+  }
+  return gelBetween(hung.from, hung.to, u * u * (3 - 2 * u));
 }
 
 /** The lamps change their gels while the set turns. */

@@ -7,7 +7,7 @@ import { isFolk } from '../../../game/renderer/folk';
 import { FolkPortrait } from '../../cutscene/FolkPortrait';
 import { t, type I18nKey } from '../../../game/i18n';
 import { isWordless, randomGlyph, scrambleTail } from '../../cutscene/text';
-import type { CutsceneMood, CutsceneSpeakerId } from '../../../game/types';
+import type { CutsceneMood, Feeling, CutsceneSpeakerId } from '../../../game/types';
 
 interface SpeakerStyle {
   color: string;
@@ -46,8 +46,8 @@ const SignPortrait: React.FC<{ speaker: CutsceneSpeakerId; mood?: CutsceneMood; 
   const at = 'translate(1 5) scale(1.26)';
   const eyes = (fill: string, wide = mood === 'alert') => (
     <g fill={fill}>
-      <ellipse cx="37" cy="38.5" rx="2.6" ry={wide ? 5.6 : 4.4} />
-      <ellipse cx="46.4" cy="38.5" rx="2.6" ry={wide ? 5.6 : 4.4} />
+      <ellipse cx="34.6" cy="35.800" rx="2" ry={wide ? 4.2 : 3.3} />
+      <ellipse cx="41.4" cy="35.800" rx="2" ry={wide ? 4.2 : 3.3} />
     </g>
   );
   if (speaker === 'nova')
@@ -55,8 +55,7 @@ const SignPortrait: React.FC<{ speaker: CutsceneSpeakerId; mood?: CutsceneMood; 
       <svg viewBox="0 0 56 56" className={cls}>
         <path d={NOVA_HEAD} transform={at} fill={PEN} />
         <g transform={at}>
-          <ellipse cx="31.5" cy="25" rx="9.6" ry="8.2" fill="#fffdf3" />
-          <path d="M19 24 20 14 32 12 41 17 42 23 38 19.5 34 18.6 31 21.6 27.5 19.2 23.5 25Z" fill={PEN} />
+          <path d="M20.6 20.6a7.900 7.900 0 0 0 15.8 0Z" fill="#fffdf3" />
         </g>
         {eyes(PEN)}
       </svg>
@@ -109,8 +108,8 @@ const SignPortrait: React.FC<{ speaker: CutsceneSpeakerId; mood?: CutsceneMood; 
 };
 
 /** The people of the theatre show their face; the others their sign. */
-const SpeakerPortrait: React.FC<React.ComponentProps<typeof SignPortrait>> = (props) =>
-  isFolk(props.speaker) ? <FolkPortrait who={props.speaker} look="encre" talking={props.isTalking} className={props.size ?? 'w-14 h-14'} /> : <SignPortrait {...props} />;
+const SpeakerPortrait: React.FC<React.ComponentProps<typeof SignPortrait> & { feel?: Feeling }> = ({ feel, ...props }) =>
+  isFolk(props.speaker) ? <FolkPortrait who={props.speaker} look="encre" talking={props.isTalking} feel={feel} className={props.size ?? 'w-14 h-14'} /> : <SignPortrait {...props} />;
 
 /** "█" in a line: a glyph that keeps changing, with a chromatic split. */
 const GlitchGlyph: React.FC = () => {
@@ -146,6 +145,7 @@ interface DialogueStepLike {
   name: string;
   text: string;
   mood?: CutsceneMood;
+  feel?: Feeling;
 }
 
 const DialogueText: React.FC<{ step: DialogueStepLike; typedLen: number; className?: string }> = ({ step, typedLen, className = '' }) => {
@@ -204,7 +204,7 @@ export const DialogueBox: React.FC<{ step: DialogueStepLike; typedLen: number }>
       style={{ background: 'var(--gp-sheet)', border: '4px solid var(--gp-ink)' }}
     >
       <div className="relative shrink-0">
-        <SpeakerPortrait speaker={step.speaker} mood={step.mood} isTalking={typing} size="w-24 h-24" />
+        <SpeakerPortrait speaker={step.speaker} mood={step.mood} feel={step.feel} isTalking={typing} size="w-24 h-24" />
       </div>
       <div className="flex-1 min-w-0 flex flex-col justify-center">
         <NameLine step={step} reverse={right} />
@@ -232,7 +232,7 @@ export const SpeechBubble = React.forwardRef<HTMLDivElement, { step: DialogueSte
         style={{ background: 'var(--gp-sheet)', border: '4px solid var(--gp-ink)' }}
       >
         <div className="flex items-center gap-2.5 mb-1">
-          <SpeakerPortrait speaker={step.speaker} mood={step.mood} isTalking={typing} size="w-9 h-9" />
+          <SpeakerPortrait speaker={step.speaker} mood={step.mood} feel={step.feel} isTalking={typing} size="w-9 h-9" />
           <NameLine step={step} compact />
         </div>
         <DialogueText step={step} typedLen={typedLen} />

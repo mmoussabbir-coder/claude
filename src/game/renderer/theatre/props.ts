@@ -762,7 +762,7 @@ export function drawStoryProp(this: GravityRenderer, c: C, sim: GameSimulation, 
   c.translate(6, -10);
   c.rotate(-1.85);
   c.translate(0, 9);
-  paintShade(c, k, !read && Math.sin(sim.worldTime * 4) > 0.2 ? 0.7 : 0, -0.6);
+  paintShade(c, k, !read && Math.sin(sim.worldTime * 4) > 0.2 ? 0.7 : 0, { x: 0.2, y: 0.4, open: 0.1, kind: 'plain' });
   c.restore();
   c.restore();
   void FLATSKIN;

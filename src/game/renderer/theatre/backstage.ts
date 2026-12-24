@@ -15,7 +15,7 @@ const T = TILE_SIZE;
 const PINE = '#d9b483';
 const KRAFT = '#b98d5f';
 
-const backs = new Map<Gel, Gel>();
+const backs = new WeakMap<Gel, Gel>();
 /** The same chapter lit by what comes from the house: night blue, and raw wood where there was white card. */
 export function backGel(gel: Gel): Gel {
   let b = backs.get(gel);

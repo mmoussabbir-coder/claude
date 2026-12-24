@@ -6,7 +6,7 @@ import { isFolk } from '../../../game/renderer/folk';
 import { FolkPortrait } from '../../cutscene/FolkPortrait';
 import { t, type I18nKey } from '../../../game/i18n';
 import { isWordless, randomGlyph, scrambleTail } from '../../cutscene/text';
-import type { CutsceneMood, CutsceneSpeakerId } from '../../../game/types';
+import type { CutsceneMood, Feeling, CutsceneSpeakerId } from '../../../game/types';
 
 interface SpeakerStyle {
   color: string;
@@ -90,8 +90,8 @@ const SignPortrait: React.FC<{ speaker: CutsceneSpeakerId; mood?: CutsceneMood; 
 };
 
 /** The people of the theatre show their face; the others their sign. */
-const SpeakerPortrait: React.FC<React.ComponentProps<typeof SignPortrait>> = (props) =>
-  isFolk(props.speaker) ? <FolkPortrait who={props.speaker} look="theatre" talking={props.isTalking} className={props.size ?? 'w-14 h-14'} /> : <SignPortrait {...props} />;
+const SpeakerPortrait: React.FC<React.ComponentProps<typeof SignPortrait> & { feel?: Feeling }> = ({ feel, ...props }) =>
+  isFolk(props.speaker) ? <FolkPortrait who={props.speaker} look="theatre" talking={props.isTalking} feel={feel} className={props.size ?? 'w-14 h-14'} /> : <SignPortrait {...props} />;
 
 /** "█" in a line: a glyph that keeps changing, with a chromatic split. */
 const GlitchGlyph: React.FC = () => {
@@ -122,6 +122,11 @@ function speakerTextStyle(speaker: CutsceneSpeakerId): React.CSSProperties {
   if (speaker === 'ai') return { fontFamily: '"Reenie Beanie", cursive', color: '#2f4580', fontSize: '1.26em', lineHeight: 0.98 };
   if (speaker === 'perigee') return { color: '#5a1239' };
   if (speaker === 'echo') return { color: '#5e574b' };
+  // The prompter whispers in the margin of her book; the dresser talks loud; the fireman recites.
+  if (speaker === 'miette') return { fontFamily: '"La Belle Aurore", "Segoe Print", cursive', fontSize: 29, lineHeight: 0.98, color: '#4a3b7a' };
+  if (speaker === 'falot') return { letterSpacing: '0.035em', color: '#22304f' };
+  if (speaker === 'pelagie') return { color: '#6d1f38' };
+  if (speaker === 'nova') return { color: '#8a4a08' };
   return {};
 }
 
@@ -130,6 +135,7 @@ interface DialogueStepLike {
   name: string;
   text: string;
   mood?: CutsceneMood;
+  feel?: Feeling;
 }
 
 const DialogueText: React.FC<{ step: DialogueStepLike; typedLen: number; className?: string }> = ({ step, typedLen, className = '' }) => {
@@ -148,7 +154,7 @@ const DialogueText: React.FC<{ step: DialogueStepLike; typedLen: number; classNa
   const shown = step.speaker === 'perigee' ? scrambleTail(step.text, typedLen, typing) : step.text.slice(0, typedLen);
   const size = 'th-print text-[23px] md:text-[26px]';
   return (
-    <p className={`leading-[1.14] ${size} text-[#17151a] ${className}`} style={speakerTextStyle(step.speaker)}>
+    <p className={`leading-[1.14] ${size} text-[#17151a] ${className}`} style={{ ...speakerTextStyle(step.speaker), ...(step.feel === 'anger' && step.speaker !== 'miette' ? { fontSize: 29 } : {}) }}>
       {withGlitchGlyphs(shown)}
       {typing && <span className="inline-block w-2 h-4 ml-0.5 align-middle animate-pulse" style={{ background: style.color }} />}
     </p>
@@ -187,7 +193,7 @@ export const DialogueBox: React.FC<{ step: DialogueStepLike; typedLen: number }>
       className={`th-card w-full max-w-3xl flex items-stretch gap-5 px-6 py-4 animate-gp-card-in ${right ? 'flex-row-reverse text-right' : ''}`}
     >
       <div className="relative shrink-0">
-        <SpeakerPortrait speaker={step.speaker} mood={step.mood} isTalking={typing} size="w-24 h-24" />
+        <SpeakerPortrait speaker={step.speaker} mood={step.mood} feel={step.feel} isTalking={typing} size="w-24 h-24" />
       </div>
       <div className="flex-1 min-w-0 flex flex-col justify-center">
         <NameLine step={step} reverse={right} />
@@ -213,7 +219,7 @@ export const SpeechBubble = React.forwardRef<HTMLDivElement, { step: DialogueSte
         className="relative px-4 py-3 th-card animate-gp-card-in"
       >
         <div className="flex items-center gap-2.5 mb-1">
-          <SpeakerPortrait speaker={step.speaker} mood={step.mood} isTalking={typing} size="w-9 h-9" />
+          <SpeakerPortrait speaker={step.speaker} mood={step.mood} feel={step.feel} isTalking={typing} size="w-9 h-9" />
           <NameLine step={step} compact />
         </div>
         <DialogueText step={step} typedLen={typedLen} />

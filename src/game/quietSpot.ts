@@ -20,6 +20,8 @@ export interface Scene {
   busy: ReadonlyArray<{ x: number; y: number; r: number }>;
   /** Corners already taken by the interface. */
   taken: ReadonlyArray<Box>;
+  /** Whoever is speaking, when they are in the picture: the words stay near them. */
+  voice?: { x: number; y: number } | null;
 }
 
 const overlap = (a: Box, b: Box): number => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
@@ -56,6 +58,10 @@ export function trouble(s: Scene, b: Box): number {
   for (const m of s.busy) {
     const d = away(b, m.x, m.y) - m.r;
     if (d < 40) cost += 5 * (1 - Math.max(0, d) / 40) + 1;
+  }
+  if (s.voice) {
+    const d = away(b, s.voice.x, s.voice.y);
+    cost += Math.min(7, d / 70) + (d < 60 ? 8 : 0);
   }
   for (const t of s.taken) cost += overlap(b, t) > 0 ? 80 : 0;
   return cost;

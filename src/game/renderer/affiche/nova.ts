@@ -1,6 +1,6 @@
-// Nova: a washer for a head, a cut paper coat, two legs, and the stores tag every spare part carries.
-// She has no face: the hole of the washer sits off centre and slides to where she looks. That is all her acting,
-// with the coat and the tag on its string.
+// The understudy, printed: a lampshade in one flat ink, a round of white paper under it for the light and for a face, a
+// cut paper coat, two legs, her key, her rope, and the stores tag every spare part carries. The same lamp as in the paper
+// theatre and in the ink drawings; here only the plates have changed.
 
 import { runAmount } from '../../simulation/stride';
 import type { GameSimulation, PlayerState } from '../../simulation';
@@ -8,6 +8,7 @@ import { wornCostume, type CostumeId } from '../../doublure/wardrobe';
 import { Brush } from '../brush';
 import { drawCostume, type Air } from '../costumes';
 import { markOf, type PlayerMark } from '../players';
+import { drawEyes, type Eyes } from '../theatre/puppet';
 import { BLACK, BLUE, WHITE, clamp01, typeFont, type Ctx } from './ink';
 
 const TAU = Math.PI * 2;
@@ -35,14 +36,19 @@ export interface Pose {
   lean: number;
   sx: number;
   sy: number;
+  eyes?: Eyes['kind'];
   /** Hand, when one shows. */
   hand: { x: number; y: number } | null;
 }
 
+const clampOne = (v: number): number => Math.max(-1, Math.min(1, v));
+
 export const STAND: Pose = { gx: 0.55, gy: 0.05, open: 1, headX: 1, headY: -17, hbx: -14, hby: 13, hfx: 11, hfy: 14, f1x: -5, f1y: 23, f2x: 5, f2y: 23, bend: 0, lean: 0, sx: 1, sy: 1, hand: null };
 
-export const HEAD_R = 15.5;
-const HOLE_R = 7.2;
+/** The round of light under the shade. */
+const FACE_R = 8.6;
+/** Its place under the middle of the head. */
+const FACE_Y = 4.6;
 
 /** What she does with her body, from what the simulation says she is doing. */
 export function poseOf(sim: GameSimulation, p: PlayerState, ghost: boolean): Pose {
@@ -58,6 +64,7 @@ export function poseOf(sim: GameSimulation, p: PlayerState, ghost: boolean): Pos
   const blink = (t * 0.31 + p.playerIndex * 0.2) % 1;
   o.open = blink > 0.965 ? 0.12 : 1;
   if (p.state === 'dash') {
+    o.eyes = 'slit';
     o.gx = 1;
     o.gy = p.dashDirY * p.gravDir * 0.7;
     o.open = 0.78;
@@ -126,6 +133,7 @@ export function poseOf(sim: GameSimulation, p: PlayerState, ghost: boolean): Pos
     const k = Math.max(-1, Math.min(1, vy / 620));
     const up = Math.max(0, -k);
     const down = Math.max(0, k);
+    if (down > 0.85) o.eyes = 'wide';
     o.gx = 0.45;
     o.gy = -0.9 * up + 0.95 * down;
     o.headY = -17 - up * 2 - down * 1.5;
@@ -288,8 +296,9 @@ interface Shapes {
   coat: Path2D;
   arm: Path2D | null;
   head: Path2D;
-  /** Head without its hole: for the white trap around her. */
-  disc: Path2D;
+  /** Where the light shows: left white. */
+  face: Path2D;
+  key: Path2D;
 }
 
 function shapesOf(o: Pose): Shapes {
@@ -305,16 +314,35 @@ function shapesOf(o: Pose): Shapes {
   coat.lineTo(o.hbx, o.hby);
   coat.quadraticCurveTo(nx - 8, (ny + o.hby) / 2, nx - 6, ny);
   coat.closePath();
-  const disc = new Path2D();
-  disc.arc(o.headX, o.headY, HEAD_R, 0, TAU);
-  const head = new Path2D(disc);
-  const room = HEAD_R - HOLE_R - 3.4;
-  const len = Math.hypot(o.gx, o.gy);
-  const m = len > 1 ? 1 / len : 1;
-  const hx = o.headX + o.gx * m * room;
-  const hy = o.headY + o.gy * m * room;
-  head.moveTo(hx + HOLE_R, hy);
-  head.ellipse(hx, hy, HOLE_R, HOLE_R * o.open, 0, 0, TAU);
+  // The shade tips to where she looks.
+  const head = new Path2D();
+  const tip = new DOMMatrix().translate(o.headX, o.headY + FACE_Y - 1).rotate(o.gy * 13 - 4);
+  const shade = new Path2D();
+  shade.arc(0, FACE_Y - 1, FACE_R + 1.9, 0, TAU);
+  shade.moveTo(-18, 0.8);
+  shade.bezierCurveTo(-17, -11, -10, -15.4, -4.4, -16.2);
+  shade.lineTo(-4.4, -21.6);
+  shade.lineTo(4.4, -21.6);
+  shade.lineTo(4.4, -16.2);
+  shade.bezierCurveTo(10, -15.4, 17, -11, 18, 0.8);
+  shade.closePath();
+  head.addPath(shade, tip);
+  const face = new Path2D();
+  const low = new Path2D();
+  // Under the rim only: the shade covers the top of it.
+  low.arc(0, FACE_Y - 1, FACE_R, Math.PI + 0.36, -0.36, true);
+  low.closePath();
+  face.addPath(low, tip);
+  const key = new Path2D();
+  const kx = nx - 9;
+  const ky = ny + 7;
+  key.rect(kx - 1, ky - 1.3, 8, 2.6);
+  for (const d of [-4.2, 4.2]) {
+    key.moveTo(kx + 1.6, ky + d);
+    key.ellipse(kx - 2, ky + d, 3.6, 4.4, 0, 0, TAU);
+    key.moveTo(kx - 0.6, ky + d);
+    key.ellipse(kx - 2, ky + d, 1.4, 2.1, 0, 0, TAU, true);
+  }
   let arm: Path2D | null = null;
   if (o.hand) {
     arm = new Path2D();
@@ -329,7 +357,7 @@ function shapesOf(o: Pose): Shapes {
     arm.lineTo(ax - px, ay - py);
     arm.closePath();
   }
-  return { legs, coat, arm, head, disc };
+  return { legs, coat, arm, head, face, key };
 }
 
 function place(c: Ctx, o: Pose, x: number, y: number, facing: number, flip: number): void {
@@ -381,7 +409,10 @@ export function drawNova(c: Ctx, o: Pose, x: number, y: number, facing: number, 
     c.fill(s.coat);
     if (s.arm) c.fill(s.arm);
     if (mark) part({ flat: look.flat });
-    else c.fill(s.head, 'evenodd');
+    else {
+      c.fill(s.head);
+      c.fill(s.key);
+    }
     c.restore();
     return;
   }
@@ -401,12 +432,15 @@ export function drawNova(c: Ctx, o: Pose, x: number, y: number, facing: number, 
     c.stroke(s.legs);
     c.stroke(s.coat);
     if (s.arm) c.stroke(s.arm);
-    if (!mark) c.stroke(s.disc);
-    // No white in the hole: it is a real one, the poster shows through it.
+    if (!mark) {
+      c.stroke(s.head);
+      c.stroke(s.key);
+    }
   }
   const plates = look.plates ?? { blue: true, black: true };
   if (plates.black) {
     c.fillStyle = look.coat ?? BLACK;
+    if (!mark) c.fill(s.key);
     c.fill(s.legs);
     if (s.arm) c.fill(s.arm);
     c.fill(s.coat);
@@ -428,7 +462,10 @@ export function drawNova(c: Ctx, o: Pose, x: number, y: number, facing: number, 
   if (plates.blue && mark) part({ trap: look.trap !== false });
   else if (plates.blue) {
     c.fillStyle = look.head ?? BLUE;
-    c.fill(s.head, 'evenodd');
+    c.fill(s.head);
+    c.fillStyle = WHITE;
+    c.fill(s.face);
+    if (plates.black) drawEyes(c, o.headX + clampOne(o.gx) * 3, o.headY + FACE_Y * 2 - 1 + clampOne(o.gy) * 2, { x: 0, y: 0, open: o.open, kind: o.eyes ?? 'plain' }, BLACK, 1.12);
   }
   robe(false);
   c.restore();
@@ -446,7 +483,10 @@ export function standingUnit(o: Partial<Pose> = {}): Path2D {
 }
 export function unitHead(o: Partial<Pose> = {}): Path2D {
   const all = new Path2D();
-  all.addPath(shapesOf({ ...STAND, ...o }).head, new DOMMatrix().translate(0, -23));
+  const s = shapesOf({ ...STAND, ...o });
+  const m = new DOMMatrix().translate(0, -23);
+  all.addPath(s.head, m);
+  all.addPath(s.face, m);
   return all;
 }
 

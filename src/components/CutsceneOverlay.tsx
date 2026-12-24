@@ -225,6 +225,19 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stepIdx, sequence.id]);
 
+  // Whoever is in the room moves while the words come.
+  const saying = step?.type === 'dialogue' && typedLen < step.text.length ? step.speaker : null;
+  const feeling = step?.type === 'dialogue' ? step.feel ?? null : null;
+  useEffect(() => {
+    if (!sim) return;
+    sim.talking = saying;
+    sim.talkingFeel = feeling;
+    return () => {
+      sim.talking = null;
+      sim.talkingFeel = null;
+    };
+  }, [sim, saying, feeling]);
+
   // Typewriter: letters inside a word come two at a time, punctuation and ellipses breathe, each
   // speaker has its own pace (see typingPace), and "█" glyphs crackle with static.
   useEffect(() => {

@@ -3,6 +3,7 @@
 // Methods of GravityRenderer, attached to its prototype in ../renderer.ts.
 
 import { drawFolk, isFolk } from './folk';
+import { drawResidents } from './residents';
 import { drawStore, STORE_W } from './store';
 import { INK, PAPER } from './encre/ink';
 import type { GameSimulation } from '../simulation';
@@ -333,6 +334,7 @@ export function drawPrecisionScenery(this: GravityRenderer, c: CanvasRenderingCo
     const hy = (heartRoom.localRow0 + HEART_ROW) * TILE_SIZE;
     if (hx > vx0 - 400 && hx < vx1 + 400 && hy > vy0 - 400 && hy < vy1 + 400) this.drawHeartCore(c, hx, hy, sim.worldTime);
   }
+  drawResidents(c, sim, this.look, vx0 - 200, vx1 + 200, vy0, vy1);
   for (const st of sim.storyTriggers) {
     if (!st.prop || (st.prop === 'store' ? st.x + STORE_W : st.x) < vx0 || st.x > vx1 || st.y < vy0 || st.y > vy1) continue;
     if (isFolk(st.prop)) {
