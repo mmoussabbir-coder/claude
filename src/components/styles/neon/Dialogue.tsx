@@ -4,6 +4,7 @@
 import React, { useEffect, useState } from 'react';
 import { isFolk } from '../../../game/renderer/folk';
 import { FolkPortrait } from '../../cutscene/FolkPortrait';
+import { NextCue } from '../../cutscene/NextCue';
 import { t, type I18nKey } from '../../../game/i18n';
 import { isWordless, randomGlyph, scrambleTail } from '../../cutscene/text';
 import type { CutsceneMood, Feeling, CutsceneSpeakerId } from '../../../game/types';
@@ -13,23 +14,21 @@ interface SpeakerStyle {
   glow: string;
   /** Small label after the name ("transmission", "recording"…), or none. */
   tag: I18nKey | null;
-  /** Which side of the dialogue box the portrait sits on. */
-  side: 'left' | 'right' | 'center';
 }
 
 const SPEAKER_STYLE: Record<CutsceneSpeakerId, SpeakerStyle> = {
-  ai: { color: '#8affc8', glow: 'rgba(138,255,200,0.35)', tag: 'cs.tag.ai', side: 'left' },
-  perigee: { color: '#ff5ca8', glow: 'rgba(255,92,168,0.38)', tag: 'cs.tag.perigee', side: 'right' },
-  system: { color: '#ffd166', glow: 'rgba(255,209,102,0.3)', tag: 'cs.tag.system', side: 'center' },
-  echo: { color: '#a9b6d6', glow: 'rgba(169,182,214,0.3)', tag: 'cs.tag.echo', side: 'left' },
-  nova: { color: '#38f9d7', glow: 'rgba(56,249,215,0.35)', tag: null, side: 'right' },
-  sentinel: { color: '#ff3e7f', glow: 'rgba(255,62,127,0.35)', tag: null, side: 'right' },
-  anselme: { color: '#9fb4ff', glow: 'rgba(255,230,180,0.3)', tag: 'cs.tag.anselme', side: 'left' },
-  miette: { color: '#c9a6ff', glow: 'rgba(255,230,180,0.3)', tag: 'cs.tag.miette', side: 'left' },
-  pelagie: { color: '#ff9dbd', glow: 'rgba(255,230,180,0.3)', tag: null, side: 'right' },
-  falot: { color: '#ffb38a', glow: 'rgba(255,230,180,0.3)', tag: null, side: 'right' },
-  colleur: { color: '#a8d8c0', glow: 'rgba(255,230,180,0.3)', tag: null, side: 'right' },
-  suzanne: { color: '#8fd6f0', glow: 'rgba(255,230,180,0.3)', tag: null, side: 'right' },
+  ai: { color: '#8affc8', glow: 'rgba(138,255,200,0.35)', tag: 'cs.tag.ai' },
+  perigee: { color: '#ff5ca8', glow: 'rgba(255,92,168,0.38)', tag: 'cs.tag.perigee' },
+  system: { color: '#ffd166', glow: 'rgba(255,209,102,0.3)', tag: 'cs.tag.system' },
+  echo: { color: '#a9b6d6', glow: 'rgba(169,182,214,0.3)', tag: 'cs.tag.echo' },
+  nova: { color: '#38f9d7', glow: 'rgba(56,249,215,0.35)', tag: null },
+  sentinel: { color: '#ff3e7f', glow: 'rgba(255,62,127,0.35)', tag: null },
+  anselme: { color: '#9fb4ff', glow: 'rgba(255,230,180,0.3)', tag: 'cs.tag.anselme' },
+  miette: { color: '#c9a6ff', glow: 'rgba(255,230,180,0.3)', tag: 'cs.tag.miette' },
+  pelagie: { color: '#ff9dbd', glow: 'rgba(255,230,180,0.3)', tag: null },
+  falot: { color: '#ffb38a', glow: 'rgba(255,230,180,0.3)', tag: null },
+  colleur: { color: '#a8d8c0', glow: 'rgba(255,230,180,0.3)', tag: null },
+  suzanne: { color: '#8fd6f0', glow: 'rgba(255,230,180,0.3)', tag: null },
 };
 
 const SignPortrait: React.FC<{ speaker: CutsceneSpeakerId; mood?: CutsceneMood; isTalking?: boolean; size?: string }> = ({
@@ -163,12 +162,12 @@ const DialogueText: React.FC<{ step: DialogueStepLike; typedLen: number; classNa
   return (
     <p className={`leading-relaxed ${size} text-[#edf6ff] ${className}`} style={speakerTextStyle(step.speaker)}>
       {withGlitchGlyphs(shown)}
-      {typing && <span className="inline-block w-2 h-4 ml-0.5 align-middle animate-pulse" style={{ background: style.color }} />}
+      {typing && step.speaker !== 'perigee' && <span className="invisible" aria-hidden="true">{step.text.slice(typedLen)}</span>}
     </p>
   );
 };
 
-const NameLine: React.FC<{ step: DialogueStepLike; compact?: boolean; reverse?: boolean }> = ({ step, compact = false, reverse = false }) => {
+const NameLine: React.FC<{ step: DialogueStepLike; compact?: boolean }> = ({ step, compact = false }) => {
   const style = SPEAKER_STYLE[step.speaker];
   if (compact) {
     return (
@@ -181,7 +180,7 @@ const NameLine: React.FC<{ step: DialogueStepLike; compact?: boolean; reverse?: 
     );
   }
   return (
-    <div className={`flex items-baseline gap-2 mb-1 ${reverse ? 'flex-row-reverse' : ''}`}>
+    <div className="flex items-baseline gap-2 mb-1">
       <span className="font-display text-lg md:text-xl font-bold tracking-wide" style={{ color: style.color }}>
         {step.name}
       </span>
@@ -190,19 +189,18 @@ const NameLine: React.FC<{ step: DialogueStepLike; compact?: boolean; reverse?: 
   );
 };
 
-/** Bottom dialogue box: large portrait on the speaker's side, a little voice meter, name and line. */
+/** Bottom dialogue box: always the same place, a large portrait, the name and the line. */
 export const DialogueBox: React.FC<{ step: DialogueStepLike; typedLen: number }> = ({ step, typedLen }) => {
   const style = SPEAKER_STYLE[step.speaker];
   const typing = typedLen < step.text.length;
-  const right = style.side === 'right';
   return (
     <div
-      className={`w-full max-w-3xl flex items-stretch gap-4 p-3.5 rounded-xl bg-[#0b1128]/95 border-2 animate-gp-card-in ${right ? 'flex-row-reverse text-right' : ''}`}
+      className={`w-full max-w-3xl flex items-stretch gap-4 p-3.5 rounded-xl bg-[#0b1128]/95 border-2 animate-gp-card-in`}
       style={{ borderColor: style.color, boxShadow: `0 0 28px ${style.glow}, 0 12px 40px rgba(2,4,12,0.85)` }}
     >
       <div className="relative shrink-0">
         <SpeakerPortrait speaker={step.speaker} mood={step.mood} feel={step.feel} isTalking={typing} size="w-24 h-24" />
-        <div className={`absolute -bottom-1 ${right ? '-left-1' : '-right-1'} flex items-end gap-[2px] px-1 py-0.5 rounded bg-[#050814]/90`}>
+        <div className={`absolute -bottom-1 -right-1 flex items-end gap-[2px] px-1 py-0.5 rounded bg-[#050814]/90`}>
           {[0, 1, 2, 3].map((i) => (
             <span
               key={i}
@@ -213,8 +211,9 @@ export const DialogueBox: React.FC<{ step: DialogueStepLike; typedLen: number }>
         </div>
       </div>
       <div className="flex-1 min-w-0 flex flex-col justify-center">
-        <NameLine step={step} reverse={right} />
+        <NameLine step={step} />
         <DialogueText step={step} typedLen={typedLen} />
+        <NextCue shown={!typing} />
       </div>
     </div>
   );

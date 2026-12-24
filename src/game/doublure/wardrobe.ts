@@ -16,7 +16,7 @@ export interface Costume {
 }
 
 export const COSTUMES: readonly Costume[] = [
-  { id: 'casque', name: ['Le casque de Falot', 'Falot’s Helmet'], label: ['Prêté. Article 12 : à rendre propre.', 'On loan. Article 12: return it clean.'], tickets: 6 },
+  { id: 'casque', name: ['Le casque de Falot', 'Falot’s Helmet'], label: ['Prêté. Article 50 : à rendre propre.', 'On loan. Article 50: return it clean.'], tickets: 6 },
   { id: 'pelote', name: ['La pelote', 'The Pincushion'], label: ['Pélagie la cherche depuis mardi.', 'Pélagie has been looking for it since Tuesday.'], tickets: 14 },
   { id: 'cocotte', name: ['Le chapeau du colleur', 'The Billposter’s Hat'], label: ['Plié dans la critique du 12. Elle n’était pas bonne.', 'Folded out of the review of the 12th. It was not a good one.'], tickets: 24 },
   { id: 'antennes', name: ['La mite', 'The Moth'], label: ['Fourrure véritable. Ne pas demander de qui.', 'Real fur. Do not ask whose.'], tickets: 36 },

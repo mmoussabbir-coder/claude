@@ -28,7 +28,7 @@ import { doing } from '../../hitches';
 import { letGo } from '../memory';
 import { drawNameCard } from './card';
 import { facesNow, frontOf, goneOf, topSide, twoFaces, type Faces, type Side } from '../faces';
-import { backGel, bakeBackstage, gelBetween } from './backstage';
+import { HOUSE, MARGIN, RIGGING, backGel, bakeBackstage, gelBetween } from './backstage';
 import { gelOfRoom } from './finish';
 import { dropHanging, hangOne, onPainterLost, receive, setPainter } from './painter';
 import { sceneOf } from './scenes1';
@@ -76,7 +76,9 @@ function clearSets(): void {
   late.clear();
   dropHanging();
 }
-const keyOf = (reg: Region, viewW: number, viewH: number, side: Side = 0) => `${side ? 'back|' : ''}${reg.id}|${reg.zone}|${reg.cols}x${reg.rows}|${Math.round(viewW)}x${Math.round(viewH)}`;
+const keyOf = (reg: Region, viewW: number, viewH: number, side: Side = 0) =>
+  // Behind the set there is one house, whatever the room.
+  side ? 'back' : `${reg.id}|${reg.zone}|${reg.cols}x${reg.rows}|${Math.round(viewW)}x${Math.round(viewH)}`;
 
 /** How many pictures are kept: a painter who works apart can be further ahead. */
 const room = (): number => (twoFaces() ? 8 : 5) + (setPainter.here ? 2 : 0);
@@ -84,7 +86,8 @@ function keep(key: string, s: SetPicture): SetPicture {
   sets.delete(key);
   sets.set(key, s);
   if (sets.size > room()) {
-    const oldest = sets.keys().next().value!;
+    // The house serves behind every room: it stays.
+    const oldest = [...sets.keys()].find((k) => k !== 'back')!;
     const gone = sets.get(oldest)!;
     sets.delete(oldest);
     letGo(gone.back, gone.near);
@@ -209,6 +212,27 @@ export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, v
   // 1. the painted flats of each room in view, clipped to its walls
   const regs = regionsOf(sim).filter((g) => g.localCol0 * T < camX + vw && (g.localCol0 + g.cols) * T > camX && g.localRow0 * T < camY + vh && (g.localRow0 + g.rows) * T > camY);
   const paintSets = (side: Side): void => {
+  if (side) {
+    // The house goes on from room to room: it hangs from the place of the camera in the world, not from the rooms.
+    const s = regs.length ? setFor(regs[0], viewW, viewH, 1) : null;
+    if (!s) return;
+    const lit = late.get('back');
+    ctx.save();
+    ctx.beginPath();
+    for (const g of regs) ctx.rect(g.localCol0 * T - camX, g.localRow0 * T - camY, g.cols * T, g.rows * T);
+    ctx.clip();
+    if (lit !== undefined) {
+      const u = (performance.now() / 1000 - lit) / LIGHT_UP;
+      if (u >= 1) late.delete('back');
+      else ctx.globalAlpha = Math.max(0, u);
+    }
+    const gx = sim.worldCol * T + camX;
+    const gy = sim.worldRow * T + camY;
+    tiled(ctx, s.back, gx * BACK_S, gy * BACK_S, HOUSE, vw, vh, z);
+    tiled(ctx, s.near, gx * NEAR_S, gy * NEAR_S, RIGGING, vw, vh, z);
+    ctx.restore();
+    return;
+  }
   for (const g of regs) {
     const x0 = g.localCol0 * T - camX;
     const y0 = g.localRow0 * T - camY;
@@ -241,7 +265,7 @@ export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, v
     }
     ctx.restore();
   }
-  if (!side) drawLegs(ctx, regionsOf(sim), camX, camY, vw, vh, sim.worldTime);
+  drawLegs(ctx, regionsOf(sim), camX, camY, vw, vh, sim.worldTime);
   };
   if (!faces) paintSets(0);
   else {
@@ -505,6 +529,30 @@ function layer(ctx: Ctx, cv: HTMLCanvasElement, x: number, y: number, z: number)
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(cv, Math.round(x * k), Math.round(y * k));
+  ctx.restore();
+}
+
+/** A picture that repeats itself, seen from (ox, oy). */
+function tiled(ctx: Ctx, cv: HTMLCanvasElement, ox: number, oy: number, size: { w: number; h: number }, vw: number, vh: number, z: number): void {
+  const k = getDensity();
+  const m = MARGIN * k;
+  const wrap = (v: number, n: number): number => ((v % n) + n) % n;
+  ctx.save();
+  // On whole pixels of the screen when it can be, so that no line shows where it meets itself.
+  if (z === 1) ctx.setTransform(1, 0, 0, 1, 0, 0);
+  else ctx.scale(1 / k, 1 / k);
+  const W = Math.round(size.w * k);
+  const H = Math.round(size.h * k);
+  // Half a pixel more than the tile when it is scaled.
+  const over = z === 1 ? 0 : 1;
+  for (let y = -Math.round(wrap(oy, size.h) * k); y < vh * k; y += H)
+    for (let x = -Math.round(wrap(ox, size.w) * k); x < vw * k; x += W) {
+      const sx = Math.max(0, -x);
+      const sy = Math.max(0, -y);
+      const w = Math.min(W - sx, vw * k - x - sx + 2);
+      const h = Math.min(H - sy, vh * k - y - sy + 2);
+      if (w > 0 && h > 0) ctx.drawImage(cv, m + sx, m + sy, w + over, h + over, x + sx, y + sy, w + over, h + over);
+    }
   ctx.restore();
 }
 

@@ -2,7 +2,7 @@ import type { Encore } from '../game/doublure/encores';
 import { loadBestScores } from '../game/storage';
 import { RoomHint } from './RoomHint';
 import React, { useEffect, useRef, useState } from 'react';
-import { Volume2, VolumeX, RotateCcw, Pause, ArrowLeft, ArrowLeftRight, Play, Wrench, SkipForward, Keyboard, Gamepad2, SlidersHorizontal, Timer, Skull, Users, MessageCircle } from 'lucide-react';
+import { Volume2, VolumeX, RotateCcw, Pause, ArrowLeft, ArrowLeftRight, Play, Wrench, SkipForward, Keyboard, Gamepad2, SlidersHorizontal, NotebookText, Timer, Skull, Users, MessageCircle } from 'lucide-react';
 import { WorldMinimap } from './WorldMapModal';
 import {
   KeyboardLayout,
@@ -104,6 +104,9 @@ interface GameHUDProps {
   onNextLevel: () => void;
   onTogglePipeline: (key: keyof RenderPipelineFlags) => void;
   onOpenOptions?: () => void;
+  onOpenNotebook?: () => void;
+  /** What the chapter is about [fr, en]. */
+  goal?: readonly [string, string];
   showMinimap?: boolean;
   assistActive?: boolean;
   speedrunTimer?: {
@@ -154,6 +157,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onNextLevel,
   onTogglePipeline,
   onOpenOptions,
+  onOpenNotebook,
+  goal,
   showMinimap = true,
   assistActive = false,
   speedrunTimer,
@@ -800,6 +805,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   <h2 className="font-display text-2xl font-bold text-ui-ink tracking-normal leading-tight">
                     {t('pause.title')}
                   </h2>
+                  {goal && <p className="mt-1 text-sm leading-snug text-ui-ink">{goal[lang === 'fr' ? 0 : 1]}</p>}
                 </div>
                 <div
                   className="inline-flex items-center gap-0.5 p-0.5 rounded-ui bg-ui-card border border-ui-line shrink-0"
@@ -1137,6 +1143,16 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 <Play className="w-4 h-4 fill-current" />
                 {t('pause.resume')}
               </button>
+              {onOpenNotebook && (
+                <button
+                  type="button"
+                  onClick={onOpenNotebook}
+                  className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-ui bg-ui-panel border border-ui-line text-ui-ink font-display font-bold text-sm tracking-normal hover:border-ui-accent hover:text-ui-accent cursor-pointer transition-colors"
+                >
+                  <NotebookText className="w-4 h-4" />
+                  {t('pause.notebook')}
+                </button>
+              )}
               {onInvite && (
                 <button
                   type="button"

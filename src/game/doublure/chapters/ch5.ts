@@ -2,11 +2,12 @@
 
 import { beasts, draw } from '../draw';
 import type { CampaignChapter } from '../campaign';
+import { GOALS, STORY } from '../story';
 
 export const CHAPTER_5: CampaignChapter = {
   number: 33,
   title: ['L’IMPRIMERIE', 'THE PRINT WORKS'],
-  sub: ['Encre fraîche', 'Wet ink'],
+  sub: GOALS[4],
   zone: 5,
   rooms: [
     { old: 'pw_g1_chaine', name: ['La rotative', 'The Rotary Press'], hint: ['Les tapis te portent, et leur élan reste dans ton saut.', 'The belts carry you, and their speed stays in your jump.'] },
@@ -55,140 +56,5 @@ export const CHAPTER_5: CampaignChapter = {
       map: draw(`40x16 .0,10,39,12 .1,2,38,12`),
     },
   ],
-  story: [
-    {
-      id: 'ld5_ouverture',
-      title: ['Bonsoir', 'Good evening'],
-      roomId: 'pw_g1_chaine',
-      col: 1,
-      row: 8,
-      beats: [
-        { open: ['33e représentation', '33rd performance'], title: ['L’Imprimerie', 'The Print Works'], sub: ['Encre fraîche', 'Wet ink'], gap: 0.86 },
-        { say: 'anselme', text: ['Bonsoir. Nous avons changé d’imprimeur.', 'Good evening. We have changed printers.'] },
-        { say: 'nova', text: ['Vous avez surtout changé les murs.', 'You have changed the walls, mostly.'] },
-        { say: 'anselme', text: ['C’est compris dans le prix.', 'It is included in the price.'] },
-      ],
-    },
-    {
-      id: 'ld5_falot',
-      title: ['Bras droit', 'Right hand'],
-      roomId: 'pw_g1_chaine',
-      col: 8,
-      row: 9,
-      aside: true,
-      beats: [
-        { say: 'falot', text: ['Je t’accompagne. À distance réglementaire.', 'I am coming along. At the regulation distance.'] },
-        { say: 'nova', text: ['Vous ne m’arrosez plus ?', 'No more hose?'] },
-        { say: 'falot', text: ['Le tuyau sèche.', 'The hose is drying.'] },
-      ],
-    },
-    {
-      id: 'ld5_date',
-      title: ['Le programme', 'The programme'],
-      roomId: 'pw_g2_contre',
-      col: 3,
-      row: 9,
-      aside: true,
-      beats: [
-        { say: 'nova', text: ['Tous les programmes ont la même date.', 'Every programme has the same date.'] },
-        { say: 'anselme', text: ['Ce soir, oui. C’est très pratique, on n’en réimprime jamais.', 'Tonight, yes. It is very practical, we never reprint.'] },
-      ],
-    },
-    {
-      id: 'ld5_corvin',
-      title: ['L’auteur', 'The author'],
-      roomId: 'pw_g50_recto',
-      col: 4,
-      row: 10,
-      aside: true,
-      beats: [
-        { say: 'nova', text: ['« Une pièce de B. Corvin. » C’est qui ?', '“A play by B. Corvin.” Who is he?'] },
-        { say: 'miette', text: ['Un génie.', 'A genius.'] },
-        { say: 'miette', text: ['Un génie très discret.', 'A very quiet genius.'] },
-      ],
-    },
-    {
-      id: 'ld5_coquille',
-      title: ['La coquille', 'The misprint'],
-      roomId: 'pw_g51_epreuves',
-      col: 3,
-      row: 12,
-      aside: true,
-      beats: [
-        { say: 'miette', text: ['Il y a une coquille page 4. « La corbe ». Personne n’a osé la corriger.', 'There is a misprint on page 4. “The rone”. Nobody dared to correct it.'] },
-      ],
-    },
-    {
-      id: 'ld5_tapis',
-      title: ['Article 19', 'Article 19'],
-      roomId: 'pw_g8_navettes',
-      col: 3,
-      row: 9,
-      aside: true,
-      beats: [
-        { say: 'falot', text: ['Article 19 : ne jamais courir dans le même sens que la machine.', 'Article 19: never run the same way as the machine.'] },
-        { say: 'falot', text: ['Je l’ai écrit moi-même. J’avais perdu mes bretelles.', 'I wrote it myself. I had lost my braces.'] },
-      ],
-    },
-    {
-      id: 'ld5_colleur',
-      title: ['Quelqu’un', 'Somebody'],
-      roomId: 'pw_g11_laminoir',
-      col: 3,
-      row: 9,
-      aside: true,
-      beats: [
-        { say: 'nova', text: ['Il y avait un homme avec un seau.', 'There was a man with a bucket.'] },
-        { say: 'anselme', text: ['Le Colleur. Il ne parle pas. Il colle.', 'The Bill Poster. He does not speak. He pastes.'] },
-        { say: 'pelagie', text: ['Il m’a collé une affiche sur le dos en 12e. Je ne l’ai vue qu’à la 15e.', 'He pasted a bill on my back at the 12th show. I only found it at the 15th.'] },
-      ],
-    },
-    {
-      id: 'ld5_rouleau',
-      title: ['Dernière demain', 'Last night tomorrow'],
-      roomId: 'pw_g53_rouleau',
-      col: 3,
-      row: 10,
-      aside: true,
-      beats: [
-        { say: 'anselme', text: ['Vous entendez ce rouleau ? Moi non plus. Courez.', 'Do you hear a roller? Neither do I. Run.'] },
-      ],
-    },
-    {
-      id: 'ld5_aveu',
-      title: ['Le fumoir', 'The smoking room'],
-      roomId: 'pw_g54_fumoir',
-      col: 17,
-      row: 12,
-      prop: 'falot',
-      beats: [
-        { say: 'falot', text: ['Assieds-toi. Ici, on a le droit.', 'Sit down. In here, it is allowed.'] },
-        { say: 'falot', text: ['C’est la seule pièce de la maison où on a le droit d’allumer quelque chose.', 'It is the only room in the house where one may light something.'] },
-        { say: 'nova', text: ['Vous fumez ?', 'Do you smoke?'] },
-        { say: 'falot', text: ['Non.', 'No.'] },
-        { say: 'falot', text: ['J’ai arrêté ce soir-là. J’avais posé ma cigarette sur le bord d’une caisse. Une minute.', 'I stopped that night. I had put my cigarette down on the edge of a crate. One minute.'] },
-        { picture: 'ombre_falot', sec: 4 },
-        { say: 'falot', text: ['J’ai senti le brûlé. Article 1. J’ai baissé le rideau de fer.', 'I smelled burning. Article 1. I brought down the iron.'] },
-        { say: 'falot', text: ['Elle était au milieu. Le fer passe à travers les fils, tu comprends ? La lumière, tout. Clac.', 'She was in the middle. The iron cuts through the cables, you see? The lights, everything. Clack.'] },
-        { say: 'nova', text: ['Il y avait le feu ?', 'Was there a fire?'] },
-        { say: 'falot', text: ['Il y avait une cigarette.', 'There was a cigarette.'] },
-        { picture: null, sec: 0.5 },
-        { say: 'falot', text: ['Ne le dis pas à Anselme.', 'Do not tell Anselme.'] },
-        { say: 'falot', text: ['C’est moi qui l’ai fait tomber, la petite. Elle avait vingt-trois ans.', 'I am the one who made her fall. She was twenty-three.'] },
-        { wait: 0.9 },
-        { say: 'falot', text: ['Bon. Article 22 : on ne reste pas assis dans le fumoir.', 'Right. Article 22: no sitting about in the smoking room.'] },
-      ],
-    },
-    {
-      id: 'ld5_ciseaux',
-      title: ['Mes ciseaux', 'My scissors'],
-      roomId: 'pw_g55_ciseaux',
-      col: 2,
-      row: 9,
-      aside: true,
-      beats: [
-        { say: 'pelagie', text: ['Mes ciseaux ! Ils se sont sauvés le soir de la première. Ils cherchent quelque chose à raccourcir.', 'My scissors! They ran off on opening night. They are looking for something to shorten.'] },
-      ],
-    },
-  ],
+  story: STORY[4],
 };

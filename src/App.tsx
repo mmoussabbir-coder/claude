@@ -139,6 +139,8 @@ import {
 } from './game/chapterStats';
 import { ChapterClearedPill, ChapterSelect } from './components/ChapterScreens';
 import { DressingRoom, TrunkNotice } from './components/DressingRoom';
+import { Notebook } from './components/Notebook';
+import { GOALS } from './game/doublure/story';
 import { encoreLevel, ENCORES, type Encore } from './game/doublure/encores';
 import { COSTUMES, fillTrunk, type CostumeId } from './game/doublure/wardrobe';
 import { STATS_ARE_COPIED } from './components/ExportStatsButton';
@@ -269,6 +271,7 @@ export default function App() {
   const [chapterClear, setChapterClear] = useState<ChapterClearInfo | null>(null);
   const [chapterSelectOpen, setChapterSelectOpen] = useState(false);
   const [dressingOpen, setDressingOpen] = useState(false);
+  const [notebookOpen, setNotebookOpen] = useState(false);
   /** What the last ticket has just opened, told one after the other. */
   const [bought, setBought] = useState<Array<{ costume?: CostumeId; encore?: number }>>([]);
   const [campaignEndingOpen, setCampaignEndingOpen] = useState(false);
@@ -380,6 +383,7 @@ export default function App() {
   const optionsOpenRef = useRef(optionsOpen);
   const chapterSelectOpenRef = useRef(chapterSelectOpen);
   const dressingOpenRef = useRef(dressingOpen);
+  const notebookOpenRef = useRef(notebookOpen);
   const mpLobbyOpenRef = useRef(mpLobbyOpen);
   const onlineLobbyOpenRef = useRef(onlineLobbyOpen);
   const shareModalOpenRef = useRef(shareModalOpen);
@@ -428,6 +432,7 @@ export default function App() {
   useEffect(() => { optionsOpenRef.current = optionsOpen; }, [optionsOpen]);
   useEffect(() => { chapterSelectOpenRef.current = chapterSelectOpen; }, [chapterSelectOpen]);
   useEffect(() => { dressingOpenRef.current = dressingOpen; }, [dressingOpen]);
+  useEffect(() => { notebookOpenRef.current = notebookOpen; }, [notebookOpen]);
   useEffect(() => { mpLobbyOpenRef.current = mpLobbyOpen; }, [mpLobbyOpen]);
   useEffect(() => { onlineLobbyOpenRef.current = onlineLobbyOpen; }, [onlineLobbyOpen]);
   const feedbackOpenRef = useRef(false);
@@ -717,7 +722,7 @@ export default function App() {
         worldMapOpenRef.current;
 
       if (curMode === 'paused') {
-        if (optionsOpenRef.current || mpLobbyOpenRef.current || onlineLobbyOpenRef.current || feedbackOpenRef.current) {
+        if (optionsOpenRef.current || notebookOpenRef.current || mpLobbyOpenRef.current || onlineLobbyOpenRef.current || feedbackOpenRef.current) {
           if (pad.connectedName) padMenu.update(menuInput, now);
         } else if (pad.edges.pause || pad.edges.back) {
           padMenu.reset();
@@ -1779,7 +1784,7 @@ export default function App() {
       }
 
       if (curMode === 'paused') {
-        if (optionsOpenRef.current || mpLobbyOpenRef.current || onlineLobbyOpenRef.current || feedbackOpenRef.current) return;
+        if (optionsOpenRef.current || notebookOpenRef.current || mpLobbyOpenRef.current || onlineLobbyOpenRef.current || feedbackOpenRef.current) return;
         if (!e.repeat && (e.code === 'Escape' || e.code === 'KeyP')) {
           setMode('playing');
         }
@@ -2741,6 +2746,14 @@ export default function App() {
         );
       })()}
 
+      {mode === 'paused' && notebookOpen && (
+        <Notebook
+          played={new Set([...(worldSave?.playedCutscenes ?? []), ...(simRef.current?.playedCutsceneIds ?? [])])}
+          chapter={chapterOfRoom(chaptersOf(activeWorld), simRef.current?.currentRegionId ?? worldSave?.currentRoomId ?? '')?.index ?? 1}
+          onClose={() => setNotebookOpen(false)}
+        />
+      )}
+
       {mode === 'playing' && !activeCutscene && bought.length > 0 && (
         <TrunkNotice
           key={bought[0].costume ?? `r${bought[0].encore}`}
@@ -2853,6 +2866,8 @@ export default function App() {
             }}
             onResume={() => setMode('playing')}
             onOpenOptions={() => setOptionsOpen(true)}
+            onOpenNotebook={activeWorld.id === CAMPAIGN_ID && playKind === 'world' ? () => setNotebookOpen(true) : undefined}
+            goal={activeWorld.id === CAMPAIGN_ID && playKind === 'world' && curChapter ? GOALS[curChapter.index - 1] : undefined}
             encore={playKind === 'standalone' ? ENCORES.find((e) => e.id === activeLevel.id) : undefined}
             onReturnTitle={() => {
               if (ENCORES.some((e) => e.id === activeLevel.id) && playKind === 'standalone') setDressingOpen(true);

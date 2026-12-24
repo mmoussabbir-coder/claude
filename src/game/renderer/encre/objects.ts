@@ -3,6 +3,7 @@
 
 import { drawFolk, isFolk } from '../folk';
 import { drawKeepsake } from '../precisionFx';
+import { drawResidents } from '../residents';
 import { drawLetter, drawTicket } from '../letters';
 import type { GameSimulation } from '../../simulation';
 import type { GravityRenderer } from '../../renderer';
@@ -177,6 +178,7 @@ export function drawObjects(rd: GravityRenderer, c: Ctx, sim: GameSimulation, p:
   trackPowers(ENCRE_POWERS, c, sim);
   for (const mp of sim.platforms) if (seen(mp.x, mp.y)) platform(c, p, mp.x, mp.y, mp.w, mp.h, mp.axis === 'h' ? [mp.baseX - mp.ampX, mp.baseY, mp.baseX + mp.ampX, mp.baseY] : mp.axis === 'v' ? [mp.baseX, mp.baseY - mp.ampY, mp.baseX, mp.baseY + mp.ampY] : null);
   for (const dc of sim.dashCrystals) if (seen(dc.x, dc.y)) crystal(c, p, dc.x, dc.y, dc.kind, dc.active, time, dc.phase);
+  drawResidents(c, sim, 'encre', v.x - 200, v.x + v.w + 200, v.y, v.y + v.h, { ink: INK, paper: p.paper });
   for (const st of sim.storyTriggers) if (st.prop && seen(st.x, st.y)) {
     const [x, y] = [st.x + 56, st.y + 32];
     if (isFolk(st.prop)) drawFolk(c, st.prop, 'encre', x, y, time, { facing: sim.player.x < x ? -1 : 1, talk: sim.talking === st.prop, inks: { ink: INK, paper: p.paper } });

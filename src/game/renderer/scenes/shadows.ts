@@ -250,7 +250,7 @@ const HER = { dress: GOLDEN, shoes: SHOE };
 /** The house from the height of the rope: a white circle, and nothing round it. */
 function height(c: C, cam: Cam, x: number, y: number, r: number, slack: number, ropeAt: number): void {
   lit(c, BLUE, x, y, 1100, 1);
-  plane(c, cam, 0.3, () => sheet(c, 'haut0', { paper: BLUE, depth: 0.78, light: [900, 300], ...WIDE }, (g) => { for (let i = 0; i < 13; i++) { const q = -160 + i * 160; g.fillRect(q, -120, 5, 900 - (i % 3) * 130); if (i % 2) { g.fillRect(q - 24, 130 + (i % 4) * 60, 53, 34); g.beginPath(); g.arc(q + 2, 170 + (i % 4) * 60, 19, 0, TAU); g.fill(); } } g.fillRect(-200, 96, 2000, 14); }));
+  plane(c, cam, 0.3, () => sheet(c, 'haut0', { paper: BLUE, depth: 0.78, light: [900, 300], ...WIDE }, (g) => { for (let i = 0; i < 13; i++) { const q = -160 + i * 160; g.fillRect(q, 110, 5, 670 - (i % 3) * 130); if (i % 2) { g.fillRect(q - 24, 130 + (i % 4) * 60, 53, 34); g.beginPath(); g.arc(q + 2, 170 + (i % 4) * 60, 19, 0, TAU); g.fill(); } } g.fillRect(-200, 96, 2000, 14); }));
   plane(c, cam, 0.7, () => {
     const g = c.createRadialGradient(x, y, 0, x, y, r);
     g.addColorStop(0, '#fffbe6');

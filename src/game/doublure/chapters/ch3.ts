@@ -2,11 +2,12 @@
 
 import { beasts, draw } from '../draw';
 import type { CampaignChapter } from '../campaign';
+import { GOALS, STORY } from '../story';
 
 export const CHAPTER_3: CampaignChapter = {
   number: 31,
   title: ['LES CINTRES', 'THE FLIES'],
-  sub: ['Ne pas regarder en bas', 'Do not look down'],
+  sub: GOALS[2],
   zone: 3,
   rooms: [
     {
@@ -37,7 +38,7 @@ export const CHAPTER_3: CampaignChapter = {
       hint: ['Un sac pour monter, un sac pour descendre. Vise.', 'One bag to go up, one bag to come down. Aim.'],
       map: draw(`50x18 .0,11,49,13 .1,3,48,13 .9,14,40,16 ^9,16,40,16 &7,10 v9,3,40,3 #9,3,14,3 &17,5 #20,13,24,16 &23,10 #26,3,31,3 &34,5 #37,13,40,16`),
     },
-    { old: 'pw_d5_horloge', name: ['L’horloge du foyer', 'The Lobby Clock'], hint: ['Elle a quarante ans de retard, mais elle est à l’heure.', 'It is forty years slow, but it is on time.'] },
+    { old: 'pw_d5_horloge', name: ['L’horloge du foyer', 'The Lobby Clock'], hint: ['Elle s’est arrêtée à onze heures dix.', 'It stopped at ten past eleven.'] },
     {
       id: 'pw_e54_perches',
       name: ['Les perches', 'The Battens'],
@@ -57,127 +58,5 @@ export const CHAPTER_3: CampaignChapter = {
       map: draw(`64x18 .0,11,63,13 .1,2,62,13 .9,14,54,16 ^9,16,54,16 ■11,13,12,13 □16,12,17,12 &19,9 v18,2,54,2 #18,2,23,2 ■24,2,28,2 □29,2,33,2 #34,2,37,2 &38,5 #37,12,41,16 □45,11,46,11 ■50,12,51,12`),
     },
   ],
-  story: [
-    {
-      id: 'ld3_ouverture',
-      title: ['Bonsoir', 'Good evening'],
-      roomId: 'pw_e50_contrepoids',
-      col: 1,
-      row: 10,
-      beats: [
-        { open: ['31e représentation', '31st performance'], title: ['Les Cintres', 'The Flies'], sub: ['Ne pas regarder en bas', 'Do not look down'], gap: 0.7 },
-        { say: 'anselme', text: ['Bonsoir. Nova est souffrante…', 'Good evening. Nova is unwell…'] },
-        { say: 'nova', text: ['C’est juste pour ce soir.', 'It is only for tonight.'] },
-        { say: 'anselme', text: ['Vous connaissez déjà le texte. Formidable.', 'You already know your lines. Wonderful.'] },
-      ],
-    },
-    {
-      id: 'ld3_bouts',
-      title: ['Des guindes', 'Lines'],
-      roomId: 'pw_e50_contrepoids',
-      col: 6,
-      row: 10,
-      aside: true,
-      beats: [
-        { say: 'anselme', text: ['Là-haut, il y a des guindes, des fils et des bouts. Il n’y a rien d’autre. Nous nous comprenons.', 'Up there we have lines, wires and lengths. We have nothing else. We understand each other.'] },
-      ],
-    },
-    {
-      id: 'ld3_mot',
-      title: ['Le mot', 'The word'],
-      roomId: 'pw_e51_plafond',
-      col: 4,
-      row: 11,
-      aside: true,
-      beats: [
-        { say: 'miette', text: ['Il y a un mot qu’on ne dit pas, dans un théâtre. Ça commence par un C.', 'There is a word one never says in a theatre. It starts with an R.'] },
-        { say: 'nova', text: ['Corde ?', 'Rope?'] },
-        { say: 'anselme', text: ['Qui a dit ça ?', 'Who said that?'] },
-        { say: 'falot', text: ['Article 40 ! Amende : une tournée générale.', 'Article 40! The fine is drinks for everybody.'] },
-      ],
-    },
-    {
-      id: 'ld3_tournees',
-      title: ['Les tournées', 'The rounds'],
-      roomId: 'pw_c14_escalier',
-      col: 3,
-      row: 14,
-      aside: true,
-      beats: [
-        { say: 'falot', text: ['On me doit cent douze tournées. Personne ne paie. Le café est de l’autre côté de la rue, et personne ne traverse la rue.', 'I am owed a hundred and twelve rounds. Nobody pays. The café is across the street, and nobody crosses the street.'] },
-      ],
-    },
-    {
-      id: 'ld3_hirondelle',
-      title: ['L’hirondelle', 'The swallow'],
-      roomId: 'pw_e52_passerelles',
-      col: 3,
-      row: 27,
-      aside: true,
-      beats: [
-        { say: 'pelagie', text: ['Si tu montes, dis bonjour à l’hirondelle. Elle est empaillée, mais elle est susceptible.', 'If you go up, say hello to the swallow. It is stuffed, but it takes offence easily.'] },
-      ],
-    },
-    {
-      id: 'ld3_metier',
-      title: ['Le métier', 'The trade'],
-      roomId: 'pw_e53_deux_sacs',
-      col: 4,
-      row: 13,
-      aside: true,
-      beats: [
-        { say: 'anselme', text: ['Quand quelqu’un monte, quelque chose descend. C’est toute la machinerie. C’est aussi un bon résumé du métier.', 'When somebody goes up, something comes down. That is all there is to stage machinery. It also sums up the trade.'] },
-      ],
-    },
-    {
-      id: 'ld3_perches',
-      title: ['Les perches', 'The battens'],
-      roomId: 'pw_e54_perches',
-      col: 4,
-      row: 12,
-      aside: true,
-      beats: [
-        { say: 'nova', text: ['Elle s’accrochait où, Nova ?', 'Where did Nova hold on?'] },
-        { say: 'anselme', text: ['Les perches sont fraîchement graissées.', 'The battens are freshly greased.'] },
-        { say: 'nova', text: ['Ce n’est pas ce que je demande.', 'That is not what I am asking.'] },
-        { say: 'anselme', text: ['Tout le monde me complimente sur les perches.', 'Everybody compliments me on the battens.'] },
-      ],
-    },
-    {
-      id: 'ld3_chaussure',
-      title: ['La chaussure', 'The shoe'],
-      roomId: 'pw_e55_corde',
-      col: 19,
-      row: 13,
-      prop: 'shoe',
-      aside: true,
-      beats: [
-        { say: 'nova', text: ['C’est une chaussure.', 'It is a shoe.'] },
-        { say: 'anselme', text: ['Un accessoire.', 'A prop.'] },
-        { say: 'nova', text: ['Il n’y en a qu’une.', 'There is only one.'] },
-        { say: 'anselme', text: ['On l’a laissée où elle était. C’est l’usage.', 'We left it where it was. It is the custom.'] },
-        { say: 'miette', text: ['Tout le monde regardait en l’air. Et puis le noir.', 'Everybody was looking up. And then the dark.'] },
-        { say: 'anselme', text: ['Miette.', 'Miette.'] },
-        { say: 'miette', text: ['… Acte III, fin.', '… Act III, the end.'] },
-      ],
-    },
-    {
-      id: 'ld3_corde',
-      title: ['Article 40', 'Article 40'],
-      roomId: 'pw_e56_vertige',
-      col: 59,
-      row: 13,
-      beats: [
-        { say: 'nova', text: ['Qui la tenait ?', 'Who was holding it?'] },
-        { say: 'anselme', text: ['Qui tenait quoi ?', 'Who was holding what?'] },
-        { picture: 'ombre_loin', sec: 5.2 },
-        { say: 'nova', text: ['La corde.', 'The rope.'] },
-        { fx: 'shake', sec: 0.7 },
-        { say: 'falot', text: ['Article 40 ! Une tournée générale !', 'Article 40! Drinks for everybody!'] },
-        { say: 'anselme', text: ['Laissez, brigadier.', 'Let it go, officer.'] },
-        { picture: null, sec: 0.4 },
-        { say: 'anselme', text: ['Celle-là, je la paie.', 'I will pay for that one.'] },
-      ],
-    },
-  ],
+  story: STORY[2],
 };

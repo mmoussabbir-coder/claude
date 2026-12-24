@@ -78,8 +78,8 @@ function store(c: C, t: number, u: number): void {
   plane(c, cam, 1, () => {
     const cold = card(NIGHT, 0.93, 0.6, -0.7, 0.4);
     const k: Card = { ...cold, edge: blend(cold.edge, '#ffb85a', on) };
-    hung(c, t + 4, k, 752, 4.1, 20, 272, 7, 26, 3, on);
-    // Number 29.
+    hung(c, t + 4, k, 752, 4.1, 20, 272, 7, 2, 3, on);
+    // Number 1: she wakes for the first time.
     c.strokeStyle = k.edge;
     c.lineWidth = 2;
     c.beginPath();
@@ -88,7 +88,7 @@ function store(c: C, t: number, u: number): void {
     c.stroke();
     const wake = span(u, 4.9, 5.6);
     lamp(c, { ...k, dx: 0, dy: -1 }, { x: 836, y: 756, s: 4.4, on, limp: true, head: 0.5 - wake * 0.66, key: 0.4 });
-    tag(c, k, 948, 650, 1.9, '29', Math.sin(t * 1.3) * 0.06, 0.3 + on * 0.6);
+    tag(c, k, 948, 650, 1.9, '1', Math.sin(t * 1.3) * 0.06, 0.3 + on * 0.6);
     // The hand arrives, turns the bulb, leaves.
     const i = span(u, 1.5, 2.6);
     const o = span(u, 4.3, 5.2);

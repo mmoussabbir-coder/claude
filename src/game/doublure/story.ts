@@ -1,0 +1,692 @@
+// The whole story of the game, in the order it is told. One file, so that it can be read from end to end and kept
+// logical. The truth behind it, and its rules, are in docs/LA_DOUBLURE.md: read them before changing a line.
+//
+// Every scene here stops the game: nobody has to read while playing. The only exceptions are the few words shouted
+// during the last crossing (`shout`).
+
+import type { CutsceneSpeakerId, Feeling, StoryProp } from '../types';
+import type { StoryBeatDef, StoryDef } from '../worlds/asciiRooms';
+
+type Pair = readonly [string, string];
+
+/** What the player is after, chapter by chapter. Shown on the opening card, in the pause menu and in the notebook. */
+export const GOALS: readonly Pair[] = [
+  ['Remplacer Nova, juste pour ce soir', 'Stand in for Nova, just for tonight'],
+  ['Comprendre pourquoi la soirée recommence', 'Find out why the evening starts again'],
+  ['Savoir comment Nova est tombée', 'Find out how Nova fell'],
+  ['Trouver la sortie', 'Find the way out'],
+  ['Faire parler Falot', 'Get Falot to talk'],
+  ['Faire parler Pélagie', 'Get Pélagie to talk'],
+  ['Faire parler Anselme', 'Get Anselme to talk'],
+  ['Trouver la lampe qu’Anselme a cachée', 'Find the lamp that Anselme has hidden'],
+  ['Trouver comment finit la pièce', 'Find out how the play ends'],
+  ['Faire parler Miette', 'Get Miette to talk'],
+  ['Retrouver la dernière page', 'Find the last page'],
+  ['Traverser la salle et ouvrir la porte verte', 'Cross the house and open the green door'],
+];
+
+const by = (say: CutsceneSpeakerId) => (fr: string, en: string, feel?: Feeling): StoryBeatDef => ({ say, text: [fr, en], ...(feel ? { feel } : {}) });
+/** The understudy: the player. She asks what the player would ask. */
+const n = by('nova');
+/** Anselme, the stage manager: formal, polite, and never quite answers. */
+const a = by('anselme');
+/** Pélagie, the dresser: warm, chatty, says things straight. */
+const p = by('pelagie');
+/** Falot, the fireman: shouts rules at first, then speaks low and short. */
+const f = by('falot');
+/** Miette, the prompter: whispers, hesitates, hides behind lines of the play. */
+const m = by('miette');
+const s = by('suzanne');
+/** Suzanne, as long as nobody knows who she is. */
+const lady = (fr: string, en: string, feel?: Feeling): StoryBeatDef => ({ ...s(fr, en, feel), name: ['La dame au parapluie', 'The lady with the umbrella'] }) as StoryBeatDef;
+const picture = (name: string | null, sec: number): StoryBeatDef => ({ picture: name, sec });
+const wait = (sec: number): StoryBeatDef => ({ wait: sec });
+const knock = (...sec: number[]): StoryBeatDef[] => sec.map((q) => ({ fx: 'knock', sec: q }) as StoryBeatDef);
+const open = (chapter: number, title: Pair, gap: number, cane = false): StoryBeatDef => {
+  const no = 28 + chapter;
+  const th = no % 10 === 1 ? 'st' : no % 10 === 2 ? 'nd' : no % 10 === 3 ? 'rd' : 'th';
+  return { open: [`${no}e représentation`, `${no}${th} performance`], title, sub: GOALS[chapter - 1], gap, ...(cane ? { cane } : {}) };
+};
+
+const scene = (id: string, title: Pair, roomId: string, at: readonly [number, number], beats: readonly (StoryBeatDef | StoryBeatDef[])[], o: { prop?: StoryProp; after?: string } = {}): StoryDef => ({ id, title, roomId, col: at[0], row: at[1], ...o, beats: beats.flat() });
+/** One short cry while she crosses. */
+const shout = (id: string, roomId: string, at: readonly [number, number], beat: StoryBeatDef): StoryDef => ({ id, title: ['La traversée', 'The crossing'], roomId, col: at[0], row: at[1], aside: true, beats: [beat] });
+
+/* =============================================================== ACT ONE: the theatre */
+
+const ONE: StoryDef[] = [
+  scene('ld1_ouverture', ['La doublure', 'The understudy'], 'pw_c50_rideau', [4, 12], [
+    picture('lever', 21),
+    open(1, ['La Scène', 'The Stage'], 0.55),
+    a('Allô ? Vous m’entendez ? Je suis Anselme, le régisseur. Je vous parle par le haut-parleur.', 'Hello? Can you hear me? I am Anselme, the stage manager. I am speaking through the loudspeaker.', 'worry'),
+    a('Nova, notre vedette, est souffrante. Et la salle est pleine. Il nous faut quelqu’un pour jouer à sa place.', 'Nova, our star, is unwell. And the house is full. We need somebody to play her part.', 'worry'),
+    n('Moi ?', 'Me?'),
+    a('Vous êtes sa doublure. Avancez vers la droite, jusqu’au bout. C’est juste pour ce soir, je vous le promets.', 'You are her understudy. Go to the right, all the way to the end. It is just for tonight, I promise.', 'joy'),
+  ]),
+  scene('ld1_pelagie', ['Pélagie', 'Pélagie'], 'pw_c52_cour', [3, 9], [
+    p('Bouge pas, ma puce, tu as une épingle dans la manche. Moi, c’est Pélagie. Je couds les costumes.', 'Hold still, sweetie, there’s a pin in your sleeve. I’m Pélagie. I sew the costumes.', 'joy'),
+    n('Pourquoi j’ai un numéro dans le dos ?', 'Why is there a number on my back?'),
+    p('Parce que des costumes comme le tien, j’en ai cousu plein. Si tu tombes, on met ta lampe sur le suivant, et tu repars.', 'Because I’ve sewn lots of costumes like yours. If you fall, we put your lamp on the next one, and off you go again.'),
+    n('Et ça fait mal ?', 'Does it hurt?'),
+    p('À toi, non. À mes coutures, oui. Allez, file !', 'Not you. It hurts my stitches, though. Go on, off you go!', 'joy'),
+  ]),
+  scene('ld1_miette', ['Miette', 'Miette'], 'pw_c53_trou', [4, 10], [
+    m('Psst ! Ici, dans le trou. Je suis Miette, la souffleuse. Quand quelqu’un oublie son texte, je le lui souffle.', 'Psst! Down here, in the hole. I’m Miette, the prompter. When somebody forgets their lines, I whisper them.'),
+    n('Qu’est-ce qu’elle a, Nova ?', 'What is wrong with Nova?'),
+    m('Elle… Acte un, scène deux : « Il pleut sur le port. »', 'She… Act one, scene two: “It is raining on the harbour.”', 'worry'),
+    n('Ce n’est pas une réponse.', 'That is not an answer.'),
+    m('Non. C’est ce que je dis quand je ne veux pas répondre.', 'No. It’s what I say when I don’t want to answer.', 'sad'),
+  ]),
+  scene('ld1_porte', ['Derrière le décor', 'Behind the set'], 'pw_c54_porte', [4, 11], [
+    a('Cette porte mène derrière le décor. Vous pouvez passer d’un côté à l’autre quand vous voulez.', 'This door leads behind the set. You may go from one side to the other whenever you like.'),
+    a('Si vous voyez vos anciens costumes, assis derrière, n’ayez pas peur. Il leur reste un peu de votre lumière. Ils applaudissent.', 'If you see your old costumes sitting back there, do not be afraid. They still have a little of your light. They clap.'),
+  ]),
+  scene('ld1_tempete', ['La tempête', 'The storm'], 'pw_c65_tempete', [3, 11], [
+    a('La scène de la tempête ! Dans la pièce, l’héroïne traverse la mer. Montez dans la barque, et restez dedans.', 'The storm scene! In the play, the heroine crosses the sea. Get in the boat, and stay in it.', 'joy'),
+    p('Les vagues, c’est moi qui les tourne ! Tiens bien ton chapeau, ma puce !', 'I’m the one cranking the waves! Hold on to your hat, sweetie!', 'joy'),
+  ]),
+  scene('ld1_falot', ['Le pompier', 'The fireman'], 'pw_c57_peigne', [4, 11], [
+    f('HALTE ! Brigadier Falot, pompier du théâtre ! Article 12 : on ne court pas sur scène !', 'HALT! Officer Falot, theatre fireman! Article 12: no running on stage!', 'anger'),
+    n('Mais le sol pique.', 'But the floor is spiky.'),
+    f('Ah. … Article 13 : quand le sol pique, on court.', 'Ah. … Article 13: when the floor is spiky, run.', 'worry'),
+    f('Et je vous ai à l’œil ! Une lampe allumée, sur une scène en bois !', 'And I am watching you! A burning lamp, on a wooden stage!', 'anger'),
+  ]),
+  scene('ld1_portes', ['Ce soir-là', 'That night'], 'pw_c59_battantes', [6, 11], [
+    f('Article 22 : on ne claque pas les portes !', 'Article 22: no slamming doors!', 'anger'),
+    p('Elles claquent toutes seules, tes portes. Tout marche de travers, ici, depuis ce soir-là.', 'Your doors slam by themselves. Everything has gone wrong in here, since that night.'),
+    n('Quel soir ?', 'Which night?'),
+    p('… Tiens, une épingle.', '… Look, a pin.', 'worry'),
+  ]),
+  scene('ld1_rails', ['Le magasin', 'The store'], 'pw_c61_magasin', [3, 10], [
+    n('Des costumes. Il y en a des dizaines. Ils sont tous à ma taille.', 'Costumes. There are dozens of them. They are all my size.', 'worry'),
+    a('Nous sommes prévoyants, voilà tout.', 'We like to be prepared, that is all.', 'worry'),
+    n('Vous avez dit : juste pour ce soir. Pourquoi il en faut autant ?', 'You said: just for tonight. Why do you need so many?'),
+    a('Le public attend ! Dépêchez-vous, je vous prie.', 'The audience is waiting! Hurry, if you please.', 'worry'),
+  ], { prop: 'store' }),
+  scene('ld1_salut', ['Le salut', 'The bow'], 'pw_c63_salut', [55, 13], [
+    a('C’est fini ! Bravo ! Avancez jusqu’au bord, et saluez.', 'It is over! Well done! Come up to the edge, and take your bow.', 'joy'),
+    picture('salle', 0.8),
+    { fx: 'applause', sec: 2 },
+    n('Ils ne bougent pas.', 'They are not moving.'),
+    picture('carton', 2.4),
+    n('Ils sont en carton. Il n’y a personne, dans la salle.', 'They are cardboard. There is nobody in the house.', 'worry'),
+    a('Il y a eu du monde. Avant.', 'There were people. Before.', 'sad'),
+    n('J’ai fini. Je peux partir ?', 'I am done. May I leave?'),
+    a('Reposez-vous. On recommence ce soir.', 'Get some rest. We start again tonight.'),
+    n('Vous aviez dit : juste pour ce soir.', 'You said: just for tonight.'),
+    a('Oui. Mais ici, c’est toujours ce soir.', 'Yes. But in here, it is always tonight.', 'sad'),
+  ]),
+];
+
+const TWO: StoryDef[] = [
+  scene('ld2_ouverture', ['Encore ce soir', 'Tonight again'], 'pw_d50_trappes', [1, 5], [
+    open(2, ['Les Dessous', 'Below Stage'], 0.62),
+    a('Bonsoir ! Je suis Anselme, le régisseur. Nova est souffrante, et la salle est —', 'Good evening! I am Anselme, the stage manager. Nova is unwell, and the house is —', 'joy'),
+    n('Pleine. C’est juste pour ce soir. Vous m’avez déjà dit tout ça hier.', 'Full. It is just for tonight. You told me all that yesterday.'),
+    a('Hier ? … Vous vous souvenez d’hier ?', 'Yesterday? … You remember yesterday?', 'worry'),
+    n('Oui. Pourquoi on rejoue la même soirée ?', 'Yes. Why are we playing the same evening again?'),
+    a('Passez par les dessous. C’est par là. Nous en parlerons plus tard.', 'Go through below stage. It is that way. We will talk about it later.', 'worry'),
+  ]),
+  scene('ld2_metronome', ['On fait semblant', 'We pretend'], 'pw_d1_battement', [3, 5], [
+    m('Moi aussi, je me souviens d’hier. On se souvient tous. On fait semblant, pour ne pas faire de peine à Anselme.', 'I remember yesterday too. We all do. We pretend, so as not to upset Anselme.'),
+    n('Semblant de quoi ?', 'Pretend what?'),
+    m('Que Nova est juste un peu malade. Et qu’elle va revenir.', 'That Nova is only a little ill. And that she will come back.', 'sad'),
+  ]),
+  scene('ld2_magie', ['Onze heures dix', 'Ten past eleven'], 'pw_d51_double_fond', [4, 13], [
+    f('Article 31 : tout lapin sorti d’un chapeau doit y rentrer avant minuit !', 'Article 31: any rabbit pulled out of a hat goes back in before midnight!', 'anger'),
+    n('Il est quelle heure ?', 'What time is it?'),
+    f('Onze heures dix. Il est toujours onze heures dix. Les horloges se sont arrêtées ce soir-là.', 'Ten past eleven. It is always ten past eleven. The clocks stopped that night.', 'worry'),
+  ]),
+  scene('ld2_mites', ['Les mites', 'The moths'], 'pw_d54_mites', [3, 11], [
+    p('Attention, des mites ! Elles vont toujours vers la lumière. Donc vers toi. Fonce dedans, ça les brûle.', 'Watch out, moths! They always go for the light. So, for you. Dash into them, it burns them.', 'anger'),
+  ]),
+  scene('ld2_article7', ['Article 7', 'Article 7'], 'pw_d52_quatre_temps', [4, 10], [
+    f('Article 7 : quand le spectacle est fini, on éteint la lampe !', 'Article 7: when the show is over, the lamp is put out!', 'anger'),
+    a('Le spectacle n’est pas fini, brigadier.', 'The show is not over, officer.'),
+    f('Il n’est jamais fini ! Et cette lampe brûle depuis bien trop longtemps !', 'It is never over! And that lamp has been burning for far too long!', 'anger'),
+    n('Quelle lampe ?', 'What lamp?'),
+    f('… Aucune. Circulez.', '… None. Move along.', 'worry'),
+  ]),
+  scene('ld2_maison', ['Chez eux', 'Their place'], 'pw_d55_maison', [3, 50], [
+    p('C’est ici qu’on habite. Un étage chacun.', 'This is where we live. One floor each.', 'joy'),
+    n('Vous ne rentrez jamais chez vous ?', 'Do you never go home?'),
+    p('On peut pas sortir, ma puce. Personne n’est sorti du théâtre depuis ce soir-là.', 'We can’t get out, sweetie. Nobody has left the theatre since that night.', 'sad'),
+    p('Allez, monte sur le plateau. Et reste dessus.', 'Go on, step on the tray. And stay on it.'),
+  ]),
+  scene('ld2_atelier', ['L’atelier de Pélagie', 'Pélagie’s workshop'], 'pw_d20_machine', [33, 5], [
+    picture('atelier', 1),
+    p('Assieds-toi. Je recouds ta manche.', 'Sit down. I’ll stitch your sleeve.'),
+    n('C’est toi qui as fait tous ces costumes ?', 'Did you make all these costumes?'),
+    p('Tous. Le tout premier, c’était la robe de Nova.', 'All of them. The very first was Nova’s dress.', 'sad'),
+    n('Elle est vraiment malade, Nova ?', 'Is Nova really ill?'),
+    p('Non. Ça, c’est ce que raconte Anselme.', 'No. That’s just what Anselme says.', 'worry'),
+    n('Alors elle est où ?', 'Then where is she?'),
+    p('Elle est tombée. Pendant la dernière scène. Et depuis, on recommence toujours la même soirée.', 'She fell. During the last scene. And since then, we keep starting the same evening again.', 'sad'),
+    p('Je t’ai rien dit. Allez, debout.', 'You didn’t hear it from me. Go on, up you get.', 'worry'),
+  ]),
+];
+
+const THREE: StoryDef[] = [
+  scene('ld3_ouverture', ['Tout en haut', 'All the way up'], 'pw_e50_contrepoids', [1, 10], [
+    open(3, ['Les Cintres', 'The Flies'], 0.7),
+    a('Bonsoir. Nova est souffr—', 'Good evening. Nova is unw—'),
+    n('Nova est tombée.', 'Nova fell.'),
+    a('… Ce soir, on joue dans les cintres. C’est tout en haut, au-dessus de la scène.', '… Tonight we play in the flies. That is all the way up, above the stage.', 'worry'),
+    n('C’est de là qu’elle est tombée ?', 'Is that where she fell from?'),
+    a('Montez, je vous prie.', 'Go up, if you please.', 'sad'),
+  ]),
+  scene('ld3_mot', ['Le mot interdit', 'The forbidden word'], 'pw_e51_plafond', [4, 11], [
+    m('Là-haut, il y a un mot qu’on ne dit pas. Dans tous les théâtres, il porte malheur.', 'Up here, there’s a word we never say. In every theatre, it brings bad luck.'),
+    n('Quel mot ?', 'What word?'),
+    m('Ça sert à attacher les choses. Ça commence par un C.', 'You tie things with it. It starts with an R.'),
+    n('Corde ?', 'Rope?'),
+    f('ARTICLE 40 ! Elle l’a dit ! Elle doit une tournée à tout le monde !', 'ARTICLE 40! She said it! She owes everybody a drink!', 'anger'),
+    m('Ici, c’est pire qu’ailleurs. À cause de Nova.', 'In here it’s worse than anywhere else. Because of Nova.', 'sad'),
+  ]),
+  scene('ld3_metier', ['La dernière scène', 'The last scene'], 'pw_e53_deux_sacs', [4, 13], [
+    n('Miette, c’est quoi, la dernière scène ?', 'Miette, what is the last scene?'),
+    m('L’héroïne traverse toute la salle, en marchant sur un fil. Au-dessus du public. Sans filet.', 'The heroine crosses the whole house, walking on a wire. Above the audience. Without a net.'),
+    n('Et Nova l’a fait ?', 'And Nova did it?'),
+    m('Elle l’a commencé.', 'She started it.', 'sad'),
+  ]),
+  scene('ld3_perches', ['Les mains gelées', 'Cold hands'], 'pw_e54_perches', [4, 12], [
+    n('Elle avait peur, Nova ?', 'Was Nova afraid?'),
+    p('Elle disait que non. Mais elle avait les mains gelées. Et elle regardait jamais en bas.', 'She said she wasn’t. But her hands were freezing. And she never looked down.', 'sad'),
+  ]),
+  scene('ld3_chaussure', ['La chaussure', 'The shoe'], 'pw_e55_corde', [19, 13], [
+    n('Une chaussure rouge.', 'A red shoe.'),
+    m('C’est la sienne. On n’a jamais osé la ramasser.', 'It’s hers. We never dared to pick it up.', 'sad'),
+    n('Il n’y en a qu’une. Où est l’autre ?', 'There is only one. Where is the other?'),
+    m('On ne l’a jamais trouvée.', 'We never found it.'),
+    n('Je garde celle-là. Pour la lui rendre.', 'I am keeping this one. To give it back to her.'),
+  ], { prop: 'shoe' }),
+  scene('ld3_corde', ['Ce qui s’est passé', 'What happened'], 'pw_e56_vertige', [59, 13], [
+    n('La corde partait d’ici. On voit encore la marque.', 'The rope started here. You can still see the mark.'),
+    a('Elle était arrivée au milieu. Toute la salle regardait en l’air.', 'She had got to the middle. The whole house was looking up.', 'sad'),
+    picture('ombre_loin', 5.2),
+    a('Et puis, le noir. Quand la lumière est revenue, il n’y avait plus personne sur la corde.', 'And then, darkness. When the light came back, there was nobody on the rope.', 'sad'),
+    n('Et en bas ?', 'And down below?'),
+    a('Je n’ai pas regardé. Aucun de nous n’a osé regarder.', 'I did not look. None of us dared to look.', 'sad'),
+    picture(null, 0.4),
+    a('J’ai dit : demain, on recommence. Et on a recommencé.', 'I said: tomorrow, we start again. And we started again.', 'sad'),
+    n('Moi, je ne veux plus recommencer. Je veux sortir d’ici.', 'I do not want to start again. I want to get out of here.'),
+  ]),
+];
+
+const FOUR: StoryDef[] = [
+  scene('ld4_ouverture', ['Dehors', 'Outside'], 'pw_f1_apesanteur', [1, 11], [
+    open(4, ['Les Vols', 'The Flying Act'], 0.78),
+    a('Bonsoir. Ce soir —', 'Good evening. Tonight —'),
+    n('Je ne joue pas. Où est la sortie ?', 'I am not playing. Where is the way out?'),
+    a('Tout au bout, à droite, après les nuages. Mais vous n’avez pas de manteau. Et il pleut.', 'All the way to the right, past the clouds. But you have no coat. And it is raining.', 'worry'),
+    n('Ça m’est égal.', 'I do not mind.'),
+  ]),
+  scene('ld4_lumiere', ['Interdit', 'Forbidden'], 'pw_f8_slalom', [3, 9], [
+    f('Vous, là ! Où allez-vous avec cette lampe ?', 'You there! Where are you going with that lamp?', 'anger'),
+    n('Dehors.', 'Outside.'),
+    f('Interdit ! Cette lampe ne sort pas du théâtre !', 'Forbidden! That lamp does not leave the theatre!', 'anger'),
+    n('Pourquoi ?', 'Why not?'),
+    f('Parce que… Parce que c’est le règlement !', 'Because… Because those are the rules!', 'worry'),
+  ]),
+  scene('ld4_pluie', ['S’il pleut', 'If it rains'], 'pw_f51_volets', [3, 26], [
+    m('Tu sors ? Pour de vrai ?', 'You’re leaving? For real?', 'joy'),
+    m('Tu me diras s’il pleut toujours ? La dernière fois que j’ai vu dehors, il pleuvait.', 'Will you tell me if it’s still raining? The last time I saw outside, it was.', 'sad'),
+  ]),
+  scene('ld4_baisse', ['Tu es sûre ?', 'Are you sure?'], 'pw_f15_souffle', [3, 9], [
+    p('Tu es sûre que tu veux voir la sortie, ma puce ?', 'Are you sure you want to see the way out, sweetie?', 'worry'),
+    n('Oui. Pourquoi ?', 'Yes. Why?'),
+    p('Pour rien. J’ai fait de mon mieux, tu sais.', 'No reason. I did my best, you know.', 'sad'),
+  ]),
+  scene('ld4_evacuation', ['Évacuation', 'Evacuation'], 'pw_f52_evacuation', [3, 10], [
+    f('La lampe s’enfuit ! J’ouvre l’eau ! Tout le monde dehors !', 'The lamp is getting away! I am turning on the water! Everybody out!', 'anger'),
+  ]),
+  scene('ld4_brigadier', ['Halte !', 'Halt!'], 'pw_f53_falot', [2, 12], [
+    f('Halte ! Vous n’irez pas plus loin.', 'Halt! You go no further.', 'anger'),
+    n('Je veux juste sortir.', 'I only want to get out.'),
+    f('Si cette lampe s’en va, tout s’arrête, ici. Je n’ai pas le droit de vous laisser passer. Lance en position !', 'If that lamp leaves, everything stops in here. I am not allowed to let you through. Hose at the ready!', 'worry'),
+  ]),
+  { id: 'duel_falot', title: ['Plus d’eau', 'No more water'], roomId: 'pw_f53_falot', col: -1, row: -1, beats: [
+    f('Stop ! Plus d’eau. Tu as gagné.', 'Stop! No more water. You win.'),
+    f('Mais je te préviens, petite. Derrière cette porte, ce n’est pas ce que tu crois.', 'But I am warning you, little one. Behind that door, it is not what you think.', 'sad'),
+    n('J’y vais quand même.', 'I am going anyway.'),
+    f('… Pousse la barre du milieu.', '… Push the bar in the middle.', 'sad'),
+  ] },
+  scene('ld4_rue', ['La rue', 'The street'], 'pw_f54_rue', [38, 12], [
+    picture('rue', 2.6),
+    n('La rue ! Une gare. Un café. Il pleut.', 'The street! A station. A café. It is raining.', 'joy'),
+    n('C’est bizarre. La pluie ne mouille pas.', 'That is odd. The rain is not wet.', 'worry'),
+    picture('peinte', 2.6),
+    n('C’est une toile. Tout est peint.', 'It is a canvas. It is all painted.', 'sad'),
+    p('C’est moi qui l’ai peinte. Je voulais que tu aies un dehors. Pour te faire plaisir.', 'I painted it. I wanted you to have an outside. To make you happy.', 'sad'),
+    n('Et la vraie sortie ?', 'And the real way out?'),
+    p('Il y en a une seule. Une porte verte, tout au bout de la salle, de l’autre côté des fauteuils. Dans le noir.', 'There’s only one. A green door, at the far end of the house, beyond the seats. In the dark.'),
+    n('Pourquoi personne n’y va ?', 'Why does nobody go there?'),
+    p('Demande à Falot. C’est lui qui a coupé la lumière, ce soir-là.', 'Ask Falot. He’s the one who cut the lights, that night.', 'worry'),
+    wait(0.6),
+    ...knock(0.9, 0.9, 1.2),
+    n('Trois coups ? Le spectacle est fini. Qui frappe ?', 'Three knocks? The show is over. Who is knocking?'),
+    a('… Je n’ai rien entendu. Bonne nuit.', '… I heard nothing. Good night.', 'worry'),
+  ]),
+];
+
+/* =============================================================== ACT TWO: under the posters */
+
+const FIVE: StoryDef[] = [
+  scene('ld5_ouverture', ['Les affiches', 'The posters'], 'pw_g1_chaine', [1, 13], [
+    open(5, ['L’Imprimerie', 'The Print Works'], 0.86),
+    n('Où est passé le décor ?', 'What happened to the set?'),
+    a('Bonsoir. Le Colleur a mis des affiches partout. Sur les murs, sur le sol. C’est moi qui le lui ai demandé.', 'Good evening. The Bill Poster has put posters everywhere. On the walls, on the floor. I asked him to.'),
+    n('Pour que je ne trouve pas la porte verte.', 'So that I do not find the green door.'),
+    a('… Pour faire joli.', '… To make it look nice.', 'worry'),
+    n('Je cherche Falot.', 'I am looking for Falot.'),
+  ]),
+  scene('ld5_date', ['La même date', 'The same date'], 'pw_g2_contre', [3, 13], [
+    n('Toutes les affiches ont la même date.', 'All the posters have the same date.'),
+    m('C’est normal. Ici, c’est toujours le même soir.', 'That’s normal. In here, it’s always the same evening.'),
+    n('Et dehors ?', 'And outside?'),
+    m('Dehors ? … Je ne me suis jamais posé la question.', 'Outside? … I never asked myself that.', 'worry'),
+  ]),
+  scene('ld5_ciseaux', ['Les ciseaux', 'The scissors'], 'pw_g55_ciseaux', [2, 9], [
+    p('Mes ciseaux se sont sauvés ! Quand ils foncent sur toi, saute : ils vont se planter dans le mur.', 'My scissors have run away! When they charge at you, jump: they’ll get stuck in the wall.', 'worry'),
+  ]),
+  scene('ld5_coquille', ['L’auteur', 'The author'], 'pw_g51_epreuves', [3, 12], [
+    n('« La Traversée, une pièce de B. Corvin. » C’est qui ?', '“The Crossing, a play by B. Corvin.” Who is that?'),
+    m('L’auteur. Un monsieur très célèbre.', 'The author. A very famous gentleman.', 'worry'),
+    n('Tu l’as déjà vu ?', 'Have you ever seen him?'),
+    m('Moi ? Non. Personne. Il est très… timide.', 'Me? No. Nobody has. He is very… shy.', 'worry'),
+  ]),
+  scene('ld5_colleur', ['L’homme au seau', 'The man with the bucket'], 'pw_g11_laminoir', [3, 13], [
+    n('Il y a un homme avec un seau. Il me suit.', 'There is a man with a bucket. He is following me.'),
+    f('C’est le Colleur. Il ne parle pas. Il colle ce qu’Anselme lui dit de coller.', 'That is the Bill Poster. He does not talk. He pastes what Anselme tells him to paste.'),
+    f('Je t’attends au bout, dans le fumoir. On sera tranquilles pour parler.', 'I will wait for you at the end, in the smoking room. We can talk there in peace.', 'sad'),
+  ]),
+  scene('ld5_aveu', ['Falot raconte', 'Falot’s story'], 'pw_g54_fumoir', [17, 12], [
+    f('Assieds-toi, petite.', 'Sit down, little one.'),
+    n('C’est vous qui avez coupé la lumière, ce soir-là ?', 'Are you the one who cut the lights, that night?'),
+    f('Oui. Je fumais dans les coulisses. J’avais posé ma cigarette. Une minute, pas plus.', 'Yes. I was smoking in the wings. I had put down my cigarette. One minute, no more.', 'sad'),
+    f('J’ai senti le brûlé. J’ai cru que le théâtre prenait feu. Alors j’ai fait tomber le rideau de fer.', 'I smelled burning. I thought the theatre was on fire. So I dropped the iron curtain.', 'worry'),
+    picture('ombre_falot', 4),
+    f('En tombant, il coupe le courant. Tout s’est éteint. Et elle, elle était là-haut, sur la corde.', 'When it falls, it cuts the power. Everything went dark. And she was up there, on the rope.', 'sad'),
+    n('Il y avait vraiment le feu ?', 'Was there really a fire?'),
+    f('Non. Il y avait juste ma cigarette.', 'No. There was just my cigarette.', 'sad'),
+    f('Elle est tombée dans le noir, à cause de moi. Je ne l’ai jamais dit à personne.', 'She fell in the dark, because of me. I never told anybody.', 'sad'),
+    picture(null, 0.5),
+    n('Vous l’avez vue tomber ?', 'Did you see her fall?'),
+    f('Non. Personne ne l’a vue. … Demande à Pélagie. Elle aussi, elle a quelque chose sur le cœur.', 'No. Nobody did. … Ask Pélagie. There is something weighing on her too.', 'sad'),
+  ], { prop: 'falot' }),
+];
+
+const SIX: StoryDef[] = [
+  scene('ld6_ouverture', ['Falot n’a rien dit', 'Falot said nothing'], 'pw_h1_lisiere', [1, 13], [
+    open(6, ['Les Palissades', 'The Hoardings'], 0.94),
+    a('Bonsoir. Qu’est-ce que Falot vous a raconté ?', 'Good evening. What did Falot tell you?', 'worry'),
+    n('Rien.', 'Nothing.'),
+    a('Très bien.', 'Very good.'),
+    n('Je cherche Pélagie.', 'I am looking for Pélagie.'),
+    a('Elle est au bout, derrière toutes ces affiches. Bonne chance.', 'She is at the far end, behind all these posters. Good luck.', 'worry'),
+  ]),
+  scene('ld6_visage', ['Son vrai nom', 'Her real name'], 'pw_h3_diagonale', [3, 13], [
+    n('C’est elle, sur l’affiche ? C’est Nova ?', 'Is that her, on the poster? Is that Nova?'),
+    m('Oui. Nova, c’était son nom de scène. En vrai, elle s’appelait Suzanne.', 'Yes. Nova was her stage name. Her real name was Suzanne.', 'sad'),
+    n('Elle avait quel âge ?', 'How old was she?'),
+    m('Vingt-trois ans.', 'Twenty-three.', 'sad'),
+  ]),
+  scene('ld6_trente', ['Trente-quatre affiches', 'Thirty-four posters'], 'pw_h50_affiches', [4, 12], [
+    n('Il y a trente-quatre affiches, l’une sur l’autre.', 'There are thirty-four posters, one on top of the other.'),
+    f('Une par soirée. C’est notre trente-quatrième.', 'One for each evening. This is our thirty-fourth.'),
+    n('Celle du dessous est toute jaune. On dirait qu’elle a trente-quatre ans.', 'The one at the bottom is all yellow. It looks thirty-four years old.'),
+    f('Trente-quatre ans ? Mais non. C’est l’humidité.', 'Thirty-four years? Come on. It is the damp.', 'worry'),
+  ]),
+  scene('ld6_colle', ['« Dernière demain »', '“Last show tomorrow”'], 'pw_h8_tempo', [3, 13], [
+    n('Pourquoi c’est écrit « Dernière demain » sur toutes les affiches ?', 'Why does every poster say “Last show tomorrow”?'),
+    m('C’est Anselme qui le demande. Comme ça, on croit toujours que c’est bientôt fini.', 'Anselme asks for it. That way, we always think it’s nearly over.', 'sad'),
+  ]),
+  scene('ld6_aveu', ['Pélagie raconte', 'Pélagie’s story'], 'pw_h53_ourlet', [17, 12], [
+    p('Lève le bras, ma puce. Voilà.', 'Lift your arm, sweetie. There.'),
+    n('Falot dit que Nova est tombée à cause de lui.', 'Falot says that Nova fell because of him.'),
+    p('Falot ? Mais non. C’est à cause de moi.', 'Falot? No, no. It was because of me.', 'sad'),
+    p('On répétait toujours en pantalon. La robe, elle l’a mise que le dernier soir. Elle était trop longue. De deux doigts.', 'We always rehearsed in trousers. She only wore the dress on the last night. It was too long. By two fingers.', 'sad'),
+    picture('ombre_pelagie', 3.6),
+    p('Je l’ai vu. Et j’ai rien dit, parce qu’il fallait entrer en scène. Elle a marché sur l’ourlet, et elle est tombée.', 'I saw it. And I said nothing, because she was due on stage. She stepped on the hem, and she fell.', 'sad'),
+    n('Tu l’as vue marcher dessus ?', 'Did you see her step on it?'),
+    p('Non. Il faisait noir. Mais qu’est-ce que tu veux que ce soit d’autre ?', 'No. It was dark. But what else could it be?', 'worry'),
+    picture(null, 0.5),
+    p('Quoique… La corde a bougé, juste avant. Et c’est Anselme qui tenait la corde.', 'Although… The rope moved, just before. And Anselme was holding the rope.', 'worry'),
+  ], { prop: 'pelagie' }),
+];
+
+const SEVEN: StoryDef[] = [
+  scene('ld7_ouverture', ['La voix', 'The voice'], 'pw_i1_prise', [1, 13], [
+    open(7, ['Les Enseignes', 'The Signs'], 1.04),
+    a('Bonsoir. Ce soir, nous jouons sur le toit. Attention à l’électricité.', 'Good evening. Tonight we play on the roof. Mind the electricity.'),
+    n('Anselme, je ne vous ai jamais vu. J’entends seulement votre voix. Vous êtes où ?', 'Anselme, I have never seen you. I only hear your voice. Where are you?'),
+    a('Dans la régie. Tout au bout du toit. Mais c’est fermé.', 'In the control room. At the far end of the roof. But it is locked.', 'worry'),
+    n('J’arrive.', 'I am coming.'),
+  ]),
+  scene('ld7_courant', ['Ça chatouille', 'It tickles'], 'pw_i2_jaillissement', [3, 13], [
+    f('Tu es passée dans le courant ! Ça ne t’a rien fait ?', 'You went through the current! Did it not hurt you?', 'worry'),
+    n('Non. Ça chatouille.', 'No. It tickles.'),
+    f('Évidemment. Pour une… Enfin. Tant mieux.', 'Of course. For a… Never mind. Good.', 'worry'),
+  ]),
+  scene('ld7_ville', ['Le train', 'The train'], 'pw_i51_facade', [3, 27], [
+    n('J’entends un train.', 'I hear a train.'),
+    m('Il passe à onze heures dix, à la fin de chaque soirée. On l’entend, mais on ne le voit jamais.', 'It goes by at ten past eleven, at the end of every evening. We hear it, but we never see it.'),
+    n('Alors il y a encore quelqu’un, dehors.', 'So there is still somebody, outside.'),
+  ]),
+  scene('ld7_mains', ['Les gants', 'The gloves'], 'pw_i10_rythme', [2, 4], [
+    n('Pourquoi Anselme se cache ?', 'Why does Anselme hide?'),
+    p('Il a honte. Il porte des gants depuis ce soir-là. Il les enlève même pas pour manger.', 'He’s ashamed. He has worn gloves since that night. He doesn’t even take them off to eat.', 'sad'),
+  ]),
+  scene('ld7_aveu', ['Anselme raconte', 'Anselme’s story'], 'pw_i53_regie', [17, 12], [
+    a('Vous êtes montée jusqu’ici. Personne ne monte jamais.', 'You came all the way up. Nobody ever comes up.', 'worry'),
+    n('Falot dit que c’est sa faute. Pélagie dit que c’est la sienne.', 'Falot says it was his fault. Pélagie says it was hers.'),
+    a('Ils se trompent tous les deux. Regardez mes mains.', 'They are both wrong. Look at my hands.', 'sad'),
+    a('C’est moi qui tenais la corde. J’avais une seule chose à faire : ne pas lâcher.', 'I was the one holding the rope. I had one thing to do: not let go.', 'sad'),
+    picture('ombre_anselme', 4.4),
+    a('Elle a tiré, d’un coup. Ça m’a brûlé les mains. J’ai lâché. Et au bout, il n’y avait plus personne.', 'It pulled, all at once. It burned my hands. I let go. And there was nobody at the end of it.', 'sad'),
+    picture(null, 0.5),
+    n('Et après ?', 'And then?'),
+    a('Après, j’ai laissé une lampe allumée au milieu de la scène. Tant qu’elle brûle, la soirée n’est pas finie.', 'Then I left a lamp burning in the middle of the stage. As long as it burns, the evening is not over.', 'sad'),
+    a('Et tant que la soirée n’est pas finie, Nova n’est pas morte.', 'And as long as the evening is not over, Nova is not dead.', 'sad'),
+    n('Où est cette lampe ?', 'Where is that lamp?'),
+    a('… Je l’ai bien cachée. Allez dormir, s’il vous plaît.', '… I have hidden it well. Go to sleep, please.', 'worry'),
+  ], { prop: 'anselme' }),
+];
+
+const EIGHT: StoryDef[] = [
+  scene('ld8_ouverture', ['Où est la lampe ?', 'Where is the lamp?'], 'pw_j1_selecteur', [1, 13], [
+    open(8, ['Le Guichet', 'The Box Office'], 1.16),
+    n('Bonsoir, Anselme. Je cherche votre lampe.', 'Good evening, Anselme. I am looking for your lamp.'),
+    a('Le Colleur la garde. Vous ne la trouverez pas.', 'The Bill Poster is guarding it. You will not find it.', 'worry'),
+    n('Si quelqu’un l’éteint, la soirée finit ? Et on peut tous sortir ?', 'If somebody puts it out, the evening ends? And we can all leave?'),
+    a('Oui. C’est bien pour cela que je l’ai cachée.', 'Yes. That is exactly why I hid it.', 'sad'),
+  ]),
+  scene('ld8_carte', ['La carte postale', 'The postcard'], 'pw_j50_ferme', [4, 11], [
+    m('Regarde ! Une carte postale. Quelqu’un l’a glissée sous la porte verte. Le vent l’a poussée jusqu’ici.', 'Look! A postcard. Somebody slipped it under the green door. The wind blew it all the way here.', 'joy'),
+    n('« Votre théâtre est fermé depuis trente-six ans. Mais il y a toujours de la lumière sous la porte. Signé : S. »', '“Your theatre has been closed for thirty-six years. But there is still light under the door. Signed: S.”'),
+    m('Trente-six ans ? Mais on a joué trente-six soirs !', 'Thirty-six years? But we have played thirty-six evenings!', 'worry'),
+    n('Alors, chaque fois qu’on joue un soir ici, il passe une année dehors.', 'So each time we play one evening in here, a year goes by outside.'),
+    m('… Oh.', '… Oh.', 'sad'),
+  ]),
+  scene('ld8_froid', ['Cherche bien', 'Look carefully'], 'pw_j51_etages', [1, 5], [
+    f('Tu as trouvé la lampe ?', 'Have you found the lamp?'),
+    n('Non. J’ai regardé partout.', 'No. I have looked everywhere.'),
+    f('Partout, partout ? Même dans un miroir ?', 'Everywhere? Even in a mirror?', 'worry'),
+    n('Pourquoi dans un miroir ?', 'Why in a mirror?'),
+    f('Pour rien, petite. Pour rien.', 'No reason, little one. No reason.', 'sad'),
+  ]),
+  scene('ld8_mites', ['Quand je m’en vais', 'When I leave'], 'pw_j14_cheminee', [3, 28], [
+    n('Miette, vous faites quoi, quand je ne suis pas là ?', 'Miette, what do you all do when I am not there?'),
+    m('Rien. Quand ta lumière s’en va, on s’endort debout. Quand elle revient, on se réveille.', 'Nothing. When your light goes away, we fall asleep on our feet. When it comes back, we wake up.'),
+  ]),
+  scene('ld8_colleur', ['Le Colleur', 'The Bill Poster'], 'pw_j52_colleur', [2, 13], [
+    n('C’est vous qui gardez la lampe.', 'You are the one guarding the lamp.'),
+    wait(0.7),
+    a('Il ne vous répondra pas. Il va vous recouvrir. Je suis désolé.', 'He will not answer. He will cover you up. I am sorry.', 'sad'),
+  ]),
+  { id: 'duel_colleur', title: ['La première affiche', 'The first poster'], roomId: 'pw_j52_colleur', col: -1, row: -1, beats: [
+    { fx: 'shake', sec: 0.6 },
+    n('Il s’arrête. Il me donne une affiche.', 'He has stopped. He is giving me a poster.'),
+    m('C’est la toute première ! Celle du soir de Nova. Il l’avait gardée sur lui.', 'It’s the very first one! From Nova’s night. He had kept it on him.', 'joy'),
+    n('On voit Nova, sur sa corde. Au bout, il y a la porte verte.', 'You can see Nova, on her rope. At the end of it, there is the green door.'),
+    n('Et sur la scène, il y a une lampe. Elle a la même lumière que moi.', 'And on the stage, there is a lamp. It has the same light as me.', 'worry'),
+  ] },
+  scene('ld8_servante', ['La lampe', 'The lamp'], 'pw_j53_affiche', [26, 12], [
+    n('La lampe. C’est moi.', 'The lamp. It is me.'),
+    f('Oui, petite. On le savait tous. Anselme ne voulait pas qu’on te le dise.', 'Yes, little one. We all knew. Anselme did not want us to tell you.', 'sad'),
+    f('Le soir, quand un théâtre ferme, on laisse toujours une lampe au milieu de la scène. Anselme n’a jamais éteint la nôtre.', 'At night, when a theatre closes, one lamp is always left in the middle of the stage. Anselme never put ours out.'),
+    picture('servante', 10.5),
+    f('Alors la soirée ne s’est jamais finie. On a rejoué la pièce vingt-huit fois, sans Nova. On s’arrêtait toujours avant la dernière scène.', 'So the evening never ended. We played the play twenty-eight times, without Nova. We always stopped before the last scene.', 'sad'),
+    f('Il manquait quelqu’un pour la jouer. Un soir, on a mis la lampe sur un costume.', 'Somebody was missing to play it. One evening, we put the lamp on a costume.'),
+    picture('abat_jour', 8),
+    n('Et je me suis réveillée.', 'And I woke up.'),
+    n('Si je m’éteins, vous serez libres ?', 'If I go out, will you be free?'),
+    f('Oui. Mais moi, je n’ai plus du tout envie de t’éteindre.', 'Yes. But I do not want to put you out any more. Not at all.', 'sad'),
+    picture(null, 0.6),
+    f('Il y a peut-être un autre moyen. Jouer la dernière scène. Traverser toute la salle, jusqu’à la porte verte, et l’ouvrir.', 'There may be another way. Play the last scene. Cross the whole house, up to the green door, and open it.'),
+    n('Comment elle finit, la pièce ?', 'How does the play end?'),
+    f('Je ne sais pas. On ne l’a jamais finie. Cherche dans le manuscrit.', 'I do not know. We never finished it. Look in the manuscript.'),
+    wait(0.5),
+    ...knock(1.2, 1.2, 1.4),
+  ], { prop: 'falot' }),
+];
+
+/* =============================================================== ACT THREE: in the manuscript */
+
+const NINE: StoryDef[] = [
+  scene('ld9_ouverture', ['Sous les affiches', 'Under the posters'], 'pw_k1_lac', [1, 11], [
+    open(9, ['La Marge', 'The Margin'], 1.28),
+    n('Il n’y a plus d’affiches. Il n’y a plus de murs non plus.', 'The posters are gone. The walls are gone too.'),
+    a('Bonsoir. Vous savez tout, maintenant. Alors j’ai fait tout enlever. Il ne reste que le texte de la pièce.', 'Good evening. You know everything now. So I had it all taken down. Only the words of the play are left.', 'sad'),
+    n('Alors je vais le lire jusqu’à la dernière page.', 'Then I will read it to the last page.'),
+    m('Prends mon buvard ! Il sèche l’encre. Tu me le rendras après.', 'Take my blotter! It dries the ink. Give it back to me afterwards.', 'joy'),
+  ]),
+  scene('ld9_courses', ['La même écriture', 'The same handwriting'], 'pw_k50_bavures', [4, 10], [
+    n('Quelqu’un a fait sa liste de courses dans la marge. « Du lait. De l’encre. À manger pour le chat. »', 'Somebody wrote a shopping list in the margin. “Milk. Ink. Food for the cat.”'),
+    m('Ce monsieur Corvin avait un chat, sans doute.', 'I suppose Mr Corvin had a cat.', 'worry'),
+    n('Il a la même écriture que toi, Miette.', 'He has the same handwriting as you, Miette.'),
+    m('Ah bon ? Oh, tu sais, une écriture…', 'Really? Oh, you know, handwriting…', 'worry'),
+  ]),
+  scene('ld9_falot', ['L’article 7', 'Article 7'], 'pw_k51_interligne', [4, 10], [
+    f('J’ai barré l’article 7 de mon règlement. Celui qui dit d’éteindre la lampe.', 'I crossed out article 7 in my rule book. The one about putting out the lamp.'),
+    n('Merci, Falot.', 'Thank you, Falot.'),
+    f('Au crayon, hein. On ne sait jamais.', 'In pencil, mind you. You never know.', 'worry'),
+  ]),
+  scene('ld9_rature', ['Le stylo', 'The pen'], 'pw_k52_rature', [3, 10], [
+    n('Anselme ! Quelqu’un raye la page !', 'Anselme! Somebody is crossing out the page!', 'worry'),
+    a('C’est mon stylo. Je ne veux pas que vous lisiez la fin.', 'It is my pen. I do not want you to read the ending.', 'sad'),
+  ]),
+  scene('ld9_nuit', ['Tu as peur ?', 'Are you afraid?'], 'pw_k15_tour', [4, 19], [
+    p('Dis, ma puce. T’éteindre, ça te fait peur ?', 'Tell me, sweetie. Going out, does it scare you?', 'worry'),
+    n('Un peu. Vous viendrez avec moi jusqu’à la porte ?', 'A little. Will you all come with me to the door?'),
+    p('Tant que tu éclaires, on te suit partout.', 'As long as you give light, we’ll follow you anywhere.', 'joy'),
+  ]),
+  scene('ld9_manuscrit', ['Le manuscrit', 'The manuscript'], 'pw_k53_manuscrit', [17, 12], [
+    n('Voilà le manuscrit. Il y a un rond de tasse sur la première page.', 'Here is the manuscript. There is a cup ring on the first page.'),
+    m('Monsieur Corvin buvait beaucoup de thé.', 'Mr Corvin drank a lot of tea.', 'worry'),
+    n('C’est ta tasse, Miette.', 'That is your cup, Miette.'),
+    n('Et la dernière page a été arrachée. Qui est B. Corvin ?', 'And the last page has been torn out. Who is B. Corvin?'),
+    wait(0.8),
+    m('Acte un, scène deux : « Il pleut sur le port. »', 'Act one, scene two: “It is raining on the harbour.”', 'sad'),
+    n('Tu dis ça quand tu ne veux pas répondre.', 'You say that when you do not want to answer.'),
+    m('Demain. Je te raconterai demain.', 'Tomorrow. I’ll tell you tomorrow.', 'sad'),
+  ], { prop: 'miette' }),
+];
+
+const TEN: StoryDef[] = [
+  scene('ld10_ouverture', ['Le texte', 'The lines'], 'pw_l1_premier', [1, 11], [
+    open(10, ['Les Renvois', 'The Footnotes'], 1.42),
+    a('Bonsoir. Je…', 'Good evening. I…', 'sad'),
+    n('Vous avez oublié votre texte ?', 'Did you forget your lines?'),
+    a('Non. Je n’ai plus envie de le dire. Miette vous attend dans son trou, tout au bout.', 'No. I do not feel like saying them any more. Miette is waiting for you in her hole, at the far end.', 'sad'),
+  ]),
+  scene('ld10_lent', ['Les trois coups', 'The three knocks'], 'pw_l50_verso', [4, 12], [
+    p('Tu as remarqué ? Les trois coups, au début de la soirée. Anselme tape de plus en plus lentement.', 'Have you noticed? The three knocks, at the start of the evening. Anselme knocks slower and slower.'),
+    n('Il est fatigué ?', 'Is he tired?'),
+    p('On se fatigue pas, ici. On vieillit même pas. C’est bizarre, non ?', 'Nobody gets tired in here. We don’t even get older. It’s odd, isn’t it?', 'worry'),
+  ]),
+  scene('ld10_echo', ['Dix pas', 'Ten steps'], 'pw_l9_echo', [3, 11], [
+    f('J’ai essayé d’aller jusqu’à la porte verte. À pied, entre les fauteuils.', 'I tried to get to the green door. On foot, between the seats.'),
+    n('Et alors ?', 'And?'),
+    f('Au bout de dix pas, je n’avais plus ta lumière. Je me suis endormi debout.', 'After ten steps, I had lost your light. I fell asleep on my feet.', 'sad'),
+    n('Et moi, je peux y aller à pied ?', 'What about me? Can I walk there?'),
+    f('Non. Tes fils s’arrêtent au bord de la scène. Il faut passer par en haut. Comme Nova.', 'No. Your strings stop at the edge of the stage. You have to go over the top. Like Nova.', 'worry'),
+  ]),
+  scene('ld10_aveu', ['Miette raconte', 'Miette’s story'], 'pw_l52_souffleuse', [17, 12], [
+    m('Corvin, c’était mon chat.', 'Corvin was my cat.'),
+    n('C’est ton chat qui a écrit la pièce ?', 'Your cat wrote the play?'),
+    m('Non. C’est moi. Mais personne n’aurait joué la pièce d’une souffleuse. Alors j’ai signé avec le nom du chat.', 'No. I did. But nobody would have put on a play by a prompter. So I signed it with the cat’s name.', 'worry'),
+    n('Pourquoi tu ne l’as jamais dit ?', 'Why did you never say so?'),
+    m('À cause d’une phrase.', 'Because of one sentence.', 'sad'),
+    picture('ombre_miette', 4.2),
+    m('Au début, il y avait un filet sous la corde. Je l’ai rayé. Je trouvais ça plus beau, sans filet.', 'At first, there was a net under the rope. I crossed it out. I thought it was more beautiful without one.', 'sad'),
+    m('Elle est tombée à cause de moi.', 'She fell because of me.', 'sad'),
+    picture(null, 0.6),
+    n('Falot dit que c’est à cause de lui. Pélagie aussi. Anselme aussi. Et maintenant, toi.', 'Falot says it was because of him. So does Pélagie. So does Anselme. And now, you.'),
+    m('Ils ont dit ça ? On mange ensemble tous les soirs. On n’en a jamais parlé.', 'They said that? We eat together every evening. We never talked about it.', 'worry'),
+    n('Et personne ne l’a vue tomber. Personne.', 'And nobody saw her fall. Nobody.'),
+    m('… Non. C’est vrai. Personne.', '… No. That’s true. Nobody.', 'worry'),
+  ], { prop: 'miette' }),
+];
+
+const ELEVEN: StoryDef[] = [
+  scene('ld11_ouverture', ['La page qui manque', 'The missing page'], 'pw_m1_premiere', [1, 11], [
+    open(11, ['Les Astérisques', 'The Asterisks'], 1.6),
+    n('Bonsoir, Anselme. Je cherche la dernière page.', 'Good evening, Anselme. I am looking for the last page.'),
+    a('Je sais. Je vous en prie, arrêtez-vous.', 'I know. Please, I beg you, stop.', 'worry'),
+    n('Non.', 'No.'),
+  ]),
+  scene('ld11_repas', ['À table', 'At supper'], 'pw_m4_constellation', [3, 12], [
+    p('On s’est tout dit, hier soir, à table. Tous les quatre. Chacun croyait que c’était sa faute.', 'We told each other everything last night, over supper. The four of us. Each of us thought it was their own fault.'),
+    n('Et alors ?', 'And?'),
+    p('Falot a pleuré dans la soupe. Et Anselme a enlevé ses gants.', 'Falot cried in his soup. And Anselme took off his gloves.', 'sad'),
+  ]),
+  scene('ld11_deux', ['Ils ont applaudi', 'They clapped'], 'pw_m9_cadran', [3, 11], [
+    f('Il y a une chose que je ne comprends pas. Ce soir-là, dans le noir, le public a applaudi.', 'There is one thing I do not understand. That night, in the dark, the audience clapped.', 'worry'),
+    n('Applaudi ?', 'Clapped?'),
+    f('Très fort. Et puis les gens sont rentrés chez eux, tout contents.', 'Very loudly. And then they all went home, quite happy.'),
+    n('Si quelqu’un était tombé devant eux, ils auraient crié.', 'If somebody had fallen in front of them, they would have screamed.'),
+    f('… Tu as raison. Alors, qu’est-ce qu’ils ont vu ?', '… You are right. So what did they see?', 'worry'),
+  ]),
+  scene('ld11_barre', ['Arrêtez-vous', 'Stop'], 'pw_m51_barre', [3, 11], [
+    a('Si vous lisez la fin, vous voudrez la jouer ! Et vous tomberez aussi !', 'If you read the ending, you will want to play it! And you will fall too!', 'worry'),
+  ]),
+  scene('ld11_rature', ['La scène rayée', 'The crossed-out scene'], 'pw_m52_rature', [2, 13], [
+    n('Voilà la scène de la traversée. Vous avez tout rayé.', 'Here is the crossing scene. You have crossed it all out.'),
+    a('Comme ça, plus personne ne montera là-haut.', 'That way, nobody will ever go up there again.', 'sad'),
+    n('Posez ce stylo, Anselme.', 'Put down that pen, Anselme.'),
+    a('Je n’y arrive pas !', 'I cannot!', 'worry'),
+    { fx: 'shake', sec: 0.6 },
+  ]),
+  { id: 'duel_rature', title: ['Le stylo posé', 'The pen put down'], roomId: 'pw_m52_rature', col: -1, row: -1, beats: [
+    n('« Tenez la corde. J’arrive jusqu’à vous. »', '“Hold the rope. I am coming to you.”'),
+    a('C’est la dernière phrase de Nova. Elle n’a pas eu le temps de la dire.', 'That is Nova’s last line. She never had the time to say it.', 'sad'),
+    a('Voilà. J’ai posé le stylo. … Vous allez traverser, n’est-ce pas ?', 'There. I have put down the pen. … You are going to cross, are you not?', 'worry'),
+    n('Oui. Si vous tenez la corde.', 'Yes. If you hold the rope.'),
+  ] },
+  scene('ld11_derniere', ['La dernière page', 'The last page'], 'pw_m53_page', [17, 12], [
+    m('Tiens. La dernière page. C’est moi qui l’avais arrachée. Elle était dans ma manche.', 'Here. The last page. I was the one who tore it out. It was up my sleeve.', 'sad'),
+    picture('page', 6.2),
+    n('« La lampe s’éteint. »', '“The lamp goes out.”'),
+    m('Quand je l’ai écrite, c’était une fin heureuse. La porte s’ouvre, il fait jour, on n’a plus besoin de la lampe.', 'When I wrote it, it was a happy ending. The door opens, it is daylight, the lamp is not needed any more.'),
+    m('Mais maintenant, la lampe, c’est toi. Alors je n’aime plus ma fin.', 'But now, the lamp is you. So I don’t like my ending any more.', 'sad'),
+    picture(null, 0.7),
+    n('Commençons par ouvrir la porte. Après, on verra.', 'Let us open the door first. Then we will see.'),
+  ], { prop: 'miette' }),
+];
+
+const TWELVE: StoryDef[] = [
+  scene('ld12_ouverture', ['On joue la fin', 'We play the ending'], 'pw_n1_crochet', [1, 11], [
+    open(12, ['La Corde', 'The Rope'], 1.9, true),
+    a('Bonsoir. Ce soir, on joue la dernière scène. Prenez ceci. C’est une corde.', 'Good evening. Tonight, we play the last scene. Take this. It is a rope.'),
+    n('Vous avez dit le mot.', 'You said the word.'),
+    f('Article 40 ! … Bon. Pour cette fois, ça va.', 'Article 40! … All right. Just this once.', 'worry'),
+    a('Entraînez-vous à la lancer. Je vous attends au bord de la scène, avec les autres.', 'Practise throwing it. I will wait for you at the edge of the stage, with the others.'),
+  ]),
+  scene('ld12_robe', ['L’ourlet', 'The hem'], 'pw_n50_deux_bouts', [4, 12], [
+    p('J’ai refait ton ourlet. Je l’ai mesuré trois fois. Celui-là, tu marcheras pas dessus.', 'I’ve redone your hem. I measured it three times. You won’t be stepping on this one.', 'joy'),
+  ]),
+  scene('ld12_filet', ['Avec un filet', 'With a net'], 'pw_n12_songe', [3, 11], [
+    m('J’ai réécrit ma phrase. J’ai remis : « avec un filet ».', 'I’ve rewritten my sentence. I put it back: “with a net”.'),
+    n('Il est où, ce filet ?', 'Where is this net?'),
+    m('C’est nous. Si tu tombes, on te rattrape.', 'It’s us. If you fall, we’ll catch you.', 'joy'),
+  ]),
+  scene('ld12_baton', ['Qui frappe ?', 'Who is knocking?'], 'pw_n51_coulisse', [20, 12], [
+    n('Anselme, au début de la soirée, vos trois coups étaient bizarres. On aurait dit une canne.', 'Anselme, at the start of the evening, your three knocks sounded odd. Like a cane.'),
+    a('Mes trois coups ? Ce n’est pas moi. J’ai cassé mon bâton le soir de Nova.', 'My three knocks? That is not me. I broke my stick on Nova’s night.', 'worry'),
+    p('Je croyais que c’était toi, Anselme !', 'I thought it was you, Anselme!', 'worry'),
+    a('Et moi, je croyais que c’était Falot.', 'And I thought it was Falot.', 'worry'),
+    f('Moi, je croyais que c’étaient les tuyaux.', 'I thought it was the pipes.', 'worry'),
+    wait(0.6),
+    ...knock(1.3, 1.3, 1.6),
+    m('Ça vient de la porte verte !', 'It’s coming from the green door!', 'worry'),
+    n('Il y a quelqu’un dehors. Depuis le début.', 'There is somebody outside. There has been since the beginning.'),
+    a('Alors il faut y aller. Tout droit, au-dessus des fauteuils. Et cette fois, nous sommes tous là pour tenir.', 'Then you must go. Straight ahead, above the seats. And this time, we are all here to hold on.', 'joy'),
+    picture('tous', 11),
+    a('Tenez la corde !', 'Hold the rope!', 'joy'),
+  ], { prop: 'anselme' }),
+  shout('ld12_va', 'pw_n52_traversee', [3, 12], a('Allez !', 'Go!')),
+  shout('ld12_milieu', 'pw_n52_traversee', [36, 11], f('On tient bon !', 'We are holding!')),
+  shout('ld12_dela', 'pw_n52_traversee', [55, 11], m('La moitié !', 'Halfway!')),
+  shout('ld12_elles', 'pw_n52_traversee', [86, 11], p('Tes costumes tirent aussi !', 'Your costumes are pulling too!')),
+  shout('ld12_presque', 'pw_n52_traversee', [118, 11], a('Tu y es presque !', 'You are nearly there!')),
+  scene('ld12_porte', ['La porte verte', 'The green door'], 'pw_n53_porte', [14, 12], [
+    picture('porte', 1.6),
+    ...knock(1.4, 1.4),
+    n('Entrez !', 'Come in!'),
+    picture('porte_ouverte', 2.6),
+    lady('Oh ! Bonsoir. Quelqu’un a ouvert.', 'Oh! Good evening. Somebody opened.', 'joy'),
+    n('C’est vous qui frappez les trois coups ?', 'Are you the one who knocks three times?'),
+    lady('Oui. Je viens une fois par an, toujours le même soir. Je frappe en arrivant, et encore une fois avant mon train.', 'Yes. I come once a year, always on the same evening. I knock when I arrive, and once more before my train.'),
+    n('On croyait que c’était le début du spectacle.', 'We thought it was the start of the show.'),
+    wait(0.8),
+    a('… Suzanne ?', '… Suzanne?', 'worry'),
+    p('Nova ! Tu n’es pas tombée ?', 'Nova! You didn’t fall?', 'worry'),
+    s('Non. Je ne suis pas tombée. J’ai sauté.', 'No. I did not fall. I jumped.', 'sad'),
+    picture('ombre_vrai', 17),
+    s('J’ai regardé en bas, et j’ai eu trop peur. J’ai sauté dans le grand rideau, sur le côté. Au même moment, tout s’est éteint.', 'I looked down, and I was too afraid. I jumped into the big curtain, at the side. At that very moment, everything went dark.', 'sad'),
+    s('Le public a cru que c’était la fin de la pièce. Il a applaudi. Et moi, j’avais honte. Je suis partie par cette porte.', 'The audience thought it was the end of the play. They clapped. And I was ashamed. I left through this door.', 'sad'),
+    picture('dame', 0.4),
+    f('Alors, ce n’était pas ma cigarette ?', 'So it was not my cigarette?', 'worry'),
+    s('Non, Falot.', 'No, Falot.', 'joy'),
+    p('Ni ma robe ?', 'Nor my dress?', 'worry'),
+    s('Elle était très belle, ta robe.', 'Your dress was beautiful.', 'joy'),
+    m('Ni mon filet ?', 'Nor my net?', 'worry'),
+    s('Même avec un filet, j’aurais eu peur, Miette.', 'Even with a net, I would have been afraid, Miette.', 'joy'),
+    a('J’ai lâché la corde, Suzanne.', 'I let go of the rope, Suzanne.', 'sad'),
+    s('Bien sûr. Il n’y avait plus personne dessus.', 'Of course you did. There was nobody on it any more.', 'joy'),
+    wait(0.8),
+    s('Je suis revenue le lendemain, pour m’excuser. Mais cette porte ne s’ouvre que de l’intérieur. J’ai frappé, et personne n’a ouvert.', 'I came back the next day, to apologise. But this door only opens from the inside. I knocked, and nobody opened.', 'sad'),
+    s('J’ai cru que vous m’en vouliez. Pendant quarante ans.', 'I thought you were angry with me. For forty years.', 'sad'),
+    n('Tenez. Je crois que c’est à vous.', 'Here. I think this is yours.'),
+    s('Ma chaussure ! … Et toi, c’est ta lumière que je voyais sous la porte ? Tu dois être fatiguée.', 'My shoe! … And you, is it your light that I saw under the door? You must be tired.', 'joy'),
+    n('On ne me l’avait jamais demandé.', 'Nobody ever asked me that.'),
+    wait(0.6),
+    a('La pièce est finie. Maintenant, c’est à toi de choisir.', 'The play is over. Now, it is for you to choose.'),
+    a('À droite, la rue. Tu t’éteins, la soirée finit, et on sort tous.', 'On the right, the street. You go out, the evening ends, and we all leave.'),
+    a('À gauche, la scène. Tu restes allumée, et on joue une dernière fois, pour Suzanne.', 'On the left, the stage. You stay lit, and we play one last time, for Suzanne.'),
+    picture(null, 0.8),
+  ]),
+  scene('fin_eteint', ['La lampe s’éteint', 'The lamp goes out'], 'pw_n53_porte', [36, 12], [
+    n('Vous êtes tous là ?', 'Are you all here?'),
+    a('On est tous là.', 'We are all here.', 'sad'),
+    picture('dame', 0.4),
+    s('N’aie pas peur. Une lampe, ça se rallume.', 'Do not be afraid. A lamp can always be lit again.', 'joy'),
+    n('Alors, bonne nuit.', 'Then, good night.'),
+    { fx: 'flash', sec: 0.6 },
+    picture('jour', 11.5),
+    f('Il fait jour.', 'It is daylight.', 'joy'),
+    p('Et ça, c’est pas de la peinture.', 'And this isn’t paint.', 'joy'),
+    m('Il ne pleut plus.', 'It’s not raining any more.', 'joy'),
+    a('Je crois que je prendrai un café.', 'I think I will have a coffee.', 'joy'),
+    f('C’est ma tournée.', 'Drinks are on me.', 'joy'),
+    wait(1.6),
+  ], { prop: 'door', after: 'ld12_porte' }),
+  scene('fin_reste', ['Une dernière fois', 'One last time'], 'pw_n53_porte', [4, 12], [
+    n('Suzanne a fait tout ce chemin. Et elle n’a jamais vu la pièce.', 'Suzanne came all this way. And she has never seen the play.'),
+    a('Rang A, place 1. Installez-vous, Suzanne.', 'Row A, seat 1. Do sit down, Suzanne.', 'joy'),
+    a('Et cette fois, c’est moi qui frappe les trois coups.', 'And this time, I will do the three knocks.', 'joy'),
+    picture('salle', 1.2),
+    ...knock(0.7, 0.7, 1.2),
+    a('Bonsoir ! Ce soir, Nova est dans la salle. C’est donc la doublure qui joue.', 'Good evening! Tonight, Nova is in the audience. So the understudy will play.', 'joy'),
+    picture('rang_a', 6.4),
+    { fx: 'applause', sec: 2.6 },
+    s('Bravo !', 'Bravo!', 'joy'),
+    a('Et maintenant, on éteint, et on va tous au café.', 'And now, lights out, and we are all going to the café.', 'joy'),
+    wait(1.4),
+  ], { after: 'ld12_porte' }),
+  { id: 'fin_trieste', title: ['23 h 10', '11:10 p.m.'], roomId: 'pw_n53_porte', col: -1, row: -1, beats: [
+    picture(null, 1),
+    s('Tu es réveillée ? Bien. J’ai reçu une carte. Cette fois, elle n’est pas de moi.', 'Are you awake? Good. I have received a card. This time, it is not from me.'),
+    s('Elle vient de Trieste, en Italie. « Notre théâtre est fermé depuis trente et un ans. Et il y a de la lumière sous la porte. »', 'It comes from Trieste, in Italy. “Our theatre has been closed for thirty-one years. And there is light under the door.”'),
+    n('Comme chez nous.', 'Just like ours.'),
+    s('Il y a un train à onze heures dix.', 'There is a train at ten past eleven.', 'joy'),
+    picture('trieste', 9.5),
+    ...knock(1.1, 1.1, 1.4),
+    n('Cette fois, c’est nous qui frappons.', 'This time, we are the ones knocking.', 'joy'),
+    wait(2),
+  ] },
+];
+
+/** The scenes of each chapter. */
+export const STORY: readonly StoryDef[][] = [ONE, TWO, THREE, FOUR, FIVE, SIX, SEVEN, EIGHT, NINE, TEN, ELEVEN, TWELVE];

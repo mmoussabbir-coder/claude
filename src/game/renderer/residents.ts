@@ -39,9 +39,17 @@ const chance = (n: number): number => {
   return x - Math.floor(x);
 };
 
-export function drawResidents(c: C, sim: GameSimulation, look: GameStyle, vx0: number, vx1: number, vy0: number, vy1: number): void {
+/** A room can be redrawn in the editor: nobody is left standing inside a wall, or on nothing. */
+function stands(sim: GameSimulation, col: number, row: number): boolean {
+  const there = (r: number): boolean => {
+    const t = sim.tiles[r]?.[col] ?? 0;
+    return t !== 0 && t !== (sim.worldSide === 1 ? 36 : 37);
+  };
+  return !there(row) && there(row + 1);
+}
+
+export function drawResidents(c: C, sim: GameSimulation, look: GameStyle, vx0: number, vx1: number, vy0: number, vy1: number, inks?: { ink: string; paper: string }): void {
   sim.voiceAt = null;
-  if (sim.worldSide === 1) return;
   const near = sim.continuousRegions.filter((g) => RESIDENTS[g.id] && g.localCol0 * T < vx1 && (g.localCol0 + g.cols) * T > vx0 && g.localRow0 * T < vy1 && (g.localRow0 + g.rows) * T > vy0);
   let m = memories.get(sim);
   if (!m) memories.set(sim, (m = { t: sim.worldTime, deaths: sim.deaths, dash: false, beings: new Map() }));
@@ -58,12 +66,13 @@ export function drawResidents(c: C, sim: GameSimulation, look: GameStyle, vx0: n
     const y = (g.localRow0 + r.at[1] + (r.who === 'horn' ? 0 : 1)) * T;
     if (r.who === 'horn' && sim.talking === 'anselme') sim.voiceAt = { x: x0 + 10, y: y + 60 };
     if (r.who === 'horn') return horn(c, look, x0, y, sim.worldTime, sim.talking === 'anselme');
+    if (!stands(sim, g.localCol0 + r.at[0], g.localRow0 + r.at[1])) return;
     let b = m.beings.get(key);
     if (!b) m.beings.set(key, (b = { x: x0, up: 0, v: 0, turn: -1, face: -1, goal: x0, wait: 1 + i, step: 0, mood: 'plain', until: 0, out: r.job === 'pop' ? 0 : 1, wants: false, calm: 0 }));
     const end = r.to === undefined ? x0 : (g.localCol0 + r.to + 0.5) * T;
     live(sim, r, b, x0, end, y, dt, fell, rushed, key.length + i, (g.localCol0 + g.cols) * T);
-    if (sim.talking === r.who && r.job !== 'doors') sim.voiceAt = { x: b.x, y: y - 70 };
-    show(c, sim, look, r, b, y);
+    if (sim.talking === r.who) sim.voiceAt = { x: b.x, y: y - 70 };
+    show(c, sim, look, r, b, y, inks);
   });
 }
 
@@ -116,7 +125,6 @@ function live(sim: GameSimulation, r: Resident, b: Being, x0: number, x1: number
       }
     }
   }
-  if (r.job === 'doors') return;
   const way = b.goal - b.x;
   const moving = speed > 0 && Math.abs(way) > 2;
   if (moving) {
@@ -132,32 +140,16 @@ function live(sim: GameSimulation, r: Resident, b: Being, x0: number, x1: number
   b.turn += (b.face - b.turn) * (1 - Math.exp(-dt * 13));
 }
 
-/** One pass along the corridor lasts this long, for each of those who run through it. */
-const RUN = 3.1;
-const EVERY = 7.4;
-
-function show(c: C, sim: GameSimulation, look: GameStyle, r: Resident, b: Being, y: number): void {
+function show(c: C, sim: GameSimulation, look: GameStyle, r: Resident, b: Being, y: number, inks?: { ink: string; paper: string }): void {
   const t = sim.worldTime;
   const who = r.who as Folk;
   const talk = sim.talking === who;
-  if (r.job === 'doors') {
-    const x1 = b.x + ((r.to ?? r.at[0]) - r.at[0]) * T;
-    const n = Math.floor((t - (r.late ?? 0)) / EVERY);
-    const u = ((t - (r.late ?? 0)) % EVERY) / RUN;
-    if (u < 0 || u > 1) return;
-    const back = n % 2 === 1;
-    const x = back ? x1 + (b.x - x1) * u : b.x + (x1 - b.x) * u;
-    // Through the frame of a door: seen little by little.
-    const open = Math.min(1, u * 9, (1 - u) * 9);
-    paper(c, x, y, Math.abs(Math.sin(t * 13)) * 13, Math.sin(t * 13) * 0.09, back ? -open : open, () => drawFolk(c, who, look, 0, 0, t, { facing: back ? -1 : 1, mood: who === 'falot' ? 'anger' : 'worry', talk: who === 'falot' }));
-    return;
-  }
   const hop = Math.abs(Math.sin(b.step)) * (r.job === 'chase' ? 12 : 7);
   const rock = Math.sin(b.step) * (r.job === 'chase' ? 0.1 : 0.06);
   // Talking makes the whole of one move, not only the jaw.
   const beat = talk ? Math.abs(Math.sin(t * 7.5)) * 3.4 : 0;
   const lean = talk ? Math.sin(t * 3.1) * 0.035 : 0;
-  const draw = (): void => drawFolk(c, who, look, 0, 0, t, { facing: b.turn < 0 ? -1 : 1, talk, mood: b.mood, gaze: Math.abs(sim.player.x - b.x) < 420 ? [0.8, Math.max(-0.8, Math.min(0.8, (sim.player.y - y + 90) / 220))] : undefined });
+  const draw = (): void => drawFolk(c, who, look, 0, 0, t, { inks, facing: b.turn < 0 ? -1 : 1, talk, mood: b.mood, gaze: Math.abs(sim.player.x - b.x) < 420 ? [0.8, Math.max(-0.8, Math.min(0.8, (sim.player.y - y + 90) / 220))] : undefined });
   if (r.job === 'crank') winch(c, look, b.x + 74, y, t);
   if (r.job === 'pop') {
     if (b.out < 0.02) return hatch(c, look, b.x, y, 0);

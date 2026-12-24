@@ -1,18 +1,18 @@
 // The cards slipped under the door, one a year. One is hidden in each performance; with all twelve, the story goes on.
 
 export const CARDS: ReadonlyArray<readonly [string, string]> = [
-  ['Il pleuvait, j’ai cru entendre de la musique. J’ai dû rêver. Bonne représentation.', 'It was raining, I thought I heard music. I must have dreamt it. Have a good show.'],
-  ['J’apprends à nager à des gens qui ont peur de l’eau. C’est un bon métier. On ne pousse personne.', 'I teach people who are afraid of water to swim. It is a good trade. Nobody gets pushed.'],
-  ['Le facteur dit que le théâtre est fermé. Je lui ai dit que non, il y a de la lumière sous la porte.', 'The postman says the theatre is closed. I told him no, there is light under the door.'],
-  ['Cette année j’ai failli ne pas venir. Et puis j’étais déjà dans le train.', 'This year I nearly did not come. And then I was already on the train.'],
-  ['Ma fille m’a demandé ce que je faisais avant. J’ai dit : de l’équilibre.', 'My daughter asked what I used to do. I said: balance.'],
-  ['On a repeint la gare. Votre porte est toujours verte.', 'They have painted the station. Your door is still green.'],
-  ['Je frappe moins fort, c’est l’épaule. Ne croyez pas que je me lasse.', 'I knock less loudly, it is my shoulder. Do not think I am tiring of it.'],
-  ['Un monsieur m’a dit de laisser tomber. Je lui ai répondu que justement.', 'A gentleman told me to let it drop. I told him that was exactly the point.'],
-  ['J’ai retrouvé une chaussure. L’autre doit être chez vous.', 'I found a shoe. You must have the other one.'],
-  ['Je ne sais pas ce que je dirai si on ouvre. J’ai préparé trois phrases, elles sont toutes mauvaises.', 'I do not know what I will say if somebody opens. I have prepared three sentences, all of them bad.'],
-  ['Le médecin veut que je prenne une canne. Au moins, ça fait un bon bruit sur une porte.', 'The doctor wants me to use a cane. At least it makes a good noise on a door.'],
-  ['C’est la quarantième. Après, j’arrête, je me le suis promis. Je me le promets tous les ans.', 'This is the fortieth. After that I stop, I promised myself. I promise it every year.'],
+  ['Il pleuvait. J’ai cru entendre de la musique derrière votre porte. J’ai dû rêver. S.', 'It was raining. I thought I heard music behind your door. I must have dreamt it. S.'],
+  ['J’ai un nouveau métier. J’apprends à nager à des gens qui ont peur de l’eau. Je ne pousse jamais personne. S.', 'I have a new job. I teach people who are afraid of water to swim. I never push anybody. S.'],
+  ['Le facteur dit que le théâtre est fermé. Moi, je vois de la lumière sous la porte. S.', 'The postman says the theatre is closed. But I can see light under the door. S.'],
+  ['J’ai failli ne pas venir, cette année. Et puis je me suis retrouvée dans le train. S.', 'I nearly did not come this year. And then I found myself on the train. S.'],
+  ['Ma fille m’a demandé quel était mon métier, avant. J’ai répondu : je marchais sur une corde. S.', 'My daughter asked what I used to do. I said: I used to walk on a rope. S.'],
+  ['Ils ont repeint toute la gare. Votre porte, elle, est toujours verte. S.', 'They have repainted the whole station. Your door is still green. S.'],
+  ['Je frappe moins fort, parce que j’ai mal à l’épaule. Mais je frappe toujours trois fois. S.', 'I knock less loudly, because my shoulder hurts. But I still knock three times. S.'],
+  ['On me dit d’arrêter de venir. Que personne n’ouvrira jamais. On verra bien. S.', 'People tell me to stop coming. They say nobody will ever open. We shall see. S.'],
+  ['En rangeant, j’ai retrouvé une chaussure rouge. Une seule. L’autre doit être chez vous. S.', 'While tidying up, I found a red shoe. Only one. You must have the other. S.'],
+  ['Je ne sais pas ce que je dirai, si quelqu’un ouvre. Pardon, sans doute. S.', 'I do not know what I will say if somebody opens. Sorry, I suppose. S.'],
+  ['J’ai une canne, maintenant. Au moins, elle fait du bruit sur une porte. S.', 'I have a cane now. At least it makes a good noise on a door. S.'],
+  ['C’est la quarantième fois que je viens. J’ai soixante-trois ans. Ouvrez-moi, s’il vous plaît. S.', 'This is the fortieth time I have come. I am sixty-three. Please open the door. S.'],
 ];
 
 /** The scenes that end the game (or the demo) once they have been played. */

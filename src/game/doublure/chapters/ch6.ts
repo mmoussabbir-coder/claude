@@ -2,11 +2,12 @@
 
 import { beasts, draw } from '../draw';
 import type { CampaignChapter } from '../campaign';
+import { GOALS, STORY } from '../story';
 
 export const CHAPTER_6: CampaignChapter = {
   number: 34,
   title: ['LES PALISSADES', 'THE HOARDINGS'],
-  sub: ['Défense d’afficher', 'Post no bills'],
+  sub: GOALS[5],
   zone: 2,
   rooms: [
     { old: 'pw_h1_lisiere', name: ['Première couche', 'First Layer'], hint: ['Une épaisseur de papier : fonce dedans, il te laisse passer.', 'A thickness of paper: dash into it and it lets you through.'] },
@@ -33,7 +34,7 @@ export const CHAPTER_6: CampaignChapter = {
       map: draw(`60x18 .0,6,59,8 .1,2,58,12 #0,9,5,17 .12,13,17,15 ^12,15,17,15 #24,9,27,17 .37,13,40,15 ^37,15,40,15 #54,9,59,17`),
       extra: beasts('ciseaux9,12 ciseaux47,12 mite35,7b'),
     },
-    { old: 'pw_h6_chapelet', name: ['Le chapelet', 'The Rosary'], hint: ['Papier, ruée, papier. Ne touche jamais le fond.', 'Paper, dash, paper. Never touch the bottom.'] },
+    { old: 'pw_h6_chapelet', name: ['Le collier de papier', 'The Paper Chain'], hint: ['Papier, ruée, papier. Ne touche jamais le fond.', 'Paper, dash, paper. Never touch the bottom.'] },
     { old: 'pw_h15_archipel', name: ['L’archipel', 'The Archipelago'] },
     { old: 'pw_h8_tempo', name: ['Papier compté', 'Measured Paper'], hint: ['Le mur au bout bat la mesure. Pars pour arriver quand il est creux.', 'The wall at the end beats time. Leave so as to arrive when it is hollow.'] },
     {
@@ -49,136 +50,5 @@ export const CHAPTER_6: CampaignChapter = {
       map: draw(`40x16 .0,10,39,12 .1,2,38,12`),
     },
   ],
-  story: [
-    {
-      id: 'ld6_ouverture',
-      title: ['Bonsoir', 'Good evening'],
-      roomId: 'pw_h1_lisiere',
-      col: 1,
-      row: 8,
-      beats: [
-        { open: ['34e représentation', '34th performance'], title: ['Les Palissades', 'The Hoardings'], sub: ['Défense d’afficher', 'Post no bills'], gap: 0.94 },
-        { say: 'anselme', text: ['Bonsoir. Tout le monde a oublié la soirée d’hier, n’est-ce pas ?', 'Good evening. Everybody has forgotten last night, I trust?'] },
-        { say: 'falot', text: ['Totalement.', 'Entirely.'] },
-        { say: 'nova', text: ['Pas moi.', 'Not me.'] },
-      ],
-    },
-    {
-      id: 'ld6_couches',
-      title: ['Les couches', 'The layers'],
-      roomId: 'pw_h1_lisiere',
-      col: 6,
-      row: 8,
-      aside: true,
-      beats: [
-        { say: 'anselme', text: ['Il y a trente-quatre couches d’affiches sur cette palissade. C’est la palissade qui s’appuie dessus.', 'There are thirty-four layers of posters on that hoarding. By now the hoarding is leaning on them.'] },
-      ],
-    },
-    {
-      id: 'ld6_visage',
-      title: ['Son visage', 'Her face'],
-      roomId: 'pw_h3_diagonale',
-      col: 3,
-      row: 9,
-      aside: true,
-      beats: [
-        { say: 'nova', text: ['C’est elle, sur l’affiche ?', 'Is that her, on the poster?'] },
-        { say: 'pelagie', text: ['Oui. Elle détestait cette photo. Elle disait qu’on lui voyait les genoux.', 'Yes. She hated that photograph. She said it showed her knees.'] },
-      ],
-    },
-    {
-      id: 'ld6_trente',
-      title: ['Derrière la 34e', 'Behind the 34th'],
-      roomId: 'pw_h50_affiches',
-      col: 4,
-      row: 12,
-      aside: true,
-      beats: [
-        { say: 'nova', text: ['En dessous, il y a la 33e. Puis la 32e. Et dessous ?', 'Underneath there is the 33rd. Then the 32nd. And under that?'] },
-        { say: 'miette', text: ['Continue de gratter, je n’ai jamais eu le courage.', 'Keep scratching, I never had the nerve.'] },
-      ],
-    },
-    {
-      id: 'ld6_sieste',
-      title: ['La flèche', 'The arrow'],
-      roomId: 'pw_h5_fleches',
-      col: 3,
-      row: 9,
-      aside: true,
-      beats: [
-        { say: 'falot', text: ['Les flèches, c’est moi. En cas d’incendie. Elles ne mènent nulle part, je n’ai jamais trouvé où.', 'I put up the arrows. In case of fire. They lead nowhere, I never found out where.'] },
-      ],
-    },
-    {
-      id: 'ld6_metre',
-      title: ['Le mètre', 'The tape'],
-      roomId: 'pw_h51_decollage',
-      col: 4,
-      row: 27,
-      aside: true,
-      beats: [
-        { say: 'pelagie', text: ['Mon mètre ruban fait un mètre et deux doigts. Je m’en suis aperçue après.', 'My tape measure is one metre and two fingers long. I noticed afterwards.'] },
-        { say: 'nova', text: ['Après quoi ?', 'After what?'] },
-        { say: 'pelagie', text: ['Attention, ça glisse.', 'Careful, it is slippery.'] },
-      ],
-    },
-    {
-      id: 'ld6_colle',
-      title: ['Le Colleur', 'The Bill Poster'],
-      roomId: 'pw_h8_tempo',
-      col: 3,
-      row: 9,
-      aside: true,
-      beats: [
-        { say: 'nova', text: ['Pourquoi il colle « Dernière demain » ?', 'Why does he paste “Last night tomorrow”?'] },
-        { say: 'anselme', text: ['C’est vrai tous les jours. Un excellent slogan.', 'It is true every day. An excellent slogan.'] },
-      ],
-    },
-    {
-      id: 'ld6_vite',
-      title: ['Il revient', 'He is back'],
-      roomId: 'pw_h52_lacere',
-      col: 3,
-      row: 10,
-      aside: true,
-      beats: [
-        { say: 'nova', text: ['Il est derrière moi.', 'He is behind me.'] },
-        { say: 'miette', text: ['« Ne te retourne pas, il est en papier. » … Non, attends. Retourne-toi, mais en courant.', '“Do not turn round, it is only paper.” … No, wait. Turn round, but keep running.'] },
-      ],
-    },
-    {
-      id: 'ld6_aveu',
-      title: ['L’ourlet', 'The hem'],
-      roomId: 'pw_h53_ourlet',
-      col: 17,
-      row: 12,
-      prop: 'pelagie',
-      beats: [
-        { say: 'pelagie', text: ['Lève le bras. L’autre. Voilà.', 'Lift your arm. The other one. There.'] },
-        { say: 'nova', text: ['Falot dit que c’est lui.', 'Falot says it was him.'] },
-        { say: 'pelagie', text: ['Falot croit que c’est lui quand il pleut.', 'Falot thinks it is his fault when it rains.'] },
-        { say: 'pelagie', text: ['On répétait en pantalon. La robe, elle ne l’a mise que le soir. Je lui ai dit : tourne. Elle a tourné. J’ai dit : c’est parfait.', 'We rehearsed in trousers. She only wore the dress on the night. I said: turn round. She turned. I said: it is perfect.'] },
-        { picture: 'ombre_pelagie', sec: 3.6 },
-        { say: 'pelagie', text: ['Il y avait deux doigts de trop. Je l’ai vu. J’ai pensé : ça ne se verra pas de la salle.', 'It was two fingers too long. I saw it. I thought: they will not notice from the house.'] },
-        { say: 'nova', text: ['Et ça s’est vu ?', 'And did they?'] },
-        { say: 'pelagie', text: ['Non. Ça, non.', 'No. That, no.'] },
-        { picture: null, sec: 0.5 },
-        { say: 'pelagie', text: ['Depuis, je couds. Je mesure trois fois. Trente-quatre robes, toutes trop courtes de deux doigts.', 'Since then, I sew. I measure three times. Thirty-four dresses, every one two fingers too short.'] },
-        { say: 'pelagie', text: ['C’est idiot, hein ? Personne ne traverse plus rien.', 'Silly, isn’t it? Nobody crosses anything any more.'] },
-        { say: 'nova', text: ['Moi, si.', 'I do.'] },
-        { say: 'pelagie', text: ['… Tiens-toi droite, je n’ai pas fini.', '… Stand up straight, I am not done.'] },
-      ],
-    },
-    {
-      id: 'ld6_ciseaux',
-      title: ['Article 19', 'Article 19'],
-      roomId: 'pw_h54_decoupage',
-      col: 2,
-      row: 8,
-      aside: true,
-      beats: [
-        { say: 'falot', text: ['Article 19 : on ne court pas avec des ciseaux. Il n’y a rien sur l’inverse.', 'Article 19: no running with scissors. It says nothing about the other way round.'] },
-      ],
-    },
-  ],
+  story: STORY[5],
 };

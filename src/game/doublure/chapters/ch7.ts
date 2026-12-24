@@ -2,11 +2,12 @@
 
 import { beasts, draw } from '../draw';
 import type { CampaignChapter } from '../campaign';
+import { GOALS, STORY } from '../story';
 
 export const CHAPTER_7: CampaignChapter = {
   number: 35,
   title: ['LES ENSEIGNES', 'THE SIGNS'],
-  sub: ['220 volts', '220 volts'],
+  sub: GOALS[6],
   zone: 6,
   rooms: [
     { old: 'pw_i1_prise', name: ['La prise', 'The Socket'], hint: ['Une ruée dans la prise, et tu deviens le courant.', 'Dash into the socket, and you become the current.'] },
@@ -49,141 +50,5 @@ export const CHAPTER_7: CampaignChapter = {
       map: draw(`40x16 .0,10,39,12 .1,2,38,12`),
     },
   ],
-  story: [
-    {
-      id: 'ld7_ouverture',
-      title: ['Bonsoir', 'Good evening'],
-      roomId: 'pw_i1_prise',
-      col: 1,
-      row: 8,
-      beats: [
-        { open: ['35e représentation', '35th performance'], title: ['Les Enseignes', 'The Signs'], sub: ['220 volts', '220 volts'], gap: 1.04 },
-        { say: 'anselme', text: ['Bonsoir. Ce soir nous jouons sur le toit. Prenez garde aux fils.', 'Good evening. Tonight we play on the roof. Mind the wires.'] },
-        { say: 'nova', text: ['On n’a pas le droit de dire « fil » ?', 'Are we allowed to say “wire”?'] },
-        { say: 'anselme', text: ['« Fil », si. C’est l’autre.', '“Wire”, yes. It is the other one.'] },
-      ],
-    },
-    {
-      id: 'ld7_courant',
-      title: ['Le courant', 'The current'],
-      roomId: 'pw_i2_jaillissement',
-      col: 3,
-      row: 9,
-      aside: true,
-      beats: [
-        { say: 'falot', text: ['Ça ne t’a rien fait ? Le courant ?', 'Did it do nothing to you? The current?'] },
-        { say: 'nova', text: ['Ça chatouille.', 'It tickles.'] },
-        { say: 'falot', text: ['… Je note.', '… I will make a note of that.'] },
-      ],
-    },
-    {
-      id: 'ld7_lettre',
-      title: ['Il manque une lettre', 'A letter missing'],
-      roomId: 'pw_i50_enseigne',
-      col: 4,
-      row: 12,
-      aside: true,
-      beats: [
-        { say: 'nova', text: ['L’enseigne dit « LE CONTREPOI S ».', 'The sign says “THE COUN ERWEIGHT”.'] },
-        { say: 'anselme', text: ['Le D est tombé en 9e. Il a blessé une affiche.', 'The T fell at the 9th show. It injured a poster.'] },
-      ],
-    },
-    {
-      id: 'ld7_papillon',
-      title: ['Les mites', 'The moths'],
-      roomId: 'pw_i14_grand_huit',
-      col: 3,
-      row: 13,
-      aside: true,
-      beats: [
-        { say: 'pelagie', text: ['Tu attires les mites, toi. J’en ai retrouvé dans tes manches.', 'You do attract moths. I found some in your sleeves.'] },
-        { say: 'pelagie', text: ['Elles vont toujours vers… Enfin, c’est bête, une mite.', 'They always go for… Well, moths are stupid.'] },
-      ],
-    },
-    {
-      id: 'ld7_ville',
-      title: ['Du toit', 'From the roof'],
-      roomId: 'pw_i51_facade',
-      col: 3,
-      row: 27,
-      aside: true,
-      beats: [
-        { say: 'nova', text: ['D’ici, on devrait voir la ville.', 'One should see the town from here.'] },
-        { say: 'anselme', text: ['Il y a du brouillard.', 'There is some fog.'] },
-        { say: 'nova', text: ['Il est peint.', 'It is painted.'] },
-        { say: 'anselme', text: ['C’est du très beau brouillard.', 'It is very fine fog.'] },
-      ],
-    },
-    {
-      id: 'ld7_mains',
-      title: ['Les gants', 'The gloves'],
-      roomId: 'pw_i10_rythme',
-      col: 3,
-      row: 9,
-      aside: true,
-      beats: [
-        { say: 'nova', text: ['Pourquoi vous portez des gants ?', 'Why do you wear gloves?'] },
-        { say: 'anselme', text: ['L’élégance.', 'Elegance.'] },
-        { say: 'miette', text: ['Il ne les enlève même pas pour manger.', 'He does not even take them off to eat.'] },
-      ],
-    },
-    {
-      id: 'ld7_deux',
-      title: ['Deux coupables', 'Two culprits'],
-      roomId: 'pw_i11_court_circuit',
-      col: 3,
-      row: 9,
-      aside: true,
-      beats: [
-        { say: 'nova', text: ['Falot dit que c’est lui. Pélagie dit que c’est elle.', 'Falot says it was him. Pélagie says it was her.'] },
-        { say: 'anselme', text: ['Je sais. Je les entends la nuit. Les murs sont en toile.', 'I know. I hear them at night. The walls are canvas.'] },
-      ],
-    },
-    {
-      id: 'ld7_panne',
-      title: ['Panne', 'Power cut'],
-      roomId: 'pw_i52_panne',
-      col: 3,
-      row: 11,
-      aside: true,
-      beats: [
-        { say: 'anselme', text: ['Une petite panne. Elle avance à quatre mètres par seconde et demie, si cela peut vous aider.', 'A small power cut. It is moving at four and a half metres per second, if that helps.'] },
-      ],
-    },
-    {
-      id: 'ld7_aveu',
-      title: ['La régie', 'The prompt desk'],
-      roomId: 'pw_i53_regie',
-      col: 17,
-      row: 12,
-      prop: 'anselme',
-      beats: [
-        { say: 'nova', text: ['C’est donc ici, que vous êtes.', 'So this is where you are.'] },
-        { say: 'anselme', text: ['Vous êtes la première à monter. Attention, la chaise est fausse.', 'You are the first to come up. Careful, the chair is a fake.'] },
-        { say: 'nova', text: ['Enlevez vos gants.', 'Take off your gloves.'] },
-        { wait: 1.2 },
-        { say: 'anselme', text: ['J’avais vingt-neuf ans. J’étais très fort. On m’avait donné le bout le plus simple : tenir.', 'I was twenty-nine. I was very strong. They had given me the simplest job: to hold.'] },
-        { picture: 'ombre_anselme', sec: 4.4 },
-        { say: 'anselme', text: ['On m’a dit : si elle tire, vous donnez un peu. Elle a tiré. J’ai donné un peu.', 'They told me: if it pulls, give a little. It pulled. I gave a little.'] },
-        { say: 'anselme', text: ['Et puis il n’y a plus rien eu au bout. C’est très léger, rien. On ne s’y attend pas.', 'And then there was nothing at the end of it. Nothing is very light. One does not expect it.'] },
-        { picture: null, sec: 0.5 },
-        { say: 'nova', text: ['Personne n’est allé voir ?', 'Did nobody go and look?'] },
-        { say: 'anselme', text: ['J’ai dit : rideau. Et ensuite j’ai dit : demain, on reprend. C’est ce qu’on dit, chez nous.', 'I said: curtain. And then I said: tomorrow we go again. That is what we say in this trade.'] },
-        { say: 'anselme', text: ['Il fallait une doublure. J’en ai trouvé une. Au milieu de la scène, toute seule. Encore allumée.', 'We needed an understudy. I found one. In the middle of the stage, all alone. Still lit.'] },
-        { say: 'nova', text: ['Allumée ?', 'Lit?'] },
-        { say: 'anselme', text: ['… Éveillée. Je voulais dire éveillée.', '… Awake. I meant awake.'] },
-      ],
-    },
-    {
-      id: 'ld7_mites',
-      title: ['Du monde', 'Company'],
-      roomId: 'pw_i54_nuit',
-      col: 3,
-      row: 11,
-      aside: true,
-      beats: [
-        { say: 'miette', text: ['Encore des mites. Tu attires du monde, toi. C’est rare, ici.', 'Moths again. You draw a crowd. That is rare around here.'] },
-      ],
-    },
-  ],
+  story: STORY[6],
 };

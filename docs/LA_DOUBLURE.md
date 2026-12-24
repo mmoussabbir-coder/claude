@@ -18,46 +18,48 @@ personne ne te dit.
 - Fluidité : rien de grand ne se dessine d'un coup pendant qu'on joue. Ce qui vient (salle suivante, autre côté, chapitre d'après, sons du style suivant) se prépare par petits morceaux, et rien ne relit tout le monde à chaque image. Si l'ordinateur ne suit pas, `src/game/fluidity.ts` baisse la finesse de l'image.
 
 ## La vérité (ce que personne ne sait au début)
-Le Contrepoids est un théâtre, dans une ville de port. Il y a quarante ans, le soir de la première de *La Traversée*,
-la vedette, **Nova**, devait traverser la salle sur une corde, au-dessus du public. Au milieu, noir complet, un cri,
-la corde est vide. On baisse le rideau. Personne n'est allé voir.
+Tout le texte du jeu est dans `src/game/doublure/story.ts`. Rien ne doit contredire ce qui suit.
 
-Ce soir-là, personne n'a éteint **la servante** : la lampe qu'on laisse allumée au milieu de la scène quand tout le
-monde est parti. Tant qu'elle brûle, la soirée n'est pas finie. Alors, dedans, c'est toujours le même soir. On
-rejoue, pour arriver au bout de la traversée, pour que la chute n'ait pas eu lieu. Dehors, une année passe à chaque
-représentation.
+**Ce soir-là.** Le Contrepoids est un théâtre, dans une ville de port. Première de *La Traversée*. Dans la dernière scène,
+la vedette, **Nova** (son vrai nom : **Suzanne**, 23 ans), traverse toute la salle sur une corde, de la scène à la porte
+verte. Au milieu, elle regarde en bas, elle a trop peur, et **elle saute dans le grand rideau, sur le côté**. Au même
+moment, la lumière s'éteint. Le public croit que c'est la fin de la pièce : il applaudit, et rentre chez lui, content.
+Elle a honte. Elle part par la porte verte, avec une seule chaussure. Il est 23 h 10.
 
-Chacun croit que c'est sa faute, et personne n'en a jamais parlé :
-- **Anselme** tenait la corde. Ses mains ont glissé.
-- **Falot** a senti le brûlé et baissé le rideau de fer. Fausse alerte.
-- **Miette** a écrit la traversée sans filet, parce que c'était plus beau.
-- **Pélagie** avait cousu la robe trop longue de deux doigts.
+**Ce que les quatre ont cru.** La lumière revient, la corde est vide. Personne n'a osé regarder en bas. Chacun croit
+qu'elle est tombée et que c'est sa faute, et aucun ne l'a jamais dit aux autres :
+- **Falot** fumait en cachette ; il a cru au feu et baissé le rideau de fer, ce qui coupe la lumière.
+- **Pélagie** avait fait la robe trop longue de deux doigts.
+- **Anselme** tenait la corde, et l'a lâchée.
+- **Miette** a écrit la pièce (sous le nom de son chat, B. Corvin) et a rayé « avec un filet ».
 
-La vérité : **Nova a sauté.** Elle avait le vertige, elle a eu peur, elle est tombée dans les pendrillons et elle est
-partie par la porte des artistes, prendre le train de 23 h 10. Elle s'appelle Suzanne. Elle est revenue s'excuser le
-lendemain : porte close. Depuis, elle revient chaque année, le même soir, et elle frappe. **Trois coups.**
+**Pourquoi la soirée dure.** Quand un théâtre ferme, on laisse une lampe allumée au milieu de la scène. Tant qu'elle brûle,
+la soirée n'est pas finie. Anselme ne l'a jamais éteinte. **Un soir dedans = une année dehors.** Ils ont rejoué la pièce
+28 fois sans Nova, en s'arrêtant avant la dernière scène ; puis ils ont posé la lampe sur un costume. **C'est toi.** Tu
+joues les représentations 29 à 40.
 
-Dedans, tout le monde croit que ce sont les trois coups d'Anselme, ceux qui lancent le spectacle.
+**Pourquoi on ne sort pas.** La sortie de la scène est peinte. La vraie est la porte verte, au fond de la salle ; elle ne
+s'ouvre que de l'intérieur, et on n'y va que par la corde. Anselme fait tout recouvrir par le Colleur (« Dernière
+demain »), parce qu'il a peur qu'une autre tombe.
 
-Et toi ? Les marionnettes changent. La lampe sur leur tête, jamais. **Tu n'as jamais été une doublure. Tu es la
-servante, la lampe.** C'est toi qui tiens la soirée allumée.
+**Qui frappe.** Suzanne revient une fois par an, le même soir. Trois coups en arrivant, un de plus avant son train. Elle
+glisse une carte sous la porte, signée S. Dedans, chacun croit que c'est un autre qui frappe.
 
-## Les retournements, dans l'ordre
-1. **Fin du ch. 1** : tu ne remplaces pas Nova « juste pour ce soir ». Derrière le rideau : le public est en carton,
-   et dans le magasin il y a des dizaines de toi, pendues, avec un numéro.
-2. **Ch. 3** : on ne dit jamais le mot « corde » dans un théâtre, ça porte malheur (c'est drôle, on paie une
-   amende). Puis on comprend pourquoi, ici, personne ne le dit vraiment.
-3. **Fin de l'acte I (ch. 4)** : tu sors enfin. La rue est peinte. Quelqu'un a construit un dehors.
-4. **Acte II** : quatre aveux. Chacun, seul avec toi, avoue que c'est lui. Ils ne peuvent pas tous avoir raison.
-5. **Fin de l'acte II (ch. 8)** : Falot ne chassait pas les doublures. Il chassait la flamme. Tu es la lampe.
-6. **Acte III** : l'auteur célèbre, « B. Corvin », n'existe pas. C'est Miette, la souffleuse. Et elle a arraché la
-   dernière page, parce qu'elle disait : *la lampe s'éteint*.
-7. **Final** : Anselme n'a jamais frappé les trois coups. « Je n'ai plus de bâton depuis quarante ans. » Alors qui
-   frappe ?
-
-Indices semés : les coups sont plus lents à chaque chapitre (elle vieillit), au dernier on entend une canne. Les
-mites viennent toujours vers toi. Les gens dorment tant que ta lumière ne les touche pas. Les cartes glissées sous la
-porte sont signées S.
+## Ce qu'on apprend, dans l'ordre
+| Ch. | Ce que tu veux | Ce que tu découvres |
+|---|---|---|
+| 1 | remplacer Nova pour un soir | le public est en carton, et ce sera « ce soir » demain aussi |
+| 2 | savoir ce qu'a Nova | elle n'est pas malade : elle est tombée |
+| 3 | savoir d'où elle est tombée | de la corde ; personne n'a regardé en bas |
+| 4 | sortir | la rue est peinte ; la vraie porte est verte ; on y frappe |
+| 5 | savoir qui a éteint | Falot |
+| 6 | savoir qui était Nova | Suzanne, 23 ans ; la robe de Pélagie |
+| 7 | parler à Anselme | il a lâché la corde ; il a laissé une lampe |
+| 8 | trouver la lampe | un soir = un an ; la lampe, c'est toi |
+| 9 | savoir comment finit la pièce | la dernière page est arrachée |
+| 10 | trouver l'auteur | c'est Miette ; on ne va à la porte que par la corde |
+| 11 | trouver la page | le public a applaudi : il n'a vu tomber personne |
+| 12 | traverser | c'est Suzanne qui frappe ; ce n'était la faute de personne |
 
 ## Les gens
 - **La Doublure** (le joueur). Ne parle presque pas. Quand elle parle, c'est court, et ça touche juste.
@@ -73,58 +75,49 @@ porte sont signées S.
 
 ## Règles d'écriture
 
-- Rien de religieux : ni croix (y compris une fenêtre, une porte ou une étoile qui en dessine une), ni mot, ni lieu.
-- Des objets, pas des idées : une bobine, une amende, un train, une chaussure. Jamais « mémoire », « écho »,
-  « destin », « éternité ».
-- Une réplique = une ligne, parfois deux. On ne s'arrête presque jamais de jouer pour lire.
-- Les gens ne répondent pas à la question. Ils parlent d'autre chose, et c'est comme ça qu'on comprend.
+- **On ne lit jamais en jouant.** Une conversation arrête le jeu, et chaque phrase attend le joueur. Seules exceptions : cinq
+  cris de trois mots pendant la dernière traversée, et des remarques qui attendent qu'on soit à l'arrêt.
+- Une question posée reçoit une réponse, tout de suite ou plus loin. Aucune devinette. Des mots simples, des phrases entières.
+- Chaque chapitre a un but, dit au début, affiché sur son carton et dans la pause.
+- **Le carnet** (menu pause, `doublure/notebook.ts`, `components/Notebook.tsx`) : le but, ce qu'on sait, et toutes les conversations.
+- Qui parle est dans la salle, debout sur un vrai sol, des deux côtés du décor.
+- On ne parle pas du temps passé dehors avant la carte postale du chapitre 8.
+- Rien de religieux : ni croix (y compris une fenêtre, une porte ou une étoile qui en dessine une), ni mot, ni lieu, ni habit.
 - Une blague avant chaque chose triste.
-- Rien n'est expliqué deux fois.
+
+Tout cela est vérifié par `doublure/story.test.ts`.
 
 ## Les trois actes, douze représentations
 Chaque chapitre est une représentation (dehors, une année). Il s'ouvre sur les trois coups.
 
-| N° | Repr. | Titre | Lieu, style | Idée de jeu | Ce qui se passe |
-|---|---|---|---|---|---|
-| 1 | 29e | La Scène | théâtre | saut, murs, ruée, l'envers | « Juste pour ce soir. » Le public est en carton. |
-| 2 | 30e | Les Dessous | théâtre | rythme, ressorts, trappes | Pélagie recoud. Pourquoi y a-t-il un numéro ? |
-| 3 | 31e | Les Cintres | théâtre | contrepoids (gravité) | Le mot interdit. |
-| 4 | 32e | Les Vols | théâtre | apesanteur, vent | La sortie. **Boss : Falot.** La rue est peinte. |
-| 5 | 33e | L'Imprimerie | affiche | tapis, encre rouge | Aveu de Falot. |
-| 6 | 34e | Les Palissades | affiche | papier qu'on traverse en ruée | Aveu de Pélagie. |
-| 7 | 35e | Les Enseignes | affiche | fils électriques | Aveu d'Anselme. |
-| 8 | 36e | Le Guichet | affiche | interrupteurs | **Boss : le Colleur.** Tu es la lampe. |
-| 9 | 37e | La Marge | encre | le buvard (gel) | Qui est B. Corvin ? |
-| 10 | 38e | Les Renvois | encre | portails (*, ¶, §) | Aveu de Miette. |
-| 11 | 39e | Les Astérisques | encre | étoiles | La page arrachée. **Boss : la Rature.** |
-| 12 | 40e | La Corde | encre, puis tout | la corde (grappin) | La traversée. La porte. |
+| N° | Repr. | Titre | Lieu, style | Idée de jeu |
+|---|---|---|---|---|
+| 1 | 29e | La Scène | théâtre | saut, murs, ruée, l'envers |
+| 2 | 30e | Les Dessous | théâtre | rythme, ressorts, trappes |
+| 3 | 31e | Les Cintres | théâtre | contrepoids (gravité) |
+| 4 | 32e | Les Vols | théâtre | apesanteur, vent |
+| 5 | 33e | L'Imprimerie | affiche | tapis, encre rouge |
+| 6 | 34e | Les Palissades | affiche | papier qu'on traverse en ruée |
+| 7 | 35e | Les Enseignes | affiche | fils électriques |
+| 8 | 36e | Le Guichet | affiche | interrupteurs |
+| 9 | 37e | La Marge | encre | le buvard (gel) |
+| 10 | 38e | Les Renvois | encre | portails (*, ¶, §) |
+| 11 | 39e | Les Astérisques | encre | étoiles |
+| 12 | 40e | La Corde | encre, puis tout | la corde (grappin) |
+
+Boss : Falot (ch. 4), le Colleur (ch. 8), la Rature (ch. 11).
 
 ## La fin
-La Doublure traverse la salle dans l'autre sens, de la scène à la porte, en tirant la corde. Tout le monde tire :
-Anselme, Falot, Miette, Pélagie, et **toutes les doublures tombées pendant la partie** (« 214 doublures tiennent la
-corde »). Plus on est tombé, plus elles sont nombreuses. Le mot est enfin dit : « Tenez la corde ! »
+La Doublure traverse la salle, de la scène à la porte. Les quatre tiennent la corde, avec **tous les costumes tombés pendant
+la partie** : plus on est tombé, plus ils sont nombreux. La porte s'ouvre : une dame avec un parapluie. Elle raconte.
 
-La porte s'ouvre. Il pleut. Une dame avec un parapluie, la main levée pour frapper.
+Le choix : **à droite**, la lampe s'éteint et tout le monde sort, il fait jour ; **à gauche**, une dernière représentation,
+avec Suzanne au rang A, puis on éteint.
 
-Le choix : **éteindre** (la soirée finit, ils sortent, il fait jour, quarante ans ont passé) ou **rester allumée**
-(41e représentation, avec enfin une vraie spectatrice).
+Après : Suzanne a rallumé la lampe. Une carte est arrivée de Trieste, d'un autre théâtre fermé où il y a de la lumière sous
+la porte. Train de 23 h 10. **C'est la suite du jeu.**
 
-Avec les douze cartes : Suzanne emporte la lampe. Au dos de la dernière, une adresse : un théâtre fermé depuis trente
-et un ans, à Trieste. « On voit de la lumière dessous la porte. » Train de 23 h 10. **C'est la suite du jeu.**
-
-## Les cartes de S. (une par chapitre, bien cachées)
-1. « Il pleuvait, j'ai cru entendre de la musique. J'ai dû rêver. Bonne représentation. S. »
-2. « J'apprends à nager à des gens qui ont peur de l'eau. C'est un bon métier. On ne pousse personne. S. »
-3. « Le facteur dit que le théâtre est fermé. Je lui ai dit que non, il y a de la lumière sous la porte. S. »
-4. « Cette année j'ai failli ne pas venir. Et puis j'étais déjà dans le train. S. »
-5. « Ma fille m'a demandé ce que je faisais avant. J'ai dit : de l'équilibre. S. »
-6. « On a repeint la gare. Votre porte est toujours verte. S. »
-7. « Je frappe moins fort, c'est l'épaule. Ne croyez pas que je me lasse. S. »
-8. « Un monsieur m'a dit de laisser tomber. Je lui ai répondu que justement. S. »
-9. « J'ai retrouvé une chaussure. L'autre doit être chez vous. S. »
-10. « Je ne sais pas ce que je dirai si on ouvre. J'ai préparé trois phrases, elles sont toutes mauvaises. S. »
-11. « Le médecin veut que je prenne une canne. Au moins, ça fait un bon bruit sur une porte. S. »
-12. « C'est la quarantième. Après, j'arrête, je me le suis promis. Je me le promets tous les ans. S. »
+Les douze cartes de S. (une par chapitre, bien cachées) sont dans `doublure/cards.ts`.
 
 ## Ce que les billets achètent : la loge
 
@@ -157,7 +150,7 @@ Ce qui a changé, et qu'il faudra faire aux autres chapitres :
   court dans son couloir de portes, Miette sort de sa trappe, le pavillon d'Anselme tremble quand il parle. Ils sursautent à
   une ruée et s'inquiètent d'une chute. La carte de texte se pose à côté de celui qui parle.
 - **Chaque salle montre un lieu** (`theatre/scenes1.ts`, `theatre/finish.ts`) : une place, un jardin peint, un vestiaire...
-- **Des voix différentes** : Miette écrit à la main et ne finit pas ses phrases, Falot récite, Pélagie tutoie, Anselme vouvoie.
+- **Des voix différentes** : Miette chuchote, Falot récite son règlement, Pélagie tutoie, Anselme vouvoie.
   Une réplique finie par « — » est coupée par la suivante. `feel` donne l'humeur du visage. Moitié moins de texte.
 - **Une salle dont on se souvient** : « La tempête » (`pw_c65_tempete`), une traversée de la scène en barque de carton,
   L'INSUBMERSIBLE, entre les vagues de bois et une baleine peinte. La barque est un `zip_track` avec `moveSpeed`.

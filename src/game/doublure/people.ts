@@ -8,7 +8,7 @@ export const SPEAKERS: Record<CutsceneSpeakerId, readonly [string, string]> = {
   pelagie: ['Pélagie, habilleuse', 'Pélagie, dresser'],
   falot: ['Brigadier Falot', 'Fire Officer Falot'],
   colleur: ['Le Colleur', 'The Bill Poster'],
-  suzanne: ['La dame au parapluie', 'The lady with the umbrella'],
+  suzanne: ['Suzanne', 'Suzanne'],
   system: ['Écriteau', 'Notice'],
   ai: ['Une voix', 'A voice'],
   perigee: ['Une voix', 'A voice'],

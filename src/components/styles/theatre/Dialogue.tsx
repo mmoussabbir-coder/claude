@@ -4,6 +4,7 @@
 import React, { useEffect, useState } from 'react';
 import { isFolk } from '../../../game/renderer/folk';
 import { FolkPortrait } from '../../cutscene/FolkPortrait';
+import { NextCue } from '../../cutscene/NextCue';
 import { t, type I18nKey } from '../../../game/i18n';
 import { isWordless, randomGlyph, scrambleTail } from '../../cutscene/text';
 import type { CutsceneMood, Feeling, CutsceneSpeakerId } from '../../../game/types';
@@ -13,23 +14,21 @@ interface SpeakerStyle {
   glow: string;
   /** Small label after the name ("transmission", "recording"…), or none. */
   tag: I18nKey | null;
-  /** Which side of the dialogue box the portrait sits on. */
-  side: 'left' | 'right' | 'center';
 }
 
 const SPEAKER_STYLE: Record<CutsceneSpeakerId, SpeakerStyle> = {
-  ai: { color: '#2f4580', glow: 'rgba(138,255,200,0.35)', tag: 'cs.tag.ai', side: 'left' },
-  perigee: { color: '#7d1f4f', glow: 'rgba(255,92,168,0.38)', tag: 'cs.tag.perigee', side: 'right' },
-  system: { color: '#17151a', glow: 'rgba(255,209,102,0.3)', tag: 'cs.tag.system', side: 'center' },
-  echo: { color: '#6a6153', glow: 'rgba(169,182,214,0.3)', tag: 'cs.tag.echo', side: 'left' },
-  nova: { color: '#a8691a', glow: 'rgba(56,249,215,0.35)', tag: null, side: 'right' },
-  sentinel: { color: '#a81f17', glow: 'rgba(255,62,127,0.35)', tag: null, side: 'right' },
-  anselme: { color: '#2f3a5c', glow: 'rgba(255,230,180,0.3)', tag: 'cs.tag.anselme', side: 'left' },
-  miette: { color: '#5b4a78', glow: 'rgba(255,230,180,0.3)', tag: 'cs.tag.miette', side: 'left' },
-  pelagie: { color: '#8d3a55', glow: 'rgba(255,230,180,0.3)', tag: null, side: 'right' },
-  falot: { color: '#a03a22', glow: 'rgba(255,230,180,0.3)', tag: null, side: 'right' },
-  colleur: { color: '#3f5148', glow: 'rgba(255,230,180,0.3)', tag: null, side: 'right' },
-  suzanne: { color: '#2d5a6c', glow: 'rgba(255,230,180,0.3)', tag: null, side: 'right' },
+  ai: { color: '#2f4580', glow: 'rgba(138,255,200,0.35)', tag: 'cs.tag.ai' },
+  perigee: { color: '#7d1f4f', glow: 'rgba(255,92,168,0.38)', tag: 'cs.tag.perigee' },
+  system: { color: '#17151a', glow: 'rgba(255,209,102,0.3)', tag: 'cs.tag.system' },
+  echo: { color: '#6a6153', glow: 'rgba(169,182,214,0.3)', tag: 'cs.tag.echo' },
+  nova: { color: '#a8691a', glow: 'rgba(56,249,215,0.35)', tag: null },
+  sentinel: { color: '#a81f17', glow: 'rgba(255,62,127,0.35)', tag: null },
+  anselme: { color: '#2f3a5c', glow: 'rgba(255,230,180,0.3)', tag: 'cs.tag.anselme' },
+  miette: { color: '#5b4a78', glow: 'rgba(255,230,180,0.3)', tag: 'cs.tag.miette' },
+  pelagie: { color: '#8d3a55', glow: 'rgba(255,230,180,0.3)', tag: null },
+  falot: { color: '#a03a22', glow: 'rgba(255,230,180,0.3)', tag: null },
+  colleur: { color: '#3f5148', glow: 'rgba(255,230,180,0.3)', tag: null },
+  suzanne: { color: '#2d5a6c', glow: 'rgba(255,230,180,0.3)', tag: null },
 };
 
 const SignPortrait: React.FC<{ speaker: CutsceneSpeakerId; mood?: CutsceneMood; isTalking?: boolean; size?: string }> = ({
@@ -122,8 +121,7 @@ function speakerTextStyle(speaker: CutsceneSpeakerId): React.CSSProperties {
   if (speaker === 'ai') return { fontFamily: '"Reenie Beanie", cursive', color: '#2f4580', fontSize: '1.26em', lineHeight: 0.98 };
   if (speaker === 'perigee') return { color: '#5a1239' };
   if (speaker === 'echo') return { color: '#5e574b' };
-  // The prompter whispers in the margin of her book; the dresser talks loud; the fireman recites.
-  if (speaker === 'miette') return { fontFamily: '"La Belle Aurore", "Segoe Print", cursive', fontSize: 29, lineHeight: 0.98, color: '#4a3b7a' };
+  if (speaker === 'miette') return { color: '#4a3b7a' };
   if (speaker === 'falot') return { letterSpacing: '0.035em', color: '#22304f' };
   if (speaker === 'pelagie') return { color: '#6d1f38' };
   if (speaker === 'nova') return { color: '#8a4a08' };
@@ -152,16 +150,16 @@ const DialogueText: React.FC<{ step: DialogueStepLike; typedLen: number; classNa
     );
   }
   const shown = step.speaker === 'perigee' ? scrambleTail(step.text, typedLen, typing) : step.text.slice(0, typedLen);
-  const size = 'th-print text-[23px] md:text-[26px]';
+  const size = 'th-print text-[24px] md:text-[28px]';
   return (
-    <p className={`leading-[1.14] ${size} text-[#17151a] ${className}`} style={{ ...speakerTextStyle(step.speaker), ...(step.feel === 'anger' && step.speaker !== 'miette' ? { fontSize: 29 } : {}) }}>
+    <p className={`leading-[1.14] ${size} text-[#17151a] ${className}`} style={{ ...speakerTextStyle(step.speaker), ...(step.feel === 'anger' ? { fontSize: 31 } : {}) }}>
       {withGlitchGlyphs(shown)}
-      {typing && <span className="inline-block w-2 h-4 ml-0.5 align-middle animate-pulse" style={{ background: style.color }} />}
+      {typing && step.speaker !== 'perigee' && <span className="invisible" aria-hidden="true">{step.text.slice(typedLen)}</span>}
     </p>
   );
 };
 
-const NameLine: React.FC<{ step: DialogueStepLike; compact?: boolean; reverse?: boolean }> = ({ step, compact = false, reverse = false }) => {
+const NameLine: React.FC<{ step: DialogueStepLike; compact?: boolean }> = ({ step, compact = false }) => {
   const style = SPEAKER_STYLE[step.speaker];
   if (compact) {
     return (
@@ -174,7 +172,7 @@ const NameLine: React.FC<{ step: DialogueStepLike; compact?: boolean; reverse?: 
     );
   }
   return (
-    <div className={`flex items-baseline gap-2 mb-1 ${reverse ? 'flex-row-reverse' : ''}`}>
+    <div className="flex items-baseline gap-2 mb-1">
       <span className="th-print text-[24px]" style={{ color: style.color }}>
         {step.name}
       </span>
@@ -183,21 +181,20 @@ const NameLine: React.FC<{ step: DialogueStepLike; compact?: boolean; reverse?: 
   );
 };
 
-/** Bottom dialogue box: large portrait on the speaker's side, a little voice meter, name and line. */
+/** Bottom dialogue box: always the same place, a large portrait, the name and the line. */
 export const DialogueBox: React.FC<{ step: DialogueStepLike; typedLen: number }> = ({ step, typedLen }) => {
-  const style = SPEAKER_STYLE[step.speaker];
   const typing = typedLen < step.text.length;
-  const right = style.side === 'right';
   return (
     <div
-      className={`th-card w-full max-w-3xl flex items-stretch gap-5 px-6 py-4 animate-gp-card-in ${right ? 'flex-row-reverse text-right' : ''}`}
+      className={`th-card w-full max-w-3xl flex items-stretch gap-5 px-6 py-4 animate-gp-card-in`}
     >
       <div className="relative shrink-0">
         <SpeakerPortrait speaker={step.speaker} mood={step.mood} feel={step.feel} isTalking={typing} size="w-24 h-24" />
       </div>
       <div className="flex-1 min-w-0 flex flex-col justify-center">
-        <NameLine step={step} reverse={right} />
+        <NameLine step={step} />
         <DialogueText step={step} typedLen={typedLen} />
+        <NextCue shown={!typing} />
       </div>
     </div>
   );

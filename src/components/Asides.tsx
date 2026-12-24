@@ -75,7 +75,7 @@ export const Asides: React.FC<Props> = ({ simRef, queue, held, chapterOf, remark
   const line = lines[0];
 
   // Watching the play.
-  const eye = useRef({ sim: null as GameSimulation | null, deaths: 0, turns: 0, denied: 0, refusals: 0, room: '', roomDeaths: 0, clean: 0, still: 0, idles: 0, x: 0, shards: 0, megas: 0, next: 0 });
+  const eye = useRef({ sim: null as GameSimulation | null, deaths: 0, turns: 0, denied: 0, refusals: 0, room: '', roomDeaths: 0, clean: 0, still: 0, idles: 0, x: 0, shards: 0, megas: 0, next: 0, waiting: [] as Array<[Moment, number, number]>, rest: 0 });
   const busy = lines.length > 0;
   useEffect(() => {
     if (held) return;
@@ -124,14 +124,21 @@ export const Asides: React.FC<Props> = ({ simRef, queue, held, chapterOf, remark
         e.next = performance.now() + 9000;
         return;
       }
-      if (!remarks || busy || performance.now() < e.next || sim.players.length > 1) return;
-      for (const [moment, count] of events) {
+      // Nobody reads while running: what there is to say waits until she stands still on the ground, and is forgotten
+      // if she does not stop.
+      const now = performance.now();
+      const p = sim.player;
+      e.rest = p.grounded && Math.abs(p.vx) < 12 && !sim.celesteRespawn && !sim.duels.length ? e.rest + 1 : 0;
+      e.waiting = [...e.waiting, ...events.map(([m, n]): [Moment, number, number] => [m, n, now + 9000])].filter((w) => w[2] > now);
+      if (!remarks || busy || now < e.next || sim.players.length > 1 || e.rest < 5) return;
+      for (const [moment, count] of e.waiting) {
         const r = remarkOn(moment, count, { chapter: chapterOf(room), said: sim.playedCutsceneIds });
         if (!r) continue;
         sim.playedCutsceneIds.add(`say_${r.id}`);
         const en = getLang() === 'en' ? 1 : 0;
         setLines(r.say.map((s) => ({ speaker: s.who, name: SPEAKERS[s.who][en], text: s.text[en] })));
         e.next = performance.now() + 14000;
+        e.waiting = [];
         break;
       }
     }, 150);

@@ -4,6 +4,7 @@
 import React, { useEffect, useState } from 'react';
 import { isFolk } from '../../../game/renderer/folk';
 import { FolkPortrait } from '../../cutscene/FolkPortrait';
+import { NextCue } from '../../cutscene/NextCue';
 import { t, type I18nKey } from '../../../game/i18n';
 import { isWordless, randomGlyph, scrambleTail } from '../../cutscene/text';
 import type { CutsceneMood, Feeling, CutsceneSpeakerId } from '../../../game/types';
@@ -13,23 +14,21 @@ interface SpeakerStyle {
   color: string;
   /** Small label after the name ("transmission", "recording"…), or none. */
   tag: I18nKey | null;
-  /** Which side of the dialogue box the portrait sits on. */
-  side: 'left' | 'right' | 'center';
 }
 
 const SPEAKER_STYLE: Record<CutsceneSpeakerId, SpeakerStyle> = {
-  ai: { color: '#0d3a37', tag: 'cs.tag.ai', side: 'left' },
-  perigee: { color: '#8a2a6b', tag: 'cs.tag.perigee', side: 'right' },
-  system: { color: '#15100f', tag: 'cs.tag.system', side: 'center' },
-  echo: { color: '#8b8177', tag: 'cs.tag.echo', side: 'left' },
-  nova: { color: '#1b35ff', tag: null, side: 'right' },
-  sentinel: { color: '#ff3a1d', tag: null, side: 'right' },
-  anselme: { color: '#15100f', tag: 'cs.tag.anselme', side: 'left' },
-  miette: { color: '#0d3a37', tag: 'cs.tag.miette', side: 'left' },
-  pelagie: { color: '#b3275a', tag: null, side: 'right' },
-  falot: { color: '#c62a12', tag: null, side: 'right' },
-  colleur: { color: '#15100f', tag: null, side: 'right' },
-  suzanne: { color: '#1b35ff', tag: null, side: 'right' },
+  ai: { color: '#0d3a37', tag: 'cs.tag.ai' },
+  perigee: { color: '#8a2a6b', tag: 'cs.tag.perigee' },
+  system: { color: '#15100f', tag: 'cs.tag.system' },
+  echo: { color: '#8b8177', tag: 'cs.tag.echo' },
+  nova: { color: '#1b35ff', tag: null },
+  sentinel: { color: '#ff3a1d', tag: null },
+  anselme: { color: '#15100f', tag: 'cs.tag.anselme' },
+  miette: { color: '#0d3a37', tag: 'cs.tag.miette' },
+  pelagie: { color: '#b3275a', tag: null },
+  falot: { color: '#c62a12', tag: null },
+  colleur: { color: '#15100f', tag: null },
+  suzanne: { color: '#1b35ff', tag: null },
 };
 
 /** A face each, cut from the same parts as everything else: whoever speaks is a piece of the station. */
@@ -130,16 +129,16 @@ const DialogueText: React.FC<{ step: DialogueStepLike; typedLen: number; classNa
     );
   }
   const shown = step.speaker === 'perigee' ? scrambleTail(step.text, typedLen, typing) : step.text.slice(0, typedLen);
-  const size = step.speaker === 'system' ? 'font-mono-tabular text-[13px] md:text-sm' : 'text-sm md:text-base';
+  const size = step.speaker === 'system' ? 'font-mono-tabular text-[13px] md:text-sm' : 'text-[19px] md:text-[23px]';
   return (
-    <p className={`leading-relaxed ${size} text-[#15100f] ${className}`} style={speakerTextStyle(step.speaker)}>
+    <p className={`leading-snug ${size} text-[#15100f] ${className}`} style={speakerTextStyle(step.speaker)}>
       {withGlitchGlyphs(shown)}
-      {typing && <span className="inline-block w-2 h-4 ml-0.5 align-middle animate-pulse" style={{ background: style.color }} />}
+      {typing && step.speaker !== 'perigee' && <span className="invisible" aria-hidden="true">{step.text.slice(typedLen)}</span>}
     </p>
   );
 };
 
-const NameLine: React.FC<{ step: DialogueStepLike; compact?: boolean; reverse?: boolean }> = ({ step, compact = false, reverse = false }) => {
+const NameLine: React.FC<{ step: DialogueStepLike; compact?: boolean }> = ({ step, compact = false }) => {
   const style = SPEAKER_STYLE[step.speaker];
   if (compact) {
     return (
@@ -152,7 +151,7 @@ const NameLine: React.FC<{ step: DialogueStepLike; compact?: boolean; reverse?: 
     );
   }
   return (
-    <div className={`flex items-baseline gap-2 mb-1 ${reverse ? 'flex-row-reverse' : ''}`}>
+    <div className="flex items-baseline gap-2 mb-1">
       <span className="font-display text-lg md:text-xl font-bold" style={{ color: style.color }}>
         {step.name}
       </span>
@@ -161,21 +160,20 @@ const NameLine: React.FC<{ step: DialogueStepLike; compact?: boolean; reverse?: 
   );
 };
 
-/** Bottom dialogue box: large portrait on the speaker's side, a little voice meter, name and line. */
+/** Bottom dialogue box: always the same place, a large portrait, the name and the line. */
 export const DialogueBox: React.FC<{ step: DialogueStepLike; typedLen: number }> = ({ step, typedLen }) => {
-  const style = SPEAKER_STYLE[step.speaker];
   const typing = typedLen < step.text.length;
-  const right = style.side === 'right';
   return (
     <div
-      className={`w-full max-w-3xl flex items-stretch gap-4 bg-[#fffdf6] animate-gp-card-in ${right ? 'flex-row-reverse text-right' : ''}`}
+      className={`w-full max-w-3xl flex items-stretch gap-4 bg-[#fffdf6] animate-gp-card-in`}
     >
       <div className="relative shrink-0">
         <SpeakerPortrait speaker={step.speaker} mood={step.mood} feel={step.feel} isTalking={typing} size="w-24 h-24" />
       </div>
       <div className="flex-1 min-w-0 flex flex-col justify-center py-3 px-2">
-        <NameLine step={step} reverse={right} />
+        <NameLine step={step} />
         <DialogueText step={step} typedLen={typedLen} />
+        <NextCue shown={!typing} />
       </div>
     </div>
   );

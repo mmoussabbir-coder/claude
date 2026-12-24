@@ -1363,6 +1363,17 @@ export class GameSimulation {
   smoothCamBounds: { minX: number; maxX: number; minY: number; maxY: number } | null = null;
   public roomDoors: RoomDoorRuntime[] = [];
   public abilityPickups: AbilityPickupRuntime[] = [];
+  /**
+   * Whether she has come to a scene. In the campaign it is not a spot to step on: jumping over it must not lose a piece of
+   * the story, so it plays as soon as she lands a little further.
+   */
+  reachesScene(st: StoryTriggerRuntime, p: { x: number; y: number }): boolean {
+    const dx = p.x - st.x;
+    if (st.aside) return Math.abs(dx) < 40 && Math.abs(p.y - st.y) < TILE_SIZE * 9;
+    if (this.level.precision && !st.after) return dx > -46 && dx < TILE_SIZE * 4 && Math.abs(p.y - st.y) < TILE_SIZE * 2.4;
+    return Math.hypot(dx, p.y - st.y) < 46;
+  }
+
   /** A scene that comes after another: that one has been played, and she has walked back here since. */
   waitedFor(st: StoryTriggerRuntime, x: number): boolean {
     if (!this.playedCutsceneIds.has(st.after!)) return false;
@@ -4029,8 +4040,7 @@ export class GameSimulation {
         continue;
       }
       if (st.triggered || (st.after && !this.waitedFor(st, p.x))) continue;
-      const near = st.aside ? Math.abs(p.x - st.x) < 40 && Math.abs(p.y - st.y) < TILE_SIZE * 9 : Math.hypot(p.x - st.x, p.y - st.y) < 46;
-      if (near) {
+      if (this.reachesScene(st, p)) {
         if (!st.aside && !p.grounded && !p.inZeroG && Math.abs(p.vy) > 220) continue;
         st.triggered = true;
         if (!this.playedCutsceneIds.has(st.cutsceneId)) {

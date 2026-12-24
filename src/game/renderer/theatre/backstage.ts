@@ -4,9 +4,9 @@
 
 import { letGo } from '../memory';
 import type { GameSimulation } from '../../simulation';
-import { blurred, canvas, fibreOver, getDensity, hash, rng, seedOf, type Ctx } from './bake';
+import { blurred, canvas, fibreOver, getDensity, hash, rng, type Ctx } from './bake';
 import { BRASS, BRASS_DARK, BRASS_LIGHT, BULB, INK, mix, rgba, type Gel } from './gels';
-import { BACK_S, NEAR_S, flat, settle, strings, type SetPicture } from './set';
+import { flat, settle, strings, type SetPicture } from './set';
 import { isCard } from './walls';
 import { drawSitter, sitterAt } from '../audience';
 import { TILE_SIZE } from '../../types';
@@ -43,91 +43,83 @@ function lamp(g: Ctx, x: number, y: number, r: number): void {
   g.fill();
 }
 
-function* house(g: Ctx, gel: Gel, W: number, H: number, rnd: () => number): Generator<void> {
+/**
+ * The house is one picture, that repeats itself: she can walk from room to room, or climb as high as she likes, and it
+ * never stops at the wall of a room. Its size, and a margin all round where it goes on (the edges of a blur are not drawn).
+ */
+export const HOUSE = { w: 2640, h: 1120 } as const;
+export const RIGGING = { w: 3600, h: 1560 } as const;
+export const MARGIN = 24;
+/** Draws at x, and again wherever the picture meets itself. */
+function around(size: number, x: number, reach: number, draw: (x: number) => void): void {
+  for (const q of [x - size, x, x + size]) if (q > -MARGIN - reach && q < size + MARGIN + reach) draw(q);
+}
+
+function* house(g: Ctx, gel: Gel): Generator<void> {
+  const { w: W, h: H } = HOUSE;
   const night = gel.skyDark;
-  const sky = g.createLinearGradient(0, -H / 2, 0, H / 2);
-  sky.addColorStop(0, '#0a1122');
-  sky.addColorStop(0.45, '#243158');
-  sky.addColorStop(1, '#0c1428');
-  g.fillStyle = sky;
-  g.fillRect(-W / 2, -H / 2, W, H);
-  yield;
-  // Three balconies: the higher, the farther. Their fronts bend towards the stage at the sides of the house.
-  const tiers = 3;
-  let seat = Math.floor(rnd() * 36);
+  const TIERS = 4;
+  const tall = H / TIERS;
+  const s = 1.02;
+  const step = 330;
+  const front = 72;
+  const x0 = -MARGIN;
+  const wide = W + MARGIN * 2;
   // One sheet for the whole house, fine enough for the nearest row.
-  const px = Math.min(1.1, 0.36 * 2.2 * getDensity());
-  for (let t = 0; t < tiers; t++) {
-    const s = 0.8 + t * 0.2;
-    const far = 0.3 - t * 0.12;
-    const y0 = -H * 0.36 + t * H * 0.215;
-    const bend = (x: number) => y0 + (t - 1.7) * 62 * (x / (W / 2)) ** 2;
-    const front = 70 * s;
+  const px = Math.min(1.1, 0.36 * 1.2 * getDensity());
+  for (let n = -1; n <= TIERS; n++) {
+    const t = (n + TIERS) % TIERS;
+    const y = n * tall + tall * 0.68;
+    const rnd = rng(911 + t * 57);
+    const dark = g.createLinearGradient(0, y - tall + front, 0, y + 10);
+    dark.addColorStop(0, '#0a1122');
+    dark.addColorStop(0.7, '#243158');
+    dark.addColorStop(1, '#1a2444');
+    g.fillStyle = dark;
+    g.fillRect(x0, y - tall + front - 4, wide, tall + 14);
     // the dark of the boxes, with arches
-    const step = 330 * s;
-    for (let x = -W / 2 - step / 2; x < W / 2 + step; x += step) {
-      const y = bend(x);
+    for (let x = step / 2; x < W; x += step) around(W, x, step, (q) => {
       g.fillStyle = rgba('#050914', 0.75);
       g.beginPath();
-      g.moveTo(x - step * 0.45, y + 10);
-      g.lineTo(x - step * 0.45, y - 70 * s);
-      g.quadraticCurveTo(x - step * 0.45, y - 150 * s, x, y - 150 * s);
-      g.quadraticCurveTo(x + step * 0.45, y - 150 * s, x + step * 0.45, y - 70 * s);
-      g.lineTo(x + step * 0.45, y + 10);
+      g.moveTo(q - step * 0.45, y + 10);
+      g.lineTo(q - step * 0.45, y - 78);
+      g.quadraticCurveTo(q - step * 0.45, y - 164, q, y - 164);
+      g.quadraticCurveTo(q + step * 0.45, y - 164, q + step * 0.45, y - 78);
+      g.lineTo(q + step * 0.45, y + 10);
       g.fill();
-      g.strokeStyle = rgba(BRASS, 0.5 - far * 0.3);
-      g.lineWidth = 4 * s;
+      g.strokeStyle = rgba(BRASS, 0.42);
+      g.lineWidth = 4;
       g.stroke();
-    }
+    });
     yield;
+    let seat = t * 11 + 3;
     for (const row of [1, 0]) {
-      for (let x = -W / 2 + rnd() * 40; x < W / 2; x += (50 + rnd() * 34) * s) {
+      for (let x = 20 + rnd() * 30; x < W - 24; x += (52 + rnd() * 34) * s) {
         if (rnd() < 0.16) continue;
-        drawSitter(g, sitterAt(t * 3 + row, seat++), x, bend(x) - (20 + row * 30 + rnd() * 9) * s, s * 0.94, { px, lean: (rnd() - 0.5) * 0.12, flip: rnd() < 0.5, dark: far + row * 0.14, night });
+        const o = { px, lean: (rnd() - 0.5) * 0.12, flip: rnd() < 0.5, dark: 0.04 + row * 0.14, night };
+        const up = (20 + row * 32 + rnd() * 9) * s;
+        const who = sitterAt(t * 3 + row, seat++);
+        around(W, x, 90, (q) => drawSitter(g, who, q, y - up, s, o));
         // Each new face is painted the first time it is seen: a few per step.
         if (seat % 4 === 0) yield;
       }
       yield;
     }
-    const edge = (up: number) => (c: Ctx) => {
-      c.moveTo(-W / 2 - 40, bend(-W / 2 - 40) + up);
-      for (let x = -W / 2; x <= W / 2 + 40; x += 60) c.lineTo(x, bend(x) + up);
-    };
-    const board = (c: Ctx) => {
-      edge(0)(c);
-      for (let x = W / 2 + 40; x >= -W / 2 - 40; x -= 60) c.lineTo(x, bend(x) + front);
-      c.closePath();
-    };
-    flat(g, board, [-W / 2, y0 - 80, W, front + 160], { face: mix(gel.flats[1], gel.flats[0], t * 0.3), low: gel.flats[2], thick: [0, 6], shadow: [0, 46, 34, 0.7], brush: 0.6 }, gel.shade);
+    flat(g, (c) => c.rect(x0 - 40, y, wide + 80, front), [x0 - 40, y, wide + 80, front], { face: mix(gel.flats[1], gel.flats[0], 0.3), low: gel.flats[2], thick: [0, 6], shadow: [0, 46, 34, 0.7], brush: 0.6 }, gel.shade);
     // gilding: two rules, and a festoon from lamp to lamp
-    for (const [up, w, a] of [[5, 6 * s, 0.95], [front - 12 * s, 3 * s, 0.6]] as const) {
-      g.strokeStyle = rgba(mix(BRASS, night, far * 0.5), a);
-      g.lineWidth = w;
-      g.beginPath();
-      edge(up)(g);
-      g.stroke();
+    for (const [up, w, a] of [[5, 6, 0.95], [front - 12, 3, 0.6]] as const) {
+      g.fillStyle = rgba(mix(BRASS, night, 0.08), a);
+      g.fillRect(x0, y + up - w / 2, wide, w);
     }
-    g.strokeStyle = rgba(mix(BRASS, night, far * 0.6), 0.75);
-    g.lineWidth = 3.4 * s;
+    g.strokeStyle = rgba(mix(BRASS, night, 0.1), 0.75);
+    g.lineWidth = 3.4;
     g.beginPath();
-    for (let x = -W / 2 - step; x < W / 2 + step; x += step / 2) {
-      g.moveTo(x, bend(x) + 18 * s);
-      g.quadraticCurveTo(x + step / 4, bend(x + step / 4) + 62 * s, x + step / 2, bend(x + step / 2) + 18 * s);
+    for (let x = -step; x < W + step; x += step / 2) {
+      g.moveTo(x, y + 18);
+      g.quadraticCurveTo(x + step / 4, y + 62, x + step / 2, y + 18);
     }
     g.stroke();
-    for (let x = -W / 2 - step; x < W / 2 + step; x += step / 2) lamp(g, x, bend(x) + 14 * s, 5.4 * s);
-    yield;
-  }
-  // The stalls: heads in rows, nearer and nearer.
-  for (let row = 0; row < 3; row++) {
-    const s = 1.35 + row * 0.42;
-    const y = H * 0.27 + row * H * 0.1;
-    for (let x = -W / 2 + rnd() * 60; x < W / 2 + 60; x += (66 + rnd() * 22) * s) {
-      if (rnd() < 0.12) continue;
-      drawSitter(g, sitterAt(20 + row, seat++), x, y + rnd() * 12, s, { px, lean: (rnd() - 0.5) * 0.1, flip: rnd() < 0.5, dark: 0.2 + row * 0.13, night });
-      // Each new face is painted the first time it is seen: a few per step.
-      if (seat % 4 === 0) yield;
-    }
+    for (let x = -step; x < W + step; x += step / 2) lamp(g, x, y + 14, 5.4);
     yield;
   }
 }
@@ -210,45 +202,54 @@ function lantern(g: Ctx, x: number, y: number, s: number, gel: Gel): void {
   g.restore();
 }
 
-function* rigging(g: Ctx, gel: Gel, W: number, H: number, rnd: () => number): Generator<void> {
-  const top = -H / 2 - 20;
-  let no = 3 + Math.floor(rnd() * 20);
-  for (let x = -W / 2 + 120 + rnd() * 160; x < W / 2 - 60; x += 860 + rnd() * 300) {
-    const w = 190 + rnd() * 90;
-    const h = 260 + rnd() * 120;
-    const y = -H * 0.3 + rnd() * H * 0.2;
-    backOfFlat(g, x, y, w, h, no, gel, top, rnd);
-    no += 1 + Math.floor(rnd() * 4);
-    yield;
-    // The lines of the flies beside it: up from a weight, over a wheel, down to another.
-    const rx = x + w + 90 + rnd() * 80;
-    const wy = -H * 0.36 + rnd() * 50;
-    pulley(g, rx, wy, 25, gel);
-    pulley(g, rx + 50, wy, 25, gel);
-    sandbag(g, rx - 24, wy + 190 + rnd() * 160, 0.95, gel, wy);
-    sandbag(g, rx + 74, wy + 70 + rnd() * 120, 0.75, gel, wy);
+function* rigging(g: Ctx, gel: Gel): Generator<void> {
+  const { w: W, h: H } = RIGGING;
+  const ROWS = 2;
+  const tall = H / ROWS;
+  for (let n = -1; n <= ROWS; n++) {
+    const row = (n + ROWS) % ROWS;
+    const top = n * tall + 40;
+    let no = 7 + row * 16;
+    for (let i = 0; i < 3; i++) {
+      const seed = 401 + row * 31 + i * 7;
+      const x = i * 1200 + 90 + row * 600 + rng(seed)() * 160;
+      around(W, x % W, 700, (q) => {
+        const rnd = rng(seed + 1);
+        const w = 190 + rnd() * 90;
+        const h = 260 + rnd() * 110;
+        backOfFlat(g, q, top + 110 + rnd() * 110, w, h, no, gel, top, rnd);
+        // The lines of the flies beside it: up from a weight, over a wheel, down to another.
+        const rx = q + w + 90 + rnd() * 80;
+        const wy = top + 34;
+        pulley(g, rx, wy, 25, gel);
+        pulley(g, rx + 50, wy, 25, gel);
+        sandbag(g, rx - 24, wy + 200 + rnd() * 170, 0.95, gel, wy);
+        sandbag(g, rx + 74, wy + 70 + rnd() * 120, 0.75, gel, wy);
+      });
+      no += 3 + i;
+      yield;
+    }
+    // One bar of lanterns along the whole set.
+    g.fillStyle = INK;
+    g.fillRect(-MARGIN, top - 7, W + MARGIN * 2, 14);
+    g.fillStyle = mix('#8a93a6', gel.shade, 0.3);
+    g.fillRect(-MARGIN, top - 5, W + MARGIN * 2, 5);
+    const rnd = rng(77 + row);
+    for (let x = 60 + rnd() * 100; x < W - 120; x += 280 + rnd() * 190) around(W, x, 60, (q) => lantern(g, q, top + 28, 0.86, gel));
     yield;
   }
-  // One bar of lanterns along the whole set.
-  const y = -H * 0.4;
-  g.fillStyle = INK;
-  g.fillRect(-W / 2, y - 7, W, 14);
-  g.fillStyle = mix('#8a93a6', gel.shade, 0.3);
-  g.fillRect(-W / 2, y - 5, W, 5);
-  for (let x = -W / 2 + 60 + rnd() * 100; x < W / 2; x += 260 + rnd() * 190) lantern(g, x, y + 28, 0.86, gel);
 }
 
-export function* bakeBackstage(roomId: string, front: Gel, roomW: number, roomH: number, viewW: number, viewH: number): Generator<void, SetPicture> {
+/** The house and the rigging, the same behind every room. */
+export function* bakeBackstage(_room: string, front: Gel): Generator<void, SetPicture> {
   const gel = backGel(front);
   const k = getDensity();
-  const size = (s: number): [number, number] => [viewW + Math.max(0, roomW - viewW) * s + 260, viewH + Math.max(0, roomH - viewH) * s + 160];
-  const [bw, bh] = size(BACK_S);
-  const [nw, nh] = size(NEAR_S);
-  const seed = seedOf(`${roomId}/back`);
+  const [bw, bh] = [HOUSE.w + MARGIN * 2, HOUSE.h + MARGIN * 2];
+  const [nw, nh] = [RIGGING.w + MARGIN * 2, RIGGING.h + MARGIN * 2];
   const [b, bg] = canvas(bw * k, bh * k);
   bg.scale(k, k);
-  bg.translate(bw / 2, bh / 2);
-  for (const _ of house(bg, gel, bw, bh, rng(seed))) {
+  bg.translate(MARGIN, MARGIN);
+  for (const _ of house(bg, gel)) {
     settle(b);
     yield;
   }
@@ -263,8 +264,8 @@ export function* bakeBackstage(roomId: string, front: Gel, roomW: number, roomH:
   yield;
   const [near, ng] = canvas(nw * k, nh * k);
   ng.scale(k, k);
-  ng.translate(nw / 2, nh / 2);
-  for (const _ of rigging(ng, gel, nw, nh, rng(seed ^ 77))) {
+  ng.translate(MARGIN, MARGIN);
+  for (const _ of rigging(ng, gel)) {
     settle(near);
     yield;
   }

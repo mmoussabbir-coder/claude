@@ -224,26 +224,26 @@ const HOUSE: readonly Sitter[] = [
       for (const s of [-1, 1]) b.at(s * 24, 66, 0, 1, () => { b.c.scale(s, 1); hand(b, k.skin, 0, 0, -2.0, 'grip', 0.8); });
     });
   },
-  // Sister Clotilde. Nobody behind her has ever seen a play.
+  // The pastry cook. He came straight from the oven, hat and all: nobody behind him has ever seen a play.
   (b, k, act) => {
-    bust(b, BLACK, 74, 26);
-    b.blob(WHITE, [-44, 10, 0, 4, 44, 10, 50, 52, 0, 72, -50, 52], { shade: 8 });
-    b.blob(WHITE, [-34, -8, -36, -60, -20, -92, 20, -92, 36, -60, 34, -8, 0, 14], { shade: 6 });
-    const f = face(b, k.skin, 27, -78, 0.86);
-    b.inside(f, () => { cheek(b, -15, -26, 13); cheek(b, 16, -26, 13); });
-    eye(b, -11, -45, 5.6, act('plain', 0, -0.8), 0.2, 0, k.skin);
-    eye(b, 12, -45, 5.6, act('plain', 0, -0.8), 0.2, 0, k.skin);
-    for (const x of [-11, 12]) { const r: number[] = []; for (let i = 0; i <= 14; i++) r.push(x + Math.cos(i * 0.449) * 9.5, -44 + Math.sin(i * 0.449) * 9.5); b.stroke(r, 2.2, b.dark, 0.9); }
-    brow(b, k.hair, -12, -59, 7, 3, act('worry'), 1);
-    brow(b, k.hair, 13, -59, 7, 3, act('worry'), -1);
-    b.blob(k.skin, [-3, -42, 3, -42, 7, -28, 0, -24, -7, -28], { shade: 2, line: 0.7 });
-    b.stroke([-7, -14, 0, -10, 8, -15], 2.2);
-    // The cornette
-    b.blob(WHITE, [0, -84, 24, -104, 62, -122, 104, -112, 104, -112, 92, -84, 58, -66, 28, -70, 0, -74, -28, -70, -58, -66, -92, -84, -104, -112, -104, -112, -62, -122, -24, -104], { shade: 9, rim: 3 });
-    b.stroke([0, -82, 40, -92, 92, -106], 2);
-    b.stroke([0, -82, -40, -92, -92, -106], 2);
-    b.limb(GOLD, [0, 34, 4, 0, 62, 4], { shade: 0 });
-    b.limb(GOLD, [-8, 43, 4, 8, 43, 4], { shade: 0 });
+    bust(b, WHITE, 82, 28);
+    neck(b, k.skin, 17);
+    b.blob(['#c4311f', 'R', 'r'], [-30, 4, 0, 18, 30, 4, 34, 24, 8, 34, 14, 60, -4, 60, -8, 34, -34, 24], { shade: 5, rim: 2 });
+    for (const x of [-30, 34]) for (const y of [58, 88]) b.egg(BLACK, x, y, 4, 4, 0, { shade: 0, line: 0.6 });
+    ears(b, k.skin, 34);
+    const f = face(b, k.skin, 35, -82, 0.96);
+    b.inside(f, () => { cheek(b, -20, -26, 17); cheek(b, 21, -26, 17); });
+    eye(b, -13, -45, 5.8, act('plain', 0, -0.8), 0.2, 0, k.skin);
+    eye(b, 14, -45, 5.8, act('plain', 0, -0.8), 0.2, 0, k.skin);
+    brow(b, k.hair, -14, -59, 9, 5, act('worry'), 1);
+    brow(b, k.hair, 15, -59, 9, 5, act('worry'), -1);
+    b.blob(k.skin, [-5, -44, 5, -44, 10, -29, 0, -24, -10, -29], { shade: 3, line: 0.7 });
+    b.blob(k.hair, [0, -22, 12, -24, 26, -15, 18, -10, 0, -15, -18, -10, -26, -15, -12, -24], { shade: 3, rim: 1.4 });
+    b.stroke([-7, -8, 0, -5, 8, -9], 2.2);
+    // The hat: a band, and a cloud above it.
+    b.blob(WHITE, [-34, -112, -56, -122, -58, -144, -36, -154, -18, -166, 8, -167, 30, -157, 54, -149, 58, -126, 36, -112], { shade: 9, rim: 3 });
+    b.blob(WHITE, [-36, -72, -36, -72, -34, -120, -34, -120, 34, -120, 34, -120, 36, -72, 36, -72, 0, -66], { shade: 7, rim: 2.4 });
+    for (const x of [-20, -4, 12, 26]) b.stroke([x, -114, x * 1.25, -134], 2, b.dark, 0.3);
   },
   // The sailor: his ship left at six.
   (b, k, act) => {

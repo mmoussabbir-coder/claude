@@ -101,7 +101,6 @@ function outside(c: C, years: number, t: number): void {
   }
   c.restore();
 }
-const bars = (c: C): void => { c.fillStyle = tone(DUSK, 0.62); for (const x of [1076, 1120, 1164]) c.fillRect(x, 84, 7, 242); };
 
 /** Everybody leaves, one after the other. Nobody puts it out. Then the years go by the window. 11 s. */
 export function ghostLight(c: C, t: number, age: number): void {
@@ -110,7 +109,7 @@ export function ghostLight(c: C, t: number, age: number): void {
   const cam: Cam = { x: 800, y: 450 + push * 20, z: 1.02 + push * 0.14 };
   const k = card(DUSK, 1, 0, -0.9, 0.6);
   bare(c, cam);
-  plane(c, cam, 0.35, () => { outside(c, years, t); bars(c); });
+  plane(c, cam, 0.35, () => { outside(c, years, t); });
   const day = Math.max(0, Math.sin(years * TAU * 1.5));
   if (day > 0) beam(c, 1120, 205, 80, 800, 860, 190, '255,230,180', 0.4 * day);
   flats(c, cam);
@@ -161,7 +160,7 @@ export function shadeOn(c: C, t: number, age: number): void {
   const cam: Cam = { x: 800, y: mix(410, 474, back), z: mix(1.9, 1.12, back) };
   const k = card(DUSK, 1, 0, -0.9, 0.6);
   bare(c, cam);
-  plane(c, cam, 0.35, () => { outside(c, 12.86, t); bars(c); });
+  plane(c, cam, 0.35, () => { outside(c, 12.86, t); });
   flats(c, cam);
   plane(c, cam, 0.9, () => {
     sheet(c, 'bare2', { paper: DUSK, depth: 0.84, light: [800, 640], ...WIDE }, (g) => planks(g, 728, 1000, 800, 200));
@@ -208,7 +207,7 @@ const settleTo = (k: number): number => 1 - Math.pow(1 - k, 3) * Math.cos(k * 5)
 
 /* ---------------------------------------------------------------- the torn page */
 
-const PAGE: readonly string[] = ['SCÈNE DERNIÈRE', '', 'Elle arrive de l’autre côté.', 'Personne n’applaudit : ils sont déjà partis.', 'Elle descend. Elle dit merci.', '', 'La lampe s’éteint.'];
+const PAGE: readonly string[] = ['SCÈNE DERNIÈRE', '', 'Elle arrive de l’autre côté.', 'Elle ouvre la porte.', 'Dehors, il fait jour.', '', 'La lampe s’éteint.'];
 
 export function tornPage(c: C, t: number, age: number): void {
   still(c, 'desk', (g) => {

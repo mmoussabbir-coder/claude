@@ -11,6 +11,7 @@ import { StageCard } from './styles/theatre/parts';
 import { useStyle } from './styles/look';
 import { Opening } from './cutscene/Opening';
 import { Tableau, usePrepared } from './cutscene/Tableau';
+import { isFolk } from '../game/renderer/folk';
 import { TABLEAUX, type Tableau as Picture } from '../game/renderer/tableaux';
 import { DialogueBox, isWordless, SpeechBubble } from './cutscene/DialogueParts';
 import { GameSimulation } from '../game/simulation';
@@ -32,6 +33,8 @@ const LETTER = /[A-Za-zÀ-ÿ]/;
  */
 function typingPace(speaker: CutsceneSpeakerId, mood: CutsceneMood): number {
   let k = speaker === 'system' ? 0.7 : speaker === 'ai' ? 1.15 : speaker === 'echo' ? 1.35 : 1;
+  // Told quickly: whoever reads must not wait for the letters.
+  if (isFolk(speaker) || speaker === 'nova') k = 0.6;
   if (speaker === 'perigee') k = 0.55 + Math.random() * 1.4;
   if (mood === 'alert') k *= 0.8;
   if (mood === 'corrupted' && Math.random() < 0.08) k *= 4;
@@ -282,7 +285,8 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
 
   // Speech bubble mode: when the speaker stands in the scene, follow it on screen every frame.
   const bubbleRef = useRef<HTMLDivElement>(null);
-  const bubbleMode = step?.type === 'dialogue' && !sequence.steps.some((s) => s.type === 'tableau') && speakerAnchor(sim, sequence.id, step.speaker) !== null;
+  // With the people of the theatre every line comes in the same place, beside a face: the eye need not look for it.
+  const bubbleMode = step?.type === 'dialogue' && !sequence.steps.some((s) => s.type === 'tableau' || (s.type === 'dialogue' && isFolk(s.speaker))) && speakerAnchor(sim, sequence.id, step.speaker) !== null;
   useEffect(() => {
     if (!bubbleMode || !step || step.type !== 'dialogue' || !sim) return;
     let raf = 0;
