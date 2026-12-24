@@ -48,6 +48,8 @@ export interface UserSettings {
   screenShake: boolean;
   /** How fine the picture is: see fluidity.ts. */
   imageQuality: ImageQuality;
+  /** Images a second, in the corner of the screen. */
+  showPace: boolean;
   reduceFlashes: boolean;
   minimap: boolean;
   vibration: boolean;
@@ -62,6 +64,7 @@ export interface UserSettings {
 export const DEFAULT_USER_SETTINGS: UserSettings = {
   screenShake: true,
   imageQuality: 'auto',
+  showPace: false,
   reduceFlashes: false,
   minimap: true,
   vibration: true,
@@ -114,6 +117,7 @@ export function sanitizeUserSettings(raw: Partial<UserSettings> | null | undefin
   return {
     screenShake: src.screenShake !== false,
     imageQuality: src.imageQuality === 'fine' || src.imageQuality === 'light' ? src.imageQuality : 'auto',
+    showPace: Boolean(src.showPace),
     reduceFlashes: Boolean(src.reduceFlashes),
     minimap: src.minimap !== false,
     vibration: src.vibration !== false,

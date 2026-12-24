@@ -11,6 +11,7 @@ import { audioEngine } from './game/audio';
 import { musicCueFor } from './game/audio/musicCues';
 import { densityFor, Fluidity, rememberedLevel, rememberLevel } from './game/fluidity';
 import { doing, noteFrame } from './game/hitches';
+import { drawsWithoutCard, findCard, machine, screenPace } from './game/machine';
 import {
   KeyboardLayout,
   assignPlayerInputDevice,
@@ -351,6 +352,13 @@ export default function App() {
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const minimapCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const paceRef = useRef<HTMLDivElement | null>(null);
+  /** The browser draws without the graphics card: said on the title, it is the first cause of a game that stutters. */
+  const [noCard, setNoCard] = useState(false);
+  useEffect(() => {
+    const later = window.setTimeout(() => setNoCard(drawsWithoutCard(findCard())), 800);
+    return () => window.clearTimeout(later);
+  }, []);
   const simRef = useRef<GameSimulation | null>(null);
   const rendererRef = useRef<GravityRenderer | null>(null);
   const activeLevelRef = useRef<LevelData>(activeLevel);
@@ -545,6 +553,9 @@ export default function App() {
     let spent = 0;
     let sinceLive = 0;
     let ran = false;
+    /** Images of the last second in play, and how long they took. */
+    let counted = 0;
+    let counting = 0;
 
     const resize = () => {
       dpr = densityFor(quality, fluidity.level, window.innerHeight, window.devicePixelRatio);
@@ -636,8 +647,19 @@ export default function App() {
       else if (++sinceLive < 20) doing('arrivee');
       noteFrame(interval, spent, sim.currentRegionId ?? sim.level.id, live && ran && !document.hidden);
       ran = live;
+      if (curMode === 'playing' || curMode === 'title') screenPace.note(interval);
+      if (live && interval < 1000) {
+        counted++;
+        counting += interval;
+        if (counting >= 1000) {
+          machine.fps = Math.round((counted * 1000) / counting);
+          machine.size = `${canvas.width} × ${canvas.height}`;
+          counted = counting = 0;
+          if (paceRef.current) paceRef.current.textContent = `${machine.fps} / ${screenPace.hz}`;
+        }
+      }
       if (quality === 'auto') {
-        if (live && toLevel === null) toLevel = fluidity.note(interval);
+        if (live && toLevel === null) toLevel = fluidity.note(interval, screenPace.period);
         const pj = sim.portalJump;
         const hidden = curMode === 'paused' || curMode === 'title' || worldMapOpenRef.current || (pj !== null && Math.abs(pj.t - pj.half) < 0.05);
         const pen = rendererRef.current!;
@@ -2614,6 +2636,18 @@ export default function App() {
           simRef.current.rotateTubeAtWorldCell(cell.col, cell.row);
         }}
       />
+
+      {userSettings.showPace && mode === 'playing' && (
+        <div ref={paceRef} className="fixed bottom-3 right-3 z-30 px-2 py-1 rounded-ui bg-ui-card border border-ui-line text-ui-ink text-xs font-mono-tabular pointer-events-none" />
+      )}
+      {noCard && mode === 'title' && (
+        <div role="status" className="fixed top-3 left-1/2 -translate-x-1/2 z-40 max-w-xl px-4 py-2 rounded-ui bg-ui-card border border-ui-accent text-ui-ink text-xs flex items-center gap-3">
+          <span>{t('options.machine.none')}</span>
+          <button type="button" onClick={() => setNoCard(false)} className="shrink-0 px-2 py-1 rounded-ui border border-ui-line hover:border-ui-accent cursor-pointer font-bold">
+            {t('options.machine.ok')}
+          </button>
+        </div>
+      )}
 
       {/* TITLE SCREEN OVERLAY */}
       {mode === 'title' && (() => {

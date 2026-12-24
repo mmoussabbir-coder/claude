@@ -21,6 +21,7 @@ import { DisplayResolution, DisplaySettings } from '../game/platform';
 import { RenderPipelineFlags } from '../game/types';
 import { LanguageSwitch } from './ChapterScreens';
 import { hitches, hitchText } from '../game/hitches';
+import { drawsWithoutCard, findCard, machine, machineText, screenPace } from '../game/machine';
 
 type OptionsTab = 'gameplay' | 'audio' | 'controls' | 'display';
 
@@ -634,16 +635,45 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
 
               <div className="p-3.5 rounded-ui bg-ui-card border border-ui-line space-y-2">
                 <div className="flex items-center justify-between gap-3 text-xs font-mono-tabular uppercase tracking-normal text-ui-dim">
+                  {t('options.machine')}
+                  <button
+                    type="button"
+                    aria-pressed={settings.showPace}
+                    onClick={() => onUpdateSettings({ showPace: !settings.showPace })}
+                    className={`py-1 px-2 rounded-ui font-bold border cursor-pointer ${
+                      settings.showPace ? 'bg-ui-accent border-ui-accent text-ui-on' : 'bg-ui-panel border-ui-line text-ui-ink hover:border-ui-accent'
+                    }`}
+                  >
+                    {t('options.machine.show')}
+                  </button>
+                </div>
+                <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs text-ui-ink m-0">
+                  {(
+                    [
+                      ['options.machine.card', findCard() ?? t('options.machine.unknown')],
+                      ['options.machine.screen', t('options.machine.pace', { n: screenPace.hz })],
+                      ['options.machine.game', machine.fps ? `${t('options.machine.pace', { n: machine.fps })} · ${machine.size}` : t('options.machine.later')],
+                    ] as const
+                  ).map(([k, v]) => (
+                    <React.Fragment key={k}>
+                      <dt className="text-ui-dim">{t(k)}</dt>
+                      <dd className="m-0">{v}</dd>
+                    </React.Fragment>
+                  ))}
+                </dl>
+                {drawsWithoutCard(findCard()) && <p className="text-xs text-ui-accent m-0">{t('options.machine.none')}</p>}
+              </div>
+
+              <div className="p-3.5 rounded-ui bg-ui-card border border-ui-line space-y-2">
+                <div className="flex items-center justify-between gap-3 text-xs font-mono-tabular uppercase tracking-normal text-ui-dim">
                   {t('options.hitches')}
-                  {hitches().length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => void navigator.clipboard?.writeText(hitchText()).then(() => setCopied(true)).catch(() => {})}
-                      className="py-1 px-2 rounded-ui font-bold border bg-ui-panel border-ui-line text-ui-ink hover:border-ui-accent cursor-pointer"
-                    >
-                      {t(copied ? 'options.hitches.copied' : 'options.hitches.copy')}
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => void navigator.clipboard?.writeText(`${machineText()}\n${hitchText()}`).then(() => setCopied(true)).catch(() => {})}
+                    className="py-1 px-2 rounded-ui font-bold border bg-ui-panel border-ui-line text-ui-ink hover:border-ui-accent cursor-pointer"
+                  >
+                    {t(copied ? 'options.hitches.copied' : 'options.hitches.copy')}
+                  </button>
                 </div>
                 <pre className="text-[11px] text-ui-ink whitespace-pre-wrap select-text m-0">{hitchText() || t('options.hitches.none')}</pre>
               </div>

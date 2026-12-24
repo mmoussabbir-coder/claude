@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { drawsWithoutCard, ScreenPace, shortCard } from './machine';
 import { densityFor, FINENESS, Fluidity } from './fluidity';
 
 /** Plays `n` images at the pace of `ms(level)`, making the changes asked for. Returns the levels gone through. */
-function play(f: Fluidity, n: number, ms: (level: number, i: number) => number): number[] {
+function play(f: Fluidity, n: number, ms: (level: number, i: number) => number, period?: number): number[] {
   const out: number[] = [];
   for (let i = 0; i < n; i++) {
-    const to = f.note(ms(f.level, i));
+    const to = f.note(ms(f.level, i), period);
     if (to === null) continue;
     f.moved(to);
     out.push(to);
@@ -46,4 +47,33 @@ test('the picture is never taller than 1440 on auto, and the choices of the play
   assert.equal(Math.round(densityFor('auto', 0, 2160, 1) * 2160), 1440);
   assert.equal(densityFor('fine', 2, 2160, 2), 1.5);
   assert.equal(densityFor('light', 0, 1080, 1), FINENESS[2]);
+});
+
+test('the beat of the screen is found, and never taken from a game that is slow', () => {
+  const at = (...ms: number[]) => {
+    const s = new ScreenPace();
+    for (const m of ms) for (let i = 0; i < 120; i++) s.note(m + (i % 7 === 0 ? m : 0));
+    return s.hz;
+  };
+  assert.equal(at(6.94), 144);
+  assert.equal(at(16.7, 33), 60);
+  assert.equal(at(33, 6.94), 144);
+  assert.equal(at(40), 60);
+});
+
+test('on a fast screen the game aims at the pace of the screen, and gives up only a little of the picture for it', () => {
+  const p = 1000 / 144;
+  assert.deepEqual(play(new Fluidity(), 9000, () => p, p), []);
+  assert.deepEqual(play(new Fluidity(), 9000, (l) => (l ? p : p * 2), p), [1]);
+  assert.deepEqual(play(new Fluidity(), 9000, (l) => p * (l ? 1.6 : 2), p), [1]);
+  assert.deepEqual(play(new Fluidity(), 9000, () => 16.7, p), [1, 0], 'something else holds it at 60: the full picture stays');
+});
+
+test('the graphics card is named, and what draws in its place is told apart', () => {
+  assert.equal(shortCard('ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002504) Direct3D11 vs_5_0 ps_5_0, D3D11)'), 'NVIDIA GeForce RTX 3060');
+  assert.equal(shortCard('ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)'), 'ANGLE Metal Renderer: Apple M1');
+  assert.equal(shortCard('GeForce GTX 980, or similar'), 'GeForce GTX 980');
+  assert.ok(drawsWithoutCard(shortCard('ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)')));
+  assert.ok(drawsWithoutCard(shortCard('ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11)')));
+  assert.ok(!drawsWithoutCard('NVIDIA GeForce RTX 3060') && !drawsWithoutCard(null));
 });

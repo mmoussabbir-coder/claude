@@ -20,10 +20,14 @@ export function densityFor(quality: ImageQuality, level: number, cssHeight: numb
 
 /** Frames looked at together. */
 const WINDOW = 80;
-/** Under 48 images a second, on the whole of a window, she no longer moves smoothly. */
+/** And no less than this long, whatever the screen (ms). */
+const WINDOW_MS = 1300;
+/** So many times the beat of the screen, on the whole of a window: 48 images a second for a screen of 60, 115 for one of 144. */
+const SLOW = 1.25;
+/** Under 48 a second she no longer moves smoothly on any screen: the picture may then lose more than one step. */
 const SLOW_MS = 20.8;
 /** Or when so many images come one beat late: the average is good, and yet she jerks. */
-const LATE_MS = 24;
+const LATE_BEATS = 1.45;
 const LATE = 0.12;
 /** Slower than this, one step would not be enough: two are made at once. */
 const VERY_SLOW_MS = 28;
@@ -59,21 +63,24 @@ export class Fluidity {
   private before = 0;
   private lateBefore = 0;
   private from = 0;
+  private lasted = 0;
   private givenUp = false;
 
   /** One more image was shown `ms` after the one before. Returns the level to go to, if it is not the right one. */
-  note(ms: number): number | null {
+  note(ms: number, period = 1000 / 60): number | null {
     if (this.givenUp || !(ms > 0) || ms > 250) return null;
     if (this.skip > 0) {
       this.skip--;
       return null;
     }
     this.times.push(ms);
-    if (this.times.length < WINDOW) return null;
+    this.lasted += ms;
+    if (this.times.length < WINDOW || this.lasted < WINDOW_MS) return null;
+    this.lasted = 0;
     // The few longest ones are single hitches (a room loaded, another program): fewer pixels would not remove them.
-    const sorted = this.times.sort((a, b) => a - b).slice(0, WINDOW - 4);
+    const sorted = this.times.sort((a, b) => a - b).slice(0, Math.floor(this.times.length * 0.95));
     const pace = sorted.reduce((a, b) => a + b, 0) / sorted.length;
-    const late = sorted.filter((t) => t > LATE_MS).length / sorted.length;
+    const late = sorted.filter((t) => t > period * LATE_BEATS).length / sorted.length;
     this.times = [];
     if (this.before > 0) {
       const helped = pace < this.before * 0.93 || late < this.lateBefore * 0.6;
@@ -84,8 +91,8 @@ export class Fluidity {
         return this.from;
       }
     }
-    this.slowInARow = pace > SLOW_MS || late > LATE ? this.slowInARow + 1 : 0;
-    if (this.slowInARow < 3 || this.level >= FINENESS.length - 1) return null;
+    this.slowInARow = pace > period * SLOW || late > LATE ? this.slowInARow + 1 : 0;
+    if (this.slowInARow < 3 || this.level >= (pace > SLOW_MS || period > 16 ? FINENESS.length - 1 : 1)) return null;
     this.before = pace;
     this.lateBefore = late;
     this.slowInARow = 0;
@@ -97,6 +104,7 @@ export class Fluidity {
   moved(level: number): void {
     this.level = level;
     this.times = [];
+    this.lasted = 0;
     this.skip = 90;
   }
 }
