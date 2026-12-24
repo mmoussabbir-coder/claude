@@ -1,6 +1,7 @@
 // Small helpers for the pictures baked once into offscreen canvases.
 
 import { letGo } from '../memory';
+import { still } from '../pen';
 
 export type Ctx = CanvasRenderingContext2D;
 
@@ -132,15 +133,19 @@ export const getDensity = (): number => density;
 
 /** Draws a small picture kept in a cache; `paint` works in world units around (0, 0). */
 export function sprite(c: Ctx, key: string, x: number, y: number, box: [number, number, number, number], paint: (g: Ctx) => void): void {
+  const cv = spriteOf(key, box, paint);
+  c.drawImage(cv, x + box[0], y + box[1], cv.width / density, cv.height / density);
+}
+/** The picture itself, painted the first time it is asked for. */
+export function spriteOf(key: string, [bx, by, bw, bh]: [number, number, number, number], paint: (g: Ctx) => void): HTMLCanvasElement {
   let cv = sprites.get(key);
-  const [bx, by, bw, bh] = box;
   if (!cv) {
     const [n, g] = canvas(bw * density, bh * density);
     g.scale(density, density);
     g.translate(-bx, -by);
     paint(g);
     cv = n;
-    sprites.set(key, cv);
+    sprites.set(key, still(cv));
   }
-  c.drawImage(cv, x + bx, y + by, cv.width / density, cv.height / density);
+  return cv;
 }

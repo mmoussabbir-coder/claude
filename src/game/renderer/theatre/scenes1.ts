@@ -9,6 +9,7 @@ import { G, ground, spread, type SetScene } from './scene';
 import { SCENES_2 } from './scenes2';
 import { SCENES_3 } from './scenes3';
 import { SCENES_4 } from './scenes4';
+import { still } from '../pen';
 
 export type { Finish, Live, SetScene } from './scene';
 
@@ -738,7 +739,7 @@ function sea(): HTMLCanvasElement[] {
     g.clip();
     g.translate(380, 0);
     new Shop(g, gel, 760, 320, 0, 0, 0.12 + (2 - i) * 0.08, 5 + i).wave(80, c, 190, 58, 0, 300);
-    return cv;
+    return still(cv);
   });
   return rows;
 }
@@ -746,7 +747,7 @@ function sea(): HTMLCanvasElement[] {
 let ship: HTMLCanvasElement | null = null;
 function boat(g: Ctx, x: number, y: number, a: number): void {
   if (!ship) {
-    ship = document.createElement('canvas');
+    ship = still(document.createElement('canvas'));
     ship.width = 720;
     ship.height = 720;
     const c = ship.getContext('2d')!;
@@ -774,7 +775,7 @@ let beast: HTMLCanvasElement | null = null;
 /** A whale on a stick. It is made of sixteen boards and one good eye. */
 function whale(g: Ctx, x: number, y: number, a: number, left: boolean, t: number): void {
   if (!beast) {
-    beast = document.createElement('canvas');
+    beast = still(document.createElement('canvas'));
     beast.width = 1240;
     beast.height = 760;
     const c = beast.getContext('2d')!;
@@ -823,7 +824,7 @@ let tub: HTMLCanvasElement | null = null;
 /** A bucket, and the bucket under the bucket. */
 function pail(g: Ctx, x: number, y: number): void {
   if (!tub) {
-    tub = document.createElement('canvas');
+    tub = still(document.createElement('canvas'));
     tub.width = 320;
     tub.height = 320;
     const c = tub.getContext('2d')!;

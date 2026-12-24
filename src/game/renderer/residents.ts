@@ -26,6 +26,8 @@ interface Being {
   until: number;
   /** 0 hidden under the floor, 1 out. */
   out: number;
+  /** 1 in this room, 0 gone through the floor: somebody who is wanted in the next room cannot be in both. */
+  here: number;
   /** Whether they want to be out: decided with a margin both ways, or they would tremble on the edge of the hatch. */
   wants: boolean;
   /** Next time a sudden move can surprise them. */
@@ -60,6 +62,13 @@ export function drawResidents(c: C, sim: GameSimulation, look: GameStyle, vx0: n
   m.t = sim.worldTime;
   m.deaths = sim.deaths;
   m.dash = dash;
+  // Everybody is in one place at a time: the room she is in, if they have something to do there; else where they already are.
+  const places = near.flatMap((g) => RESIDENTS[g.id].map((r, i) => ({ r, key: `${g.id}/${i}`, inHers: g.id === sim.currentRegionId, x: (g.localCol0 + r.at[0] + 0.5) * T })));
+  const placeOf = (who: string): { key: string; free: boolean } => {
+    const all = places.filter((q) => q.r.who === who);
+    const best = all.find((q) => q.inHers) ?? all.find((q) => (m.beings.get(q.key)?.here ?? 0) > 0) ?? all.reduce((a, q) => (Math.abs(q.x - sim.player.x) < Math.abs(a.x - sim.player.x) ? q : a));
+    return { key: best.key, free: all.every((q) => q === best || (m.beings.get(q.key)?.here ?? 0) <= 0) };
+  };
   for (const g of near) RESIDENTS[g.id].forEach((r, i) => {
     const key = `${g.id}/${i}`;
     const x0 = (g.localCol0 + r.at[0] + 0.5) * T;
@@ -68,10 +77,14 @@ export function drawResidents(c: C, sim: GameSimulation, look: GameStyle, vx0: n
     if (r.who === 'horn') return horn(c, look, x0, y, sim.worldTime, sim.talking === 'anselme');
     if (!stands(sim, g.localCol0 + r.at[0], g.localRow0 + r.at[1])) return;
     let b = m.beings.get(key);
-    if (!b) m.beings.set(key, (b = { x: x0, up: 0, v: 0, turn: -1, face: -1, goal: x0, wait: 1 + i, step: 0, mood: 'plain', until: 0, out: r.job === 'pop' ? 0 : 1, wants: false, calm: 0 }));
+    if (!b) m.beings.set(key, (b = { x: x0, up: 0, v: 0, turn: -1, face: -1, goal: x0, wait: 1 + i, step: 0, mood: 'plain', until: 0, out: r.job === 'pop' ? 0 : 1, here: places.filter((q) => q.r.who === r.who).length > 1 ? 0 : 1, wants: false, calm: 0 }));
+    const place = placeOf(r.who);
+    if (place.key !== key) b.here = Math.max(0, b.here - dt * 3.6);
+    else if (place.free) b.here = Math.min(1, b.here + dt * 4.2);
+    if (b.here <= 0) return;
     const end = r.to === undefined ? x0 : (g.localCol0 + r.to + 0.5) * T;
     live(sim, r, b, x0, end, y, dt, fell, rushed, key.length + i, (g.localCol0 + g.cols) * T);
-    if (sim.talking === r.who) sim.voiceAt = { x: b.x, y: y - 70 };
+    if (sim.talking === r.who && place.key === key) sim.voiceAt = { x: b.x, y: y - 70 };
     show(c, sim, look, r, b, y, inks);
   });
 }
@@ -151,16 +164,18 @@ function show(c: C, sim: GameSimulation, look: GameStyle, r: Resident, b: Being,
   const lean = talk ? Math.sin(t * 3.1) * 0.035 : 0;
   const draw = (): void => drawFolk(c, who, look, 0, 0, t, { inks, facing: b.turn < 0 ? -1 : 1, talk, mood: b.mood, gaze: Math.abs(sim.player.x - b.x) < 420 ? [0.8, Math.max(-0.8, Math.min(0.8, (sim.player.y - y + 90) / 220))] : undefined });
   if (r.job === 'crank') winch(c, look, b.x + 74, y, t);
-  if (r.job === 'pop') {
-    if (b.out < 0.02) return hatch(c, look, b.x, y, 0);
-    hatch(c, look, b.x, y, Math.min(1, b.out * 1.6));
+  if (r.job === 'pop' || b.here < 1) {
+    const out = Math.min(b.out, b.here);
+    if (out < 0.02) return hatch(c, look, b.x, y, 0);
+    hatch(c, look, b.x, y, Math.min(1, out * 1.6));
     c.save();
     c.beginPath();
     c.rect(b.x - 140, y - 260, 280, 260);
     c.clip();
     // Up with a small bounce, down smoothly.
-    const rise = b.out * b.out * (3 - 2 * b.out) + (b.wants ? Math.sin(b.out * Math.PI) * 0.12 : 0);
-    paper(c, b.x, y + (1 - rise) * 96, b.up + beat, lean, b.turn, draw);
+    const rise = out * out * (3 - 2 * out) + (b.wants ? Math.sin(out * Math.PI) * 0.12 : 0);
+    // As deep as they are tall.
+    paper(c, b.x, y + (1 - rise) * (r.who === 'miette' ? 96 : 200), b.up + beat, lean, b.turn, draw);
     c.restore();
   } else paper(c, b.x, y, b.up + hop + beat, rock + lean + (r.job === 'crank' ? Math.sin(t * 5) * 0.07 : 0), b.turn, draw);
   if (talk && b.out > 0.5) {

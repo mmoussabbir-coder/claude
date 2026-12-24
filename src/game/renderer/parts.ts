@@ -3,6 +3,7 @@
 // left by the scissors, or the paper the pen went round.
 
 import { Brush } from './brush';
+import { still } from './pen';
 import type { GameStyle } from '../style';
 
 type C = CanvasRenderingContext2D;
@@ -21,7 +22,7 @@ function cut(key: string, look: GameStyle, [l, u, r, d]: Box, px: number, rim: n
     const cv = document.createElement('canvas');
     cv.width = w;
     cv.height = h;
-    return [cv, cv.getContext('2d')!];
+    return [still(cv), cv.getContext('2d')!];
   };
   const [cv, g] = sheet();
   g.setTransform(px, 0, 0, px, (l + M) * px, (u + M) * px);

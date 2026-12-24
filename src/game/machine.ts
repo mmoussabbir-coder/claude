@@ -27,6 +27,9 @@ export const machine = {
   /** Images a second in play, over the last second. */
   fps: 0,
   size: '',
+  /** What lays the large pictures and what draws by hand (see glass.ts), and the time an image takes, in ms. */
+  draws: '2D',
+  ms: 0,
   /** Name of the graphics card as the browser gives it; null if it does not say. */
   card: undefined as string | null | undefined,
 };
@@ -47,7 +50,8 @@ export function findCard(): string | null {
   if (machine.card !== undefined) return machine.card;
   try {
     const gl = document.createElement('canvas').getContext('webgl');
-    if (!gl) return (machine.card = null);
+    // No card at all: a recent browser then says it cannot, rather than draw without.
+    if (!gl) return (machine.card = 'software');
     const more = gl.getExtension('WEBGL_debug_renderer_info');
     machine.card = shortCard(String(gl.getParameter(more ? more.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || '')) || null;
     gl.getExtension('WEBGL_lose_context')?.loseContext();
@@ -57,4 +61,4 @@ export function findCard(): string | null {
   return machine.card;
 }
 
-export const machineText = (): string => `${findCard() ?? '?'}  ${machine.fps || '-'} / ${screenPace.hz} ips  ${machine.size}`;
+export const machineText = (): string => `${findCard() ?? '?'}  ${machine.fps || '-'} / ${screenPace.hz} ips  ${machine.size}  ${machine.draws}  ${machine.ms.toFixed(1)} ms`;

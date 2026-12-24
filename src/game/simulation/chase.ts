@@ -74,7 +74,8 @@ export function updateChases(this: GameSimulation, dt: number): void {
     // It rumbles as it gets near.
     const gap = last - ch.x;
     if (gap < 4 * T) this.trauma = Math.max(this.trauma, 0.2 * (1 - gap / (4 * T)));
-    if (Math.floor(ch.x / 72) !== Math.floor((ch.x - ch.speed * dt) / 72)) this.audio?.crumbleShake();
+    // About once a second and no more: heard all along the room, it must not cover what she does.
+    if (Math.floor(ch.x / 260) !== Math.floor((ch.x - ch.speed * dt) / 260)) this.audio?.chaseDrag(Math.max(0, 1 - gap / (7 * T)));
     for (const p of inside) if (p.x - 10 < ch.x) this.damagePlayer(true, p);
   }
 }

@@ -2,7 +2,8 @@
 // picture stops and the next one starts; here too. Behind the walls, in front of the painted flats.
 
 import { TILE_SIZE as T, type ZoneId } from '../../types';
-import { sprite, type Ctx } from './bake';
+import type { Glass } from '../glass';
+import { spriteOf, type Ctx } from './bake';
 import { gelOfRoom } from './finish';
 import { mix, rgba } from './gels';
 import { sceneOf } from './scenes1';
@@ -14,12 +15,9 @@ const HALF = 104;
 const DARK = 210;
 const TALL = 256;
 
-function velvet(c: Ctx, colour: string, shade: string, x: number, y: number, h: number): void {
-  c.save();
-  c.translate(x, y);
-  // Folds run straight down: one short length serves for any height.
-  c.scale(1, h / TALL);
-  sprite(c, `leg|${colour}|${shade}`, 0, 0, [-DARK, 0, DARK * 2, TALL], (g) => {
+/** Folds run straight down: one short length serves for any height. */
+function velvet(colour: string, shade: string): HTMLCanvasElement {
+  return spriteOf(`leg|${colour}|${shade}`, [-DARK, 0, DARK * 2, TALL], (g) => {
     const s = g.createLinearGradient(-DARK, 0, DARK, 0);
     const edge = (DARK - HALF) / (DARK * 2);
     s.addColorStop(0, rgba(shade, 0));
@@ -55,7 +53,6 @@ function velvet(c: Ctx, colour: string, shade: string, x: number, y: number, h: 
       g.fillRect(e, 0, 1.2, TALL);
     }
   });
-  c.restore();
 }
 
 const pairs = new WeakMap<readonly Region[], Array<readonly [Region, Region]>>();
@@ -73,16 +70,23 @@ function seams(all: readonly Region[]): Array<readonly [Region, Region]> {
 
 /** Hides every place where two sets touch. All the rooms are looked at, not only those in view: the cloth is wide, and
  *  half of it still shows when the room on its other side has just left the picture. */
-export function drawLegs(c: Ctx, all: readonly Region[], camX: number, camY: number, vw: number, vh: number, t: number): void {
+export function drawLegs(c: Ctx, all: readonly Region[], camX: number, camY: number, vw: number, vh: number, t: number, card?: { glass: Glass; scale: number } | null): void {
   for (const [a, b] of seams(all)) {
     if (Math.abs(b.localCol0 * T - camX - vw / 2) > vw / 2 + DARK + 20) continue;
     const y0 = Math.max(Math.min(a.localRow0, b.localRow0) * T - camY, -60);
     const y1 = Math.min(Math.max(a.localRow0 + a.rows, b.localRow0 + b.rows) * T - camY, vh + 60);
     if (y1 <= y0) continue;
     const x = b.localCol0 * T - camX;
+    const cloth = velvet('#74243a', mix(gelOfRoom(a.id, a.zone).shade, gelOfRoom(b.id, b.zone).shade, 0.5));
+    const lean = Math.sin(t * 0.7 + b.localCol0) * 0.004;
+    if (card) {
+      const at = (dx: number, y: number): [number, number] => [(x + dx + lean * y) * card.scale, y * card.scale];
+      card.glass.slant(cloth, [at(-DARK, y0), at(DARK, y0), at(DARK, y1), at(-DARK, y1)]);
+      continue;
+    }
     c.save();
-    c.transform(1, 0, Math.sin(t * 0.7 + b.localCol0) * 0.004, 1, x, 0);
-    velvet(c, '#74243a', mix(gelOfRoom(a.id, a.zone).shade, gelOfRoom(b.id, b.zone).shade, 0.5), 0, y0, y1 - y0);
+    c.transform(1, 0, lean, 1, x, 0);
+    c.drawImage(cloth, -DARK, y0, DARK * 2, y1 - y0);
     c.restore();
   }
 }

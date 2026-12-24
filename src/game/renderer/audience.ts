@@ -2,6 +2,7 @@
 // of them from the front, and all with an opinion. The chin is at the origin; a head is about 90 units tall.
 
 import { Brush, blend, type Mat } from './brush';
+import { still } from './pen';
 import { brow, cheek, eye, hand, type Act, type Mood } from './cast';
 
 type C = CanvasRenderingContext2D;
@@ -403,7 +404,7 @@ function sheet(id: number, px: number, side: Side, tint = ''): HTMLCanvasElement
   }
   // What only served to make a cut-out is not kept.
   if (side === 'cut' && (tint === '#4a2e16' || tint === '#d8b482')) return cv;
-  kept.set(key, cv);
+  kept.set(key, still(cv));
   if (kept.size > 420) kept.delete(kept.keys().next().value!);
   return cv;
 }

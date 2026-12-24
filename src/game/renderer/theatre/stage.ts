@@ -24,8 +24,9 @@ import { BACK_S, NEAR_S, bakeSet, type SetPicture } from './set';
 import { Stagehand } from './actor';
 import { drawLegs } from './legs';
 import { askChunk, forgetWalls } from './wallsAhead';
-import { CHUNK, clearWalls, shrinkWalls, drawDepth, getChunk, recheckWalls, isCard, isGlass, type Chunk } from './walls';
+import { CHUNK, clearWalls, shrinkWalls, drawDepth, getChunk, recheckWalls, isCard, isGlass, type Chunk, rgbOf } from './walls';
 import { doing } from '../../hitches';
+import type { Glass } from '../glass';
 import { letGo } from '../memory';
 import { drawNameCard } from './card';
 import { facesNow, frontOf, goneOf, topSide, twoFaces, type Faces, type Side } from '../faces';
@@ -50,6 +51,9 @@ export function handOfSim(sim: GameSimulation): Stagehand {
 }
 
 let turn = false;
+/** The graphics card, when it lays the large pictures itself, and pixels of the canvas for one unit of the drawing. */
+let glass: Glass | null = null;
+let scale = 1;
 let lastTiles: unknown = null;
 let lastKey = '';
 
@@ -98,6 +102,7 @@ const keyOf = (reg: Region, viewW: number, viewH: number, side: Side = 0) =>
 /** How many pictures are kept: a painter who works apart can be further ahead. */
 const room = (): number => (twoFaces() ? 8 : 5) + (setPainter.here ? 2 : 0);
 function keep(key: string, s: SetPicture): SetPicture {
+  if (!sets.has(key)) glass?.expect(s.back, s.near);
   sets.delete(key);
   sets.set(key, s);
   if (sets.size > room()) {
@@ -180,6 +185,8 @@ export function paintAhead(sim: GameSimulation, g: { id: string }, density: numb
   return false;
 }
 
+const boxOf = (x: number, y: number, w: number, h: number): [number, number, number, number] => [x * scale, y * scale, (x + w) * scale, (y + h) * scale];
+
 export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, viewW: number, viewH: number, flags: RenderPipelineFlags): void {
   const m = ctx.getTransform();
   const before = getDensity();
@@ -200,6 +207,14 @@ export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, v
     lastKey = levelKey;
     sim.autoTileDirty = false;
   }
+  // With the card, `ctx` is the pen: glass.ink() before each thing drawn with it, and pictures go between.
+  glass = r.glass && r.glass.works && r.glassOn ? r.glass : null;
+  if (r.glass) r.glass.used = !!glass;
+  if (glass) {
+    glass.begin(ctx.canvas.width, ctx.canvas.height);
+    ctx = glass.pen;
+    ctx.setTransform(m);
+  }
   hangOne();
   now.sim = sim;
   const hand = handOfSim(sim);
@@ -218,14 +233,18 @@ export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, v
   const faces = facesNow(sim);
   const front = gelHere(sim);
   const gel = faces ? gelNow(faces, sim.worldTime, front) : front;
+  scale = m.a * z;
   const vpx = camX + vw / 2;
   const vpy = camY + vh / 2 - 30;
   const p = sim.player;
 
   ctx.save();
   if (z !== 1) ctx.scale(z, z);
-  ctx.fillStyle = gel.skyDark;
-  ctx.fillRect(0, 0, vw, vh);
+  if (glass) glass.plain([0, 0, vw * scale, vh * scale], ...rgbOf(gel.skyDark));
+  else {
+    ctx.fillStyle = gel.skyDark;
+    ctx.fillRect(0, 0, vw, vh);
+  }
 
   // 1. the painted flats of each room in view, clipped to its walls
   const regs = regionsOf(sim).filter((g) => g.localCol0 * T < camX + vw && (g.localCol0 + g.cols) * T > camX && g.localRow0 * T < camY + vh && (g.localRow0 + g.rows) * T > camY);
@@ -235,6 +254,8 @@ export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, v
     const s = regs.length ? setFor(regs[0], viewW, viewH, 1) : null;
     if (!s) return;
     const lit = late.get('back');
+    glass?.lay();
+    glass?.within(regs.map((g) => boxOf(g.localCol0 * T - camX, g.localRow0 * T - camY, g.cols * T, g.rows * T)));
     ctx.save();
     ctx.beginPath();
     for (const g of regs) ctx.rect(g.localCol0 * T - camX, g.localRow0 * T - camY, g.cols * T, g.rows * T);
@@ -249,6 +270,8 @@ export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, v
     tiled(ctx, s.back, gx * BACK_S, gy * BACK_S, HOUSE, vw, vh, z);
     tiled(ctx, s.near, gx * NEAR_S, gy * NEAR_S, RIGGING, vw, vh, z);
     ctx.restore();
+    glass?.lay();
+    glass?.within(null);
     return;
   }
   for (const g of regs) {
@@ -261,6 +284,8 @@ export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, v
     const lit = late.get(keyOf(g, viewW, viewH, side));
     const dx = x0 + w / 2 - vw / 2;
     const dy = y0 + h / 2 - vh / 2;
+    glass?.lay();
+    glass?.within([boxOf(x0, y0, w, h)]);
     ctx.save();
     ctx.beginPath();
     ctx.rect(x0, y0, w, h);
@@ -271,19 +296,22 @@ export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, v
       else ctx.globalAlpha = Math.max(0, u);
     }
     layer(ctx, s.back, vw / 2 + dx * BACK_S - s.bw / 2, vh / 2 + dy * BACK_S - s.bh / 2, z);
-    if (!side && g.zone === sim.level.zone && hasBeat(sim, g) && !sceneOf(g.id)) drawMetronome(ctx, sim, GELS[g.zone], vw / 2 + dx * 0.65 - w * 0.04, vh / 2 + dy * 0.65 + 330, hand.up);
+    if (!side && g.zone === sim.level.zone && hasBeat(sim, g) && !sceneOf(g.id)) glass?.ink(), drawMetronome(ctx, sim, GELS[g.zone], vw / 2 + dx * 0.65 - w * 0.04, vh / 2 + dy * 0.65 + 330, hand.up);
     const scene = side ? null : sceneOf(g.id);
     const nearS = scene?.depth ?? NEAR_S;
     layer(ctx, s.near, vw / 2 + dx * nearS - s.nw / 2, vh / 2 + dy * nearS - s.nh / 2, z);
     if (scene?.live) {
+      glass?.ink();
       ctx.save();
       ctx.translate(vw / 2 + dx * nearS, vh / 2 + dy * nearS);
       scene.live({ g: ctx, t: sim.worldTime, floor: (scene.floor * T - h / 2) * nearS, top: (scene.top * T - h / 2) * nearS, W: s.nw, H: s.nh, gel: scene.gel, mid: -dx * nearS, beat: (sim.beatPhaseOn ? 1 : -1) * Math.cos(clamp(sim.beatTimer / sim.beatPeriod, 0, 1) * Math.PI) });
       ctx.restore();
     }
     ctx.restore();
+    glass?.lay();
+    glass?.within(null);
   }
-  drawLegs(ctx, regionsOf(sim), camX, camY, vw, vh, sim.worldTime);
+  drawLegs(ctx, regionsOf(sim), camX, camY, vw, vh, sim.worldTime, glass && { glass, scale });
   };
   if (!faces) paintSets(0);
   else {
@@ -291,21 +319,32 @@ export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, v
     for (const w of faces.waves) {
       // An opening cut in the cloth, that grows: its card edge shows, and drops a shadow on what is behind.
       const R = frontOf(w, sim.worldTime, { x: camX, y: camY, w: vw, h: vh });
+      const at = [(w.x - camX) * scale, (w.y - camY) * scale] as const;
+      glass?.lay();
       ctx.save();
-      ctx.beginPath();
-      ctx.arc(w.x - camX, w.y - camY, R, 0, Math.PI * 2);
-      ctx.fillStyle = '#f3e4c4';
-      ctx.fill();
+      if (glass) {
+        glass.circle(...at, R * scale);
+        glass.plain([0, 0, vw * scale, vh * scale], ...rgbOf('#f3e4c4'));
+        glass.circle(...at, (R - 7) * scale);
+      } else {
+        ctx.beginPath();
+        ctx.arc(w.x - camX, w.y - camY, R, 0, Math.PI * 2);
+        ctx.fillStyle = '#f3e4c4';
+        ctx.fill();
+      }
       ctx.beginPath();
       ctx.arc(w.x - camX, w.y - camY, R - 7, 0, Math.PI * 2);
       ctx.clip();
       paintSets(w.side);
+      glass?.ink();
       ctx.beginPath();
       ctx.arc(w.x - camX + 8, w.y - camY + 14, R + 6, 0, Math.PI * 2);
       ctx.strokeStyle = 'rgba(5,4,12,0.5)';
       ctx.lineWidth = 44;
       ctx.stroke();
       ctx.restore();
+      glass?.lay();
+      glass?.circle(0, 0, 0);
     }
     // The other side is painted ahead, a board at a time: turning round must not wait for the painter.
     other: for (const g of regs) for (const side of [0, 1] as const) if (!sets.has(keyOf(g, viewW, viewH, side))) {
@@ -369,7 +408,8 @@ export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, v
     }
   }
   for (const mp of sim.platforms) solids.push([mp.x - mp.w / 2, mp.y - mp.h / 2, mp.w, mp.h]);
-  lightCloth(ctx, sim, gel, state, camX, camY, vw, vh, lx, ly, solids);
+  lightCloth(ctx, sim, gel, state, camX, camY, vw, vh, lx, ly, solids, glass);
+  glass?.ink();
 
   ctx.save();
   ctx.translate(-camX, -camY);
@@ -387,7 +427,7 @@ export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, v
   const cr1 = Math.min(Math.ceil(sim.level.rows / CHUNK) - 1, Math.floor((camY + vh) / (CHUNK * T)));
   const list: Chunk[] = [];
   for (let a = cr0; a <= cr1; a++) for (let b = cc0; b <= cc1; b++) list.push(getChunk(sim, b, a));
-  drawDepth(ctx, list, gel, vpx, vpy, hand.up * gel.key, [camX, camY, camX + vw, camY + vh]);
+  drawDepth(ctx, list, gel, vpx, vpy, hand.up * gel.key, [camX, camY, camX + vw, camY + vh], glass && { glass, scale });
   let i = 0;
   for (let a = cr0; a <= cr1; a++) {
     for (let b = cc0; b <= cc1; b++) {
@@ -410,6 +450,7 @@ export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, v
   }
 
   // 4. props, dangers, enemies
+  glass?.ink();
   hand.drawHeaps(ctx, sim, camX, camY, vw, vh);
   r.deferPlayer = true;
   drawBoards('theatre', ctx, sim, { x: camX, y: camY, w: vw, h: vh });
@@ -431,7 +472,8 @@ export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, v
   for (const ap of sim.abilityPickups) if (ap.abilityKey === 'envers') lamps.push({ x: ap.x, y: ap.y - 60, r: ap.collected ? 420 : 300, color: '#ffdca0', power: ap.collected ? 0.85 : 0.7 });
   for (const dc of sim.dashCrystals) if (dc.active) lamps.push({ x: dc.x, y: dc.y, r: 170, color: '#ffe0b0', power: 0.62 });
   for (const gn of sim.grappleNodes) lamps.push({ x: gn.x, y: gn.y, r: 200, color: '#ffe0b0', power: 0.6 });
-  lightPool(ctx, sim, gel, state, camX, camY, vw, vh, lamps);
+  lightPool(ctx, sim, gel, state, camX, camY, vw, vh, lamps, glass);
+  glass?.ink();
 
   // the lacquer keeps its red in the dark: what kills is never lost in a shadow
   ctx.save();
@@ -465,6 +507,7 @@ export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, v
   screenPowers(r, ctx, sim, viewW, viewH);
   if (sim.sectorBanner) drawNameCard(ctx, sim, viewW, viewH);
   if (sim.portalJump) drawCurtainJump(ctx, sim, viewW, viewH);
+  glass?.end();
 }
 
 /** The gels in front of the lamps, for the room she is in: they are changed over half a second when she goes to the next. */
@@ -525,11 +568,19 @@ function turnBoards(c: Ctx, sim: GameSimulation, f: Faces, camX: number, camY: n
       const sx = (col - cc * CHUNK) * T * k;
       const sy = (r - cr * CHUNK) * T * k;
       if (turnBy > 0.995) {
-        c.drawImage(face, sx, sy, T * k, T * k, col * T, r * T, T + 0.4, T + 0.4);
+        if (glass) glass.image(face, boxOf(col * T - camX, r * T - camY, T, T), { from: [sx, sy, sx + T * k, sy + T * k] });
+        else c.drawImage(face, sx, sy, T * k, T * k, col * T, r * T, T + 0.4, T + 0.4);
         continue;
       }
       const h = T * Math.max(0.03, turnBy);
       const y = r * T + (T - h) / 2;
+      if (glass) {
+        const to = boxOf(col * T - camX, y - camY, T, h);
+        glass.plain(boxOf(col * T - camX, r * T - camY, T, T), ...rgbOf(dark));
+        glass.image(face, to, { from: [sx, sy, sx + T * k, sy + T * k] });
+        glass.plain(to, 6 / 255, 5 / 255, 14 / 255, (1 - turnBy) * 0.55);
+        continue;
+      }
       c.fillStyle = dark;
       c.fillRect(col * T, r * T, T + 0.4, T + 0.4);
       c.drawImage(face, sx, sy, T * k, T * k, col * T, y, T, h);
@@ -542,6 +593,12 @@ function turnBoards(c: Ctx, sim: GameSimulation, f: Faces, camX: number, camY: n
 /** Copies a baked picture at whole pixels: 1:1, no resampling. */
 function layer(ctx: Ctx, cv: HTMLCanvasElement, x: number, y: number, z: number): void {
   const k = getDensity();
+  if (glass) {
+    const X = z === 1 ? Math.round(x * k) : x * scale;
+    const Y = z === 1 ? Math.round(y * k) : y * scale;
+    glass.image(cv, [X, Y, X + cv.width * z, Y + cv.height * z], { alpha: ctx.globalAlpha });
+    return;
+  }
   if (z !== 1) {
     ctx.drawImage(cv, x, y, cv.width / k, cv.height / k);
     return;
@@ -571,13 +628,21 @@ function tiled(ctx: Ctx, cv: HTMLCanvasElement, ox: number, oy: number, size: { 
       const sy = Math.max(0, -y);
       const w = Math.min(W - sx, vw * k - x - sx + 2);
       const h = Math.min(H - sy, vh * k - y - sy + 2);
-      if (w > 0 && h > 0) ctx.drawImage(cv, m + sx, m + sy, w + over, h + over, x + sx, y + sy, w + over, h + over);
+      if (w > 0 && h > 0 && glass) glass.image(cv, [(x + sx) * z, (y + sy) * z, (x + sx + w) * z, (y + sy + h) * z], { from: [m + sx, m + sy, m + sx + w, m + sy + h], alpha: ctx.globalAlpha });
+      else if (w > 0 && h > 0) ctx.drawImage(cv, m + sx, m + sy, w + over, h + over, x + sx, y + sy, w + over, h + over);
     }
   ctx.restore();
 }
 
 function layerWorld(ctx: Ctx, cv: HTMLCanvasElement, wx: number, wy: number, camX: number, camY: number, z: number): void {
   const k = getDensity();
+  if (glass) {
+    const X = Math.round((wx - camX) * scale);
+    const Y = Math.round((wy - camY) * scale);
+    // Edge to edge when it is scaled, as it is when it is not.
+    glass.image(cv, z === 1 ? [X, Y, X + cv.width, Y + cv.height] : [X, Y, Math.round((wx - camX) * scale + cv.width * z), Math.round((wy - camY) * scale + cv.height * z)]);
+    return;
+  }
   if (z !== 1) {
     ctx.drawImage(cv, wx, wy, CHUNK * T, (cv.height / k));
     return;

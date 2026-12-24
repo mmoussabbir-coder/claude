@@ -2,6 +2,7 @@
 // that move.
 
 import type { Ctx } from './bake';
+import { still } from '../pen';
 import { mix, rgba, type Gel } from './gels';
 import { Shop } from './pieces';
 
@@ -83,7 +84,7 @@ export function painted(g: Ctx, key: string, w: number, h: number, gel: Gel, pai
     c.scale(1.5, 1.5);
     c.translate(w / 2, h / 2);
     paint(new Shop(c, gel, w, h, 0, 0, air, 5));
-    pieces.set(key, cv);
+    pieces.set(key, still(cv));
   }
   g.drawImage(cv, -w / 2, -h / 2, w, h);
 }

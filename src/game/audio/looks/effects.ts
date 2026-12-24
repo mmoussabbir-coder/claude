@@ -31,7 +31,7 @@ export const EFFECT_NAMES = [
   'step', 'land', 'jump', 'airJump', 'wallJump', 'bounce', 'flipUp', 'flipDown', 'dash', 'wavedash', 'freeze', 'freezeWarn', 'freezeEnd', 'slowTime', 'slowWarn', 'slowEnd', 'hurt', 'death', 'reform', 'zeroGEnter', 'zeroGExit',
   // What she picks up, opens, touches
   'shard', 'shardMega', 'keyPickup', 'keyFly', 'keyLock', 'powerUp', 'crystal', 'gravityCrystal', 'checkpoint', 'victory', 'door', 'gateOpen', 'gateClose', 'bridge', 'plate', 'switchOn', 'switchOff', 'blockOn', 'blockOff', 'beatA', 'beatB',
-  'crumbleShake', 'crumbleFall', 'crumbleReform', 'portalA', 'portalB', 'airlock', 'sasClose', 'sasOpen', 'travel', 'gust', 'bumper', 'pogo', 'slam', 'zip', 'grappleSnap', 'grappleRelease', 'shatter', 'teslaEnter', 'teslaExit', 'laserGrind', 'piston',
+  'drag', 'crumbleShake', 'crumbleFall', 'crumbleReform', 'portalA', 'portalB', 'airlock', 'sasClose', 'sasOpen', 'travel', 'gust', 'bumper', 'pogo', 'slam', 'zip', 'grappleSnap', 'grappleRelease', 'shatter', 'teslaEnter', 'teslaExit', 'laserGrind', 'piston',
   'record', 'replay', 'starCatch', 'starDying', 'starTurn', 'starRelease', 'anchorPlace', 'anchorSnap', 'dreamEnter', 'dreamExit', 'bubble', 'magnetIn', 'magnetOut', 'tubeGrab', 'tubeSnap', 'tubeTurn', 'block', 'hackConnect', 'hackEject',
   // Interface and scenes
   'hover', 'click', 'clickMain', 'place', 'erase', 'lineDone', 'advance', 'sceneStart', 'sceneEnd', 'sceneSkip', 'titleCard', 'camera', 'fxShake', 'fxShock', 'fxFlash', 'pose', 'walk', 'glitch', 'hum',
@@ -90,6 +90,8 @@ export const THEATRE_EFFECTS: EffectTable = {
   blockOff: [{ s: 'tock', v: 0.7, hz: 587 }, { s: 'gut', v: 0.32, hz: 196, at: 0.03, dur: 0.2 }],
   beatA: [{ s: 'tock', v: 0.8, hz: 880 }],
   beatB: [{ s: 'tock', v: 0.8, hz: 587 }],
+  // What runs after her: low cloth and a dull weight, that leave her steps and the music alone.
+  drag: [{ s: 'curtain', v: 0.6, r: 0.5, dur: 0.7, a: 0.12, lp: 520 }, { s: 'weight', v: 0.22, r: 0.55, at: 0.2, a: 0.03 }],
   crumbleShake: [{ s: 'peg', v: 0.35, r: 1.6 }, { s: 'peg', v: 0.32, r: 1.4, at: 0.08 }, { s: 'peg', v: 0.28, r: 1.7, at: 0.15 }, { s: 'peg', v: 0.25, r: 1.5, at: 0.22 }, { s: 'creak', v: 0.4, r: 1.2 }],
   crumbleFall: [{ s: 'snapped', v: 0.4 }, { s: 'heap', v: 0.5, at: 0.02, r: 0.85 }, { s: 'boards', v: 0.5, at: 0.1 }],
   crumbleReform: [{ s: 'peg', v: 0.32, r: 0.9 }, { s: 'peg', v: 0.3, r: 1.2, at: 0.07 }],
@@ -228,6 +230,7 @@ export const AFFICHE_EFFECTS: EffectTable = {
   blockOff: [{ s: 'punch', v: 0.7, r: 0.8 }, { s: 'sheet', v: 0.25, r: 1.2 }],
   beatA: [{ s: 'stamp', v: 0.8, r: 1.5 }, { s: 'staple', v: 0.24, r: 1.3 }],
   beatB: [{ s: 'stamp', v: 0.8, r: 1.1 }],
+  drag: [{ s: 'sheet', v: 0.5, r: 0.45, a: 0.08, lp: 700 }, { s: 'press', v: 0.14, r: 0.5, at: 0.1, a: 0.03 }],
   crumbleShake: [{ s: 'crumple', v: 0.6, r: 1.1 }, { s: 'board', v: 0.3 }],
   crumbleFall: [{ s: 'rip', v: 0.5, r: 1.2 }, { s: 'bundle', v: 0.6, at: 0.08 }],
   crumbleReform: [{ s: 'sheet', v: 0.4, r: 1.3 }, { s: 'staple', v: 0.25, at: 0.12 }],
@@ -366,6 +369,7 @@ export const ENCRE_EFFECTS: EffectTable = {
   blockOff: [{ s: 'strokeDown', v: 0.6, r: 1.5 }, { s: 'drop', v: 0.4, hz: 470 }],
   beatA: [{ s: 'drop', v: 0.8, hz: 760 }, { s: 'desk', v: 0.3, r: 1.8 }],
   beatB: [{ s: 'drop', v: 0.8, hz: 510 }, { s: 'desk', v: 0.3, r: 1.5 }],
+  drag: [{ s: 'page', v: 0.45, r: 0.45, dur: 0.7, a: 0.1, lp: 700 }, { s: 'desk', v: 0.16, r: 0.5, at: 0.15, a: 0.03 }],
   crumbleShake: [{ s: 'scribble', v: 0.55 }, { s: 'rope', v: 0.24 }],
   crumbleFall: [{ s: 'page', v: 0.5, r: 1.5 }, { s: 'blot', v: 0.5, at: 0.06, r: 0.8 }],
   crumbleReform: [{ s: 'stroke', v: 0.4, r: 1.1 }],

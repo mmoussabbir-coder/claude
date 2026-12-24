@@ -11,6 +11,7 @@ import { TILE_SIZE as T, TileType, type Rotation } from '../types';
 import type { GameStyle } from '../style';
 import { BLACK, BLUE, WHITE, inks } from './affiche/ink';
 import { box, Rng, strokePath, type Page } from './encre/ink';
+import { still } from './pen';
 import * as encre from './encre/ink';
 import { drawSpike as inkSpike } from './encre/walls';
 
@@ -85,7 +86,7 @@ function picture(c: Ctx, key: string, x: number, y: number, w: number, h: number
     g.translate(pad, pad);
     paint(g);
     if (pictures.size > 260) pictures.clear();
-    pictures.set(key, cv);
+    pictures.set(key, still(cv));
   }
   c.drawImage(cv, x - pad, y - pad, cv.width / scaleKept, cv.height / scaleKept);
 }

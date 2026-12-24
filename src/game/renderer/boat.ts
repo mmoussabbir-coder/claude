@@ -4,6 +4,7 @@
 import type { GameStyle } from '../style';
 import type { MovingPlatform, ZipTrackEntity } from '../simulation';
 import { Brush } from './brush';
+import { still } from './pen';
 
 type C = CanvasRenderingContext2D;
 const cache = new Map<GameStyle, HTMLCanvasElement>();
@@ -16,7 +17,7 @@ const DY = 290;
 function picture(look: GameStyle): HTMLCanvasElement {
   const had = cache.get(look);
   if (had) return had;
-  const cv = document.createElement('canvas');
+  const cv = still(document.createElement('canvas'));
   cv.width = W * 2;
   cv.height = H * 2;
   const c = cv.getContext('2d')!;

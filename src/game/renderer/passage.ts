@@ -30,6 +30,11 @@ export class Passage {
     return this.t0 >= 0 && this.kind !== 'dissolve';
   }
 
+  /** Nothing of an old picture is being shown. */
+  get still(): boolean {
+    return !this.armed && this.t0 < 0;
+  }
+
   /** The passage being shown, for the sound that goes with it. */
   get moment(): 'fall' | 'tear' | null {
     return this.t0 >= 0 && this.kind !== 'dissolve' ? this.kind : null;

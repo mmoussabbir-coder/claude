@@ -58,6 +58,7 @@ export const MOMENTS = {
   turnRefused: (): Moment => ({ e: 'blockOff', pitch: 0.6, gain: 0.9 }),
   beatTick: (isA: boolean, near = 1): Moment | null => (near < 0.02 ? null : { e: isA ? 'beatA' : 'beatB', gain: Math.min(1, near) }),
   crumbleShake: one('crumbleShake'),
+  chaseDrag: (near = 0): Moment => ({ e: 'drag', gain: 0.4 + 0.6 * near }),
   crumbleFall: one('crumbleFall'),
   crumbleReform: one('crumbleReform'),
   portalWarp: (cyan: boolean): Moment => ({ e: cyan ? 'portalA' : 'portalB' }),

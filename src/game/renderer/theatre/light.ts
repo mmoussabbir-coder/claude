@@ -4,9 +4,10 @@
 
 import type { GameSimulation } from '../../simulation';
 import { TILE_SIZE, TileType } from '../../types';
+import type { Blend, Glass, Rgba } from '../glass';
 import { canvas, type Ctx } from './bake';
 import { GELS, mix, rgba, type Gel } from './gels';
-import { isCard, isGlass } from './walls';
+import { isCard, isGlass, rgbOf } from './walls';
 
 const T = TILE_SIZE;
 const MASK = 8;
@@ -142,11 +143,13 @@ export function lightCloth(
   nx: number,
   ny: number,
   solids: Array<[number, number, number, number]>,
+  glass?: Glass | null,
 ): void {
   const w = getWindow(sim, camX, camY, viewW, viewH);
   const cw = Math.round(viewW / 3);
   const ch = Math.round(viewH / 3);
   const k = cw / viewW;
+  if (glass) return clothOn(glass, w, cw, ch, k, gel, st, camX, camY, viewW, viewH, nx, ny, solids);
   fit(clothCv, cw, ch);
   fit(bulbCv, cw, ch);
   const g = cloth;
@@ -246,11 +249,12 @@ export function lightCloth(
 }
 
 /** Light on everything: the wings stay in shadow, the lamp's pool is the only place at full value. */
-export function lightPool(ctx: Ctx, sim: GameSimulation, gel: Gel, st: LightState, camX: number, camY: number, viewW: number, viewH: number, lamps: Lamp[]): void {
+export function lightPool(ctx: Ctx, sim: GameSimulation, gel: Gel, st: LightState, camX: number, camY: number, viewW: number, viewH: number, lamps: Lamp[], glass?: Glass | null): void {
   const w = getWindow(sim, camX, camY, viewW, viewH);
   const cw = Math.round(viewW / 4);
   const ch = Math.round(viewH / 4);
   const k = cw / viewW;
+  if (glass) return poolOn(glass, w, cw, ch, k, gel, st, camX, camY, lamps);
   fit(poolCv, cw, ch);
   const g = pool;
   g.setTransform(1, 0, 0, 1, 0, 0);
@@ -312,3 +316,86 @@ export function lightPool(ctx: Ctx, sim: GameSimulation, gel: Gel, st: LightStat
   ctx.restore();
 }
 export const gelOf = (zone: keyof typeof GELS): Gel => GELS[zone];
+
+/* ------------------------------------------------- the same two, by the graphics card */
+
+const ink = (colour: string, a = 1): Rgba => [...rgbOf(colour), a];
+const warm = (r: number, g: number, b: number, a: number): Rgba => [r / 255, g / 255, b / 255, a];
+
+function clothOn(
+  glass: Glass, w: Win, cw: number, ch: number, k: number, gel: Gel, st: LightState,
+  camX: number, camY: number, viewW: number, viewH: number, nx: number, ny: number, solids: Array<[number, number, number, number]>,
+): void {
+  const all = [0, 0, cw, ch] as const;
+  const foot = 0.5 + 0.5 * st.up * gel.key;
+  const lo = mix(gel.shade, '#ffffff', 0.34 * st.house);
+  const hi = mix(gel.shade, '#ffffff', 0.86 * st.house);
+  const stamp = (sx: number, ox: number, oy: number, fx: number, fy: number, a: number, blend: Blend): void => {
+    const X = (x: number): number => (fx + (x - fx) * sx + ox - camX) * k;
+    const Y = (y: number): number => (fy + (y - fy) * sx + oy - camY) * k;
+    glass.image(w.mask, [X(w.c0 * T), Y(w.r0 * T), X((w.c0 + w.cols) * T), Y((w.r0 + w.rows) * T)], { alpha: a, blend });
+    for (const s of solids) glass.plain([X(s[0]), Y(s[1]), X(s[0] + s[2]), Y(s[1] + s[3])], 0, 0, 0, a, blend, true);
+  };
+  const vpx = camX + viewW / 2;
+  const vpy = camY + viewH / 2;
+  const [dx, dy] = throwOf(st.up);
+
+  const spotted = st.spot.on > 0.02;
+  if (spotted) {
+    glass.onto('spot', cw, ch);
+    for (const spot of [st.spot, ...(st.more ?? [])]) {
+      const on = spot.on;
+      glass.glow((spot.x + dx - camX) * k, (spot.y + dy - camY) * k, spot.r * k, [[0, warm(255, 238, 204, 0.62 * on)], [0.9, warm(255, 226, 180, 0.5 * on)], [0.965, warm(255, 232, 206, 0.6 * on)], [1, warm(255, 226, 200, 0)]], 'most');
+    }
+    stamp(0.95, dx, dy, vpx, vpy, 0.86, 'cut');
+  }
+  const bulb = st.bulb > 0.02;
+  if (bulb) {
+    glass.onto('bulb', cw, ch);
+    glass.glow((nx - camX) * k, (ny - camY) * k, 560 * k, [[0, warm(255, 206, 136, 0.6 * st.bulb)], [0.25, warm(255, 186, 110, 0.34 * st.bulb)], [1, warm(220, 130, 70, 0)]]);
+    stamp(1.14, 0, 0, nx, ny, 0.8, 'cut');
+  }
+  glass.onto('cloth', cw, ch);
+  glass.fade(all, [0, 0], [0, ch], [[0, ink(mix(hi, lo, foot))], [0.5, ink(mix(gel.shade, '#ffffff', 0.6 * st.house))], [1, ink(mix(lo, hi, foot))]]);
+  stamp(0.95, dx, dy, vpx, vpy, 0.3 * st.house, 'over');
+  stamp(0.95, dx * 1.22, dy * 1.12, vpx, vpy, 0.12 * st.house, 'over');
+  if (spotted) glass.light('spot', all, 'add');
+  if (bulb) glass.light('bulb', all, 'add');
+  glass.onto(null);
+  glass.light('cloth', [0, 0, glass.canvas.width, glass.canvas.height], 'multiply');
+}
+
+function poolOn(glass: Glass, w: Win, cw: number, ch: number, k: number, gel: Gel, st: LightState, camX: number, camY: number, lamps: Lamp[]): void {
+  const all = [0, 0, cw, ch] as const;
+  const near = mix('#0a0a10', mix(gel.dim, '#ffffff', 0.22), st.house);
+  const far = mix('#0a0a10', mix(gel.dim, gel.shade, 0.3), st.house);
+  const u = 0.5 + 0.5 * st.up * gel.key;
+  const set = [(w.c0 * T - camX) * k, (w.r0 * T - camY) * k, ((w.c0 + w.cols) * T - camX) * k, ((w.r0 + w.rows) * T - camY) * k] as const;
+  const spotted = st.spot.on > 0.02;
+  if (spotted) {
+    glass.onto('front', cw, ch);
+    for (const spot of [st.spot, ...(st.more ?? [])]) {
+      const r = spot.r * 0.94 * k;
+      const x = (spot.x - camX) * k;
+      const y = (spot.y - camY) * k;
+      glass.circle(x, y, r);
+      glass.plain([x - r - 1, y - r - 1, x + r + 1, y + r + 1], 1, 232 / 255, 196 / 255, 0.42 * st.spot.on, 'most');
+    }
+    glass.circle(0, 0, 0);
+    glass.image(w.mask, set, { blend: 'keep' });
+  }
+  glass.onto('pool', cw, ch);
+  glass.fade(all, [0, 0], [cw * 0.25, ch], [[0, ink(mix(far, near, u))], [1, ink(mix(near, far, u))]]);
+  glass.image(w.deep, set, { tint: rgbOf(mix('#06060a', mix(gel.shade, gel.dim, 0.3), st.house)) });
+  for (const l of lamps) {
+    const x = (l.x - camX) * k;
+    const y = (l.y - camY) * k;
+    const r = l.r * k;
+    if (l.power < 0.01 || x + r < 0 || y + r < 0 || x - r > cw || y - r > ch) continue;
+    const a = Math.min(1, l.power);
+    glass.glow(x, y, r, [[0, ink(l.color, a)], [0.35, ink(l.color, a * 0.5)], [1, ink(l.color, 0)]], 'add');
+  }
+  if (spotted) glass.light('front', all, 'add');
+  glass.onto(null);
+  glass.light('pool', [0, 0, glass.canvas.width, glass.canvas.height], 'multiply');
+}
