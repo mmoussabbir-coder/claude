@@ -13,6 +13,7 @@ export default defineConfig(({mode}) => {
     base: demo || friends || process.env.ELECTRON_BUILD === '1' ? './' : '/',
     define: {__GP_DEMO__: JSON.stringify(demo), __GP_FRIENDS__: JSON.stringify(friends),
       // GP_ONLINE=peers: hosted as plain files, the players connect to each other. GP_RELAYS: other relays, to test it.
+      __GP_PROBE__: JSON.stringify(process.env.GP_PROBE === '1'),
       __GP_P2P__: JSON.stringify(process.env.GP_ONLINE === 'peers'),
       __GP_RELAYS__: process.env.GP_RELAYS ? JSON.stringify(process.env.GP_RELAYS.split(',')) : 'undefined'},
     plugins: [

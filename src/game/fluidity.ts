@@ -19,9 +19,14 @@ export function densityFor(quality: ImageQuality, level: number, cssHeight: numb
 }
 
 /** Frames looked at together. */
-const WINDOW = 120;
+const WINDOW = 80;
 /** Under 48 images a second, on the whole of a window, she no longer moves smoothly. */
 const SLOW_MS = 20.8;
+/** Or when so many images come one beat late: the average is good, and yet she jerks. */
+const LATE_MS = 24;
+const LATE = 0.12;
+/** Slower than this, one step would not be enough: two are made at once. */
+const VERY_SLOW_MS = 28;
 
 /** The level found for this computer is kept, so that it is looked for once and not at every game. */
 const KEY = 'gravity_protocol_fineness_v1';
@@ -52,6 +57,8 @@ export class Fluidity {
   private skip = 60;
   /** Pace before the last change, to know whether it was of any use. */
   private before = 0;
+  private lateBefore = 0;
+  private from = 0;
   private givenUp = false;
 
   /** One more image was shown `ms` after the one before. Returns the level to go to, if it is not the right one. */
@@ -64,23 +71,26 @@ export class Fluidity {
     this.times.push(ms);
     if (this.times.length < WINDOW) return null;
     // The few longest ones are single hitches (a room loaded, another program): fewer pixels would not remove them.
-    const sorted = this.times.sort((a, b) => a - b).slice(0, WINDOW - 6);
+    const sorted = this.times.sort((a, b) => a - b).slice(0, WINDOW - 4);
     const pace = sorted.reduce((a, b) => a + b, 0) / sorted.length;
+    const late = sorted.filter((t) => t > LATE_MS).length / sorted.length;
     this.times = [];
     if (this.before > 0) {
-      const helped = pace < this.before * 0.93;
+      const helped = pace < this.before * 0.93 || late < this.lateBefore * 0.6;
       this.before = 0;
       if (!helped) {
         // Something else sets the pace (a battery saver, a 30 Hz screen): the full picture is given back for good.
         this.givenUp = true;
-        return Math.max(0, this.level - 1);
+        return this.from;
       }
     }
-    this.slowInARow = pace > SLOW_MS ? this.slowInARow + 1 : 0;
+    this.slowInARow = pace > SLOW_MS || late > LATE ? this.slowInARow + 1 : 0;
     if (this.slowInARow < 3 || this.level >= FINENESS.length - 1) return null;
     this.before = pace;
+    this.lateBefore = late;
     this.slowInARow = 0;
-    return this.level + 1;
+    this.from = this.level;
+    return Math.min(FINENESS.length - 1, this.level + (pace > VERY_SLOW_MS ? 2 : 1));
   }
 
   /** The change was made: the first images after it are spent drawing everything again. */

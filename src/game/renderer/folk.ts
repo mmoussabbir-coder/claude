@@ -31,6 +31,7 @@ const K = 0.5;
 /** Room of the sheet around the feet: left, up, right, down, in units of the drawing. */
 const SHEET = [130, 372, 170, 24] as const;
 const FPS = 12;
+const LOOP = 16;
 
 const wave = (i: number): number => {
   const x = Math.sin(i * 12.9898 + 4.1) * 43758.5453;
@@ -40,10 +41,13 @@ const wave = (i: number): number => {
 function actOf(who: Folk, t: number, pose: FolkPose): Act {
   const own = who.length * 1.7 + who.charCodeAt(1);
   // Each on their own beat: they are never all drawn again in the same image of the game.
-  const i = Math.floor(t * FPS + own * 0.37);
+  const count = Math.floor(t * FPS + own * 0.37);
+  // Sixteen drawings, there and back: each is made once, and kept. Whoever talks never makes the same face twice.
+  const back = count % (LOOP * 2 - 2);
+  const i = pose.talk ? count : back < LOOP ? back : LOOP * 2 - 2 - back;
   // Glances last a second or two; then something else is more interesting.
   const g = Math.floor((t + own) / 1.9);
-  const gaze = pose.gaze ?? ([0.55 - (wave(g) > 0.72 ? 1.1 : 0), wave(g + 50) > 0.8 ? 0.6 : 0.05] as const);
+  const gaze = pose.gaze ? ([pose.gaze[0], Math.round(pose.gaze[1] * 2) / 2] as const) : ([0.55 - (wave(g) > 0.72 ? 1.1 : 0), wave(g + 50) > 0.8 ? 0.6 : 0.05] as const);
   const syllable = wave(Math.floor(i / 1.5) + own);
   return { t: i / FPS, talk: pose.talk ? (syllable < 0.28 ? 0 : 0.25 + syllable * 0.75) : 0, shut: (t + own * 0.7) % 3.7 < 0.13, mood: pose.mood ?? 'plain', gaze, facing: pose.facing, indoors: pose.indoors };
 }
@@ -51,6 +55,8 @@ function actOf(who: Folk, t: number, pose: FolkPose): Act {
 interface Sheet { cv: HTMLCanvasElement; frame: string; used: number }
 const sheets = new Map<string, Sheet>();
 let clock = 0;
+/** About three people at rest, seen from where she may stand. */
+const KEPT = 150;
 let spare: HTMLCanvasElement | null = null;
 
 /** Lines hold at any distance: the smaller somebody is drawn, the thicker the pen. */
@@ -58,12 +64,13 @@ const penAt = (px: number): number => Math.max(0.85, Math.min(2.1, 1.05 / Math.m
 
 function sheetOf(key: string, frame: string, w: number, h: number, draw: (g: C) => void, edge: 'card' | 'glued' | null, px: number): HTMLCanvasElement {
   let s = sheets.get(key);
+  // Drawings that will come back get a sheet each.
   if (!s) {
     s = { cv: document.createElement('canvas'), frame: '', used: 0 };
     s.cv.width = w;
     s.cv.height = h;
     sheets.set(key, s);
-    if (sheets.size > 40) {
+    if (sheets.size > KEPT) {
       const old = [...sheets.entries()].reduce((a, b) => (b[1].used < a[1].used ? b : a));
       sheets.delete(old[0]);
     }
@@ -111,7 +118,7 @@ export function drawFolk(c: C, who: Folk, look: GameStyle, x: number, y: number,
   const h = Math.ceil((u + d) * px);
   const inks = pose.inks;
   const cv = sheetOf(
-    `${who}|${look}|${px.toFixed(3)}|${pose.talk ? 1 : 0}${face}${a.mood}${pose.indoors ? 'i' : ''}|${inks ? inks.ink + inks.paper : ''}`,
+    `${who}|${look}|${px.toFixed(3)}|${pose.talk ? 1 : 0}${face}${a.mood}${pose.indoors ? 'i' : ''}|${inks ? inks.ink + inks.paper : ''}${pose.talk ? '' : `|${Math.round(a.t * FPS)}${a.shut}${a.gaze[0]},${a.gaze[1]}`}`,
     `${Math.round(a.t * FPS)}|${a.shut}|${a.gaze[0]},${a.gaze[1]}`,
     w, h,
     (g) => {

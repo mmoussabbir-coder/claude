@@ -178,6 +178,9 @@ const oppositeEdge = (edge: EdgeDirection): EdgeDirection => {
   return 'top';
 };
 
+/** A build made to be measured (GP_PROBE=1): the running simulation can be reached from outside. */
+declare const __GP_PROBE__: boolean;
+
 const IDLE_INPUT: InputState = {
   left: false,
   right: false,
@@ -528,7 +531,7 @@ export default function App() {
     if (!simRef.current) simRef.current = new GameSimulation(activeLevel, audioEngine);
     if (!rendererRef.current) rendererRef.current = new GravityRenderer();
     // Dev server only: lets the browser console inspect and move the running simulation.
-    if (import.meta.env.DEV) (window as unknown as { __gpSim?: GameSimulation }).__gpSim = simRef.current;
+    if (import.meta.env.DEV || __GP_PROBE__) (window as unknown as { __gpSim?: GameSimulation }).__gpSim = simRef.current;
 
     // viewW / viewH are the visible area in world px: the screen divided by the camera's zoom-out.
     let viewW = window.innerWidth;
@@ -536,7 +539,7 @@ export default function App() {
     let dpr = 1;
     const fluidity = new Fluidity(rememberedLevel());
     let quality = userSettingsRef.current.imageQuality;
-    /** A change of the picture's fineness has every room painted again: it waits until something hides the stage. */
+    /** A change of the picture's fineness has every room painted again: it waits until something hides the stage, but in the theatre. */
     let toLevel: number | null = null;
     /** Time the last image took to draw, and whether the game was running then. */
     let spent = 0;
@@ -637,7 +640,10 @@ export default function App() {
         if (live && toLevel === null) toLevel = fluidity.note(interval);
         const pj = sim.portalJump;
         const hidden = curMode === 'paused' || curMode === 'title' || worldMapOpenRef.current || (pj !== null && Math.abs(pj.t - pj.half) < 0.05);
-        if (toLevel !== null && hidden) {
+        const pen = rendererRef.current!;
+        // The theatre can give up pixels in the middle of a room; the rest waits for a moment out of sight.
+        if (toLevel !== null && (hidden || (pen.look === 'theatre' && toLevel > fluidity.level))) {
+          pen.shrink = !hidden;
           fluidity.moved(toLevel);
           rememberLevel(toLevel);
           toLevel = null;

@@ -16,7 +16,7 @@ import { clamp } from '../helpers';
 import { drawPortalGuides } from '../portalGuides';
 import { playerPowers, screenPowers, shotPowers } from '../powers';
 import { THEATRE_POWERS } from './powers';
-import { getDensity, hash, setDensity, type Ctx } from './bake';
+import { getDensity, hash, smaller, setDensity, type Ctx } from './bake';
 import { GELS, INK, mix, rgba, type Gel } from './gels';
 import { clearLight, lightCloth, lightPool, throwOf, type Lamp } from './light';
 import { now } from './props';
@@ -24,7 +24,7 @@ import { BACK_S, NEAR_S, bakeSet, type SetPicture } from './set';
 import { Stagehand } from './actor';
 import { drawLegs } from './legs';
 import { askChunk, forgetWalls } from './wallsAhead';
-import { CHUNK, clearWalls, drawDepth, getChunk, recheckWalls, isCard, isGlass, type Chunk } from './walls';
+import { CHUNK, clearWalls, shrinkWalls, drawDepth, getChunk, recheckWalls, isCard, isGlass, type Chunk } from './walls';
 import { doing } from '../../hitches';
 import { letGo } from '../memory';
 import { drawNameCard } from './card';
@@ -76,6 +76,20 @@ function clearSets(): void {
   ordered.clear();
   late.clear();
   dropHanging();
+}
+/** The canvas has been given fewer pixels in the middle of a room. What is in view is made smaller, once, and goes on
+ *  being copied as it is: nothing on the stage goes out or changes. The rest is painted again, ahead of her. */
+function shrinkSets(from: number, to: number): void {
+  shrinkWalls(to / from);
+  const kept = [...sets.entries()].filter(([key], i) => key === 'back' || i >= sets.size - 3);
+  const small: Array<[string, SetPicture]> = kept.map(([key, s]) => [key, { ...s, back: smaller(s.back, to / from), near: smaller(s.near, to / from) }]);
+  forgetWalls();
+  for (const s of sets.values()) letGo(s.back, s.near);
+  sets.clear();
+  jobs.clear();
+  ordered.clear();
+  dropHanging();
+  for (const [key, s] of small) sets.set(key, s);
 }
 const keyOf = (reg: Region, viewW: number, viewH: number, side: Side = 0) =>
   // Behind the set there is one house, whatever the room.
@@ -168,9 +182,12 @@ export function paintAhead(sim: GameSimulation, g: { id: string }, density: numb
 
 export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, viewW: number, viewH: number, flags: RenderPipelineFlags): void {
   const m = ctx.getTransform();
+  const before = getDensity();
   if (setDensity(m.a)) {
-    clearSets();
+    if (r.shrink && m.a < before) shrinkSets(before, m.a);
+    else clearSets();
   }
+  r.shrink = false;
   const levelKey = `${sim.level.id}|${sim.level.updatedAt ?? 0}`;
   if (sim.autoTileDirty || lastTiles !== sim.tiles || lastKey !== levelKey) {
     if (lastTiles !== sim.tiles || lastKey !== levelKey) {

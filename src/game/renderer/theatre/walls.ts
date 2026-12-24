@@ -4,7 +4,7 @@
 
 import type { GameSimulation } from '../../simulation';
 import { TILE_SIZE, TileType, type ZoneId } from '../../types';
-import { canvas, fibreOver, getDensity, hash, type Ctx } from './bake';
+import { canvas, fibreOver, getDensity, hash, type Ctx, smaller } from './bake';
 import { mix, rgba, type Gel } from './gels';
 import { finishAt, gelAt, paintFinish, roomAt } from './finish';
 import type { Finish } from './scenes1';
@@ -45,6 +45,15 @@ const KEPT = 40;
 export function clearWalls(): void {
   for (const c of chunks.values()) letGo(c.face);
   chunks.clear();
+}
+/** The pieces painted keep their picture, with fewer pixels. */
+export function shrinkWalls(by: number): void {
+  for (const c of chunks.values()) {
+    if (!c.face) continue;
+    const small = smaller(c.face, by);
+    letGo(c.face);
+    c.face = small;
+  }
 }
 let rev = 0;
 /** Something changed on the map: each piece of wall is looked at again, and painted again only if it is one that changed. */

@@ -20,12 +20,17 @@ test('a computer that keeps up keeps the full picture, whatever its screen, even
 
 test('one that cannot keep up gets fewer pixels, step by step, and no more than it needs', () => {
   assert.deepEqual(play(new Fluidity(), 6000, (l) => 26 * FINENESS[l] ** 2), [1]);
-  assert.deepEqual(play(new Fluidity(), 6000, (l) => 45 * FINENESS[l] ** 2), [1, 2]);
+  assert.deepEqual(play(new Fluidity(), 6000, (l) => 45 * FINENESS[l] ** 2), [2]);
+  assert.deepEqual(play(new Fluidity(), 6000, (l) => 34 - l * 4), [2]);
+});
+
+test('images that come late one time in five are seen, even when the average is good', () => {
+  assert.deepEqual(play(new Fluidity(), 6000, (l, i) => (!l && i % 5 === 0 ? 33.3 : 16.7)), [1]);
 });
 
 test('when something else sets the pace, the full picture comes back and is left alone', () => {
   const f = new Fluidity();
-  assert.deepEqual(play(f, 9000, () => 33.3), [1, 0]);
+  assert.deepEqual(play(f, 9000, () => 33.3), [2, 0]);
   assert.equal(f.level, 0);
 });
 

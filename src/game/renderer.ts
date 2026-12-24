@@ -206,6 +206,8 @@ export class GravityRenderer {
   backdropRecess = 0.14;
   /** Set while the world pass runs with lighting on: Nova is then drawn after the lightmap. */
   deferPlayer = false;
+  /** The canvas has just been given fewer pixels while one plays: what is painted is made smaller, not painted again. */
+  shrink = false;
   /** Interpolated remote online multiplayer peers drawn seamlessly inside the playfield. */
   remotePeers: RenderableOnlinePeer[] = [];
 
