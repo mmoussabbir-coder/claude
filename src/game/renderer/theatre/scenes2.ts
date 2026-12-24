@@ -498,6 +498,79 @@ export const SCENES_2: Record<string, SetScene> = {
     },
   },
 
+  /* The act nobody ends any more: a magician's stage, all green baize and gold, and what he fed his rabbit. */
+  pw_d56_lapin: {
+    gel: G('#0e2c2a', '#f4d890', '#081816', '#ece6cc', '#7c9a86', '#bccab2'),
+    finish: 'panel',
+    floor: 14,
+    top: 2,
+    *back(s) {
+      s.cloth('#123c38', '#5e8a5a', 0, 40, 820, 0.7);
+      yield;
+      // Rays from behind the table, and stars cut out of tin.
+      for (let i = 0; i < 11; i++) {
+        const a = Math.PI * (1.06 + i * 0.088);
+        const p = (q: number, r: number): [number, number] => [Math.cos(q) * r, s.floor - 60 + Math.sin(q) * r];
+        s.shape('#1d5248', [...p(a, 90), ...p(a, 90), ...p(a - 0.03, 1100), ...p(a - 0.03, 1100), ...p(a + 0.03, 1100), ...p(a + 0.03, 1100)], { shade: 0, far: 0.2 });
+      }
+      yield;
+      yield* spread(s, 12, (x, i) => s.star(x, s.top + 60 + ((i * 97) % 280), 13 + (i % 3) * 7, i % 3 ? '#d9b04e' : '#e8dcb0'));
+      for (const q of [-1, 1]) s.drape('#7a2430', q < 0 ? -s.W / 2 - 10 : s.W / 2 - 330, s.top - 60, 340, s.floor - s.top + 140, q * -130, { fringe: '#d9a441', tie: 0.45 });
+    },
+    *near(s) {
+      const { W, floor, top } = s;
+      ground(s, '#1f4a44');
+      // A row of cards as tall as a door.
+      const big = (x: number, a: number, t: string, red: boolean, pip: number): void => {
+        s.g.save();
+        s.g.translate(x, floor + 16);
+        s.g.rotate(a);
+        s.b.limb(s.mat('#7a4c34'), [-10, 0, 9, 40, -120, 9], { shade: 2 });
+        s.rect('#f6eed8', -84, -262, 168, 262, { shade: 9, far: 0.6 });
+        s.pen([-70, -248, 70, -249, 71, -14, -70, -13, -70, -248], 3, 0.6, '#b8902e');
+        const c = red ? '#b8362c' : '#241a28';
+        if (pip === 0) s.shape(c, [0, -80, 0, -80, -52, -134, -44, -178, -14, -178, 0, -158, 0, -158, 14, -178, 44, -178, 52, -134], { shade: 7 });
+        else if (pip === 1) s.shape(c, [0, -72, 0, -72, -44, -130, -44, -130, 0, -188, 0, -188, 44, -130, 44, -130], { shade: 7 });
+        else s.star(0, -130, 50, c);
+        for (const q of [-1, 1]) word(s, t, q * 56, q < 0 ? -218 : -30, 46, 0.95, c);
+        s.g.restore();
+      };
+      for (const [i, q] of ([[-0.43, -0.05, 'R', true, 0], [-0.3, 0.04, '7', false, 2], [-0.17, -0.03, 'A', true, 1], [0.21, 0.05, '9', false, 2], [0.34, -0.04, 'D', true, 0], [0.46, 0.06, 'V', true, 1]] as const).entries()) {
+        big(q[0] * W, q[1], q[2], q[3], q[4]);
+        if (i % 2) yield;
+      }
+      // The table of the act: a cloth, a wand in its stand, a cage with its door open.
+      const x = 0.02 * W;
+      s.shape('#7a2430', [x - 150, floor - 128, x - 150, floor - 128, x + 150, floor - 128, x + 150, floor - 128, x + 172, floor + 12, x + 172, floor + 12, x + 90, floor + 20, x, floor + 12, x - 90, floor + 20, x - 172, floor + 12, x - 172, floor + 12], { shade: 13 });
+      for (let i = 0; i < 6; i++) s.pen([x - 120 + i * 48, floor - 120, x - 126 + i * 50, floor - 60, x - 134 + i * 54, floor + 8], 4, 0.35);
+      s.rect('#d9a441', x - 156, floor - 138, 312, 14, { shade: 3 });
+      s.star(x, floor - 58, 34, '#f0c95a');
+      yield;
+      for (let i = 0; i < 6; i++) s.b.stroke([x + 50 + i * 16, floor - 138, x + 48 + i * 17, floor - 210, x + 90, floor - 252], 3.6, s.col('#e0ac4a'), 0.9);
+      s.b.limb(s.mat('#e0ac4a'), [x + 42, floor - 142, 9, x + 138, floor - 142, 9], { shade: 2 });
+      s.b.egg(s.mat('#e0ac4a'), x + 90, floor - 258, 9, 9, 0, { shade: 2 });
+      s.b.limb(s.mat('#241a28'), [x - 118, floor - 146, 12, x - 32, floor - 232, 12], { shade: 3 });
+      s.b.limb(s.mat('#f4ead0'), [x - 44, floor - 220, 13, x - 32, floor - 232, 13], { shade: 2 });
+      yield;
+      // Three carrots for tonight. He is clockwork: nobody had the heart to tell him.
+      const cx = 0.115 * W;
+      for (let i = 0; i < 4; i++) {
+        for (const q of [-9, 0, 9]) s.b.stroke([cx - 48 + i * 32, floor - 78, cx - 48 + i * 32 + q, floor - 104, cx - 48 + i * 32 + q * 2.2, floor - 124 - (i % 2) * 8], 7, s.col('#6fa05a'), 0.3);
+        s.b.blob(s.mat('#e8843a'), [cx - 60 + i * 32, floor - 80, cx - 36 + i * 32, floor - 80, cx - 42 + i * 32, floor - 30, cx - 54 + i * 32, floor - 30], { shade: 4 });
+      }
+      s.crate(cx, floor + 22, 170, 84, 'CAROTTES');
+      s.crate(-0.375 * W, floor + 24, 130, 70, 'CLEFS');
+      yield;
+      // Bulbs along the top, one of them out.
+      for (let i = 0; i < 18; i++) {
+        const bx = -W / 2 + 60 + (i * (W - 120)) / 17;
+        const by = top + 38 + Math.sin(i * 1.05) * 9;
+        if (i !== 11) s.glow(bx, by, 66, '255,216,130', 0.5);
+        s.b.egg(s.mat(i === 11 ? '#6a6a60' : '#fff0b8'), bx, by, 9, 11, 0, { shade: 2 });
+      }
+    },
+  },
+
   /* 8. The rehearsal room: one mirror too many. */
   pw_d52_quatre_temps: {
     gel: G('#1c2a34', '#ffe0b4', '#101a22', '#efe0c8', '#9c9486', '#d2cabc'),

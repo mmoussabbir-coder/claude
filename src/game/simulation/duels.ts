@@ -157,7 +157,8 @@ export function updateDuels(this: GameSimulation, dt: number): void {
   const now = this.worldTime;
   for (const d of this.duels) {
     if (d.beaten) continue;
-    const inside = this.livingPlayers().filter((p) => p.x > d.left + T * 2.4 && p.x < d.right && p.y > d.top && p.y < d.bottom);
+    // She walks in, and it starts; from then on the whole room counts, up to the doorstep.
+    const inside = this.livingPlayers().filter((p) => p.x > d.left + T * (d.on ? 0.3 : 2.4) && p.x < d.right && p.y > d.top && p.y < d.bottom);
     if (d.on && (this.wipes !== d.wipes || !inside.length)) {
       d.on = false;
       d.strikes = [];

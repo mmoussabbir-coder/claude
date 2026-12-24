@@ -84,9 +84,9 @@ glisse une carte sous la porte, signée S. Dedans, chacun croit que c'est un aut
 - **Miette**, souffleuse, dans son trou. Chuchote. Au début elle ne parle qu'avec les répliques des autres, en
   précisant l'acte et la scène. La première phrase qui est à elle est une phrase importante.
 - **Pélagie**, habilleuse. Tutoie tout le monde, coud en parlant, dit la vérité par accident.
-- **Le brigadier Falot**, pompier de service. Récite le règlement, article par article. Premier boss, puis allié.
-- **Le Colleur**. Muet. Colle « DERNIÈRE DEMAIN » sur tout, y compris sur toi. Deuxième boss.
-- **La Rature**. Le trait qui barre. Ce n'est pas quelqu'un, c'est la main d'Anselme qui corrige la fin. 3e boss.
+- **Le brigadier Falot**, pompier de service. Récite le règlement, article par article. Il attaque par peur du feu (ch. 4), puis il aide.
+- **Le Colleur**. Muet. Colle « DERNIÈRE DEMAIN » sur tout, y compris sur toi. Confrontation du ch. 8.
+- **La Rature**. Le trait qui barre. Ce n'est pas quelqu'un, c'est la main d'Anselme qui corrige la fin. Confrontation du ch. 11.
 - **Suzanne**, soixante-trois ans, un parapluie. On ne la connaît que par ses cartes, jusqu'à la porte.
 
 ## Règles d'écriture
@@ -122,7 +122,19 @@ Chaque chapitre est une représentation (dehors, une année). Il s'ouvre sur les
 | 11 | 39e | Les Astérisques | encre | étoiles |
 | 12 | 40e | La Corde | encre, puis tout | la corde (grappin) |
 
-Boss : Falot (ch. 4), le Colleur (ch. 8), la Rature (ch. 11).
+Confrontations (`simulation/duels.ts`, `simulation/duelActs.ts`), chacune gagnée à sa manière :
+
+| Ch. | Salle | Qui | Comment on gagne |
+|---|---|---|---|
+| 2 | `pw_d56_lapin` | Le lapin à ressort, attiré par la lampe | Le faire retomber dans son chapeau (4 fois) |
+| 4 | `pw_f57_falot` | Falot et sa lance | Lui faire arroser les machines à fumée (6) |
+| 6 | `pw_h55_machine` | La machine à coudre de Pélagie | Aiguille coincée : ruée à travers le fil (5) |
+| 7 | `pw_i55_treuils` | Les treuils d'Anselme | Faire passer les ciseaux dans le fil qui tire (5) |
+| 8 | `pw_j54_colleur` | Le Colleur | Regarder par-derrière sous quelle affiche il est, la déchirer (4) |
+| 10 | `pw_l55_corvin` | Corvin, le chat d'encre | L'approcher sans bouger quand il regarde (4) |
+| 11 | `pw_m52_rature` | La Rature | Sauver la dernière phrase, mot par mot |
+
+À la moitié, une chute ne reprend plus tout.
 
 ## La fin
 La Doublure traverse la salle, de la scène à la porte. Les quatre tiennent la corde, avec **tous les costumes tombés pendant

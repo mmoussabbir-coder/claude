@@ -1,5 +1,5 @@
-// The three confrontations (simulation/duels.ts): Falot in his basket with the hose, the Bill Poster and his bills,
-// the pen that strikes out. World coordinates; drawn over the light, like what runs after her.
+// The confrontations (simulation/duels.ts): Falot in his basket with the hose, the pen that strikes out, the bills that
+// come down; the others are in ./duelActs.ts. World coordinates; drawn over the light, like what runs after her.
 
 import type { GameSimulation } from '../simulation';
 import { markOf, REACH, type Duel, type Strike } from '../simulation/duels';
@@ -7,6 +7,7 @@ import { getLang } from '../i18n';
 import type { GameStyle } from '../style';
 import { Brush, type Mat } from './brush';
 import { hand } from './cast';
+import { atRest, cat, foundPoster, markOwn, rabbit, sewing, smoker, stitch, wall, wave, winches } from './duelActs';
 import { drawFolk } from './folk';
 import { Rig } from './parts';
 
@@ -26,8 +27,16 @@ export function drawDuels(look: GameStyle, c: C, sim: GameSimulation): void {
   const t = sim.worldTime;
   for (const d of sim.duels) {
     if (!d.on && !d.beaten) gate(c, look, d);
+    if (!d.on || d.beaten) {
+      if (Math.abs(sim.player.x - (d.left + d.right) / 2) > d.right - d.left) continue;
+      const idle = atRest(d, t);
+      if (idle) opponent(c, look, idle, sim);
+      else if (d.kind === 'colleur' && d.beaten) foundPoster(c, look, d, sim);
+    }
     if (!d.on) continue;
     if (!d.beaten) gate(c, look, d);
+    // On the wall, behind what comes down.
+    if (!d.beaten && d.kind === 'colleur') wall(c, look, d, sim, bill, getLang() === 'en');
     for (const s of d.strikes) strike(c, look, d, s, t, sim.worldSide);
     if (!d.beaten) opponent(c, look, d, sim);
     marks(c, look, d, t, sim.worldSide);
@@ -123,6 +132,11 @@ function sleeve(b: Brush): void {
 }
 
 function opponent(c: C, look: GameStyle, d: Duel, sim: GameSimulation): void {
+  if (d.kind === 'colleur') return;
+  if (d.kind === 'lapin') return rabbit(c, look, d, sim);
+  if (d.kind === 'machine') return sewing(c, look, d, sim);
+  if (d.kind === 'treuil') return winches(c, look, d, sim);
+  if (d.kind === 'chat') return cat(c, look, d, sim);
   const t = sim.worldTime;
   const face = sim.player.x < d.x ? -1 : 1;
   const hurt = t - d.hitT0 < 0.7;
@@ -149,14 +163,6 @@ function opponent(c: C, look: GameStyle, d: Duel, sim: GameSimulation): void {
     const left = Math.cos(a - swing) < 0;
     rig.pin('nozzle', [76, 20, 50, 46], nozzle, (left ? -1 : 1) * 12, y + 4 + (firing ? Math.sin(t * 53) * 1.6 : 0), a - swing, 1, left ? -1 : 1);
     rig.show();
-  } else if (d.kind === 'colleur') {
-    // He leans back with his brush, then slaps the bill on with all his length.
-    const next = d.strikes.filter((s) => s.type === 'bill').find((s) => t < s.at + 0.25);
-    const u = next ? (t < next.at ? -Math.max(0, 1 - (next.at - t) / 0.45) : 1 - (t - next.at) / 0.25) : 0;
-    c.translate(d.x + shake + face * u * 16, d.bottom - T * 2);
-    c.rotate(face * u * 0.13);
-    c.scale(1.7 * (1 - u * 0.05), 1.7 * (1 + u * 0.05));
-    drawFolk(c, 'colleur', look, 0, 0, t, { talk: hurt, facing: face, mood: hurt ? 'worry' : u ? 'anger' : 'joy' });
   } else {
     const next = d.strikes.find((s) => s.type === 'line' && s.at > t);
     const wait = next && next.type === 'line';
@@ -182,6 +188,8 @@ function opponent(c: C, look: GameStyle, d: Duel, sim: GameSimulation): void {
 
 function strike(c: C, look: GameStyle, d: Duel, s: Strike, t: number, face: number): void {
   if (t < s.t0) return;
+  if (s.type === 'wave') return wave(c, look, s);
+  if (s.type === 'stitch') return stitch(c, look, s, t);
   const here = s.side === 2 || s.side === face;
   const warn = t < s.at;
   const k = warn ? (t - s.t0) / Math.max(0.01, s.at - s.t0) : 0;
@@ -369,6 +377,8 @@ function bucket(b: Brush): void {
 }
 
 function marks(c: C, look: GameStyle, d: Duel, t: number, face: number): void {
+  // These show by themselves what is to be done.
+  if (d.kind === 'colleur' || d.kind === 'machine' || d.kind === 'treuil' || d.kind === 'chat') return;
   const now = markOf(d);
   d.marks.forEach((m, i) => {
     if (i < d.hits && d.kind !== 'rature') return;
@@ -388,42 +398,13 @@ function marks(c: C, look: GameStyle, d: Duel, t: number, face: number): void {
       c.stroke();
       c.globalAlpha = here ? 1 : 0.45;
     }
-    if (d.kind === 'falot') bell(c, look, t, here);
-    else if (d.kind === 'colleur') corner(c, look, t, here);
-    else word(c, i, live, i < d.hits, here, t);
+    if (d.kind === 'falot') smoker(c, look, t, here);
+    else if (d.kind === 'lapin') {
+      c.translate(-m.x, -m.y);
+      markOwn(c, look, d, m, t, here);
+    } else word(c, i, live, i < d.hits, here, t);
     c.restore();
   });
-}
-
-function bell(c: C, look: GameStyle, t: number, here: boolean): void {
-  c.globalAlpha *= here ? 1 : 0.6;
-  const rig = new Rig(c, look, 'duel');
-  const ring = Math.sin(t * 44) * 0.3 * Math.max(0, Math.sin(t * 5));
-  rig.pin('clapper', [10, 8, 10, 46], (b) => { b.limb(BLACK, [0, 0, 6, 0, 30, 6], { shade: 1 }); b.egg(BRASS, 0, 34, 8.6, 8.6, 0, { shade: 3 }); }, 0, 0, -0.9 + ring);
-  rig.pin('bell', [38, 38, 38, 40], (b) => {
-    b.egg(BLACK, 0, 0, 33, 33, 0, { shade: 4 });
-    b.egg(RED, 0, 0, 29, 29, 0, { shade: 9, rim: 3 });
-    b.egg(BRASS, 0, 0, 17, 17, 0, { shade: 6, rim: 3 });
-    b.egg(BRASS, 0, 0, 6, 6, 0, { shade: 2 });
-    b.stroke([-20, -14, -9, -22, 5, -23], 4, b.look === 'theatre' ? '#ff9a80' : '#ffffff', 0.2);
-  }, 0, 0, Math.sin(t * 9) * 0.06);
-  rig.show();
-}
-
-function corner(c: C, look: GameStyle, t: number, here: boolean): void {
-  c.globalAlpha *= here ? 1 : 0.6;
-  const rig = new Rig(c, look, 'duel');
-  rig.pin('corner', [42, 42, 42, 42], (b) => {
-    b.solid(WHITE, [-36, -36, 36, -35, 35, 10, 8, 36, -35, 35], { shade: 3 });
-    b.c.fillStyle = '#e0261a';
-    b.c.font = `34px ${FONT}`;
-    b.c.textAlign = 'center';
-    b.c.fillText('DE', -10, -4);
-    b.c.fillStyle = '#15100f';
-    b.c.fillText('MA', -10, 28);
-  });
-  rig.pin('curl', [46, 46, 14, 14], (b) => { b.blob(['#1b35ff', 'B', 'w'], [0, -30, 0, -30, -6, -12, -28, 0, -28, 0, -34, -24, -34, -24, -18, -28], { shade: 5 }); }, 36, 38, Math.sin(t * 4) * 0.12, 1 + Math.sin(t * 4) * 0.1);
-  rig.show();
 }
 
 function word(c: C, i: number, live: boolean, saved: boolean, here: boolean, t: number): void {

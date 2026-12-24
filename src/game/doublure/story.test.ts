@@ -91,11 +91,11 @@ test('an article of the fireman says one thing', () => {
   const read = (text: string, where: string): void => {
     for (const [, n] of text.matchAll(/article (\d+)/gi)) says.set(n, (says.get(n) ?? new Set()).add(where));
   };
-  // Those that come back on purpose: 7, the lamp; 40, the word one does not say.
+  // Those that come back on purpose: 7, the lamp; 31, the rabbit; 40, the word one does not say.
   for (const s of story) for (const b of s.beats) if ('say' in b) read(b.text[0], s.id);
   for (const r of REMARKS) for (const s of r.say) read(s.text[0], r.id);
   for (const c of COSTUMES) read(c.label[0], c.id);
-  for (const [n, where] of says) if (n !== '7' && n !== '40') assert.equal(where.size, 1, `article ${n}: ${[...where]}`);
+  for (const [n, where] of says) if (!['7', '31', '40'].includes(n)) assert.equal(where.size, 1, `article ${n}: ${[...where]}`);
 });
 
 test('nothing religious in what is said or written', () => {

@@ -45,7 +45,7 @@ const WAVE = 8.2 * T;
 const lapin: Act = {
   moves: true,
   start(_sim, d, _inside, now) {
-    d.x = d.right - T * 6;
+    d.x = d.left + T * 12.5;
     d.y = floorOf(d);
     d.more = 0;
     enter(d, 'sit', now, 1.5);
@@ -233,6 +233,8 @@ const treuil: Act = {
     if (!m) return;
     d.x = m.x;
     d.y = m.y;
+    // The scissors sleep until the string has been pulling for a while.
+    if (d.phase !== 'pull' || now < d.since + 1.5) for (const k of sim.critters) if (k.kind === 'ciseaux' && k.state === 'home') k.t = 0;
     if (d.phase !== 'pull') {
       if (now < d.until) return;
       d.who = Math.max(0, sim.players.indexOf(p));
@@ -263,7 +265,7 @@ const treuil: Act = {
     // The scissors on the far side run at whatever pulls. What runs through the string cuts it.
     for (const k of sim.critters) {
       if (k.kind !== 'ciseaux') continue;
-      if (k.state === 'home' && k.t > 1.7 - heat * 0.6 && now > d.since + 1.6 && Math.abs(k.hx - m.x) > T * 12) {
+      if (k.state === 'home' && k.t > 1.7 - heat * 0.6 && now > d.since + 1.8 && Math.abs(k.hx - m.x) > T * 12) {
         Object.assign(k, { state: 'warn', t: 0, facing: m.x < k.x ? -1 : 1 });
         sim.audio?.cutterArm();
       }
@@ -372,7 +374,7 @@ const colleur: Act = {
 
 export const CAT_LEAP = 1.15;
 /** Time to stop, once its eyes are open. */
-const GRACE = 0.2;
+const GRACE = 0.28;
 
 const chat: Act = {
   moves: true,
@@ -425,7 +427,7 @@ const chat: Act = {
       sim.audio?.alarmPing();
     } else if (d.phase === 'prick') {
       enter(d, 'look', now, 0.95 + r * 0.6);
-      sim.audio?.lensFire();
+      sim.audio?.lensAlign();
     } else enter(d, 'away', now, 2.1 - heat * 0.6 + r * 0.9);
   },
   aim(_sim, d) {

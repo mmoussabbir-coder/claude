@@ -81,7 +81,7 @@ test('the story: scenes have one place, their own id, and are said in both langu
 
 test('a confrontation has its last word', () => {
   const duels = things.filter((e) => e.kind === 'duel');
-  assert.deepEqual(duels.map((e) => e.duel).sort(), ['colleur', 'falot', 'rature']);
+  assert.deepEqual(duels.map((e) => e.duel).sort(), ['chat', 'colleur', 'falot', 'lapin', 'machine', 'rature', 'treuil']);
   for (const e of duels) assert.ok(full.cutscenes.some((c) => c.id === `duel_${e.duel}`), String(e.duel));
 });
 

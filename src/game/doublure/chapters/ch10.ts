@@ -53,7 +53,7 @@ export const CHAPTER_10: CampaignChapter = {
       name: ['Le chat dans la marge', 'The Cat in the Margin'],
       hint: ['Il ne voit que ce qui bouge. Avance quand il dort, ne bouge plus quand il regarde.', 'He only sees what moves. Go while he sleeps, and stand still when he looks.'],
       extra: [{ kind: 'duel', col: 0, row: 0, rotation: 0, duel: 'chat', marks: [[28, 12, 2], [4, 8, 2], [28, 4, 2], [28, 17, 2]] }],
-      map: draw(`33x20 .0,15,32,17 .1,1,31,17 ^9,17,22,17 #13,15,18,15 #21,13,30,13 ■13,11,17,11 #2,9,9,9 □13,7,16,7 #20,5,30,5`),
+      map: draw(`33x20 .0,15,32,17 .1,1,31,17 ^9,17,22,17 #13,15,18,15 #21,13,30,13 ■12,11,18,11 #2,9,10,9 □13,7,16,7 #20,5,30,5`),
     },
     {
       id: 'pw_l52_souffleuse',

@@ -91,7 +91,7 @@ function deterministicRandom(): number {
 // never changes while a room is played (the level description, wiring, rotations).
 const SHARED_KEYS = new Set(['audio', 'particles', 'level', 'wires', 'rotations', 'roomIndexGrid', 'wireQueueBuf', 'powered', 'continuousRegions', 'entityOriginRoom']);
 
-function deepCopy<T>(value: T, seen = new Map<unknown, unknown>()): T {
+export function deepCopy<T>(value: T, seen = new Map<unknown, unknown>()): T {
   if (value === null || typeof value !== 'object') return value;
   if (seen.has(value)) return seen.get(value) as T;
   if (ArrayBuffer.isView(value)) {
@@ -180,7 +180,7 @@ function ropeMoves(canFlip: boolean, swing: boolean): SolverMove[] {
   return list;
 }
 
-function applyMove(sim: GameSimulation, move: SolverMove, frameRef: { f: number }, each?: (sim: GameSimulation) => void): boolean {
+export function applyMove(sim: GameSimulation, move: SolverMove, frameRef: { f: number }, each?: (sim: GameSimulation) => void): boolean {
   const deaths = sim.deaths;
   const input: InputState = {
     ...IDLE,
