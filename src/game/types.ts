@@ -441,8 +441,10 @@ export interface PlacedEntity {
   marks?: Array<[number, number, 0 | 1 | 2]>;
   moveDist?: number;
   moveSpeed?: number;
-  /** What a boat on its rail looks like, when it is not a boat. */
-  craft?: 'balloon';
+  /** What a boat on its rail looks like, when it is not a boat; what a swinging platform is, when it is a trapeze. */
+  craft?: 'balloon' | 'trapeze';
+  /** Where in its swing it is when the evening starts, in radians. */
+  phase?: number;
   arcDeg?: number;
   arcRadius?: number;
   /** Optional player slot (2–8) for dedicated multiplayer start pads ('spawn_slot'). */

@@ -383,7 +383,7 @@ export class Shop {
     this.glow(x, y - h, 220, '255,206,120', 0.62);
     this.shape(c, [x - 18, y + 10, x - 12, y - 30, x - 6, y - 44, x + 6, y - 44, x + 12, y - 30, x + 18, y + 10], { shade: 4 });
     this.b.limb(this.mat(c), [x, y - 30, 11, x, y - h + 40, 8], { shade: 3 });
-    this.pen([x - 26, y - h + 62, x, y - h + 56, x + 26, y - h + 62], 7, 0.9);
+    this.b.egg(this.mat(c), x, y - h + 56, 12, 9, 0, { shade: 3 });
     this.board('#ffdf98', [x - 15, y - h + 36, x + 15, y - h + 36, x + 24, y - h - 18, x - 24, y - h - 18], { shade: 4 });
     this.pen([x, y - h + 36, x, y - h - 18], 3, 0.6);
     this.board(c, [x - 32, y - h - 16, x + 32, y - h - 16, x + 14, y - h - 40, x + 4, y - h - 54, x - 4, y - h - 54, x - 14, y - h - 40], { shade: 4 });

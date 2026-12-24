@@ -571,6 +571,7 @@ export interface MovingPlatform {
   speed: number;
   phase: number;
   arcRadiusPx?: number;
+  trapeze?: boolean;
   arcHalfRad?: number;
   arcCenterAngle?: number;
   arcFullCircle?: boolean;

@@ -11,10 +11,10 @@ export const CHAPTER_4: CampaignChapter = {
   zone: 4,
   rooms: [
     { old: 'pw_f1_apesanteur', name: ['La machine à voler', 'The Flying Machine'], hint: ['Dans le ciel en pointillés, tu flottes. Ta ruée n’y coûte rien.', 'In the dotted sky you float. Dashing costs nothing there.'] },
-    { old: 'pw_f8_slalom', name: ['Le slalom', 'The Slalom'], hint: ['Dessous, dessus, dessous.', 'Under, over, under.'] },
+    { old: 'pw_f8_slalom', name: ['Sous la mer', 'Under the Sea'], hint: ['Dessous, dessus, dessous.', 'Under, over, under.'] },
     {
       id: 'pw_f50_nuages',
-      name: ['Nuages en carton', 'Cardboard Clouds'],
+      name: ['Le voyage dans la Lune', 'A Trip to the Moon'],
       hint: ['En l’air aussi, on peut passer derrière.', 'One can go behind in mid-air too.'],
       map: draw(`50x18 .0,7,49,9 .1,2,48,15 A9,2,40,15 #1,10,8,17 #41,10,49,17 ^9,16,40,16 v9,1,40,1 ■13,2,14,10 □19,7,20,15 ■25,2,26,9 □25,12,26,15 □31,2,32,8 ■31,9,32,15 ■37,2,38,6 #37,11,38,15`),
     },
@@ -34,9 +34,16 @@ export const CHAPTER_4: CampaignChapter = {
       reaches: [{ c: 8, r: 27, reach: 12 }, { c: 9, r: 27, reach: 12 }, { c: 13, r: 17, reach: 10 }, { c: 14, r: 17, reach: 10 }],
       map: draw(`34x30 .0,24,12,26 .4,3,14,26 #0,3,3,23 W8,27,9,27 #13,24,14,27 ■4,19,14,19 #4,18,5,19 #13,18,14,19 W13,17,14,17 □4,12,12,12 ■13,10,14,10 .15,5,33,7 .15,3,20,7 #21,3,33,4 ▲20,7,22,7 △26,7,28,7 O5,8`),
     },
-    { old: 'pw_f13_cloisons', name: ['Cloisons fêlées', 'Cracked Partitions'], hint: ['Une cloison fêlée se traverse en ruée.', 'A cracked partition gives way to a dash.'] },
+    { old: 'pw_f13_cloisons', name: ['Les quatre saisons', 'The Four Seasons'], hint: ['Une cloison fêlée se traverse en ruée.', 'A cracked partition gives way to a dash.'] },
     { old: 'pw_f10_soufflerie', name: ['Vent dans le dos', 'Wind Behind You'] },
     { old: 'pw_f15_souffle', name: ['À bout de souffle', 'Out of Breath'] },
+    {
+      id: 'pw_f56_trapeze',
+      name: ['Les trapèzes', 'The Trapezes'],
+      hint: ['Saute quand le trapèze remonte : c’est lui qui te lance.', 'Jump as the trapeze swings up: it throws you.'],
+      map: draw(`74x28 .1,1,72,23 #0,10,5,27 #0,0,5,6 .0,7,5,9 B6,24,66,24 #68,10,73,27 #68,0,73,6 .68,7,73,9 -6,22,7,22 -6,20,7,20 -6,18,7,18 -6,16,7,16 -6,14,7,14 -6,12,7,12 -40,22,42,22 -40,20,42,20 -40,18,42,18 -40,16,42,16 -40,14,42,14 -40,12,42,12 -40,10,42,10 <67,11,67,23 ■37,1,37,9 □53,1,53,14 o29,6 o60,13`),
+      extra: [[12, 0], [28, Math.PI], [45, 0], [61, Math.PI]].map(([col, phase]) => ({ kind: 'plat_arc' as const, col, row: 2, rotation: 0 as const, arcDeg: 100, arcRadius: 8, moveSpeed: 1.5, craft: 'trapeze' as const, phase })),
+    },
     {
       id: 'pw_f52_evacuation',
       name: ['Évacuation', 'Evacuation'],

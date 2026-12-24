@@ -109,7 +109,7 @@ export function platePowers(d: Powers, c: Ctx, sim: GameSimulation): void {
 
 export function trackPowers(d: Powers, c: Ctx, sim: GameSimulation): void {
   for (const mp of sim.platforms) {
-    if (mp.axis !== 'arc') continue;
+    if (mp.axis !== 'arc' || mp.trapeze) continue;
     const mid = mp.arcCenterAngle ?? Math.PI * 0.5;
     const half = mp.arcFullCircle ? Math.PI : mp.arcHalfRad ?? Math.PI * 0.4;
     d.track(c, mp.baseX, mp.baseY, mp.arcRadiusPx ?? 140, mid - half, mid + half, mp);

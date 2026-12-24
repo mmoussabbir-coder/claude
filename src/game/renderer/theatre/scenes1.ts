@@ -8,6 +8,7 @@ import { Shop } from './pieces';
 import { G, ground, spread, type SetScene } from './scene';
 import { SCENES_2 } from './scenes2';
 import { SCENES_3 } from './scenes3';
+import { SCENES_4 } from './scenes4';
 
 export type { Finish, Live, SetScene } from './scene';
 
@@ -717,7 +718,7 @@ export const SCENES: Record<string, SetScene> = {
     },
   },
 };
-export const sceneOf = (roomId: string): SetScene | null => SCENES[roomId] ?? SCENES_2[roomId] ?? SCENES_3[roomId] ?? null;
+export const sceneOf = (roomId: string): SetScene | null => SCENES[roomId] ?? SCENES_2[roomId] ?? SCENES_3[roomId] ?? SCENES_4[roomId] ?? null;
 
 /* ------------------------------------------------------------------ what moves */
 

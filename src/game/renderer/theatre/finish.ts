@@ -45,6 +45,7 @@ const COLOUR: Record<Finish, readonly [string, string]> = {
   iron: ['#a9a4a8', '#8d888e'],
   tiles: ['#b9a6c4', '#a08cb0'],
   hull: ['#d6b388', '#bf9a70'],
+  tent: ['#efe0bc', '#d8c090'],
 };
 const DARK = '#1c1220';
 
@@ -207,6 +208,23 @@ export function paintFinish(g: Ctx, kind: Finish, c0: number, r0: number, c1: nu
         g.fill();
         line(x, y - 6, x, y + 18, 1.6, 0.3, 2);
       }
+    }
+    return;
+  }
+  if (kind === 'tent') {
+    // Canvas in wide stripes, sewn; it never hangs quite straight.
+    for (let k = Math.floor(X0 / 64); k * 64 < X1; k++) {
+      const x = k * 64;
+      const red = k & 1;
+      const f = g.createLinearGradient(x, 0, x + 64, 0);
+      f.addColorStop(0, red ? '#a84238' : tone(0.9));
+      f.addColorStop(0.42, red ? '#cf5e4c' : mix(light, '#ffffff', 0.25));
+      f.addColorStop(1, red ? '#9c3a34' : tone(1));
+      g.fillStyle = f;
+      g.fillRect(x, Y0, 64.5, Y1 - Y0);
+      box(x - 1.4, Y0, 2.8, Y1 - Y0, rgba(DARK, 0.4));
+      for (let y = Math.floor(Y0 / 16) * 16; y < Y1; y += 16) box(x + 4, y + 3, 1.8, 8, 'rgba(255,248,228,0.5)');
+      for (let r = Math.floor(Y0 / 192); r * 192 < Y1; r++) line(x + 22 + hash(k, r, 63) * 20, r * 192 + 20, x + 22 + hash(k, r, 64) * 20, r * 192 + 150, 2, 0.13, (hash(k, r, 65) - 0.5) * 16);
     }
     return;
   }

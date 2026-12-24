@@ -166,7 +166,14 @@ Ce qui a changé, et qu'il faudra faire aux autres chapitres :
 
 - **Les cintres sont l'endroit où un théâtre range son ciel** (`scenes3.ts`) : les cordes et leurs sacs, les toits, un salon accroché à l'envers (à l'endroit pour qui tombe au plafond), la cour et ses voisins, la réserve de nuages, la volière, le vent et le tonnerre à la main, l'intérieur de l'horloge arrêtée à 23 h 10, les pays roulés sur leurs perches, le filet à neige, le grenier sous les draps, et la salle vue de tout en haut.
 - **La salle dont on se souvient : le tour du ciel** (`pw_e57_ballon`). On monte dans la nacelle d'un ballon qui traverse une journée entière, du matin à la nuit. Quand un mur bouche la route, on tombe au plafond avec un contrepoids, on court au-dessus, et un autre contrepoids fait retomber dans la nacelle, qui a continué sans nous. C'est un `zip_track` avec `craft: 'balloon'` ; sa toile passe derrière les murs (`renderer/boat.ts`).
-- Ce que les chapitres 2 et 3 ont en commun est dans `theatre/shelf.ts`.
+- Ce que les chapitres 2, 3 et 4 ont en commun est dans `theatre/shelf.ts`.
+
+## Le chapitre 4, refait sur le même modèle
+
+- **Elle veut sortir, et le théâtre n'a que des voyages à proposer** (`scenes4.ts`) : le hangar des machines volantes, le fond de la mer, le voyage dans la Lune, la plage et ses cerfs-volants, la fête foraine, la nuit des lanternes, le phare, les quatre saisons (une par compartiment), l'avenue où le vent emporte les chapeaux, les parapluies sous la pluie, le chapiteau, le couloir d'évacuation, la caserne de Falot, et une rue qui est peinte elle aussi (au bout à droite, la toile se décolle).
+- **La salle dont on se souvient : les trapèzes** (`pw_f56_trapeze`). Quatre `plat_arc` avec `craft: 'trapeze'` et une `phase` (0 à 6,3) ; un saut garde l'élan du trapèze. Deux panneaux obligent à changer de face en plein balancement. En bas, un vrai filet : une rangée de 8 tremplins ou plus se dessine en filet (`drawNetTile`), et des planches ramènent en haut. C'est là que Nova demande s'il y en avait un sous la corde.
+- Le parcours enregistré de cette salle part de l'horloge à zéro : pour le rejouer dans le vrai jeu, remettre `worldTime` à 0.
+- Nouvelle finition de murs : `tent` (toile rayée).
 
 ## Plan de travail
 - [x] A. Moteur : l'envers (tuiles, touche, solveur, éditeur, dessin dans les trois styles)

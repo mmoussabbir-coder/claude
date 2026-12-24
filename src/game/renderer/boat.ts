@@ -2,7 +2,7 @@
 // and the balloon that goes round the sky (chapter 3). Her deck is at the top of its box; it noses into the waves as it goes.
 
 import type { GameStyle } from '../style';
-import type { ZipTrackEntity } from '../simulation';
+import type { MovingPlatform, ZipTrackEntity } from '../simulation';
 import { Brush } from './brush';
 
 type C = CanvasRenderingContext2D;
@@ -167,6 +167,28 @@ export function drawCraft(c: C, look: GameStyle, z: ZipTrackEntity, t: number): 
   if (z.craft === 'balloon') drawBasket(c, look, z.x, z.y, z.h, away(z), t);
   else if (z.rotation & 1) drawLift(c, look, z.x, z.y, z.h, Math.min(z.startY, z.endY), away(z), t);
   else drawBoat(c, look, z.x, z.y, z.h, Math.sign(z.endX - z.startX), away(z), t);
+}
+
+/** A trapeze: a padded bar on two ropes, from its hook in the top of the tent. */
+export function drawTrapeze(c: C, look: GameStyle, m: MovingPlatform): void {
+  const b = new Brush(c, look === 'neon' ? 'theatre' : look, undefined, 1.2);
+  const ink = look === 'encre' ? '#16110f' : '#17101a';
+  const top = m.y - m.h / 2;
+  for (const q of [-1, 1]) {
+    for (const [w, k] of [[7, ink], [3.6, look === 'encre' ? '#fffdf3' : '#ecd6a4']] as const) {
+      c.strokeStyle = k;
+      c.lineWidth = w;
+      c.beginPath();
+      c.moveTo(m.baseX + q * 20, m.baseY);
+      c.lineTo(m.x + q * 50, top + 8);
+      c.stroke();
+    }
+    b.egg(['#d9a441', 'B', 'p'], m.baseX + q * 20, m.baseY, 8, 8, 0, { shade: 2 });
+  }
+  b.limb(['#d9a441', 'B', 'p'], [m.x - m.w / 2 - 4, top + 9, 8, m.x + m.w / 2 + 4, top + 9, 8], { shade: 3 });
+  b.solid(['#d0503e', 'R', 'r'], [m.x - 44, top, m.x + 44, top, m.x + 44, top + 19, m.x - 44, top + 19], { shade: 5, rim: 3 });
+  for (const q of [-28, 0, 28]) b.stroke([m.x + q - 5, top + 2, m.x + q + 5, top + 17], 5, '#f6e6c0', 0.95);
+  for (const q of [-1, 1]) b.egg(['#f0c56a', 'W', 'p'], m.x + q * (m.w / 2 + 3), top + 9, 9, 9, 0, { shade: 3 });
 }
 
 /** What of it goes by behind the walls. */

@@ -324,6 +324,53 @@ export function drawBouncePadTile(this: GravityRenderer, c: C, x: number, y: num
   });
 }
 
+/** One tile of a safety net: a long row of drum skins (8 or more) is strung as a single net, from `x0` to `x1`. `dip` is how
+ *  far it gives at a place. */
+export function drawNetTile(c: C, x: number, y: number, x0: number, x1: number, time: number, dip: (x: number) => number): void {
+  const top = (q: number): number => y + 38 + Math.sin(((q - x0) / (x1 - x0)) * Math.PI) * 7 + Math.sin(time * 1.6 + q * 0.012) * 1.2 + dip(q);
+  const mesh = (): void => {
+    c.beginPath();
+    for (let q = 0; q < 4; q++) {
+      const a = x + q * 16;
+      for (const [u, v] of [[a, a + 16], [a + 16, a]]) {
+        c.moveTo(u, top(u));
+        c.lineTo(v, top(v) + 13);
+        c.lineTo(u, top(u) + 26);
+      }
+    }
+  };
+  const edge = (): void => {
+    c.beginPath();
+    for (let q = 0; q <= 8; q++) c.lineTo(x + q * 8, top(x + q * 8));
+  };
+  c.save();
+  c.lineCap = 'round';
+  c.lineJoin = 'round';
+  c.strokeStyle = 'rgba(23,16,26,0.75)';
+  c.lineWidth = 5;
+  mesh();
+  c.stroke();
+  c.strokeStyle = '#f0dcae';
+  c.lineWidth = 2.6;
+  mesh();
+  c.stroke();
+  c.lineCap = 'butt';
+  c.strokeStyle = INK;
+  c.lineWidth = 11;
+  edge();
+  c.stroke();
+  c.strokeStyle = '#d0503e';
+  c.lineWidth = 7;
+  edge();
+  c.stroke();
+  c.strokeStyle = '#fbf1d8';
+  c.lineWidth = 2;
+  c.translate(0, -2);
+  edge();
+  c.stroke();
+  c.restore();
+}
+
 /** Boards that come and go on the beat: I or II cut out of the front. Off beat only the wire frame is left. */
 export function drawBeatBlockTile(this: GravityRenderer, c: C, x: number, y: number, isA: boolean, solid: boolean, ghostOverlap: boolean, _time: number, beatTimer: number, beatPeriod: number): void {
   const left = Math.max(0, beatPeriod - beatTimer);

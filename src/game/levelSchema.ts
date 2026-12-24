@@ -510,7 +510,8 @@ export function parseLevelJson(raw: string): { ok: true; level: LevelData } | { 
               parsed.moveDist = Math.max(0.2, Math.min(e.kind === 'zip_track' && e.moveSpeed ? 80 : 12, e.moveDist));
             }
             if (e.face === 1 || e.face === 2) parsed.face = e.face;
-            if (e.craft === 'balloon') parsed.craft = 'balloon';
+            if (e.craft === 'balloon' || e.craft === 'trapeze') parsed.craft = e.craft;
+            if (typeof e.phase === 'number' && Number.isFinite(e.phase)) parsed.phase = Math.max(0, Math.min(6.3, e.phase));
             if (typeof e.moveSpeed === 'number' && Number.isFinite(e.moveSpeed)) {
               parsed.moveSpeed = Math.max(0.1, Math.min(6, e.moveSpeed));
             }

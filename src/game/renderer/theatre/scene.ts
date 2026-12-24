@@ -5,7 +5,7 @@ import { mix, type Gel } from './gels';
 import type { Shop } from './pieces';
 
 /** What the walls of the room are made of. */
-export type Finish = 'boards' | 'hedge' | 'brick' | 'stone' | 'bark' | 'paper' | 'panel' | 'iron' | 'tiles' | 'hull';
+export type Finish = 'boards' | 'hedge' | 'brick' | 'stone' | 'bark' | 'paper' | 'panel' | 'iron' | 'tiles' | 'hull' | 'tent';
 
 export interface Live { g: Ctx; t: number; floor: number; top: number; W: number; H: number; gel: Gel; /** The middle of what is on the screen, in the picture. */ mid: number; /** −1 to 1: where a pendulum in step with the blocks of the room is. */ beat: number }
 export interface SetScene {

@@ -1,4 +1,5 @@
-// What the painters of the second and third chapters both use: labels, lamps, dresses, pipes, and pieces that move.
+// What the painters of the second, third and fourth chapters all use: labels, lamps, dresses, ropes, birds, and pieces
+// that move.
 
 import type { Ctx } from './bake';
 import { mix, rgba, type Gel } from './gels';
@@ -85,4 +86,61 @@ export function painted(g: Ctx, key: string, w: number, h: number, gel: Gel, pai
     pieces.set(key, cv);
   }
   g.drawImage(cv, -w / 2, -h / 2, w, h);
+}
+/** A rope hanging from the flies, thick enough to be one. */
+export function rope(s: Shop, x: number, y0: number, y1: number, w = 7, c = '#cfae78'): void {
+  s.b.limb(s.mat(c), [x, y0, w, x + 1, y1, w], { shade: w * 0.3 });
+  for (let y = y0 + 6; y < y1 - 6; y += 15) s.pen([x - w * 0.8, y + 5, x + w * 0.8, y], 2, 0.42);
+}
+/** A parcel label on its string. */
+export function ticket(s: Shop, x: number, y: number, t: string, turn = 0.05, size = 26): void {
+  s.g.save();
+  s.g.translate(x, y);
+  s.g.rotate(turn);
+  const w = t.length * size * 0.42 + 34;
+  s.pen([0, -size * 1.5, 2, -size * 0.7], 2.6, 0.8);
+  s.board('#f3e6c6', [-w / 2 + 10, -size * 0.8, w / 2, -size * 0.8, w / 2, size * 0.8, -w / 2 + 10, size * 0.8, -w / 2, 0], { shade: 3, far: 0.4 });
+  s.b.dot(s.ink(0.9), -w / 2 + 11, 0, 4);
+  word(s, t, 6, 1, size, 0.88);
+  s.g.restore();
+}
+/** A bird cut out of thin board. `up`: where its wing is, −1 to 1. */
+export function bird(s: Shop, x: number, y: number, k: number, c: string, up: number, left = false): void {
+  const m = left ? -1 : 1;
+  const p = (l: number[]): number[] => l.map((v, i) => (i % 2 ? y + v * k : x + v * k * m));
+  s.board(mix(c, '#2a2038', 0.3), p([-10, -4, -34, -30 * up - 14, -58, -44 * up - 8, -28, 2]), { shade: 3, far: 0.4 });
+  s.shape(c, p([-74, -10, -46, -6, -20, -14, 14, -18, 36, -26, 52, -18, 48, -4, 26, 10, -8, 14, -40, 6, -72, 10]), { shade: 6, far: 0.4 });
+  s.b.solid(s.mat('#f0a83c'), p([50, -18, 74, -12, 50, -8]), { shade: 0 });
+  s.b.dot('#17101a', x + 40 * k * m, y - 17 * k, 3.6 * k);
+  s.board(mix(c, '#ffffff', 0.16), p([-26, -8, 8, -10, -16, -44 * up - 14, -46, -64 * up - 8, -60, -52 * up - 2]), { shade: 5, far: 0.3 });
+}
+/** A window of the house over the way; `who` stands behind the curtain. */
+export function flatWindow(s: Shop, x: number, y: number, w: number, h: number, lit: boolean, who = 0): void {
+  s.rect('#d8c6a4', x - w / 2 - 9, y - h - 9, w + 18, h + 18, { shade: 4, far: 0.4 });
+  const p = s.rect(lit ? '#ffd890' : '#33405c', x - w / 2, y - h, w, h, { flat: true, shade: lit ? 4 : 9, rim: 0 });
+  if (lit) s.glow(x, y - h / 2, w * 1.5, '255,206,120', 0.35);
+  s.b.inside(p, () => {
+    if (who === 1) s.b.blob([s.ink(0.7), 'K', 'k'], [x - 26, y + 4, x - 24, y - 34, x - 12, y - 48, x - 15, y - 66, x, y - 78, x + 15, y - 66, x + 12, y - 48, x + 24, y - 34, x + 26, y + 4], { shade: 0, rim: 0, line: 0 });
+    if (who === 2) {
+      s.b.blob([s.ink(0.8), 'K', 'k'], [x - 28, y + 2, x - 26, y - 26, x - 6, y - 36, x + 8, y - 52, x + 10, y - 66, x + 16, y - 56, x + 26, y - 57, x + 32, y - 66, x + 33, y - 46, x + 22, y - 34, x + 26, y + 2], { shade: 0, rim: 0, line: 0 });
+      s.pen([x - 24, y - 6, x - 40, y - 14, x - 36, y - 34], 7, 0.8);
+    }
+    for (const q of [-1, 1]) s.b.blob(s.mat(lit ? '#f0b070' : '#4a5878'), [x + q * w * 0.52, y - h - 4, x + q * w * 0.16, y - h - 4, x + q * w * 0.26, y - h * 0.5, x + q * w * 0.4, y + 4, x + q * w * 0.52, y + 4], { shade: 3, line: 0.6 });
+  });
+  s.rect('#c9b48e', x - w / 2 - 16, y + 4, w + 32, 12, { shade: 3, far: 0.3 });
+}
+/** Washing, not all of it anybody's size. */
+export function line(s: Shop, x0: number, y0: number, x1: number, y1: number, what: readonly (readonly [string, string])[]): void {
+  const sag = (u: number): number => y0 + (y1 - y0) * u + Math.sin(u * Math.PI) * 34;
+  s.pen([x0, y0, (x0 + x1) / 2, sag(0.5) + 6, x1, y1], 3.4, 0.9, '#efe2c4');
+  what.forEach(([k, c], i) => {
+    const u = (i + 0.7) / (what.length + 0.4);
+    const x = x0 + (x1 - x0) * u;
+    const y = sag(u);
+    if (k === 'shirt') s.shape(c, at(x, y, 1, [-30, 0, -58, 34, -44, 48, -26, 32, -28, 92, 28, 92, 26, 32, 44, 48, 58, 34, 30, 0, 0, 9]), { shade: 6, far: 0.6 });
+    else if (k === 'long') s.shape(c, at(x, y, 1, [-24, 0, -30, 70, -34, 132, -8, 134, 0, 48, 8, 134, 34, 132, 30, 70, 24, 0]), { shade: 6, far: 0.6 });
+    else if (k === 'sheet') s.shape(c, at(x, y, 1, [-54, 0, -54, 0, -50, 60, -56, 118, -20, 110, 14, 120, 54, 112, 50, 60, 54, 0, 54, 0]), { shade: 8, far: 0.6 });
+    else for (const q of [-13, 13]) s.shape(c, at(x + q, y, 1, [-9, 0, 9, 0, 8, 38, 24, 48, 22, 60, -6, 60, -10, 44]), { shade: 3, far: 0.5 });
+    for (const q of k === 'sock' ? [-13, 13] : [-22, 22]) s.b.limb(s.mat('#d9a86a'), [x + q, y - 9, 3.4, x + q, y + 9, 3.4], { shade: 0 });
+  });
 }

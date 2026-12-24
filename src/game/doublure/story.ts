@@ -243,6 +243,14 @@ const FOUR: StoryDef[] = [
     n('Oui. Pourquoi ?', 'Yes. Why?'),
     p('Pour rien. J’ai fait de mon mieux, tu sais.', 'No reason. I did my best, you know.', 'sad'),
   ]),
+  scene('ld4_trapeze', ['Le filet', 'The net'], 'pw_f56_trapeze', [2, 9], [
+    m('Les trapèzes ! Saute quand ça remonte : c’est lui qui te lance.', 'The trapezes! Jump as it swings up: it throws you.', 'joy'),
+    n('Et si je tombe ?', 'And if I fall?'),
+    m('Il y a un filet. Dans ce numéro-là, il y a toujours eu un filet.', 'There’s a net. In this act there has always been a net.'),
+    n('Et sous la corde de Nova ?', 'And under Nova’s rope?'),
+    wait(0.7),
+    m('… Allez, c’est à toi.', '… Go on, you’re next.', 'sad'),
+  ]),
   scene('ld4_evacuation', ['Évacuation', 'Evacuation'], 'pw_f52_evacuation', [3, 10], [
     f('La lampe s’enfuit ! J’ouvre l’eau ! Tout le monde dehors !', 'The lamp is getting away! I am turning on the water! Everybody out!', 'anger'),
   ]),

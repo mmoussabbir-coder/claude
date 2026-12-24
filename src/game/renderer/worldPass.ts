@@ -1,7 +1,7 @@
 // Main world pass (pass 3): dynamic world, particles and effects drawn over the cached tiles.
 // Methods of GravityRenderer, attached to its prototype in ../renderer.ts.
 
-import { drawBehindWalls, drawCraft } from './boat';
+import { drawBehindWalls, drawCraft, drawTrapeze } from './boat';
 import { drawBoards, drawChalk, drawTeeth } from './faceTiles';
 import { GameSimulation, MAX_PARTICLES } from '../simulation';
 import { drawTeslaCurrent, drawTeslaReform, teslaReformProgress, updateTeslaForm } from './teslaForm';
@@ -17,6 +17,7 @@ import { drawFxEventsWorld } from './precisionOverlays';
 import * as neonRopes from './grapple';
 import * as posterRopes from './affiche/things';
 import { drawBackDoor } from './theatre/backDoor';
+import { drawNetTile } from './theatre/props';
 import * as stageRopes from './theatre/rigging';
 import { handOfSim } from './theatre/stage';
 import { drawCreatures, neonTells, reachOf } from './creatures';
@@ -172,7 +173,25 @@ export function drawWorldPass3(this: GravityRenderer,
           sim.worldTime
         );
       } else if (t === TileType.BOUNCE) {
-        this.drawBouncePadTile(c, x, y, rot, sim.worldTime, sim.bounceAnimMap.get(idx) ?? 0);
+        const row = sim.tiles[r];
+        let c0 = col;
+        let c1 = col;
+        if (this.look === 'theatre' && !rot) {
+          while (row[c0 - 1] === TileType.BOUNCE) c0--;
+          while (row[c1 + 1] === TileType.BOUNCE) c1++;
+        }
+        if (c1 - c0 < 7) {
+          this.drawBouncePadTile(c, x, y, rot, sim.worldTime, sim.bounceAnimMap.get(idx) ?? 0);
+        } else drawNetTile(c, x, y, x + (c0 - col) * TILE_SIZE, x + (c1 + 1 - col) * TILE_SIZE, sim.worldTime, (q) => {
+          let d = 0;
+          for (const [k, v] of sim.bounceAnimMap) {
+            const at = k - r * sim.level.cols;
+            if (at < c0 || at > c1) continue;
+            const far = Math.abs(q - (x + (at - col + 0.5) * TILE_SIZE)) / 150;
+            if (far < 1) d += Math.cos((v / 0.36 - 1) * 9) * (v / 0.36) * 15 * (1 - far) * (1 - far);
+          }
+          return d;
+        });
       } else if (t === TileType.CONVEY_L || t === TileType.CONVEY_R) {
         this.drawConveyorTile(c, x, y, col, r, sim.tiles, t === TileType.CONVEY_R ? 1 : -1, sim.worldTime, conveyorSpeed(sim.rotations[r]?.[col]));
       } else if (t === TileType.CRACK) {
@@ -568,6 +587,10 @@ export function drawWorldPass3(this: GravityRenderer,
   // 5. Moving Platforms (viewport-culled)
   if (own) trackPowers(own, c, sim);
   for (const mp of sim.platforms) {
+    if (mp.trapeze) {
+      if (mp.x > vx0 - 700 && mp.x < vx1 + 700) drawTrapeze(c, this.look, mp);
+      continue;
+    }
     if (!own && mp.axis === 'arc') {
       const r = mp.arcRadiusPx ?? 140;
       const cAng = mp.arcCenterAngle ?? Math.PI * 0.5;

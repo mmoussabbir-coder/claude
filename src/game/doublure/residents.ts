@@ -71,6 +71,7 @@ export const RESIDENTS: Record<string, readonly Resident[]> = {
   pw_f8_slalom: [{ who: 'falot', at: [6, 9], job: 'stay' }],
   pw_f51_volets: [{ who: 'miette', at: [6, 26], job: 'pop' }],
   pw_f15_souffle: [{ who: 'pelagie', at: [6, 9], to: 7, job: 'stay' }],
+  pw_f56_trapeze: [{ who: 'miette', at: [4, 9], job: 'pop' }, { who: 'pelagie', at: [71, 9], job: 'cheer' }],
   pw_f52_evacuation: [{ who: 'falot', at: [7, 10], to: 9, job: 'stay' }],
   pw_f54_rue: [{ who: 'pelagie', at: [41, 12], to: 43, job: 'stay' }, { who: 'horn', at: [40, 1], job: 'stay' }],
   // Chapter 5
