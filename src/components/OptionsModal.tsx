@@ -653,6 +653,7 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                       ['options.machine.card', findCard() ?? t('options.machine.unknown')],
                       ['options.machine.screen', t('options.machine.pace', { n: screenPace.hz })],
                       ['options.machine.game', machine.fps ? `${t('options.machine.pace', { n: machine.fps })} · ${machine.size}` : t('options.machine.later')],
+                      ['options.machine.draws', machine.fps ? t(machine.draws === '2D' ? 'options.machine.byHand' : 'options.machine.byCard', { n: machine.ms.toFixed(1) }) : t('options.machine.later')],
                     ] as const
                   ).map(([k, v]) => (
                     <React.Fragment key={k}>

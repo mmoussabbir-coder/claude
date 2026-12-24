@@ -16,6 +16,7 @@ import {
 } from './types';
 import { clamp } from './renderer/helpers';
 import { AudioFrameCollector } from './audio/audioFrame';
+import type { Glass } from './renderer/glass';
 import type { EditorHands } from './renderer/studio/selection';
 import type { AudioFrame } from './audio/worldAmbience';
 import type { RenderableOnlinePeer } from './onlineClient';
@@ -206,6 +207,9 @@ export class GravityRenderer {
   backdropRecess = 0.14;
   /** Set while the world pass runs with lighting on: Nova is then drawn after the lightmap. */
   deferPlayer = false;
+  /** The graphics card, for the looks that let it lay their large pictures (glass.ts), and whether it may now. */
+  glass: Glass | null = null;
+  glassOn = false;
   /** The canvas has just been given fewer pixels while one plays: what is painted is made smaller, not painted again. */
   shrink = false;
   /** Interpolated remote online multiplayer peers drawn seamlessly inside the playfield. */

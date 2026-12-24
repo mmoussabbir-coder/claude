@@ -10,6 +10,7 @@ import { drawLiveMinimap, WorldMapModal, type MapPlayers } from './components/Wo
 import { audioEngine } from './game/audio';
 import { musicCueFor } from './game/audio/musicCues';
 import { densityFor, Fluidity, rememberedLevel, rememberLevel } from './game/fluidity';
+import { Glass } from './game/renderer/glass';
 import { doing, noteFrame } from './game/hitches';
 import { drawsWithoutCard, findCard, machine, screenPace } from './game/machine';
 import {
@@ -352,6 +353,7 @@ export default function App() {
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const minimapCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const glassRef = useRef<HTMLCanvasElement | null>(null);
   const paceRef = useRef<HTMLDivElement | null>(null);
   /** The browser draws without the graphics card: said on the title, it is the first cause of a game that stutters. */
   const [noCard, setNoCard] = useState(false);
@@ -538,6 +540,13 @@ export default function App() {
 
     if (!simRef.current) simRef.current = new GameSimulation(activeLevel, audioEngine);
     if (!rendererRef.current) rendererRef.current = new GravityRenderer();
+    const glassCanvas = glassRef.current;
+    if (glassCanvas && !rendererRef.current.glass) rendererRef.current.glass = Glass.on(glassCanvas, new URLSearchParams(window.location.search).has('glass'));
+    /** The canvas that shows the picture now: the card's own when it lays the pictures itself. */
+    const shown = (): HTMLCanvasElement => (rendererRef.current?.glass?.used && glassCanvas ? glassCanvas : canvas);
+    const uncover = (): void => {
+      if (glassCanvas) glassCanvas.style.visibility = shown() === glassCanvas ? 'visible' : 'hidden';
+    };
     // Dev server only: lets the browser console inspect and move the running simulation.
     if (import.meta.env.DEV || __GP_PROBE__) (window as unknown as { __gpSim?: GameSimulation }).__gpSim = simRef.current;
 
@@ -556,6 +565,8 @@ export default function App() {
     /** Images of the last second in play, and how long they took. */
     let counted = 0;
     let counting = 0;
+    /** Time spent drawing the images of that second, in ms. */
+    let drawing = 0;
 
     const resize = () => {
       dpr = densityFor(quality, fluidity.level, window.innerHeight, window.devicePixelRatio);
@@ -651,11 +662,15 @@ export default function App() {
       if (live && interval < 1000) {
         counted++;
         counting += interval;
+        drawing += spent;
         if (counting >= 1000) {
           machine.fps = Math.round((counted * 1000) / counting);
           machine.size = `${canvas.width} × ${canvas.height}`;
-          counted = counting = 0;
-          if (paceRef.current) paceRef.current.textContent = `${machine.fps} / ${screenPace.hz}`;
+          machine.ms = drawing / counted;
+          const glass = rendererRef.current?.glass;
+          machine.draws = glass?.used ? `GL+${glass.by ?? '?'}` : '2D';
+          counted = counting = drawing = 0;
+          if (paceRef.current) paceRef.current.textContent = `${machine.fps} / ${screenPace.hz} · ${machine.ms.toFixed(1)} ms${glass?.used ? ' ◆' : ''}`;
         }
       }
       if (quality === 'auto') {
@@ -1307,14 +1322,14 @@ export default function App() {
         if (next !== rd.look) {
           if (curMode === 'playing' && wornIn === sim) {
             const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-            passage.start(rd.look, next, campaignStyle(wornRoom) === rd.look && campaignStyle(sim.currentRegionId ?? '') === next, canvas, calm);
+            passage.start(rd.look, next, campaignStyle(wornRoom) === rd.look && campaignStyle(sim.currentRegionId ?? '') === next, shown(), calm);
             sim.snapCamera();
           } else passage.stop();
           rd.wear(next);
         }
         // Through the airlock from one part of the story to the next.
         const beyond = curMode === 'playing' && sim.portalJump && !sim.portalJump.swapped ? campaignStyle(sim.portalJump.to.regionId) : null;
-        if (beyond && beyond !== rd.look && campaignStyle(sim.currentRegionId ?? '') === rd.look) passage.arm(canvas);
+        if (beyond && beyond !== rd.look && campaignStyle(sim.currentRegionId ?? '') === rd.look) passage.arm(shown());
         wornIn = curMode === 'title' ? null : sim;
         wornRoom = sim.currentRegionId ?? '';
         wearStyle(next);
@@ -1323,12 +1338,15 @@ export default function App() {
         // A poster is laid over each chapter it opens, once the way is clear.
         setCards(curMode !== 'title' && !passage.holds);
         // The title of each style is a picture of its own; only the notebook's is drawn here.
+        rd.glassOn = curMode !== 'title' && next === 'theatre' && passage.still;
+        if (rd.glass && !rd.glassOn) rd.glass.used = false;
         if (curMode !== 'title') rd.renderSimulation(ctx, sim, viewW, viewH, pipelineRef.current);
         else if (next === 'encre') {
           setPageColours(PAGES[3].paper, PAGES[3].ink);
           renderTitle(ctx, viewW, viewH, now / 1000);
         }
         passage.draw(ctx);
+        uncover();
         spent = performance.now() - began;
         if (curMode === 'playing' && rd.nextLook) audioEngine.expectStyle(rd.nextLook);
       }
@@ -2636,6 +2654,9 @@ export default function App() {
           simRef.current.rotateTubeAtWorldCell(cell.col, cell.row);
         }}
       />
+
+      {/* Over it, the same picture laid by the graphics card (renderer/glass.ts), when there is one. */}
+      <canvas ref={glassRef} aria-hidden className={`absolute inset-0 w-full h-full pointer-events-none ${pipeline.grayscale ? 'grayscale contrast-105' : ''}`} style={{ visibility: 'hidden' }} />
 
       {userSettings.showPace && mode === 'playing' && (
         <div ref={paceRef} className="fixed bottom-3 right-3 z-30 px-2 py-1 rounded-ui bg-ui-card border border-ui-line text-ui-ink text-xs font-mono-tabular pointer-events-none" />

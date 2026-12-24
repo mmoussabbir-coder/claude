@@ -3120,6 +3120,11 @@ export class GravityAudioEngine {
     }
   }
 
+  /** What runs after her drags itself along; `near`: 0 far behind, 1 on her heels. */
+  public chaseDrag(near = 0): void {
+    this.sweptNoise(0.6, 0.03 + 0.05 * near, 170, 260, 'lowpass', 0.7);
+  }
+
   /** A crumble bridge starts shaking under Nova's feet — hairline glass/stone stress fractures. */
   public crumbleShake(): void {
     for (let i = 0; i < 5; i++) this.noiseAt(i * 0.07, 0.032, 0.072 - i * 0.006, 2600 + (i % 2) * 760);

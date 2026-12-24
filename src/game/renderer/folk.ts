@@ -7,6 +7,7 @@
 import type { GameStyle } from '../style';
 import { Brush, type Inks } from './brush';
 import { CAST, type Act, type Mood } from './cast';
+import { still } from './pen';
 
 type C = CanvasRenderingContext2D;
 export type Folk = keyof typeof CAST;
@@ -130,6 +131,8 @@ export function drawFolk(c: C, who: Folk, look: GameStyle, x: number, y: number,
     look === 'encre' ? null : look === 'affiche' ? 'glued' : 'card',
     px
   );
+  // At rest, each drawing has a sheet of its own.
+  if (!pose.talk) still(cv);
   c.save();
   c.translate(x, y);
   c.scale(face * K, K);

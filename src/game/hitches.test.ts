@@ -36,8 +36,8 @@ test('the fineness found for a computer is kept from one game to the next', () =
   assert.equal(rememberedLevel(), 0);
   rememberLevel(2);
   assert.equal(new Fluidity(rememberedLevel()).level, 2);
-  kept.set('gravity_protocol_fineness_v1', JSON.stringify({ level: 1, at: Date.now() - 20 * 86400e3 }));
+  kept.set('gravity_protocol_fineness_v2', JSON.stringify({ level: 1, at: Date.now() - 20 * 86400e3 }));
   assert.equal(rememberedLevel(), 0, 'looked for again after two weeks');
-  kept.set('gravity_protocol_fineness_v1', '{broken');
+  kept.set('gravity_protocol_fineness_v2', '{broken');
   assert.equal(rememberedLevel(), 0);
 });

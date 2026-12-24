@@ -2,6 +2,7 @@
 // The front face is baked per chunk; the sides that face the camera are drawn each frame in one-point
 // perspective, so the set opens and closes like a box when the camera moves. The front edge is the edge that blocks.
 
+import type { Glass } from '../glass';
 import type { GameSimulation } from '../../simulation';
 import { TILE_SIZE, TileType, type ZoneId } from '../../types';
 import { canvas, fibreOver, getDensity, hash, type Ctx, smaller } from './bake';
@@ -361,6 +362,19 @@ export function wanted(sim: GameSimulation, cc: number, cr: number, behind: bool
 
 /* ------------------------------------------------------- the depth of the box */
 
+const rgbs = new Map<string, readonly [number, number, number]>();
+/** A colour as the card wants it, from 0 to 1. */
+export function rgbOf(colour: string): readonly [number, number, number] {
+  let out = rgbs.get(colour);
+  if (!out) {
+    const hex = /^#([0-9a-f]{6})/i.exec(colour);
+    const v = hex ? [0, 2, 4].map((i) => parseInt(hex[1].slice(i, i + 2), 16)) : (colour.match(/[\d.]+/g) ?? ['0', '0', '0']).slice(0, 3).map(Number);
+    if (rgbs.size > 600) rgbs.clear();
+    rgbs.set(colour, (out = [v[0] / 255, v[1] / 255, v[2] / 255]));
+  }
+  return out;
+}
+
 /** How bright each of the four faces is for a house light at `up` (1: above, -1: below) and `side` (-1..1, from the left). */
 export function tones(gel: Gel, up: number): [string, string, string, string] {
   const lit = mix(gel.card, '#ffffff', 0.35);
@@ -369,7 +383,7 @@ export function tones(gel: Gel, up: number): [string, string, string, string] {
   return [mix(low, lit, u), mix(gel.cardShade, gel.shade, 0.2), mix(lit, low, u), mix(gel.cardShade, gel.shade, 0.48)];
 }
 
-export function drawDepth(ctx: Ctx, list: Chunk[], gel: Gel, vpx: number, vpy: number, up: number, view: [number, number, number, number]): void {
+export function drawDepth(ctx: Ctx, list: Chunk[], gel: Gel, vpx: number, vpy: number, up: number, view: [number, number, number, number], card?: { glass: Glass; scale: number } | null): void {
   const tone = tones(gel, up);
   const back = gel.shade;
   const px = (x: number) => vpx + (x - vpx) * DEPTH;
@@ -384,6 +398,23 @@ export function drawDepth(ctx: Ctx, list: Chunk[], gel: Gel, vpx: number, vpy: n
         const y2 = py(y);
         const a2 = px(e.a);
         const b2 = px(e.b);
+        if (card) {
+          const { glass, scale: k } = card;
+          const X = (x: number): number => (x - vx0) * k;
+          const Y = (v: number): number => (v - vy0) * k;
+          const near = e.glass ? ([1, 1, 1, e.dir === 0 ? 0.4 : 0.14] as const) : ([...rgbOf(tone[e.dir]), 1] as const);
+          const far = e.glass ? near : ([...rgbOf(mix(tone[e.dir], back, 0.5)), 1] as const);
+          glass.shape([[X(e.a), Y(y)], [X(e.b), Y(y)], [X(b2), Y(y2)], [X(a2), Y(y2)]], [near, near, far, far]);
+          if (e.glass) glass.plain([X(a2) - 0.8 * k, Y(y2) - 0.8 * k, X(b2) + 0.8 * k, Y(y2) + 0.8 * k], 1, 1, 1, 0.55);
+          else {
+            const ink = [...rgbOf(gel.shade), 0.3] as const;
+            for (let x = Math.ceil(e.a / 128) * 128; x < e.b; x += 128) {
+              if (x <= e.a || x < vx0 || x > vx1) continue;
+              glass.shape([[X(x - 0.7), Y(y)], [X(x + 0.7), Y(y)], [X(px(x) + 0.7), Y(y2)], [X(px(x) - 0.7), Y(y2)]], [ink, ink, ink, ink]);
+            }
+          }
+          continue;
+        }
         if (e.glass) {
           ctx.fillStyle = e.dir === 0 ? 'rgba(255,255,255,0.4)' : 'rgba(255,255,255,0.14)';
         } else {
@@ -421,6 +452,15 @@ export function drawDepth(ctx: Ctx, list: Chunk[], gel: Gel, vpx: number, vpy: n
         const x2 = px(x);
         const a2 = py(e.a);
         const b2 = py(e.b);
+        if (card) {
+          const { glass, scale: k } = card;
+          const X = (v: number): number => (v - vx0) * k;
+          const Y = (v: number): number => (v - vy0) * k;
+          const near = e.glass ? ([1, 1, 1, 0.2] as const) : ([...rgbOf(tone[e.dir]), 1] as const);
+          const far = e.glass ? near : ([...rgbOf(mix(tone[e.dir], back, 0.55)), 1] as const);
+          glass.shape([[X(x), Y(e.a)], [X(x), Y(e.b)], [X(x2), Y(b2)], [X(x2), Y(a2)]], [near, near, far, far]);
+          continue;
+        }
         if (e.glass) {
           ctx.fillStyle = 'rgba(255,255,255,0.2)';
         } else {

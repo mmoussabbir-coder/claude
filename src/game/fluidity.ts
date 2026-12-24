@@ -33,7 +33,8 @@ const LATE = 0.12;
 const VERY_SLOW_MS = 28;
 
 /** The level found for this computer is kept, so that it is looked for once and not at every game. */
-const KEY = 'gravity_protocol_fineness_v1';
+// v2: the graphics card lays the pictures now; what was found out before does not hold any more.
+const KEY = 'gravity_protocol_fineness_v2';
 const FORGET_MS = 14 * 24 * 3600 * 1000;
 
 export function rememberedLevel(): number {
