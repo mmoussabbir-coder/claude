@@ -11,6 +11,14 @@ export const SQUARE = 64;
 /** How far from its middle a figure made of ready-made paths can go. */
 const FIGURE = 260;
 
+/** Ready-made paths that go further, or are not drawn around their own middle: the boxes they are in (x, y, w, h). */
+const boxesOf = new WeakMap<Path2D, number[]>();
+export function reaches(p: Path2D, x: number, y: number, w: number, h: number): void {
+  const l = boxesOf.get(p);
+  if (l) l.push(x, y, w, h);
+  else boxesOf.set(p, [x, y, w, h]);
+}
+
 /** Pictures that are painted once and never again: the card may keep them. */
 const kept = new WeakSet<HTMLCanvasElement>();
 export function still(cv: HTMLCanvasElement): HTMLCanvasElement {
@@ -167,6 +175,11 @@ export class Inked {
   }
 
   private box(x: number, y: number, w: number, h: number, grow = 0): void {
+    this.mark(...this.bounds(x, y, w, h, grow));
+  }
+
+  /** A box in pixels of the sheet, however turned it is. */
+  private bounds(x: number, y: number, w: number, h: number, grow: number): Patch {
     const m = this.m;
     const cx = m[0] * (x + w / 2) + m[2] * (y + h / 2) + m[4];
     const cy = m[1] * (x + w / 2) + m[3] * (y + h / 2) + m[5];
@@ -174,7 +187,7 @@ export class Inked {
     const b = Math.abs(h) / 2 + grow;
     const ex = Math.abs(m[0]) * a + Math.abs(m[2]) * b;
     const ey = Math.abs(m[1]) * a + Math.abs(m[3]) * b;
-    this.mark(cx - ex, cy - ey, cx + ex, cy + ey);
+    return [cx - ex, cy - ey, cx + ex, cy + ey];
   }
 
   /** How far a line goes on each side of its path, in pixels. */
@@ -225,7 +238,11 @@ export class Inked {
       on.m = [m[0] * a + m[2] * b, m[1] * a + m[3] * b, m[0] * d + m[2] * e, m[1] * d + m[3] * e, m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
     };
     // A ready-made path does not say how large it is: they are the parts of a figure, drawn around its own middle.
-    const figure = (): void => on.box(-FIGURE, -FIGURE, FIGURE * 2, FIGURE * 2);
+    const figure = (p: Path2D, grow: number): void => {
+      const l = boxesOf.get(p);
+      if (!l) return on.box(-FIGURE, -FIGURE, FIGURE * 2, FIGURE * 2);
+      for (let i = 0; i < l.length; i += 4) on.box(l[i], l[i + 1], l[i + 2], l[i + 3], grow);
+    };
     const own: Record<string, (...a: never[]) => unknown> = {
       save(): void {
         P.save.call(c);
@@ -321,24 +338,34 @@ export class Inked {
       clip(a?: Path2D | CanvasFillRule, b?: CanvasFillRule): void {
         if (a === undefined) P.clip.call(c);
         else if (typeof a === 'string') P.clip.call(c, a);
-        else return P.clip.call(c, a, b);
+        else P.clip.call(c, a, b);
         on.cuts++;
+        let to: Patch = [on.px0, on.py0, on.px1, on.py1];
+        if (a && typeof a !== 'string') {
+          const l = boxesOf.get(a);
+          if (!l) return;
+          to = [Infinity, Infinity, -Infinity, -Infinity];
+          for (let i = 0; i < l.length; i += 4) {
+            const q = on.bounds(l[i], l[i + 1], l[i + 2], l[i + 3], 0);
+            to = [Math.min(to[0], q[0]), Math.min(to[1], q[1]), Math.max(to[2], q[2]), Math.max(to[3], q[3])];
+          }
+        }
         const k = on.clip;
-        on.clip = [Math.max(k[0], on.px0), Math.max(k[1], on.py0), Math.min(k[2], on.px1), Math.min(k[3], on.py1)];
+        on.clip = [Math.max(k[0], to[0]), Math.max(k[1], to[1]), Math.min(k[2], to[2]), Math.min(k[3], to[3])];
       },
       fill(a?: Path2D | CanvasFillRule, b?: CanvasFillRule): void {
         if (a === undefined) P.fill.call(c);
         else if (typeof a === 'string') P.fill.call(c, a);
         else {
           P.fill.call(c, a, b);
-          return figure();
+          return figure(a, 0);
         }
         inked(0);
       },
       stroke(a?: Path2D): void {
         if (a) {
           P.stroke.call(c, a);
-          return figure();
+          return figure(a, c.lineWidth);
         }
         P.stroke.call(c);
         inked(on.line());

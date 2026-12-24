@@ -5,6 +5,7 @@
 // Points are flat lists [x, y, x, y…]; a point given twice is a corner. Light comes from the upper left.
 
 import type { GameStyle } from '../style';
+import { reaches } from './pen';
 
 type C = CanvasRenderingContext2D;
 export type Pts = readonly number[];
@@ -72,8 +73,22 @@ export function curve(pts: Pts, closed = true): number[] {
 
 const pathOf = (p: Pts, dx = 0, dy = 0): Path2D => {
   const path = new Path2D();
-  for (let i = 0; i < p.length; i += 2) i ? path.lineTo(p[i] + dx, p[i + 1] + dy) : path.moveTo(p[i] + dx, p[i + 1] + dy);
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  for (let i = 0; i < p.length; i += 2) {
+    const x = p[i] + dx;
+    const y = p[i + 1] + dy;
+    if (i) path.lineTo(x, y);
+    else path.moveTo(x, y);
+    x0 = Math.min(x0, x);
+    x1 = Math.max(x1, x);
+    y0 = Math.min(y0, y);
+    y1 = Math.max(y1, y);
+  }
   path.closePath();
+  if (x0 <= x1) reaches(path, x0, y0, x1 - x0, y1 - y0);
   return path;
 };
 
@@ -229,6 +244,7 @@ export class Brush {
       const out = new Path2D();
       out.rect(-6000, -6000, 12000, 12000);
       out.addPath(pathOf(p, dx, dy));
+      reaches(out, -6000, -6000, 12000, 12000);
       c.fillStyle = fill;
       c.fill(out, 'evenodd');
     };

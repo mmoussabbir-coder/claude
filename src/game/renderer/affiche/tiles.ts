@@ -1,6 +1,7 @@
 // Every other moving or changing tile of the campaign, printed. Same code as the rest: a square of key ink holds,
 // blue and round helps, red with teeth kills. What is not there yet is only its cut line.
 
+import { reaches } from '../pen';
 import { TileType, WireType, type Rotation, type ZoneTheme } from '../../types';
 import { ORBIT_RADIUS, type OrbitState } from '../../simulation/orbit';
 import { PORTAL_CHANNELS, readPortal } from '../../portals';
@@ -566,6 +567,7 @@ export function drawWiringLayer(this: GravityRenderer,
         if (live[r * cols + col] !== live[nr * cols + nc]) continue;
         path.moveTo((col + 0.5) * T, (r + 0.5) * T);
         path.lineTo((nc + 0.5) * T, (nr + 0.5) * T);
+        reaches(path, (Math.min(col, nc) + 0.5) * T, (Math.min(r, nr) + 0.5) * T, Math.abs(dx) * T, Math.abs(dy) * T);
         any = true;
       }
     }

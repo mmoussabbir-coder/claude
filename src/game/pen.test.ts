@@ -18,7 +18,7 @@ class Fake {
 const drawn: string[] = [];
 for (const n of NAMES) (Fake.prototype as unknown as Record<string, unknown>)[n] = () => void drawn.push(n);
 Object.assign(globalThis, { CanvasRenderingContext2D: Fake, document: { createElement: () => ({ getContext: () => new Fake() }) } });
-const { Inked, SQUARE, still } = await import('./renderer/pen');
+const { Inked, SQUARE, reaches, still } = await import('./renderer/pen');
 
 const pen = (): InstanceType<typeof Inked> => {
   const p = new Inked(true);
@@ -95,4 +95,24 @@ test('pen: a kept picture goes to the card, unless ink is under it', () => {
   p.ctx.drawImage(cv, 560, 260, 100, 100);
   p.ctx.restore();
   assert.equal(shown.length, 2);
+});
+
+test('pen: a ready-made path that says how far it goes is followed there, and holds what is drawn inside it', () => {
+  const p = pen();
+  const long = {} as Path2D;
+  reaches(long, 700, 300, 400, 10);
+  p.ctx.stroke(long);
+  assert.ok(covers(p, 700, 300, 1100, 310));
+  // Two pieces far apart: what is between them is not sent.
+  const two = {} as Path2D;
+  reaches(two, 10, 10, 20, 20);
+  reaches(two, 1200, 600, 20, 20);
+  p.ctx.fill(two);
+  assert.equal(p.take().length, 2);
+  p.ctx.save();
+  p.ctx.clip(long);
+  p.ctx.fillRect(0, 0, 1280, 640);
+  p.ctx.restore();
+  const kept = p.take();
+  assert.ok(kept.every((b) => b[0] >= 640 && b[1] >= 256 && b[3] <= 320), JSON.stringify(kept));
 });

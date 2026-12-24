@@ -41,10 +41,17 @@ const TURN = 30;
 const TURNS = 8;
 const NONE: Triple = [0, 0, 0];
 
-interface Texture { tex: WebGLTexture; w: number; h: number; used: number }
+/** Pixels of a large picture that are given in one image, when it is given ahead. */
+const SPOON = 900_000;
+
+/** A round-ish shape: its middle, and the points around it (x, y, x, y...), each in sight of the middle. */
+export interface Fan { x: number; y: number; around: readonly number[] }
+
+/** `rows`: how much of the picture the card has. */
+interface Texture { tex: WebGLTexture; w: number; h: number; used: number; rows: number }
 /** A picture made by the card itself, for one image. */
 interface Light extends Texture { frame: WebGLFramebuffer }
-interface State { tex: WebGLTexture; blend: Blend; boxes: readonly Box[] | null; ring: Triple; disc: Triple; tint: boolean; on: Light | null }
+interface State { tex: WebGLTexture; blend: Blend; boxes: readonly Box[] | null; ring: Triple; disc: Triple; tint: boolean; on: Light | null; mask: number; stamp: number }
 /** So many corners, laid in one go. `clear`: the light is put out first. */
 interface Batch extends State { from: number; to: number; clear: boolean }
 
@@ -73,6 +80,8 @@ export class Glass {
   /** Everything is sent first, then everything is laid: the card never waits for us, nor we for it. */
   private batches: Batch[] = [];
   private sent = 0;
+  /** Shapes stamped in this image. */
+  private stamps = 0;
   private now: State;
   private clear = false;
   private inked = false;
@@ -82,12 +91,14 @@ export class Glass {
   works = true;
   /** What draws by hand, once settled. For the options. */
   by: 'card' | 'processor' | null = null;
+  /** How much larger than asked everything is laid (the camera comes nearer): 1 again after use. */
+  zoom = 1;
   /** Whether the last image was laid here. */
   used = false;
 
   /** Null where the browser has no card to draw with: it would be slower than the 2D canvas. `force`: for the tests. */
   static on(canvas: HTMLCanvasElement, force = false): Glass | null {
-    const gl = canvas.getContext('webgl2', { alpha: false, antialias: true, depth: false, stencil: false, preserveDrawingBuffer: true, powerPreference: 'high-performance', failIfMajorPerformanceCaveat: !force });
+    const gl = canvas.getContext('webgl2', { alpha: false, antialias: true, depth: false, stencil: true, preserveDrawingBuffer: true, powerPreference: 'high-performance', failIfMajorPerformanceCaveat: !force });
     if (!gl) return null;
     try {
       return new Glass(canvas, gl);
@@ -134,10 +145,12 @@ export class Glass {
       };
       hand.show = (cv, corners, alpha) => {
         // Without laying what the pen has drawn: it is somewhere else.
-        const { inked } = this;
+        const { inked, zoom } = this;
         this.inked = false;
+        this.zoom = 1;
         this.slant(cv, corners, alpha);
         this.inked = inked;
+        this.zoom = zoom;
       };
     }
     canvas.addEventListener('webglcontextlost', () => {
@@ -147,7 +160,7 @@ export class Glass {
   }
 
   private plainly(): State {
-    return { tex: this.white, blend: 'over', boxes: null, ring: NONE, disc: NONE, tint: false, on: null };
+    return { tex: this.white, blend: 'over', boxes: null, ring: NONE, disc: NONE, tint: false, on: null, mask: 0, stamp: 0 };
   }
 
   private make(): WebGLTexture {
@@ -173,14 +186,14 @@ export class Glass {
     this.hand.size(w, h);
     this.hand.wipe();
     this.frame++;
-    this.n = this.sent = this.laid = this.rampsUsed = 0;
+    this.n = this.sent = this.laid = this.rampsUsed = this.stamps = 0;
     this.batches = [];
     this.inked = this.clear = false;
+    this.zoom = 1;
     this.now = this.plainly();
-    // One picture at a time is given ahead of its use.
+    // One picture at a time is given ahead of its use, and a large one by the spoonful.
     for (const cv of this.soon) {
-      this.soon.delete(cv);
-      if (cv.width > 1 && this.fits(cv)) this.textureOf(cv);
+      if (cv.width < 2 || !this.fits(cv) || this.give(cv, SPOON)) this.soon.delete(cv);
       break;
     }
     if (this.frame % 120 === 0) for (const [cv, t] of this.known) if (this.frame - t.used > REST || cv.width !== t.w) {
@@ -198,18 +211,37 @@ export class Glass {
     return cv.width <= this.widest && cv.height <= this.widest;
   }
 
-  private textureOf(cv: HTMLCanvasElement): Texture {
+  /** Gives the card this picture, or some more of it. True once it has it all. */
+  private give(cv: HTMLCanvasElement, most = Infinity): boolean {
     const { gl } = this;
     let t = this.known.get(cv);
-    if (!t) this.known.set(cv, (t = { tex: this.make(), w: 0, h: 0, used: 0 }));
-    if (t.w !== cv.width || t.h !== cv.height) {
-      gl.bindTexture(gl.TEXTURE_2D, t.tex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cv);
-      t.w = cv.width;
-      t.h = cv.height;
-    }
+    if (!t) this.known.set(cv, (t = { tex: this.make(), w: 0, h: 0, used: 0, rows: 0 }));
     t.used = this.frame;
-    return t;
+    const { width: w, height: h } = cv;
+    if (t.w === w && t.h === h && t.rows === h) return true;
+    gl.bindTexture(gl.TEXTURE_2D, t.tex);
+    if (t.w !== w || t.h !== h) {
+      t.w = w;
+      t.h = h;
+      t.rows = 0;
+      if (w * h <= most) {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cv);
+        t.rows = h;
+        return true;
+      }
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    }
+    const rows = Math.min(h - t.rows, Math.max(1, Math.floor(most / w)));
+    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, t.rows);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, t.rows, w, rows, gl.RGBA, gl.UNSIGNED_BYTE, cv);
+    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
+    t.rows += rows;
+    return t.rows === h;
+  }
+
+  private textureOf(cv: HTMLCanvasElement): Texture {
+    this.give(cv);
+    return this.known.get(cv)!;
   }
 
   // ── By hand ──
@@ -229,7 +261,7 @@ export class Glass {
     if (!patches.length) return;
     const { gl } = this;
     const cv = this.pen.canvas;
-    const sheet = (this.sheets[this.frame % 3][this.laid++] ??= { tex: this.make(), w: 0, h: 0, used: 0 });
+    const sheet = (this.sheets[this.frame % 3][this.laid++] ??= { tex: this.make(), w: 0, h: 0, used: 0, rows: 0 });
     gl.bindTexture(gl.TEXTURE_2D, sheet.tex);
     if (sheet.w !== cv.width || sheet.h !== cv.height) {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, cv.width, cv.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
@@ -243,11 +275,14 @@ export class Glass {
     }
     gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0);
     gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
-    // The pen was already held inside the boxes and the ring.
-    const { boxes, ring } = this.now;
-    this.set({ tex: sheet.tex, blend: 'over', boxes: null, ring: NONE, disc: NONE, tint: false });
+    // The pen was already held inside the boxes, the ring and the shape.
+    const { boxes, ring, mask } = this.now;
+    const { zoom } = this;
+    this.zoom = 1;
+    this.set({ tex: sheet.tex, blend: 'over', boxes: null, ring: NONE, disc: NONE, tint: false, mask: 0 });
     for (const p of patches) this.quad(p, [p[0] / cv.width, p[1] / cv.height, p[2] / cv.width, p[3] / cv.height], [1, 1, 1, 1]);
-    this.set({ boxes, ring });
+    this.zoom = zoom;
+    this.set({ boxes, ring, mask });
     this.hand.wipe(patches);
   }
 
@@ -263,6 +298,23 @@ export class Glass {
     this.set({ ring: r ? [x, y, r] : NONE });
   }
 
+  /** Cuts a shape, for `inside`. It covers the ones cut before it. */
+  cutOut(fans: readonly Fan[]): number {
+    this.lay();
+    const { boxes, ring, mask } = this.now;
+    const stamp = ++this.stamps;
+    this.set({ tex: this.white, blend: 'over', boxes: null, ring: NONE, disc: NONE, tint: false, mask: 0, stamp });
+    for (const f of fans) this.fan(f, [1, 1, 1, 1]);
+    this.set({ boxes, ring, mask, stamp: 0 });
+    return stamp;
+  }
+
+  /** Only inside this shape; its opposite: only outside it; 0: anywhere. */
+  inside(cut: number): void {
+    this.lay();
+    this.set({ mask: cut });
+  }
+
   /** From now on, on this light, of so many pixels, put out first; null: on the picture again. */
   onto(name: string | null, w = 0, h = 0): void {
     this.lay();
@@ -272,7 +324,7 @@ export class Glass {
     }
     const { gl } = this;
     let l = this.lights.get(name);
-    if (!l) this.lights.set(name, (l = { tex: this.make(), w: 0, h: 0, used: 0, frame: gl.createFramebuffer()! }));
+    if (!l) this.lights.set(name, (l = { tex: this.make(), w: 0, h: 0, used: 0, rows: 0, frame: gl.createFramebuffer()! }));
     if (l.w !== w || l.h !== h) {
       gl.bindTexture(gl.TEXTURE_2D, l.tex);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
@@ -291,13 +343,25 @@ export class Glass {
 
   /** Lays a picture, or a part of it. `tint`: only its shape, in this colour. */
   image(cv: HTMLCanvasElement, to: Box, o: { from?: Box; alpha?: number; blend?: Blend; tint?: Triple } = {}): void {
-    if ((cv.width < 2 && cv.height < 2) || !this.fits(cv)) return;
+    if (cv.width < 2 && cv.height < 2) return;
+    if (!this.fits(cv)) return this.byHand(cv, to, o);
     this.lay();
     this.set({ tex: this.textureOf(cv).tex, blend: o.blend ?? 'over', disc: NONE, tint: !!o.tint });
     const f = o.from ?? [0, 0, cv.width, cv.height];
     const a = o.alpha ?? 1;
     const c = o.tint ?? [1, 1, 1];
     this.quad(to, [f[0] / cv.width, f[1] / cv.height, f[2] / cv.width, f[3] / cv.height], [c[0] * a, c[1] * a, c[2] * a, a]);
+  }
+
+  /** Larger than the card can hold: the pen copies the part in view. */
+  private byHand(cv: HTMLCanvasElement, to: Box, o: { from?: Box; alpha?: number }): void {
+    const c = this.ink();
+    const f = o.from ?? [0, 0, cv.width, cv.height];
+    c.save();
+    c.setTransform(this.zoom, 0, 0, this.zoom, 0, 0);
+    c.globalAlpha = o.alpha ?? 1;
+    c.drawImage(cv, f[0], f[1], f[2] - f[0], f[3] - f[1], to[0], to[1], to[2] - to[0], to[3] - to[1]);
+    c.restore();
   }
 
   /** Lays a whole picture on four corners: top left, top right, bottom right, bottom left. */
@@ -327,6 +391,23 @@ export class Glass {
     const w = to[2] - to[0];
     const h = to[3] - to[1];
     this.quad([to[0] - 0.5, to[1] - 0.5, to[2] + 0.5, to[3] + 0.5], [-0.5, -0.5, w + 0.5, h + 0.5], c, [w, h]);
+  }
+
+  /** A plain shape around its middle. Colour from 0 to 1. */
+  plainFan(f: Fan, r: number, g: number, b: number): void {
+    this.lay();
+    this.set({ tex: this.white, blend: 'over', disc: NONE, tint: false });
+    this.fan(f, [r, g, b, 1]);
+  }
+
+  private fan({ x, y, around: a }: Fan, c: Rgba): void {
+    const n = a.length;
+    const mid: Point = [0.5, 0.5];
+    // Two sides at a time: that is a four-sided shape with the middle.
+    for (let i = 0; i < n; i += 4) {
+      const at = (k: number): Point => [a[k % n], a[(k + 1) % n]];
+      this.corners([[x, y], at(i), at(i + 2), i + 2 < n ? at(i + 4) : at(i + 2)], [mid, mid, mid, mid], [c, c, c, c]);
+    }
   }
 
   /** A plain four-sided shape, each corner of its own colour (r, g, b, a: not multiplied). */
@@ -402,10 +483,11 @@ export class Glass {
   private corners(p: readonly Point[], u: readonly Point[], c: readonly Rgba[], e: Point = [0, 0]): void {
     this.grow();
     const d = this.data;
+    const z = this.zoom;
     let i = this.n * SIZE;
     for (const k of [0, 1, 2, 0, 2, 3]) {
-      d[i] = p[k][0];
-      d[i + 1] = p[k][1];
+      d[i] = p[k][0] * z;
+      d[i + 1] = p[k][1] * z;
       d[i + 2] = u[k][0];
       d[i + 3] = u[k][1];
       d[i + 4] = c[k][0];
@@ -438,6 +520,12 @@ export class Glass {
     gl.bufferData(gl.ARRAY_BUFFER, this.data.subarray(0, this.n * SIZE), gl.STREAM_DRAW);
     gl.disable(gl.SCISSOR_TEST);
     let cut = false;
+    let held = 0;
+    if (this.stamps) {
+      gl.clearStencil(0);
+      gl.clear(gl.STENCIL_BUFFER_BIT);
+      gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
+    }
     let last: Batch | null = null;
     for (const b of this.batches) {
       if (!last || b.on !== last.on) {
@@ -447,6 +535,18 @@ export class Glass {
         gl.viewport(0, 0, w, h);
         // The card counts from the bottom; a light is a picture like the others, that starts by its top.
         gl.uniform3f(at.size, w, h, b.on ? 1 : -1);
+      }
+      const hold = b.stamp ? Infinity : b.on ? 0 : b.mask;
+      if (hold !== held || b.stamp) {
+        if (!hold) gl.disable(gl.STENCIL_TEST);
+        else {
+          if (!held) gl.enable(gl.STENCIL_TEST);
+          gl.stencilFunc(b.stamp ? gl.ALWAYS : hold > 0 ? gl.EQUAL : gl.NOTEQUAL, b.stamp || Math.abs(hold), 255);
+          gl.stencilMask(b.stamp ? 255 : 0);
+        }
+        const seen = !b.stamp;
+        gl.colorMask(seen, seen, seen, seen);
+        held = hold;
       }
       if (b.clear) {
         if (cut) gl.disable(gl.SCISSOR_TEST);
@@ -483,6 +583,8 @@ export class Glass {
         gl.drawArrays(gl.TRIANGLES, b.from, b.to - b.from);
       }
     }
+    if (held) gl.disable(gl.STENCIL_TEST);
+    gl.stencilMask(255);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     this.batches = [];
     if (!this.settled) this.judge(performance.now() - this.t0);

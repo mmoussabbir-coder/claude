@@ -2,6 +2,7 @@
 // The front face is baked per chunk; the sides that face the camera are drawn each frame in one-point
 // perspective, so the set opens and closes like a box when the camera moves. The front edge is the edge that blocks.
 
+import { rgbOf } from '../helpers';
 import type { Glass } from '../glass';
 import type { GameSimulation } from '../../simulation';
 import { TILE_SIZE, TileType, type ZoneId } from '../../types';
@@ -362,18 +363,7 @@ export function wanted(sim: GameSimulation, cc: number, cr: number, behind: bool
 
 /* ------------------------------------------------------- the depth of the box */
 
-const rgbs = new Map<string, readonly [number, number, number]>();
 /** A colour as the card wants it, from 0 to 1. */
-export function rgbOf(colour: string): readonly [number, number, number] {
-  let out = rgbs.get(colour);
-  if (!out) {
-    const hex = /^#([0-9a-f]{6})/i.exec(colour);
-    const v = hex ? [0, 2, 4].map((i) => parseInt(hex[1].slice(i, i + 2), 16)) : (colour.match(/[\d.]+/g) ?? ['0', '0', '0']).slice(0, 3).map(Number);
-    if (rgbs.size > 600) rgbs.clear();
-    rgbs.set(colour, (out = [v[0] / 255, v[1] / 255, v[2] / 255]));
-  }
-  return out;
-}
 
 /** How bright each of the four faces is for a house light at `up` (1: above, -1: below) and `side` (-1..1, from the left). */
 export function tones(gel: Gel, up: number): [string, string, string, string] {

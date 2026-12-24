@@ -1,6 +1,7 @@
 // The staff of the station, as the posters print them: a few flat offcuts each, pressed in black, in the chapter's
 // first ink and in red, on one white sticker. The rule of the look holds: red and pointed kills, blue lets her in.
 
+import { reaches } from '../pen';
 import type { EnemyEntity } from '../../simulation';
 import { getShooterRailMuzzle } from '../../enemyRendererWave2';
 import { bobOf, isOpen } from '../../simulation/enemyAI/zones';
@@ -557,5 +558,6 @@ export const AFFICHE_CREATURES: Creatures = {
 function blockAt(x: number, y: number, w: number, h: number): Path2D {
   const p = new Path2D();
   p.rect(x, y, w, h);
+  reaches(p, x, y, w, h);
   return p;
 }
