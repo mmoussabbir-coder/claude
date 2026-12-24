@@ -16,7 +16,7 @@ import {
 import type { ChapterInfo } from '../game/chapterStats';
 import { t, useLang, zoneLabel } from '../game/i18n';
 import { GAME_ONLY } from '../game/demo';
-import { onlineClient, PLAYS_BY_PAGE } from '../game/onlineClient';
+import { onlineClient, playsByPage } from '../game/onlineClient';
 import { MAX_ONLINE_PLAYERS, normalizeRoomCode, type OnlineGameMode, type OnlineRoomSnapshot } from '../game/onlineProtocol';
 import { formatShareCode, normalizeShareCode } from '../game/shareCode';
 import { fetchSharedLevelByCode } from '../game/sharedLevelsApi';
@@ -61,7 +61,7 @@ const REFUSED: Record<string, readonly [string, string]> = {
   INVALID_CODE: ['Le code fait 4 lettres ou chiffres.', 'The code is 4 letters or digits.'],
 };
 const noOnline = (fr: boolean): string =>
-  PLAYS_BY_PAGE
+  playsByPage()
     ? fr
       ? 'Ici, le jeu en ligne marche pour les personnes connectées à leur compte Claude et invitées à cette page. Sans compte, tout le reste marche, et on peut jouer à plusieurs sur le même ordinateur.'
       : 'Here, online play works for people signed in to their Claude account and invited to this page. Without an account everything else works, including several players on one computer.'
@@ -114,7 +114,7 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, he
 
   // On a page, the open rooms show by themselves.
   useEffect(() => {
-    if (PLAYS_BY_PAGE) onlineClient.connect().catch(() => setError(noOnline(fr)));
+    if (playsByPage()) onlineClient.connect().catch(() => setError(noOnline(fr)));
   }, [fr]);
 
   useEffect(() => {
@@ -210,7 +210,7 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, he
     if (!room) return;
     try {
       // Where the game has its own address, the friend only has to open it.
-      await navigator.clipboard.writeText(PLAYS_BY_PAGE ? room.code : `${window.location.origin}${window.location.pathname}?salon=${room.code}`);
+      await navigator.clipboard.writeText(playsByPage() ? room.code : `${window.location.origin}${window.location.pathname}?salon=${room.code}`);
       setCopied(true);
       setTimeout(() => setCopied(false), 1600);
     } catch {
@@ -451,7 +451,7 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, he
                       className="h-8 px-2.5 rounded-ui bg-ui-panel border border-ui-line text-xs text-ui-accent hover:border-ui-accent inline-flex items-center gap-1 cursor-pointer"
                     >
                       {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                      {copied ? (fr ? 'Copié' : 'Copied') : PLAYS_BY_PAGE ? (fr ? 'Copier' : 'Copy') : fr ? 'Copier le lien à envoyer' : 'Copy the link to send'}
+                      {copied ? (fr ? 'Copié' : 'Copied') : playsByPage() ? (fr ? 'Copier' : 'Copy') : fr ? 'Copier le lien à envoyer' : 'Copy the link to send'}
                     </button>
                   </div>
                 </div>

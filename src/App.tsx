@@ -86,7 +86,7 @@ import { RaceSummaryModal } from './components/RaceSummaryModal';
 import { OnlineLobbyModal } from './components/OnlineLobbyModal';
 import { OnlineChip } from './components/OnlineChip';
 import { ShareLevelModal } from './components/ShareLevelModal';
-import { onlineClient, PLAYS_BY_PAGE } from './game/onlineClient';
+import { onlineClient, playsByPage } from './game/onlineClient';
 import { isValidRoomCode, normalizeRoomCode, type OnlineRoomSnapshot } from './game/onlineProtocol';
 import { recordChapterRaceWin } from './game/raceRecords';
 import {
@@ -275,7 +275,7 @@ export default function App() {
   const [mpLobbyOpen, setMpLobbyOpen] = useState(false);
   const [feedback, setFeedback] = useState<PlayedSoFar | null>(null);
   // Somebody sent the address of their room (?salon=AB23).
-  const [invitedTo] = useState(() => (IS_DEMO || PLAYS_BY_PAGE || typeof window === 'undefined' ? '' : normalizeRoomCode(new URLSearchParams(window.location.search).get('salon') ?? '')));
+  const [invitedTo] = useState(() => (IS_DEMO || playsByPage() || typeof window === 'undefined' ? '' : normalizeRoomCode(new URLSearchParams(window.location.search).get('salon') ?? '')));
   const [onlineLobbyOpen, setOnlineLobbyOpen] = useState(isValidRoomCode(invitedTo));
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [saveSlotsMode, setSaveSlotsMode] = useState<'list' | 'create' | null>(null);

@@ -327,8 +327,12 @@ export class Shop {
     this.rect('#efe4cc', x - w / 2 - 7, y - 7, w + 14, h + 14, { flat: true, shade: 3, rim: 0 });
     this.rect(lit ? '#ffcf78' : '#3d5570', x - w / 2, y, w, h, { flat: true, shade: lit ? 0 : 8, rim: 0 });
     if (lit) this.glow(x, y + h / 2, w * 1.7, '255,200,110', 0.42);
-    this.pen([x, y, x + 1, y + h], 5, 0.8);
-    this.pen([x - w / 2, y + h * 0.42, x + w / 2, y + h * 0.42], 5, 0.8);
+    // Two curtains tied back and one bar: bars both ways would draw a cross.
+    for (const s of [-1, 1]) {
+      const at = (k: number): number => x + s * w * k;
+      this.board(lit ? '#d9634a' : '#6f7f92', [at(0.5), y, at(0.06), y, at(0.2), y + h * 0.3, at(0.42), y + h * 0.56, at(0.5), y + h * 0.58], { flat: true, shade: 6, rim: 0 });
+    }
+    this.pen([x - w / 2, y + h * 0.66, x + w / 2, y + h * 0.66], 4, 0.7);
     if (shutter) {
       for (const s of [-1, 1]) {
         const x0 = s < 0 ? x - w / 2 - 12 - w * 0.5 : x + w / 2 + 12;

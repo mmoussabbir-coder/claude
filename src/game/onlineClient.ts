@@ -71,7 +71,7 @@ const pageRuntime = (): PageRuntime | null => {
 };
 
 /** Opened as a page on claude.ai there is no server: everything goes through the page's own room (see roomWire.ts). */
-export const PLAYS_BY_PAGE = pageRuntime() !== null;
+export const playsByPage = (): boolean => pageRuntime() !== null;
 
 export class OnlineMultiplayerClient {
   private ws: WebSocket | null = null;
@@ -151,7 +151,7 @@ export class OnlineMultiplayerClient {
   }
 
   public connect(): Promise<void> {
-    if (PLAYS_BY_PAGE) return this.connectByPage();
+    if (playsByPage()) return this.connectByPage();
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       return Promise.resolve();
     }
