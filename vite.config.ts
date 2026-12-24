@@ -11,7 +11,10 @@ export default defineConfig(({mode}) => {
   const friends = mode === 'friends';
   return {
     base: demo || friends || process.env.ELECTRON_BUILD === '1' ? './' : '/',
-    define: {__GP_DEMO__: JSON.stringify(demo), __GP_FRIENDS__: JSON.stringify(friends)},
+    define: {__GP_DEMO__: JSON.stringify(demo), __GP_FRIENDS__: JSON.stringify(friends),
+      // GP_ONLINE=peers: hosted as plain files, the players connect to each other. GP_RELAYS: other relays, to test it.
+      __GP_P2P__: JSON.stringify(process.env.GP_ONLINE === 'peers'),
+      __GP_RELAYS__: process.env.GP_RELAYS ? JSON.stringify(process.env.GP_RELAYS.split(',')) : 'undefined'},
     plugins: [
       react(),
       tailwindcss(),
@@ -38,7 +41,9 @@ export default defineConfig(({mode}) => {
           if (screen) return `export const ${screen} = () => null;`;
           return /\/src\/game\/sharedLevelsApi\.ts$/.test(id) ? 'export const fetchSharedLevelByCode = async () => ({ ok: false });' : null;
         },
-        closeBundle: () => fs.rmSync(path.resolve(__dirname, 'build/friends/assets/aistudio'), {recursive: true, force: true}),
+        writeBundle: (out: {dir?: string}): void => {
+          for (const unused of ['assets/aistudio', 'art/demo']) fs.rmSync(path.resolve(out.dir ?? 'build/friends', unused), {recursive: true, force: true});
+        },
       },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve

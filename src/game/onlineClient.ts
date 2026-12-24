@@ -70,6 +70,10 @@ const pageRuntime = (): PageRuntime | null => {
   return c && typeof c.use === 'function' ? c : null;
 };
 
+declare const __GP_P2P__: boolean | undefined;
+/** Built for a plain web page: the players' computers talk to each other (peerLobby.ts). */
+const BY_PEERS = typeof __GP_P2P__ !== 'undefined' && __GP_P2P__ === true;
+
 /** Opened as a page on claude.ai there is no server: everything goes through the page's own room (see roomWire.ts). */
 export const playsByPage = (): boolean => pageRuntime() !== null;
 
@@ -122,13 +126,17 @@ export class OnlineMultiplayerClient {
   private async connectByPage(): Promise<void> {
     if (this.wire) return;
     this.setStatus('connecting');
-    this.lobby ??= pageRuntime()!
-      .use('room')
-      .then((r) => (r as PageLobby | null) ?? null)
-      .catch(() => null);
+    this.lobby ??= (
+      BY_PEERS && !playsByPage()
+        ? import('./peerLobby').then((m) => m.openPeerLobby())
+        : pageRuntime()!
+            .use('room')
+            .then((r) => (r as PageLobby | null) ?? null)
+    ).catch(() => null);
     const lobby = await this.lobby;
     if (this.wire) return;
     if (!lobby) {
+      if (BY_PEERS) this.lobby = null;
       this.setStatus('disconnected');
       throw new Error('No room on this page');
     }
@@ -151,7 +159,7 @@ export class OnlineMultiplayerClient {
   }
 
   public connect(): Promise<void> {
-    if (playsByPage()) return this.connectByPage();
+    if (playsByPage() || BY_PEERS) return this.connectByPage();
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       return Promise.resolve();
     }

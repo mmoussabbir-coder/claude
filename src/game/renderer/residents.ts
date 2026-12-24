@@ -26,6 +26,8 @@ interface Being {
   until: number;
   /** 0 hidden under the floor, 1 out. */
   out: number;
+  /** Whether they want to be out: decided with a margin both ways, or they would tremble on the edge of the hatch. */
+  wants: boolean;
   /** Next time a sudden move can surprise them. */
   calm: number;
 }
@@ -57,7 +59,7 @@ export function drawResidents(c: C, sim: GameSimulation, look: GameStyle, vx0: n
     if (r.who === 'horn' && sim.talking === 'anselme') sim.voiceAt = { x: x0 + 10, y: y + 60 };
     if (r.who === 'horn') return horn(c, look, x0, y, sim.worldTime, sim.talking === 'anselme');
     let b = m.beings.get(key);
-    if (!b) m.beings.set(key, (b = { x: x0, up: 0, v: 0, turn: -1, face: -1, goal: x0, wait: 1 + i, step: 0, mood: 'plain', until: 0, out: r.job === 'pop' ? 0 : 1, calm: 0 }));
+    if (!b) m.beings.set(key, (b = { x: x0, up: 0, v: 0, turn: -1, face: -1, goal: x0, wait: 1 + i, step: 0, mood: 'plain', until: 0, out: r.job === 'pop' ? 0 : 1, wants: false, calm: 0 }));
     const end = r.to === undefined ? x0 : (g.localCol0 + r.to + 0.5) * T;
     live(sim, r, b, x0, end, y, dt, fell, rushed, key.length + i, (g.localCol0 + g.cols) * T);
     if (sim.talking === r.who && r.job !== 'doors') sim.voiceAt = { x: b.x, y: y - 70 };
@@ -89,8 +91,11 @@ function live(sim: GameSimulation, r: Resident, b: Being, x0: number, x1: number
 
   let speed = 0;
   if (r.job === 'pop') {
-    const here = Math.abs(dx) < 380 && Math.abs(p.y - y) < 300 && (Math.abs(dx) > 74 || b.out < 0.5 || talk);
-    b.out += ((here ? 1 : 0) - b.out) * (1 - Math.exp(-dt * (here ? 9 : 12)));
+    // Out when somebody comes, down when they stand on the lid, and out again only once they have really moved off.
+    const far = Math.abs(dx);
+    const level = Math.abs(p.y - y) < (b.wants ? 340 : 280);
+    b.wants = talk || (level && (b.wants ? far > 62 && far < 420 : far > 118 && far < 360));
+    b.out = b.wants ? Math.min(1, b.out + dt * 5) : Math.max(0, b.out - dt * 6.5);
   } else if (r.job === 'chase') {
     const run = p.x > b.x + 60 && p.x < x1 + 260 && Math.abs(p.vx) > 90;
     b.goal = run ? Math.min(x1, p.x - 70) : p.x < x0 ? x0 : b.goal;
@@ -121,7 +126,8 @@ function live(sim: GameSimulation, r: Resident, b: Being, x0: number, x1: number
   } else {
     b.step = Math.round(b.step / Math.PI) * Math.PI;
     if (r.job === 'crank') b.face = 1;
-    else if (close || talk) b.face = dx > 0 ? 1 : -1;
+    // Not while they stand right in front: they would keep turning round.
+    else if ((close || talk) && Math.abs(dx) > 24) b.face = dx > 0 ? 1 : -1;
   }
   b.turn += (b.face - b.turn) * (1 - Math.exp(-dt * 13));
 }
@@ -155,12 +161,14 @@ function show(c: C, sim: GameSimulation, look: GameStyle, r: Resident, b: Being,
   if (r.job === 'crank') winch(c, look, b.x + 74, y, t);
   if (r.job === 'pop') {
     if (b.out < 0.02) return hatch(c, look, b.x, y, 0);
-    hatch(c, look, b.x, y, b.out);
+    hatch(c, look, b.x, y, Math.min(1, b.out * 1.6));
     c.save();
     c.beginPath();
     c.rect(b.x - 140, y - 260, 280, 260);
     c.clip();
-    paper(c, b.x, y + (1 - b.out) * 96, b.up + beat, lean, b.turn, draw);
+    // Up with a small bounce, down smoothly.
+    const rise = b.out * b.out * (3 - 2 * b.out) + (b.wants ? Math.sin(b.out * Math.PI) * 0.12 : 0);
+    paper(c, b.x, y + (1 - rise) * 96, b.up + beat, lean, b.turn, draw);
     c.restore();
   } else paper(c, b.x, y, b.up + hop + beat, rock + lean + (r.job === 'crank' ? Math.sin(t * 5) * 0.07 : 0), b.turn, draw);
   if (talk && b.out > 0.5) {

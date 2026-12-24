@@ -275,7 +275,7 @@ function stateKey(sim: GameSimulation, timePhase: boolean, coarse = false): stri
     p.gravCharge,
     sim.switchBlockOn ? 1 : 0,
     sim.worldSide,
-    sim.zipTracks.map((z) => (z.sail ? Math.round(z.x / 24) + z.state[0] : '')).join(''),
+    sim.zipTracks.map((z) => (z.sail ? Math.round((z.x + z.y) / 24) + z.state[0] : '')).join(''),
     sim.teslaSurf ? `t${sim.teslaSurf.dirX}${sim.teslaSurf.dirY}` : sim.teslaExitCd > 0 ? 'c' : '',
     crystals,
     crumbles,

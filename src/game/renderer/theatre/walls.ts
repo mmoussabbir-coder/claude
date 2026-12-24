@@ -302,7 +302,7 @@ export function paintGlass(g: Ctx, sim: GameSimulation, c0: number, r0: number, 
 }
 
 /** `behind`: the same boards from the other side (see ../faces). */
-export function getChunk(sim: GameSimulation, cc: number, cr: number, behind = false): Chunk {
+export function getChunk(sim: GameSimulation, cc: number, cr: number, behind = false, made: HTMLCanvasElement | null = null): Chunk {
   const id = `${cc}_${cr}${behind ? 'b' : ''}`;
   const key = `${sim.level.id}_${sim.level.updatedAt ?? 0}`;
   const had = chunks.get(id);
@@ -320,8 +320,8 @@ export function getChunk(sim: GameSimulation, cc: number, cr: number, behind = f
   }
   let any = false;
   for (let r = r0; r < r1 && !any; r++) for (let c = c0; c < c1; c++) if (isCard(sim.tiles[r]?.[c]) || isGlass(sim.tiles[r]?.[c])) { any = true; break; }
-  let face: HTMLCanvasElement | null = null;
-  if (any) {
+  let face: HTMLCanvasElement | null = any ? made : null;
+  if (any && !made) {
     const k = getDensity();
     const [cv, g] = canvas((c1 - c0) * T * k, (r1 - r0) * T * k);
     g.scale(k, k);
@@ -331,10 +331,23 @@ export function getChunk(sim: GameSimulation, cc: number, cr: number, behind = f
     face = cv;
   }
   if (had) letGo(had.face);
-  const made: Chunk = { key, used: asked, rev, sum, face, edges: buildEdges(sim, c0, r0, c1, r1), zone: sim.getZoneAtCell(c0, r0) };
-  chunks.set(id, made);
+  const piece: Chunk = { key, used: asked, rev, sum, face, edges: buildEdges(sim, c0, r0, c1, r1), zone: sim.getZoneAtCell(c0, r0) };
+  chunks.set(id, piece);
   forgetOld(chunks, KEPT, 1500, asked, (c) => letGo(c.face));
-  return made;
+  return piece;
+}
+
+/** Whether a piece of wall is painted as it is now; else what it is made of, as a number (`null`: it is painted). */
+export function wanted(sim: GameSimulation, cc: number, cr: number, behind: boolean): number | null {
+  const had = chunks.get(`${cc}_${cr}${behind ? 'b' : ''}`);
+  const same = had?.key === `${sim.level.id}_${sim.level.updatedAt ?? 0}`;
+  if (had && same && had.rev === rev) return null;
+  const c0 = cc * CHUNK;
+  const r0 = cr * CHUNK;
+  const sum = sumOf(sim, c0, r0, Math.min(sim.level.cols, c0 + CHUNK), Math.min(sim.level.rows, r0 + CHUNK));
+  if (!had || !same || had.sum !== sum) return sum;
+  had.rev = rev;
+  return null;
 }
 
 /* ------------------------------------------------------- the depth of the box */

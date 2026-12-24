@@ -38,6 +38,23 @@ export const RESIDENTS: Record<string, readonly Resident[]> = {
   pw_c60_facade: [{ who: 'pelagie', at: [4, 16], to: 6, job: 'stay' }],
   pw_c61_magasin: [{ who: 'horn', at: [4, 2], job: 'stay' }],
   pw_c62_noir: [{ who: 'falot', at: [4, 10], job: 'crank' }],
+  // Chapter 2
+  pw_d50_trappes: [{ who: 'horn', at: [6, 3], job: 'stay' }],
+  pw_d1_battement: [{ who: 'miette', at: [4, 5], job: 'stay' }],
+  pw_d4_mur: [{ who: 'pelagie', at: [4, 5], job: 'stay' }],
+  pw_d51_double_fond: [{ who: 'falot', at: [5, 13], to: 8, job: 'stay' }],
+  pw_d7_ressort: [{ who: 'horn', at: [3, 3], job: 'stay' }],
+  pw_d9_puits: [{ who: 'miette', at: [9, 21], job: 'pop' }],
+  pw_d54_mites: [{ who: 'pelagie', at: [5, 11], to: 8, job: 'stay' }],
+  pw_d52_quatre_temps: [{ who: 'falot', at: [5, 10], to: 7, job: 'stay' }, { who: 'horn', at: [3, 2], job: 'stay' }],
+  pw_d14_fleche: [{ who: 'pelagie', at: [5, 5], job: 'stay' }],
+  pw_d53_monte_plats: [{ who: 'horn', at: [6, 2], job: 'stay' }],
+  pw_d55_maison: [
+    { who: 'pelagie', at: [5, 50], to: 6, job: 'stay' },
+    { who: 'falot', at: [20, 50], to: 23, job: 'stay' },
+    { who: 'miette', at: [6, 43], job: 'stay' },
+    { who: 'horn', at: [20, 5], job: 'stay' },
+  ],
   pw_c63_salut: [
     { who: 'horn', at: [53, 2], job: 'stay' },
     { who: 'pelagie', at: [51, 13], job: 'cheer' },

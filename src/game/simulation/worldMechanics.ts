@@ -820,7 +820,9 @@ export function updateSharedPlatformingBlocks(
       }
       const far = zt.progress * totalDist;
       zt.x = zt.startX + (zt.endX - zt.startX) * zt.progress;
-      zt.y = zt.startY + Math.sin(far / 62) * 9 * Math.min(1, far / 120, (totalDist - far) / 90);
+      // A boat rocks; a lift does not.
+      if (zt.rotation & 1) zt.y = zt.startY + (zt.endY - zt.startY) * zt.progress;
+      else zt.y = zt.startY + Math.sin(far / 62) * 9 * Math.min(1, far / 120, (totalDist - far) / 90);
       continue;
     }
     if (zt.state === 'zip') {

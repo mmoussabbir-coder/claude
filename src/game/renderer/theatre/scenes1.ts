@@ -3,35 +3,12 @@
 // (the pendulum, the sea, the leak) is drawn live.
 
 import type { Ctx } from './bake';
-import { mix, rgba, type Gel } from './gels';
+import { mix, rgba } from './gels';
 import { Shop } from './pieces';
+import { G, ground, spread, type SetScene } from './scene';
+import { SCENES_2 } from './scenes2';
 
-/** What the walls of the room are made of. */
-export type Finish = 'boards' | 'hedge' | 'brick' | 'stone' | 'bark' | 'paper' | 'panel' | 'iron' | 'tiles' | 'hull';
-
-export interface Live { g: Ctx; t: number; floor: number; W: number; H: number; gel: Gel; /** The middle of what is on the screen, in the picture. */ mid: number }
-export interface SetScene {
-  gel: Gel;
-  finish: Finish;
-  /** Row of the floor the set stands on, and of the ceiling. */
-  floor: number;
-  top: number;
-  back: (s: Shop) => Generator<void>;
-  near: (s: Shop) => Generator<void>;
-  /** Drawn over the near picture each frame, in its own coordinates. */
-  live?: (l: Live) => void;
-}
-
-const G = (skyDark: string, skyGlow: string, shade: string, card: string, cardShade: string, dim: string): Gel => ({ motif: 'shaft', skyDark, skyGlow, flats: [mix(skyGlow, skyDark, 0.4), mix(skyGlow, skyDark, 0.62), mix(skyGlow, skyDark, 0.8)], shade, card, cardShade, dim, glass: '#cdeaf4', key: 1 });
-
-/** Spots `n` things over the width, each a little off its place. */
-function* spread(s: Shop, n: number, put: (x: number, i: number) => void, jitter = 0.5): Generator<void> {
-  for (let i = 0; i < n; i++) {
-    put(-s.W / 2 + ((i + 0.5 + (s.rnd() - 0.5) * jitter) / n) * s.W, i);
-    yield;
-  }
-}
-const ground = (s: Shop, c: string): void => void s.rect(c, -s.W / 2 - 20, s.floor, s.W + 40, s.H, { shade: 0, flat: true });
+export type { Finish, Live, SetScene } from './scene';
 
 const VELVET = '#7c2438';
 
@@ -739,7 +716,7 @@ export const SCENES: Record<string, SetScene> = {
     },
   },
 };
-export const sceneOf = (roomId: string): SetScene | null => SCENES[roomId] ?? null;
+export const sceneOf = (roomId: string): SetScene | null => SCENES[roomId] ?? SCENES_2[roomId] ?? null;
 
 /* ------------------------------------------------------------------ what moves */
 

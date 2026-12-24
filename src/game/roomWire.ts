@@ -1,5 +1,5 @@
-// Playing online without a server, when the game is opened as a page on claude.ai: the page lends a "room" in which
-// everyone keeps one small object that all the others can read. There is no referee, so the host's object carries the
+// Playing online without a server: on claude.ai the page lends a "room", elsewhere the players' computers talk to each
+// other (peerLobby.ts). Either way everyone keeps one small object that all the others can read. There is no referee, so the host's object carries the
 // settings, the order of the players and the score; if the host leaves, whoever has been there longest takes over.
 //
 // It speaks the same messages as server.ts, so OnlineMultiplayerClient and the screens do not know the difference.
@@ -34,8 +34,12 @@ export interface PageRoom {
   peers(): readonly PagePeer[];
   onPeers(fn: () => void, onError?: (e: { code: string }) => void): () => void;
   leave?(): Promise<void>;
+  /** Why the others may not be reachable, when that is known. */
+  trouble?(): string | null;
 }
 export interface PageLobby extends PageRoom {
+  /** How long the others may take to show up. */
+  findMs?: number;
   join(name: string): Promise<PageRoom>;
 }
 
@@ -336,13 +340,13 @@ export class RoomWire {
     }
     if (!(await this.enter(code))) return;
     const turn = this.turn;
-    // The others answer within a second or two.
-    for (const t0 = Date.now(); Date.now() - t0 < FIND_MS && !this.members().some((m) => m.table); await wait(60)) if (turn !== this.turn) return;
+    const findMs = this.lobby.findMs ?? FIND_MS;
+    for (const t0 = Date.now(); Date.now() - t0 < findMs && !this.members().some((m) => m.table); await wait(60)) if (turn !== this.turn) return;
     if (turn !== this.turn) return;
     const there = this.members();
     const host = this.hostOf(there);
     if (!host) {
-      this.refuse('NOT_FOUND', 'Room not found or expired.');
+      this.refuse(this.room?.trouble?.() ?? 'NOT_FOUND', 'Room not found or expired.');
       return;
     }
     if (there.length >= MAX_ONLINE_PLAYERS) {

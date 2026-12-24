@@ -1,4 +1,4 @@
-// The cardboard boat of the storm (chapter 1). Her deck is at the top of its box; it noses into the waves as it goes.
+// What carries her a long way: the lift of the house cut in half (chapter 2), and the cardboard boat of the storm (chapter 1). Her deck is at the top of its box; it noses into the waves as it goes.
 
 import type { GameStyle } from '../style';
 import { Brush } from './brush';
@@ -64,4 +64,35 @@ export function drawBoat(c: C, look: GameStyle, x: number, y: number, h: number,
   c.rotate(a);
   c.drawImage(picture(look), -DX, -DY, W, H);
   c.restore();
+}
+
+/** The lift: a tray for a very large dinner, its two ropes, and the wheels at the top of the shaft. */
+export function drawLift(c: C, look: GameStyle, x: number, y: number, h: number, top: number, moving: boolean, t: number): void {
+  const deck = y - h / 2;
+  const b = new Brush(c, look === 'neon' ? 'theatre' : look, undefined, 1.2);
+  const ink = look === 'encre' ? '#16110f' : '#17101a';
+  const up = top - 300;
+  for (const q of [-78, 78]) {
+    const sway = moving ? Math.sin(t * 9 + q) * 1.6 : 0;
+    for (const [w, k] of [[7, ink], [3.6, look === 'encre' ? '#fffdf3' : '#e0c896']] as const) {
+      c.strokeStyle = k;
+      c.lineWidth = w;
+      c.beginPath();
+      c.moveTo(x + q, up);
+      c.quadraticCurveTo(x + q + sway, (up + deck) / 2, x + q, deck + 14);
+      c.stroke();
+    }
+  }
+  b.solid(['#b98a58', 'B', 'p'], [x - 88, deck, x + 88, deck, x + 84, deck + 24, x - 84, deck + 24], { shade: 6, rim: 4 });
+  b.solid(['#d9a441', 'B', 'p'], [x - 72, deck + 24, x + 72, deck + 24, x + 60, deck + 36, x - 60, deck + 36], { shade: 4 });
+  for (const q of [-78, 78]) {
+    b.solid(['#d9a441', 'B', 'p'], [x + q - 9, deck - 26, x + q + 9, deck - 26, x + q + 9, deck + 16, x + q - 9, deck + 16], { shade: 3 });
+    b.egg(['#f0c56a', 'W', 'p'], x + q, deck - 32, 8, 8, 0, { shade: 3 });
+  }
+  c.fillStyle = look === 'affiche' ? '#ffffff' : ink;
+  c.font = '700 20px "League Gothic", sans-serif';
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillText('PLATS CHAUDS', x, deck + 13);
+  c.textBaseline = 'alphabetic';
 }

@@ -441,10 +441,11 @@ export function* bakeSet(roomId: string, gel: Gel, roomW: number, roomH: number,
   const k = getDensity();
   const size = (s: number): [number, number] => [viewW + Math.max(0, roomW - viewW) * s + 260, viewH + Math.max(0, roomH - viewH) * s + 160];
   const [bw, bh] = size(BACK_S);
-  const [nw, nh] = size(NEAR_S);
   const seed = seedOf(roomId);
   // A room of the first chapter has a set of its own; the others are made of the boards of their chapter.
   const scene = sceneOf(roomId);
+  const nearS = scene?.depth ?? NEAR_S;
+  const [nw, nh] = size(nearS);
   const row = (r: number, s: number): number => (r * TILE_SIZE - roomH / 2) * s;
   const [b, bg] = canvas(bw * k, bh * k);
   bg.scale(k, k);
@@ -465,7 +466,7 @@ export function* bakeSet(roomId: string, gel: Gel, roomW: number, roomH: number,
   const [near, ng] = canvas(nw * k, nh * k);
   ng.scale(k, k);
   ng.translate(nw / 2, nh / 2);
-  for (const _ of scene ? scene.near(new Shop(ng, gel, nw, nh, row(scene.floor, NEAR_S), row(scene.top, NEAR_S), 0.06, seed ^ 77)) : NEARS[gel.motif]?.(ng, gel, nw, nh, rng(seed ^ 77)) ?? []) {
+  for (const _ of scene ? scene.near(new Shop(ng, gel, nw, nh, row(scene.floor, nearS), row(scene.top, nearS), 0.06, seed ^ 77)) : NEARS[gel.motif]?.(ng, gel, nw, nh, rng(seed ^ 77)) ?? []) {
     settle(near);
     yield;
   }

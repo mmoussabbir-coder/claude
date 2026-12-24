@@ -57,6 +57,7 @@ function remember(name: string, color: string): void {
 /** What went wrong, in the player's words. */
 const REFUSED: Record<string, readonly [string, string]> = {
   NOT_FOUND: ['Aucune partie avec ce code. Vérifie-le, ou demande si le salon est encore ouvert.', 'No game with that code. Check it, or ask whether the room is still open.'],
+  BLOCKED: ['Salon trouvé, mais l’un des deux réseaux bloque la connexion directe. Essaie avec le partage de connexion d’un téléphone.', 'Room found, but one of the two networks blocks the direct connection. Try sharing a phone’s connection.'],
   ROOM_FULL: ['Ce salon est complet (8 joueurs).', 'That room is full (8 players).'],
   INVALID_CODE: ['Le code fait 4 lettres ou chiffres.', 'The code is 4 letters or digits.'],
 };
@@ -428,7 +429,7 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({ chapters, he
                     onClick={() => void handleJoin()}
                     className="w-full h-10 rounded-ui bg-ui-accent text-ui-on font-display font-bold text-xs uppercase tracking-normal hover:bg-ui-accent cursor-pointer disabled:opacity-50"
                   >
-                    {busy ? (fr ? 'Un instant…' : 'One moment…') : fr ? 'Rejoindre' : 'Join Room'}
+                    {busy ? (fr ? 'Je cherche…' : 'Looking…') : fr ? 'Rejoindre' : 'Join Room'}
                   </button>
                 </div>
               </div>

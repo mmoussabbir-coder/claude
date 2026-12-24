@@ -162,6 +162,13 @@ Ce qui a changé, et qu'il faudra faire aux autres chapitres :
 - **Une salle dont on se souvient** : « La tempête » (`pw_c65_tempete`), une traversée de la scène en barque de carton,
   L'INSUBMERSIBLE, entre les vagues de bois et une baleine peinte. La barque est un `zip_track` avec `moveSpeed`.
 
+## Le chapitre 2, refait sur le même modèle
+
+- **Chaque salle est une réserve sous la scène** (`scenes2.ts`) : les trappes, la fosse d'orchestre et son métronome, l'horloger, le magasin des magiciens, les lits des derniers actes, le puits où on range les lunes, la garde-robe et ses mites, la salle de répétition, l'armurerie, les cuivres, la cuisine de la cantine, la chaudière, la machine.
+- **La salle dont on se souvient : la maison coupée en deux** (`pw_d55_maison`). Un monte-plats traverse six étages, et chaque plancher n'est là que d'un côté du décor. En montant, on voit comment les gens vivent : la cuisine de Miette, la chambre de Falot, la salle de bains, l'atelier de Pélagie, puis un dortoir avec un lit 29 et un lit 30. Le lit 30 est fait.
+- **Entre deux décors pend un rideau de coulisse** (`legs.ts`), comme dans un vrai théâtre : l'image ne change plus d'un coup.
+- **Les décors sont peints par un ouvrier à part** (`painter.ts`, `paintWorker.ts`), pendant qu'on joue. Une page qui ne peut pas avoir d'ouvrier les peint elle-même, petit bout par petit bout.
+
 ## Plan de travail
 - [x] A. Moteur : l'envers (tuiles, touche, solveur, éditeur, dessin dans les trois styles)
 - [x] B. Répliques pendant le jeu, trois coups, cartons de chapitre

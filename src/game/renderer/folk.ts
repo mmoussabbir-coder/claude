@@ -38,8 +38,9 @@ const wave = (i: number): number => {
 };
 
 function actOf(who: Folk, t: number, pose: FolkPose): Act {
-  const i = Math.floor(t * FPS);
   const own = who.length * 1.7 + who.charCodeAt(1);
+  // Each on their own beat: they are never all drawn again in the same image of the game.
+  const i = Math.floor(t * FPS + own * 0.37);
   // Glances last a second or two; then something else is more interesting.
   const g = Math.floor((t + own) / 1.9);
   const gaze = pose.gaze ?? ([0.55 - (wave(g) > 0.72 ? 1.1 : 0), wave(g + 50) > 0.8 ? 0.6 : 0.05] as const);
