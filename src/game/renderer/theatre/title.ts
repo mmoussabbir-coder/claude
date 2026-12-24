@@ -273,7 +273,7 @@ export function paintTitle(c: Ctx, w: number, h: number, k: number, t: number, h
   c.translate(nx, y);
   c.scale(s * face, s);
   const id = wornCostume();
-  paintPuppet(c, pose, SKIN(glow, true), glow, { spin: t * 0.8, eyes: { x: 0.5 + 0.3 * Math.sin(t * 0.7), y: 0, open: (t * 0.29) % 1 > 0.965 ? 0.1 : 1, kind: 'plain' }, robe: id ? { id, air: { t, wind: 0.1, fall: 0 } } : null });
+  paintPuppet(c, pose, SKIN(glow, true), glow, { spin: t * 0.8, filament: 0.6, robe: id ? { id, air: { t, wind: 0.1, fall: 0 } } : null });
   c.restore();
 
   // the wing where the menu is: a black leg, straight edge

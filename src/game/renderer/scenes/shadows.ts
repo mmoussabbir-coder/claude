@@ -1,13 +1,15 @@
 // What happened forty years ago is told in shadows, on a lit sheet: the same three seconds, once for each of those who
 // think they are to blame. Shapes of black card on rods. The last time, it is in colour: as it really was.
 
-import { drawSitter, sitterAt } from '../audience';
 import { Brush, blend } from '../brush';
-import { beam, boards, camera, clamp, dust, fill, glow, H, HAND, hash, mat, mix, rain, shades, span, still, strokes, TAU, veil, velvet, vignette, W, type C } from '../stagecraft';
-import { acrobat, young } from './acrobat';
-import { arm, blink, outline } from './actors';
+import { clamp, dust, fill, glow, H, HAND, hash, mat, mix, rain, shades, span, still, strokes, TAU, veil, vignette, W, type C } from '../stagecraft';
+import { AMBER, card, hole, lit, NIGHT as BLUE, piece, press, shape, sheet, tone, type Card } from './cut';
+import { armOf, figure, head, walker } from './figures';
+import { drape, plane, planks, RED, row, WIDE, type Cam } from './house';
 
 const NIGHT = '#170d10';
+/** The black card of the shadows: no light on its edge, and nothing red. */
+const INK: Card = { col: NIGHT, edge: '#f0b060', dx: 0, dy: 0, red: NIGHT };
 
 function cloth(g: C, warm: string, hot: string): void {
   fill(g, '#0a0608');
@@ -52,11 +54,12 @@ function rope(c: C, x: number, y: number, slack = 0, col = NIGHT, w = 7): void {
   line(0, w, col);
 }
 
-function crowd(c: C, t: number, y = 862, dark = 1, night = NIGHT): void {
-  for (let r = 0; r < 2; r++) for (let i = 0; i < 17; i++) {
-    const k = r * 40 + i;
-    if (hash(k) < 0.07) continue;
-    drawSitter(c, sitterAt(r + 3, i), i * 102 + r * 50 - 20, y + r * 34 + Math.sin(t * 0.8 + k) * 1.6, 1.5 + r * 0.3, { px: 0.5, flip: hash(k + 0.4) < 0.5, dark, night });
+function crowd(c: C, t: number, y = 862): void {
+  for (let r = 0; r < 2; r++) {
+    c.save();
+    c.translate(0, Math.sin(t * 0.8 + r * 2) * 2);
+    still(c, `crowd${r}${y}`, (g) => { g.fillStyle = NIGHT; row(g, -60, 1660, () => y + r * 40, 1.3 + r * 0.3, 601 + r * 40, 0.07); }, 0, y - 160, W, 320);
+    c.restore();
   }
 }
 
@@ -72,7 +75,7 @@ export function shadow(c: C, t: number, age: number, who: Who): void {
     const y = 372 - Math.abs(x - 800) * 0.03;
     rod(c, x, y, x + 60);
     rope(c, x, y);
-    acrobat(c, x, y, 1.15, sway, { shadow: true, arms: [0.25 + Math.sin(t * 2.3) * 0.25, 0.25 - Math.sin(t * 2.3) * 0.25], step: Math.sin(t * 3.4), wind: Math.sin(t * 1.4) });
+    walker(c, INK, x, y, 1.05, sway, { arms: [0.3 + Math.sin(t * 2.3) * 0.25, 0.3 - Math.sin(t * 2.3) * 0.25], step: Math.sin(t * 3.4), t });
     crowd(c, t);
     // Then it is dark, and there is only the rope.
     if (age > 4.4) veil(c, span(age, 4.4, 4.5) * 0.96);
@@ -85,7 +88,7 @@ export function shadow(c: C, t: number, age: number, who: Who): void {
 
 function falot(c: C, t: number, age: number, sway: number): void {
   rope(c, 800, 372);
-  acrobat(c, 800, 372, 0.95, sway * 2, { shadow: true, arms: [0.7, 0.5], step: 0.4, wind: Math.sin(t * 2) });
+  walker(c, INK, 800, 372, 0.9, sway * 2, { arms: [0.7, 0.5], step: 0.4, t });
   crowd(c, t, 900);
   // A cigar somebody forgot on the edge of a table.
   c.save();
@@ -121,7 +124,7 @@ function falot(c: C, t: number, age: number, sway: number): void {
     }, 0, 0, W, 506);
     c.restore();
   }
-  outline(c, 'falot', 300, 960, 4.6, t, 1);
+  figure(c, 'falot', 300, 1290, 3.3, INK, { t, nod: -0.08, near: [84, -140], hands: ['open', 'rest'], props: false });
 }
 
 /** A hem, two fingers too long. */
@@ -188,13 +191,13 @@ function hands(c: C, t: number, age: number, sway: number): void {
   const open = span(age, 3.3, 3.7);
   for (const [x, y, q] of [[620, 590, 0], [930, 456, 1]] as const) {
     const j = slip * Math.sin(t * 41 + q) * 4;
-    arm(c, x + j - open * 20, y + 26 + open * 40, q ? -0.92 : -0.5, 5.4, '#1c1216', '#2a181a', open > 0.5 ? 'open' : 'grip', { cuff: '#3a2624', length: 260, bend: q ? 26 : 10 });
+    armOf(c, INK, x + j - open * 20 - 14, y + 62 + open * 40, q ? -0.86 : -1.04, 5.4, open > 0.5 ? 'open' : 'grip', { length: 260 });
   }
   if (slip > 0.15 && open < 0.5) for (let i = 0; i < 9; i++) {
     const k = (t * 3 + i * 0.37) % 1;
     glow(c, 700 + i * 34 + k * 60, 560 - i * 15 - k * 90, 26 * (1 - k) + 6, '255,130,50', 0.9 * slip * (1 - k));
   }
-  acrobat(c, 1370, 268 + slip * 30 + (open ? (age - 3.3) ** 2 * 500 : 0), 0.62, sway * (1 + slip * 6), { shadow: true, arms: [slip, slip * 0.8], step: 0.4, wind: slip });
+  walker(c, INK, 1370, 268 + slip * 30 + (open ? (age - 3.3) ** 2 * 500 : 0), 0.62, sway * (1 + slip * 6), { arms: [slip, slip * 0.8], step: 0.4, t, wind: slip });
 }
 
 /** The hand that wrote it: "without a net". */
@@ -229,156 +232,231 @@ function page(c: C, t: number, age: number): void {
   const away = span(age, 3.1, 4);
   c.save();
   c.translate(away * 260, away * 160);
-  arm(c, hx + 196, hy + 60, Math.PI + 0.5, 5.2, '#1c1216', '#2a181a', 'pinch', { cuff: '#3a2624', length: 260, flip: -1 });
+  armOf(c, INK, hx + 176, hy - 22, Math.PI + 0.22, 6, 'pinch', { length: 260, flip: -1 });
   const b = new Brush(c, 'theatre', undefined, 2);
-  b.limb(mat('#8a2a1c'), [hx + 14, hy - 16, 17, hx + 150, hy - 190, 19], { shade: 5, rim: 3 });
-  b.blob(mat('#e2bd8a'), [hx, hy, hx, hy, hx + 8, hy - 24, hx + 23, hy - 12], { shade: 2 });
+  b.limb(mat('#c4281c'), [hx + 14, hy - 16, 15, hx + 170, hy - 170, 17], { shade: 0, rim: 0, line: 0 });
+  b.blob(mat('#e2bd8a'), [hx, hy, hx, hy, hx + 8, hy - 24, hx + 23, hy - 12], { shade: 0, rim: 0, line: 0 });
   c.restore();
 }
 
 /* ------------------------------------------------------------ as it really was */
 
-const void_ = (g: C): void => {
-  fill(g, shades(g, 0, 0, 0, H, [[0, '#101c3a'], [0.5, '#1c1c3c'], [1, '#0c0816']]));
-  strokes(g, 0, 0, W, H, '#4a5a9a', '#060410', 300, 22, 0.3, 0.12, 2);
-};
 export const REAL = 17;
+const SHOE = '#d8301f';
+const GOLDEN = '#eaa63a';
+const BLACK = card(BLUE, 1, 0.5, -0.8, 0.62);
+const HER = { dress: GOLDEN, shoes: SHOE };
+
+/** The house from the height of the rope: a white circle, and nothing round it. */
+function height(c: C, cam: Cam, x: number, y: number, r: number, slack: number, ropeAt: number): void {
+  lit(c, BLUE, x, y, 1100, 1);
+  plane(c, cam, 0.3, () => sheet(c, 'haut0', { paper: BLUE, depth: 0.78, light: [900, 300], ...WIDE }, (g) => { for (let i = 0; i < 13; i++) { const q = -160 + i * 160; g.fillRect(q, -120, 5, 900 - (i % 3) * 130); if (i % 2) { g.fillRect(q - 24, 130 + (i % 4) * 60, 53, 34); g.beginPath(); g.arc(q + 2, 170 + (i % 4) * 60, 19, 0, TAU); g.fill(); } } g.fillRect(-200, 96, 2000, 14); }));
+  plane(c, cam, 0.7, () => {
+    const g = c.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, '#fffbe6');
+    g.addColorStop(0.75, '#ffefc0');
+    g.addColorStop(1, '#ffdf98');
+    c.save();
+    c.shadowColor = 'rgba(255,226,160,0.9)';
+    c.shadowBlur = 60;
+    c.fillStyle = g;
+    c.beginPath();
+    c.arc(x, y, r, 0, TAU);
+    c.fill();
+    c.restore();
+  });
+  plane(c, cam, 1, () => rope(c, 800, ropeAt, slack, tone(BLUE, 1), 8));
+}
+const house = (c: C, cam: Cam): void => {
+  for (let r = 0; r < 3; r++) plane(c, cam, 1.1 + r * 0.16, () => sheet(c, `bas${r}`, { paper: BLUE, depth: 0.84 + r * 0.08, light: [800, 300], x: -200, y: 660, w: 2000, h: 420 }, (g) => row(g, -190, 1800, () => 800 + r * 46, 0.8 + r * 0.3, 701 + r * 40)));
+};
+
 export function asItWas(c: C, t: number, age: number): void {
   if (age < 4) {
-    // Ten metres up. A white circle, and nothing round it.
-    camera(c, 800 + age * 14, 450 - age * 8, 1.04 + age * 0.05, () => {
-      still(c, 'void', void_);
-      beam(c, 1500, -60, 20, 820, 420, 230, '255,236,190', 0.42);
-      glow(c, 820, 330, 380, '255,232,180', 0.6);
-      rope(c, 800, 482, 0, '#d9b27a', 9);
+    // Ten metres up.
+    const cam: Cam = { x: 800 + age * 14, y: 450 - age * 10, z: 1.04 + age * 0.05 };
+    const x = 700 + age * 34;
+    const stop = age > 2.6;
+    height(c, cam, 700 + age * 30, 330, 300, 0, 482);
+    plane(c, cam, 1, () => {
       const w = Math.sin(t * 2.6) * 0.05 * (1 + age * 0.7);
-      acrobat(c, 760 + age * 22, 480, 1.35, w, { arms: [0.2 - w * 5, 0.2 + w * 5], step: Math.sin(t * 2.1) * (age < 2.6 ? 1 : 0.2), wind: Math.sin(t * 1.3), act: { mood: age > 2.6 ? 'worry' : 'plain', gaze: [0.2, age > 2.6 ? 1 : 0] }, head: age > 2.6 ? 0.2 : 0 });
-      crowd(c, t, 858, 0.72, '#141030');
+      walker(c, BLACK, x, 478, 1.24, w, { ...HER, arms: [0.24 - w * 5, 0.24 + w * 5], step: Math.sin(t * 2.6) * (stop ? 0.2 : 1), nod: stop ? span(age, 2.6, 3.2) * 0.5 : 0, t });
     });
+    house(c, cam);
     dust(c, t, 40, 400, 0, 900, 700, 0.6);
-  } else if (age < 7.2) {
-    // She looks down.
-    const u = age - 4;
-    const pulse = 1.1 + Math.sin(u * 3.1) * 0.05 + u * 0.05;
-    camera(c, 800, 450, pulse, () => {
-      still(c, 'well', well, -200, -120, 2000, 1140, 0.9);
-    }, Math.sin(u * 1.4) * 0.07);
-    glow(c, 800, 430, 520, '255,226,170', 0.24);
-    const b = new Brush(c, 'theatre', undefined, 2.4);
-    const s = Math.sin(t * 7) * 3;
-    b.limb(mat('#d9b27a'), [810 + s * 2, -40, 14, 800, 400, 22, 786 + s, 940, 44], { shade: 6, rim: 4 });
-    for (let i = 0; i < 24; i++) b.stroke([788 - i * 0.3, i * 40, 800, i * 40 + 14, 818 + i * 0.5, i * 40 + 18], 4, 'rgba(110,62,24,0.6)', 0.3);
-    // Her own two feet, and the edge of the dress.
-    b.blob(mat('#c4311f'), [752 + s, 500, 778, 476, 822, 480, 838, 520, 832, 640, 806, 690, 768, 684, 750, 620], { shade: 12, rim: 5 });
-    b.blob(mat('#f0dfca'), [766 + s, 600, 794, 584, 822, 602, 824, 670, 794, 690, 766, 672], { shade: 7 });
-    b.blob(mat('#c4311f'), [744 - s, 690, 774, 664, 826, 668, 846, 712, 840, 860, 810, 910, 764, 904, 742, 830], { shade: 13, rim: 5 });
-    b.blob(mat('#f0dfca'), [760 - s, 800, 792, 782, 826, 802, 828, 880, 792, 900, 760, 880], { shade: 7 });
-    b.blob(mat('#e6a93e'), [380, 940, 430, 860, 560, 830, 660, 868, 760, 846, 860, 872, 980, 836, 1120, 862, 1220, 940], { shade: 16, rim: 5 });
-    veil(c, span(u, 2.9, 3.2));
-  } else if (age < 10.2) {
+    press(c, 0.66, 860, 400);
+    veil(c, 1 - span(age, 0, 0.3));
+  } else if (age < 7.2) well(c, t, age - 4);
+  else if (age < 10.2) {
+    // She shuts her eyes.
     const u = age - 7.2;
-    fill(c, shades(c, 0, 0, 0, H, [[0, '#1c2c54'], [1, '#120c1e']]));
-    glow(c, 1300, 60, 900, '255,226,170', 0.5);
-    c.save();
-    c.translate(790 + Math.sin(t * 9) * 2, 500);
-    c.scale(6.2 + u * 0.24, 6.2 + u * 0.24);
-    c.rotate(Math.sin(t * 1.4) * 0.03 + 0.05);
-    const b = new Brush(c, 'theatre', undefined, 0.5);
-    b.limb(mat('#edc29c'), [4, 24, 24, -2, 60, 22, -8, 100, 34], { shade: 6 });
-    b.blob(mat('#e6a93e'), [-110, 110, -80, 76, -26, 70, -4, 84, 22, 70, 70, 80, 100, 110], { shade: 8, rim: 3 });
-    young(b, { t, talk: u < 1.7 ? 0.25 : 0, shut: u > 1.7 || blink(t, 2), mood: 'worry', gaze: [0.2 + Math.sin(t * 13) * 0.05, 0.9] }, Math.sin(t * 2) * 0.6);
-    c.restore();
-    vignette(c, 0.7);
+    const cam: Cam = { x: 800, y: 450, z: 1 + u * 0.03 };
+    lit(c, BLUE, 1180, 240, 1300, 0.9);
+    plane(c, cam, 0.5, () => { c.fillStyle = '#fff1c6'; c.save(); c.shadowColor = 'rgba(255,226,160,0.9)'; c.shadowBlur = 80; c.beginPath(); c.arc(1090, 330, 380, 0, TAU); c.fill(); c.restore(); });
+    plane(c, cam, 1.2, () => {
+      const breath = Math.sin(t * 5.4) * 5;
+      c.save();
+      c.translate(0, breath);
+      // A shoulder, the edge of a dress.
+      piece(c, shape('M250 960C300 800 470 740 610 730H740C850 760 930 850 960 960Z'), { ...BLACK, dx: 0.7 }, 1);
+      head(c, 'young', 690, 790, 7.4, { ...BLACK, dx: 0.9, dy: -0.4 }, { t: t * 0.7, nod: 0.16 + span(u, 0.2, 1.4) * 0.14 - span(u, 1.9, 2.9) * 0.24, blind: span(u, 1.5, 1.8) });
+      piece(c, shape('M330 960C360 860 460 790 560 772C600 836 740 846 790 780C860 810 900 880 920 960Z'), { ...BLACK, col: GOLDEN, edge: '#fff0b8', dx: 0.7 }, 1);
+      c.restore();
+    });
+    press(c, 0.66, 860, 440);
     veil(c, 1 - span(u, 0, 0.25));
   } else if (age < 13) {
     const u = age - 10.2;
     const f = clamp(u / 1.15);
-    camera(c, 800 + f * 150, 450 + f * 40, 1 + f * 0.12, () => {
-      still(c, 'void', void_);
-      beam(c, 1500, -60, 20, 700, 380, 200, '255,236,190', 0.34);
-      rope(c, 560, 372, Math.sin(u * 18) * 46 * Math.exp(-u * 1.5), '#d9b27a', 9);
-      const puff = u > 0.95 ? Math.exp(-(u - 0.95) * 2.2) : 0;
-      if (f < 1) acrobat(c, 560 + f * 640, 370 - Math.sin(f * 2.5) * 190 + f * f * 420, 1.35, 0.1 + f * 1.1, { arms: [1.1, 1.3], step: 1, lift: 1, wind: -2 * f, act: { shut: true, mood: 'worry' }, barefoot: f > 0.4 });
+    const cam: Cam = { x: 800 + f * 150, y: 450 + f * 40, z: 1.02 + f * 0.12 };
+    // The circle stays where she was.
+    height(c, cam, 610, 270, 270, Math.sin(u * 18) * 46 * Math.exp(-u * 1.5), 372);
+    const puff = u > 0.95 ? Math.exp(-(u - 0.95) * 2.2) : 0;
+    plane(c, cam, 1, () => {
+      if (f < 1) walker(c, BLACK, 600 + f * 620, 370 - Math.sin(f * 2.5) * 70 + f * f * 420, 1.24, 0.1 + f * 1.1, { ...HER, arms: [1.1, 1.3], step: 1, lift: 1, wind: 2 * f, bare: f > 0.4, t: t * 2 });
       // A shoe takes its own way.
-      if (f > 0.4) { const b = new Brush(c, 'theatre', undefined, 1.8); c.save(); c.translate(860 + (u - 0.46) * 90, 300 + (u - 0.46) ** 2 * 900); c.rotate(u * 7); b.blob(mat('#c4311f'), [-20, -10, 0, -12, 14, 0, 30, 8, 0, 10, -20, 6], { shade: 4, rim: 2 }); c.restore(); }
-      velvet(c, 1120, 1720, -20, 960, 9, '#7c1f2c', { sway: (q) => Math.sin(u * 7 + q * 9) * 70 * puff * Math.sin(q * 3.1), light: 0.3, fringe: true });
-      crowd(c, t, 870, 0.72, '#141030');
+      if (f > 0.4) { c.save(); c.translate(880 + (u - 0.46) * 90, 300 + (u - 0.46) ** 2 * 900); c.rotate(u * 7); c.scale(1.5, 1.5); piece(c, shape('M-14 -12H-5C-2 -5 8 -3 17 -2C20 -1 19 2 16 2H-14C-17 -2 -17 -8 -14 -12Z'), { ...BLACK, col: SHOE, edge: '#ffb8a0' }, 1.5); c.restore(); }
+      drape(c, RED, 1140, 1840, -140, 990, 9, 0.62, { light: 700, sway: (q) => Math.sin(u * 7 + q * 9) * 80 * puff * Math.sin(q * 3.1) + Math.sin(t + q * 6) * 4 });
     });
+    house(c, cam);
     if (u < 0.12) veil(c, 0.7 * (1 - u / 0.12), '255,250,230');
+    press(c, 0.66, 860, 400);
     veil(c, span(u, 2.4, 2.8));
   } else leaving(c, t, age - 13);
 }
 
-/** The seats, seen from above; they turn a little. */
-function well(g: C): void {
-  fill(g, '#0a0612', -200, -120, 2000, 1140);
-  const b = new Brush(g, 'theatre', undefined, 1.6);
-  for (let r = 11; r > 1; r--) {
-    const R = r * 78;
-    const n = Math.floor(R / 15);
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * TAU + r * 0.13;
-      const x = 800 + Math.cos(a) * R;
-      const y = 430 + Math.sin(a) * R * 0.82;
-      const near = Math.max(0.12, 1 - r / 10.5);
-      g.save();
-      g.translate(x, y);
-      g.rotate(a + Math.PI / 2);
-      b.solid(mat(blend('#120812', '#8e2830', near)), [-19, -10, 19, -10, 19, 22, -19, 22], { shade: 5, rim: 2 });
-      if (hash(r * 40 + i) > 0.1) {
-        b.egg(mat(blend('#140a14', ['#3c4a72', '#6f2f42', '#2f5a5e', '#5a4a3c'][Math.floor(hash(r + i) * 4)], near)), 0, 4, 17, 11, 0, { shade: 3 });
-        b.egg(mat(blend('#140a14', '#ecc29a', near)), 0, -3, 9, 10, 0, { shade: 3 });
-        if (hash(r + i * 3) > 0.5) b.egg(mat(blend('#140a14', '#2a2230', near)), 0, -6, 13, 11, 0, { shade: 3 });
-        else { b.dot('#160c12', -3, -3, 1.6); b.dot('#160c12', 3, -3, 1.6); b.dot('#160c12', 0, 3, 2); }
+/** She looks down: rings of seats, each deeper than the last, that will not stay in their places. */
+function well(c: C, t: number, u: number): void {
+  const pulse = Math.sin(u * 3.1);
+  const turn = Math.sin(u * 1.4) * 0.09;
+  const [X, Y] = [800, 440];
+  lit(c, BLUE, X, Y, 620, 1);
+  glow(c, X, Y, 420, '255,240,200', 1);
+  glow(c, X, Y, 260, '255,250,226', 1);
+  for (let r = 0; r < 6; r++) {
+    // The far ones grow while the near ones shrink: the whole well breathes.
+    const z = 1 + pulse * 0.05 * (1 - r / 2.5) + u * 0.03 * (r - 1);
+    c.save();
+    c.translate(X, Y);
+    c.rotate(turn * (1 + r * 0.35) + r * 0.05);
+    c.scale(z, z);
+    sheet(c, `puits${r}`, { paper: r % 2 ? RED : BLUE, depth: (r % 2 ? 0.46 : 0.6) + r * 0.07, light: [0, 0], reach: 1100, x: -1000, y: -620, w: 2000, h: 1240, sharp: 0.9 }, (g) => {
+      const R = 150 + r * 104;
+      g.beginPath();
+      g.rect(-1100, -800, 2200, 1600);
+      g.ellipse(0, 0, R, R * 0.82, 0, 0, TAU);
+      g.fill('evenodd');
+      // On the inner edge, hats from above.
+      const n = Math.floor(R / 9.5);
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * TAU + hash(i + r * 9) * 0.05;
+        const v = hash(i * 3 + r);
+        if (v < 0.08) continue;
+        g.save();
+        g.translate(Math.cos(a) * (R - 11), Math.sin(a) * (R - 11) * 0.82);
+        g.rotate(a + Math.PI / 2);
+        g.beginPath();
+        g.ellipse(0, 7, 19, 11, 0, 0, TAU);
+        g.fill();
+        g.beginPath();
+        g.ellipse(0, -2, v > 0.7 ? 17 : 10, v > 0.7 ? 14 : 11, 0, 0, TAU);
+        g.fill();
+        hole(g, () => { g.lineWidth = 1.6; g.beginPath(); g.ellipse(0, -2, 6.5, 6, 0, 0, TAU); g.stroke(); });
+        g.restore();
       }
-      g.restore();
-    }
+    });
+    c.restore();
   }
-  const lit = g.createRadialGradient(800, 430, 20, 800, 430, 300);
-  lit.addColorStop(0, 'rgba(255,240,200,0.95)');
-  lit.addColorStop(0.45, 'rgba(255,226,160,0.55)');
-  lit.addColorStop(1, 'rgba(255,200,120,0)');
-  g.globalCompositeOperation = 'screen';
-  fill(g, lit, -200, -120, 2000, 1140);
-  g.globalCompositeOperation = 'source-over';
-  const edge = g.createRadialGradient(800, 430, 260, 800, 430, 900);
-  edge.addColorStop(0, 'rgba(6,3,12,0)');
-  edge.addColorStop(1, 'rgba(6,3,12,0.94)');
-  fill(g, edge, -200, -120, 2000, 1140);
+  // The rope, her own two feet, and the edge of the dress.
+  const s = Math.sin(t * 7) * 3;
+  const k = { ...BLACK, dx: 0, dy: -1 };
+  piece(c, new Path2D(`M${794 + s * 2} -40H${808 + s * 2}L${818} 440L${830 + s} 960H${764 + s}L${786} 440Z`), k, 1);
+  c.strokeStyle = 'rgba(255,220,150,0.35)';
+  c.lineWidth = 2.5;
+  for (let i = 0; i < 22; i++) { const w = 7 + i * 1.1; c.beginPath(); c.moveTo(800 - w, i * 42); c.lineTo(800 + w, i * 42 + 16); c.stroke(); }
+  const foot = shape('M-30 4C-34 -70 -22 -118 0 -122C24 -118 34 -66 30 4C32 60 26 92 0 96C-26 92 -32 60 -30 4ZM-20 18C-20 -10 20 -10 20 18C22 50 16 82 0 84C-16 82 -22 50 -20 18Z');
+  for (const [x, y, z] of [[800 + s, 590, 1], [796 - s, 800, 1.2]]) {
+    c.save();
+    c.translate(x, y);
+    c.scale(z, z);
+    c.fillStyle = tone(BLUE, 1);
+    c.beginPath();
+    c.ellipse(0, 40, 21, 46, 0, 0, TAU);
+    c.fill();
+    piece(c, foot, { ...k, col: SHOE, edge: '#ffb8a0' }, z);
+    c.restore();
+  }
+  piece(c, new Path2D(`M360 960C400 880 520 ${850 + s} 610 ${884 + s}C690 ${858 - s} 740 ${892} 800 ${880 + s}C880 ${862 - s} 930 ${892 + s} 1000 ${868}C1100 ${850 + s} 1210 890 1250 960Z`), { ...k, col: GOLDEN, edge: '#fff0b8' }, 1);
+  press(c, 0.8, 800, 460);
+  veil(c, 1 - span(u, 0, 0.2));
+  veil(c, span(u, 2.9, 3.2));
 }
 
 /** The corridor. One shoe on; behind her, the only lamp that nobody put out. */
 function leaving(c: C, t: number, u: number): void {
-  still(c, 'corridor', (g) => {
-    fill(g, shades(g, 0, 0, W, 0, [[0, '#4a2c1c'], [0.45, '#24141a'], [1, '#141824']]));
-    const b = new Brush(g, 'theatre', undefined, 1.8);
-    strokes(g, 0, 0, W, 740, '#c07a3c', '#0a0610', 300, 31, 0, 0.12, 2);
-    for (let i = 0; i < 9; i++) b.solid(mat(blend('#5a3826', '#151a28', i / 9)), [i * 190 + 12, 470, i * 190 + 172, 470, i * 190 + 172, 720, i * 190 + 12, 720], { shade: 7, rim: 2 });
-    boards(g, 740, H, '#5c3a26', 200, 520, 14, 5);
-    b.solid(mat('#1b1c26'), [1180, 178, 1460, 178, 1460, 752, 1180, 752], { shade: 8, rim: 2 });
-    fill(g, shades(g, 0, 200, 0, 750, [[0, '#24405e'], [1, '#7c9cb2']]), 1200, 198, 240, 552);
+  const cam: Cam = { x: 740 + u * 40, y: 460, z: 1.05 };
+  lit(c, AMBER, 180, 430, 620, 0.96);
+  plane(c, cam, 0.5, () => {
+    // Out there: a street light, rain.
+    fill(c, shades(c, 0, 160, 0, 780, [[0, tone(BLUE, 0.62)], [1, tone(BLUE, 0.2)]]), 1180, 150, 320, 640);
+    glow(c, 1400, 300, 150, '255,226,160', 1);
+    c.save();
+    c.beginPath();
+    c.rect(1180, 150, 320, 640);
+    c.clip();
+    c.fillStyle = tone(BLUE, 0.9);
+    c.fillRect(1397, 320, 7, 500);
+    c.fill(shape('M1384 326L1400 300L1417 326Z'));
+    rain(c, t, 1160, 1540, 140, 790, 80, 0.6);
+    c.restore();
+    sheet(c, 'couloir0', { paper: AMBER, depth: 0.7, light: [200, 430], ...WIDE }, (g) => {
+      g.fillRect(-200, -120, 2000, 1100);
+      hole(g, () => {
+        // The opening on the stage, at the left; the street door, at the right.
+        g.beginPath(); g.moveTo(-200, 770); g.lineTo(-200, 60); g.lineTo(300, 60); g.quadraticCurveTo(400, 70, 400, 180); g.lineTo(400, 770); g.fill();
+        g.fillRect(1210, 200, 240, 570);
+        g.lineWidth = 2;
+        for (let i = 0; i < 4; i++) g.strokeRect(462 + i * 180, 500, 140, 230);
+        for (let i = 0; i < 6; i++) { g.beginPath(); g.arc(520 + i * 116, 330, 6, 0, TAU); g.fill(); }
+      });
+    });
+    // Coats on the pegs, waiting for the end of the show.
+    sheet(c, 'couloir2', { paper: AMBER, depth: 0.88, light: [200, 430], x: 440, y: 300, w: 480, h: 260 }, (g) => {
+      for (const i of [0, 2, 3]) { g.save(); g.translate(520 + i * 116, 0); g.fill(shape('M-6 326H6L22 346C36 356 38 420 40 520L10 526L0 518L-12 526L-40 518C-38 420 -34 356 -22 346Z')); g.restore(); }
+    });
   });
-  c.save();
-  c.beginPath();
-  c.rect(1200, 198, 240, 552);
-  c.clip();
-  glow(c, 1390, 300, 120, '255,226,160', 0.9);
-  rain(c, t, 1180, 1520, 190, 750, 70, 0.6);
-  c.restore();
-  // The bulb on its pole, at the far end of the stage.
-  const b = new Brush(c, 'theatre', undefined, 1.6);
-  b.limb(mat('#1b1216'), [180, 780, 9, 180, 470, 7], { shade: 0 });
-  b.blob(mat('#1b1216'), [140, 790, 160, 776, 200, 776, 220, 790], { shade: 0 });
-  glow(c, 180, 440, 460, '255,206,120', 0.7);
-  glow(c, 180, 440, 90, '255,240,190', 1);
-  b.dot('#fff6d6', 180, 440, 17, 21);
-  const x = mix(560, 1330, clamp(u / 3.4));
-  const limp = Math.sin(u * 6.4);
-  if (u < 3.5) acrobat(c, x, 806 - Math.max(0, limp) * 9, 1.6, 0.06 + limp * 0.03, { arms: [-1.1, -0.9], soft: 0.5, step: limp, lift: Math.max(0, limp) * 0.6, wind: -0.8, barefoot: true, act: { mood: 'sad', gaze: [0.8, 0.3] }, head: 0.12 });
-  // What stays on the boards.
-  b.at(420, 812, -0.12, 1.9, () => b.blob(mat('#c4311f'), [-22, -9, -10, -16, 0, -8, 16, -2, 30, 4, 30, 7, -22, 7], { shade: 4, rim: 2 }));
-  glow(c, 1320, 780, 260, '160,196,226', 0.4, 0.4);
-  vignette(c, 0.7);
+  plane(c, cam, 1, () => {
+    sheet(c, 'couloir1', { paper: AMBER, depth: 0.9, light: [200, 760], ...WIDE }, (g) => planks(g, 772, 1000, 200, 200));
+    // The bulb on its pole, at the far end of the stage.
+    const k = card(AMBER, 1, -0.9, -0.5, 0.62);
+    glow(c, 170, 430, 420, '255,226,150', 0.8);
+    piece(c, shape('M110 790C120 780 158 776 164 772L166 470H176L178 772C184 776 220 780 230 790Z'), k, 1);
+    c.fillStyle = '#fffbe4';
+    c.beginPath();
+    c.ellipse(171, 440, 20, 25, 0, 0, TAU);
+    c.fill();
+    c.strokeStyle = k.col;
+    c.lineWidth = 3;
+    for (const w of [0.5, 15, 28]) { c.beginPath(); c.ellipse(171, 438, w, 36, 0, 0, TAU); c.stroke(); }
+    // What stays on the boards.
+    c.save();
+    c.translate(430, 822);
+    c.scale(2, 2);
+    c.rotate(-0.06);
+    piece(c, shape('M-14 -12H-5C-2 -5 8 -3 17 -2C20 -1 19 2 16 2H-14C-17 -2 -17 -8 -14 -12Z'), { ...k, col: SHOE, edge: '#ffb8a0' }, 2);
+    c.restore();
+    const x = mix(600, 1320, clamp(u / 3.4));
+    const limp = Math.sin(u * 6.4);
+    // Her shadow goes before her.
+    c.save();
+    c.globalAlpha = 0.4;
+    c.translate(x + 10, 822);
+    c.transform(1, 0, -2.2, -0.24, 0, 0);
+    if (u < 3.6) walker(c, { ...INK, edge: NIGHT }, 0, 0, 1.5, 0, { arms: [-1.15, -1.2], step: limp, t });
+    c.restore();
+    if (u < 3.6) walker(c, k, x, 820 - Math.max(0, limp) * 9, 1.55, 0.05 + limp * 0.03, { ...HER, arms: [-1.15, -1.2], step: limp, lift: Math.max(0, limp) * 0.5, wind: 0.5, bare: true, nod: 0.22, t });
+  });
+  dust(c, t, 40, 0, 200, 900, 600, 0.5);
+  press(c, 0.72, 640, 460);
   veil(c, 1 - span(u, 0, 0.4));
 }
-

@@ -4,7 +4,6 @@
 
 import type { GameSimulation, PlayerState } from '../simulation';
 import { TILE_SIZE as T, TileType } from '../types';
-import type { Eyes } from './theatre/puppet';
 
 export interface Acting {
   /** Her own time. */
@@ -24,7 +23,11 @@ export interface Acting {
   /** Arms thrown out: a fall that ends, an edge. */
   arms: number;
   nod: number;
-  eyes: Eyes;
+  /** Where the front of her shade points: her way, and down (−1 to 1). */
+  lookX: number;
+  lookY: number;
+  /** The wire in her bulb: 1 taut, −1 hanging. */
+  wire: number;
   /** Nobody has moved her for this long. */
   still: number;
   /** Small business while she waits. */
@@ -41,7 +44,7 @@ export interface Acting {
 
 export const newActing = (p: PlayerState): Acting => ({
   clock: 0, dip: 0, dipV: 0, head: 0, headV: 0, pop: 0, popV: 0, page: 1, facing: p.facing, lean: 0, arms: 0, nod: 0,
-  eyes: { x: 0.5, y: 0, open: 1, kind: 'plain' }, still: 0, wind: 0, wave: 0, scratch: 0, tap: 0, vx: p.vx, vy: p.vy, ground: p.grounded, glad: 0, tickets: -1,
+  lookX: 0.5, lookY: 0, wire: 0.6, still: 0, wind: 0, wave: 0, scratch: 0, tap: 0, vx: p.vx, vy: p.vy, ground: p.grounded, glad: 0, tickets: -1,
 });
 
 const near = (a: number, b: number, k: number): number => a + (b - a) * k;
@@ -123,19 +126,19 @@ export function act(a: Acting, sim: GameSimulation, p: PlayerState, dt: number):
   // Where she looks.
   let x = 0.55;
   let y = 0;
-  let kind: Eyes['kind'] = 'plain';
+  let wire = 0.6;
   let nod = 0;
   const v = sim.voiceAt;
   if (p.dashTimer > 0) {
-    kind = 'slit';
+    wire = 0;
     x = 1;
-  } else if (p.hitFlash > 0) kind = 'out';
+  } else if (p.hitFlash > 0) wire = -1;
   else if (!p.grounded) {
     y = lim(down / 520, 1);
-    if (down > 620) kind = 'wide';
-  } else if (a.glad > 0) kind = 'joy';
+    wire = down > 620 ? -1 : down > 0 ? -0.5 : 0.8;
+  } else if (a.glad > 0) wire = 1;
   else if (edge) {
-    kind = 'wide';
+    wire = -0.7;
     x = edge;
     y = 0.9;
   } else if (quiet && v) {
@@ -152,10 +155,10 @@ export function act(a: Acting, sim: GameSimulation, p: PlayerState, dt: number):
     y = q > 0.85 ? -0.8 : q < 0.12 ? 0.6 : 0;
     if (a.wind) [x, y] = [-0.9, 0.3];
   } else y = 0.1;
-  const blink = (a.clock * 0.29 + p.playerIndex * 0.21) % 1 > 0.965 || a.page < 0.6;
-  const e = a.eyes;
-  const k = slow(16);
-  a.eyes = { x: near(e.x, x, k), y: near(e.y, y, k), open: blink ? 0.1 : near(Math.max(0.3, e.open), 1, slow(30)), kind };
+  const k = slow(9);
+  a.lookX = near(a.lookX, x, k);
+  a.lookY = near(a.lookY, y, k);
+  a.wire = near(a.wire, wire, slow(16));
   a.nod = near(a.nod, nod, slow(8));
   const hello = v && quiet && sim.talking !== null && sim.talking !== 'anselme' && sim.talking !== 'nova' && Math.hypot(v.x - p.x, v.y - p.y) < 420;
   if (hello && a.wave === 0 && a.still > 0.2 && a.still < 0.6) a.wave = 0.01;

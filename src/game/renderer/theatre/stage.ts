@@ -241,7 +241,7 @@ export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, v
     }
     ctx.restore();
   }
-  if (!side) drawLegs(ctx, regs, camX, camY, vh, sim.worldTime);
+  if (!side) drawLegs(ctx, regionsOf(sim), camX, camY, vw, vh, sim.worldTime);
   };
   if (!faces) paintSets(0);
   else {

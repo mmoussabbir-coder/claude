@@ -1,164 +1,150 @@
-// The street she always hoped for: rain, a café, a station clock. Then she walks up to it.
+// The outside: a station, a café, rain. Then one steps back, and it is a cloth: twelve metres by seven.
 
-import { Brush, blend } from '../brush';
-import { beam, boards, clamp, fill, FONT, glow, H, HAND, hash, mat, poly, rain, shades, still, strokes, TAU, vignette, W, type C } from '../stagecraft';
-import { nova } from './actors';
+import { clamp, dust, FONT, glow, hash, HAND, mix, rain, shades, TAU, type C } from '../stagecraft';
+import { AMBER, card, hole, lamp, lit, NIGHT, piece, press, shape, sheet, tone } from './cut';
+import { plane, planks, WIDE, type Cam } from './house';
 
-function town(g: C): void {
-  fill(g, shades(g, 0, 0, 0, 700, [[0, '#0d1830'], [0.55, '#2c4666'], [1, '#6e8ca0']]));
-  strokes(g, 0, 0, W, 520, '#8fb0c8', '#0a1428', 260, 8, -0.2, 0.15, 2.2);
-  const b = new Brush(g, 'theatre', undefined, 1.9);
-  // Roofs far behind.
-  for (let i = 0; i < 15; i++) {
-    const x = i * 112 - 20;
-    const h = 90 + hash(i) * 110;
-    poly(g, blend('#3c5a78', '#6e8ca0', 0.3 + hash(i + 4) * 0.3), [x, 620, x, 620 - h, x + 40, 580 - h, x + 112, 620 - h, x + 112, 620]);
-    fill(g, '#34506c', x + 74, 566 - h, 14, 44);
-  }
-  // The station and its glass front.
-  b.solid(mat('#7c92a2'), [540, 380, 1060, 380, 1060, 706, 540, 706], { shade: 20, rim: 4 });
-  b.solid(mat('#566c80'), [516, 384, 800, 268, 1084, 384, 1084, 402, 516, 402], { shade: 12, rim: 4 });
-  for (let i = 0; i < 5; i++) {
-    const x = 566 + i * 96;
-    const p: number[] = [x, 706, x, 540];
-    for (let k = 0; k <= 8; k++) p.push(x + 42 - Math.cos((k / 8) * Math.PI) * 42, 540 - Math.sin((k / 8) * Math.PI) * 42);
-    p.push(x + 84, 706);
-    b.solid(mat('#43576a'), p.map((v, j) => (j % 2 ? v - 6 : x + 42 + (v - x - 42) * 1.12)), { shade: 4 });
-    b.solid(mat('#f6cf7a'), p, { shade: 9, rim: 0 });
-    for (const q of [0.33, 0.67]) b.stroke([x + 84 * q, 706, x + 84 * q, 506], 3.6, '#5c4420', 1);
-    b.stroke([x, 600, x + 84, 600], 3.6, '#5c4420', 1);
-    b.stroke([x, 545, x + 84, 545], 3.6, '#5c4420', 1);
-  }
-  b.egg(mat('#4a3a2c'), 800, 338, 50, 50, 0, { shade: 6, rim: 3 });
-  b.egg(mat('#f7efd8'), 800, 338, 40, 40, 0, { shade: 4 });
-  for (let i = 0; i < 12; i++) b.stroke([800 + Math.sin(i * 0.5236) * 32, 338 - Math.cos(i * 0.5236) * 32, 800 + Math.sin(i * 0.5236) * 37, 338 - Math.cos(i * 0.5236) * 37], 3, '#1b1216', 1);
-  b.stroke([800, 338, 800 + Math.sin(-0.44) * 21, 338 - Math.cos(-0.44) * 21], 7, '#1b1216', 0.8);
-  b.stroke([800, 338, 800 + Math.sin(1.05) * 32, 338 - Math.cos(1.05) * 32], 5, '#1b1216', 0.8);
-  // Houses; those of the front row have shutters, balconies, somebody up late.
-  const block = (x: number, w: number, h: number, col: string, side: number, seed: number): void => {
-    const top = 706 - h;
-    b.solid(mat(col), [x, 706, x, top, x + w, top + side * 34, x + w, 706], { shade: 22, rim: 4 });
-    b.solid(mat(blend(col, '#0c1424', 0.5)), [x - 12, top - 16, x + w + 12, top - 16 + side * 34, x + w + 12, top + 6 + side * 34, x - 12, top + 6], { shade: 5, rim: 3 });
-    const n = Math.floor(w / 82);
-    for (let r = 0; r * 112 < h - 130; r++)
-      for (let k = 0; k < n; k++) {
-        const px = x + (w - n * 82) / 2 + k * 82 + 22;
-        const py = top + 52 + r * 112 + side * 34 * ((px - x) / w);
-        const lit = hash(seed + r * 7 + k * 3) > 0.55;
-        b.solid(mat(blend(col, '#ffe2b0', 0.24)), [px - 6, py - 6, px + 44, py - 6, px + 44, py + 72, px - 6, py + 72], { shade: 2, line: 0.7 });
-        b.solid(mat(lit ? '#f8cd6e' : '#16243a'), [px, py, px + 38, py, px + 38, py + 66, px, py + 66], { shade: lit ? 7 : 4, rim: 0, line: 0.6 });
-        b.stroke([px + 19, py, px + 19, py + 66], 2.6, lit ? '#6e4a1c' : '#0a1424', 1);
-        const sh = blend(col, seed % 2 ? '#3a5a50' : '#6a3436', 0.7);
-        for (const s of [-1, 1]) b.solid(mat(sh), [px + 19 + s * 26, py - 3, px + 19 + s * 44, py - 3, px + 19 + s * 44, py + 69, px + 19 + s * 26, py + 69], { shade: 3, line: 0.8 });
-        if (lit && hash(seed + r + k * 9) > 0.7) b.blob(mat('#3a2230'), [px + 9, py + 66, px + 11, py + 44, px + 16, py + 40, px + 14, py + 30, px + 20, py + 23, px + 26, py + 30, px + 24, py + 40, px + 30, py + 45, px + 32, py + 66], { shade: 0, line: 0 });
-        b.solid(mat('#28384a'), [px - 10, py + 72, px + 48, py + 72, px + 48, py + 77, px - 10, py + 77], { shade: 1, line: 0.7 });
+const WINDOW = '255,206,120';
+/** A row of houses: windows are holes, and somebody is at home in some of them. */
+function houses(g: C, x0: number, x1: number, base: number, h0: number, h1: number, w: number, seed: number): void {
+  for (let i = 0, x = x0; x < x1; i++) {
+    const wd = w * (0.8 + hash(seed + i) * 0.5);
+    const h = h0 + hash(seed + i + 0.4) * (h1 - h0);
+    const top = base - h;
+    g.fillRect(x, top, wd + 1, h + 400);
+    // Roof, chimneys
+    if (hash(seed + i + 0.6) > 0.4) { g.beginPath(); g.moveTo(x - 7, top + 1); g.lineTo(x + wd * 0.18, top - 42); g.lineTo(x + wd * 0.82, top - 42); g.lineTo(x + wd + 7, top + 1); g.fill(); } else g.fillRect(x - 6, top - 9, wd + 12, 13);
+    for (let q = 0; q < 2; q++) g.fillRect(x + wd * (0.24 + q * 0.4), top - 72 + q * 12, 17, 60);
+    const cols = Math.max(2, Math.floor(wd / 52));
+    hole(g, () => {
+      for (let r = 0; r * 74 + 24 < h - 60; r++) for (let k = 0; k < cols; k++) {
+        const v = hash(seed + i * 17 + r * 5 + k);
+        const wx = x + 14 + (k * (wd - 24)) / cols;
+        const wy = top + 22 + r * 74;
+        if (v < 0.42) { g.lineWidth = 1.6; g.strokeRect(wx + 3, wy, 24, 42); continue; }
+        g.fillRect(wx + 3, wy, 24, 42);
+        g.save();
+        g.globalCompositeOperation = 'source-over';
+        g.fillRect(wx + 14, wy, 2.4, 42);
+        g.fillRect(wx + 3, wy + 15, 24, 2.4);
+        if (v > 0.9) { g.beginPath(); g.arc(wx + 11, wy + 26, 6, 0, TAU); g.fill(); g.fillRect(wx + 3, wy + 32, 16, 12); }
+        g.restore();
       }
-  };
-  block(300, 250, 470, '#5a7488', 1, 5);
-  block(1050, 250, 480, '#5c7082', -1, 8);
-  block(-30, 350, 600, '#4a6078', 1, 1);
-  block(1280, 350, 620, '#465a72', -1, 3);
-  // The café.
-  b.solid(mat('#7a2a24'), [40, 512, 326, 512, 326, 712, 40, 712], { shade: 9, rim: 3 });
-  b.solid(mat('#f9d584'), [64, 586, 226, 586, 226, 688, 64, 688], { shade: 9, rim: 0 });
-  b.solid(mat('#f9d584'), [246, 586, 306, 586, 306, 706, 246, 706], { shade: 8, rim: 0 });
-  for (const x of [118, 172]) b.stroke([x, 586, x, 688], 4, '#5c2a1c', 1);
-  for (const x of [92, 146, 200]) { b.stroke([x, 688, x, 668], 4, '#3a1a18', 1); b.egg(mat('#3a1a18'), x, 666, 18, 4, 0, { shade: 0 }); b.egg(mat('#c4311f'), x - 4, 658, 4, 6, 0, { shade: 1, line: 0.6 }); }
-  b.solid(mat('#1d1418'), [30, 436, 336, 436, 336, 508, 30, 508], { shade: 5, rim: 3 });
-  b.solid(mat('#6b1f1c'), [38, 444, 328, 444, 328, 500, 38, 500], { shade: 4 });
-  g.fillStyle = '#f4dda6';
-  g.font = `50px ${FONT}`;
-  g.textAlign = 'center';
-  g.fillText('CAFÉ DE LA GARE', 183, 490);
-  for (let i = 0; i < 9; i++) b.blob(mat(i % 2 ? '#efe2c4' : '#c4281c'), [32 + i * 34, 508, 32 + i * 34, 508, 66 + i * 34, 508, 66 + i * 34, 508, 64 + i * 37, 562, 48 + i * 37, 576, 27 + i * 37, 562], { shade: 6, rim: 2, line: 0.9 });
-  // Lamp-posts.
-  for (const [x, s] of [[430, 1], [1180, 1]] as const) {
-    b.limb(mat('#1c2432'), [x, 720, 13, x, 470, 8], { shade: 3 });
-    b.blob(mat('#1c2432'), [x - 20, 722, x - 12, 700, x + 12, 700, x + 20, 722], { shade: 3 });
-    b.solid(mat('#ffe4a0'), [x - 13 * s, 432, x + 13, 432, x + 9, 470, x - 9, 470], { shade: 3, rim: 0 });
-    b.blob(mat('#1c2432'), [x - 18, 433, x, 412, x + 18, 433], { shade: 2 });
+    });
+    x += wd;
   }
 }
 
-/** Wet cobbles, with the windows lying in them. */
-function ground(g: C): void {
-  fill(g, shades(g, 0, 700, 0, H, [[0, '#3a4c60'], [1, '#141e2e']]), 0, 700, W, 200);
-  const b = new Brush(g, 'theatre', undefined, 1.4);
-  for (let r = 0; r < 9; r++) {
-    const y = 706 + r * r * 2.2 + r * 5;
-    const h = 7 + r * 4.4;
-    const w = 26 + r * 13;
-    for (let i = -1; i * w < W + w; i++) {
-      const v = hash(r * 80 + i);
-      b.blob(mat(blend(v > 0.5 ? '#5a7086' : '#34475c', '#101a2a', r * 0.05)), [i * w + (r % 2) * w * 0.5 + 2, y, i * w + (r % 2) * w * 0.5 + w - 2, y, i * w + (r % 2) * w * 0.5 + w - 1, y + h * 0.6, i * w + (r % 2) * w * 0.5 + w * 0.5, y + h * 0.9, i * w + (r % 2) * w * 0.5 + 1, y + h * 0.6], { shade: 2 + r * 0.4, rim: 1.2, line: 0.6 });
-    }
-  }
+function town(c: C, t: number, cam: Cam, live: number): void {
+  lit(c, NIGHT, 800, 520, 900, 0.62);
+  plane(c, cam, 0.3, () => sheet(c, 'rue0', { paper: NIGHT, depth: 0.42, light: [800, 560], ...WIDE }, (g) => houses(g, -200, 1800, 640, 220, 420, 96, 11)));
+  plane(c, cam, 0.5, () => {
+    // Warm behind the glass of the station.
+    c.fillStyle = shades(c, 0, 420, 0, 720, [[0, '#ffc86e'], [1, '#ffe9b8']]);
+    c.fillRect(530, 340, 540, 372);
+    for (let i = 0; i < 7; i++) { const x = 560 + ((i * 97 + t * (i % 2 ? 9 : -7) * live + 2000) % 480); c.fillStyle = 'rgba(120,60,40,0.55)'; c.fill(shape(`M${x - 13} 712C${x - 13} 668 ${x - 10} 654 ${x - 5} 650A9 11 0 1 1 ${x + 5} 650C${x + 10} 654 ${x + 13} 668 ${x + 13} 712Z`)); }
+    sheet(c, 'rue1', { paper: NIGHT, depth: 0.6, light: [800, 600], ...WIDE }, (g) => {
+      g.fillRect(-200, 716, 2000, 400);
+      g.beginPath(); g.moveTo(520, 720); g.lineTo(520, 330); g.lineTo(800, 196); g.lineTo(1080, 330); g.lineTo(1080, 720); g.fill();
+      g.fillRect(496, 322, 608, 16);
+      hole(g, () => {
+        g.beginPath(); g.arc(800, 282, 39, 0, TAU); g.fill();
+        for (let i = 0; i < 5; i++) { const x = 552 + i * 101; g.beginPath(); g.moveTo(x, 700); g.lineTo(x, 470); g.arc(x + 46, 470, 46, Math.PI, 0); g.lineTo(x + 92, 700); g.fill(); }
+        g.font = `52px ${FONT}`; g.textAlign = 'center'; g.fillText('GARE', 800, 396);
+        g.lineWidth = 2; g.strokeRect(700, 348, 200, 60);
+      });
+      for (let i = 0; i < 5; i++) { const x = 552 + i * 101; for (const q of [30, 60]) g.fillRect(x + q, 424, 3, 280); for (const y of [470, 540, 610]) g.fillRect(x, y, 92, 3); }
+    });
+    // Ten past eleven, always.
+    c.fillStyle = '#fff3cc'; c.beginPath(); c.arc(800, 282, 36, 0, TAU); c.fill();
+    c.strokeStyle = tone(NIGHT, 0.95); c.lineCap = 'round';
+    for (let i = 0; i < 12; i++) { const a = (i * TAU) / 12; c.lineWidth = i % 3 ? 1.8 : 3.6; c.beginPath(); c.moveTo(800 + Math.cos(a) * 28, 282 + Math.sin(a) * 28); c.lineTo(800 + Math.cos(a) * 32, 282 + Math.sin(a) * 32); c.stroke(); }
+    for (const [a, l, w] of [[-Math.PI / 2 + (11.17 / 12) * TAU, 17, 4.6], [-Math.PI / 2 + TAU / 6, 25, 3.4]]) { c.lineWidth = w; c.beginPath(); c.moveTo(800, 282); c.lineTo(800 + Math.cos(a) * l, 282 + Math.sin(a) * l); c.stroke(); }
+  });
+  plane(c, cam, 0.8, () => {
+    c.fillStyle = '#ffcf7c';
+    c.fillRect(70, 540, 320, 200);
+    for (const [x0, x1, y0] of [[-160, 440, 330], [1170, 1780, 290]]) { c.fillStyle = shades(c, 0, y0, 0, 520, [[0, 'rgba(255,190,96,0)'], [0.3, 'rgba(255,196,104,0.9)'], [1, 'rgba(255,196,104,0.9)']]); c.fillRect(x0, y0 + 70, x1 - x0, 560 - y0 - 40); }
+    sheet(c, 'rue2', { paper: NIGHT, depth: 0.8, light: [800, 620], ...WIDE }, (g) => {
+      g.fillRect(-200, 744, 2000, 400);
+      houses(g, -200, 470, 744, 380, 640, 190, 51);
+      houses(g, 1150, 1800, 744, 420, 660, 190, 77);
+      // The café, its awning, two tables under it.
+      g.fillRect(60, 520, 380, 240);
+      hole(g, () => { g.fillRect(84, 600, 190, 118); g.fillRect(300, 600, 70, 146); g.font = `46px ${FONT}`; g.textAlign = 'center'; g.fillText('CAFÉ DE LA GARE', 250, 566); });
+      for (const x of [146, 210]) g.fillRect(x, 600, 4, 118);
+      g.beginPath(); g.moveTo(46, 578); g.lineTo(454, 578); g.lineTo(476, 616); for (let i = 0; i < 9; i++) g.quadraticCurveTo(476 - (i + 0.5) * 50, 640, 476 - (i + 1) * 50, 616); g.fill();
+      for (const x of [130, 190, 245]) { g.fillRect(x - 2, 688, 4, 40); g.fillRect(x - 20, 686, 40, 5); }
+    });
+  });
+  plane(c, cam, 1, () => {
+    sheet(c, 'rue3', { paper: NIGHT, depth: 0.9, light: [800, 740], ...WIDE }, (g) => {
+      g.fillRect(-200, 772, 2000, 300);
+      hole(g, () => { g.lineWidth = 2; g.globalAlpha = 0.8; for (let r = 0; r < 7; r++) { const y = 780 + r * r * 2.6 + r * 9; const w = 46 + r * 14; for (let i = -6; i < 40; i++) { g.beginPath(); g.ellipse(i * w + (r % 2) * w * 0.5, y + 14 + r * 2, w * 0.45, 8 + r * 2.3, 0, Math.PI * 1.08, Math.PI * 1.92); g.stroke(); } } });
+      for (const x of [500, 1120]) { g.fillRect(x - 4, 440, 8, 350); g.fillRect(x - 12, 760, 24, 24); g.fillRect(x - 26, 470, 52, 5); g.beginPath(); g.moveTo(x - 24, 400); g.lineTo(x, 376); g.lineTo(x + 24, 400); g.fill(); g.beginPath(); g.moveTo(x - 17, 400); g.lineTo(x + 17, 400); g.lineTo(x + 11, 442); g.lineTo(x - 11, 442); g.fill(); hole(g, () => g.fill(shape(`M${x - 12} 404H${x + 12}L${x + 8} 438H${x - 8}Z`))); }
+    });
+    const tw = 0.9 + 0.1 * Math.sin(t * 9) * Math.sin(t * 3.1);
+    for (const x of [500, 1120]) { c.fillStyle = '#fff0bc'; c.fill(shape(`M${x - 11} 405H${x + 11}L${x + 7} 437H${x - 7}Z`)); glow(c, x, 420, 240, WINDOW, 0.8 * tw); }
+    // The light lies in the wet stones.
+    c.save();
+    c.globalCompositeOperation = 'screen';
+    for (const [x, w] of [[190, 110], [500, 24], [800, 200], [1120, 24]] as const) for (let i = 0; i < 9; i++) { c.fillStyle = `rgba(255,200,110,${0.22 - i * 0.022})`; c.fillRect(x - w + Math.sin(t * 2.2 * live + i) * 7 * live, 786 + i * 13, w * 2 - (i % 3) * w * 0.4, 5); }
+    c.restore();
+  });
 }
 
 export function street(c: C, t: number, seen: number): void {
-  still(c, 'town', town);
-  still(c, 'ground', ground, 0, 696, W, 204);
-  const live = 1 - seen;
-  const tw = 0.9 + 0.1 * Math.sin(t * 9) * Math.sin(t * 3.1);
-  for (const x of [430, 1180]) glow(c, x, 450, 210, '255,214,130', 0.62 * tw * (0.35 + live * 0.65));
-  glow(c, 800, 600, 420, '255,206,120', 0.34, 0.6);
-  glow(c, 170, 640, 260, '255,196,100', 0.5, 0.7);
-  c.save();
-  c.globalCompositeOperation = 'screen';
-  for (const [x, w, a] of [[170, 120, 0.3], [430, 30, 0.4], [800, 230, 0.22], [1180, 30, 0.4]] as const) {
-    c.fillStyle = shades(c, 0, 708, 0, 880, [[0, `rgba(255,200,110,${a})`], [1, 'rgba(255,200,110,0)']]);
-    for (let i = 0; i < 9; i++) c.fillRect(x - w + Math.sin(t * 2.2 * live + i) * 6 * live + (i % 2) * 8, 710 + i * 18, w * 2 - (i % 3) * w * 0.4, 9);
+  // One steps back: the town is on a cloth, and the cloth hangs in a theatre.
+  const z = mix(1, 0.7, seen);
+  const cam: Cam = { x: 800 + Math.sin(t * 0.2) * 10 * (1 - seen), y: 450, z: 1.04 };
+  const rainy = seen > 0 ? 3.1 : t;
+  if (seen > 0) {
+    lit(c, AMBER, 800, 420, 1200, 0.9);
+    sheet(c, 'dos0', { paper: AMBER, depth: 0.72, light: [800, 420], ...WIDE }, (g) => { for (let i = 0; i < 12; i++) { g.fillRect(-160 + i * 180, -100, 6, 1000); } g.fillRect(-200, 20, 2000, 20); g.fillRect(-200, 780, 2000, 300); for (const x of [30, 1500]) { g.fillRect(x, -100, 10, 1000); g.fillRect(x + 62, -100, 10, 1000); for (let i = 0; i < 17; i++) g.fillRect(x, -60 + i * 52, 70, 7); } });
   }
-  c.restore();
-  // The rain falls. Then it stops falling: it was only strokes of paint.
-  rain(c, seen > 0 ? 3.1 : t, -40, 1760, 0, 860, 320, 0.62);
-  if (live > 0.1) {
-    c.strokeStyle = `rgba(220,236,248,${0.5 * live})`;
+  c.save();
+  c.translate(800, mix(450, 400, seen));
+  c.scale(z, z);
+  c.translate(-800, -450);
+  c.beginPath();
+  c.rect(-1, -1, 1602, 902);
+  c.save();
+  c.clip();
+  town(c, t, cam, 1 - seen);
+  rain(c, rainy, -40, 1760, 0, 900, 260, 0.55);
+  if (seen < 0.9) {
+    c.strokeStyle = `rgba(220,236,248,${0.5 * (1 - seen)})`;
     c.lineWidth = 1.8;
-    for (let i = 0; i < 26; i++) {
-      const k = (t * 1.6 + hash(i)) % 1;
-      const n = Math.floor(t * 1.6 + hash(i));
-      const x = hash(i * 7 + n) * W;
-      const y = 726 + hash(i * 3 + n * 5) * 160;
-      c.globalAlpha = 1 - k;
-      c.beginPath();
-      c.ellipse(x, y, 4 + k * 20, 1.4 + k * 6, 0, 0, TAU);
-      c.stroke();
-    }
+    for (let i = 0; i < 26; i++) { const k = (t * 1.6 + hash(i)) % 1; const n = Math.floor(t * 1.6 + hash(i)); c.globalAlpha = 1 - k; c.beginPath(); c.ellipse(hash(i * 7 + n) * 1600, 790 + hash(i * 3 + n * 5) * 100, 4 + k * 20, 1.4 + k * 6, 0, 0, TAU); c.stroke(); }
     c.globalAlpha = 1;
   }
+  press(c, 0.6, 800, 560);
+  if (seen > 0) {
+    // It has been folded; it is sewn from five widths; it moves a little.
+    for (let i = 0; i < 5; i++) { const x = 160 + i * 320; const g = c.createLinearGradient(x - 90, 0, x + 90, 0); const a = 0.2 * seen * (1 + 0.3 * Math.sin(t * 0.9 + i)); g.addColorStop(0, 'rgba(255,240,210,0)'); g.addColorStop(0.47, `rgba(255,240,210,${a})`); g.addColorStop(0.53, `rgba(8,6,20,${a * 1.5})`); g.addColorStop(1, 'rgba(8,6,20,0)'); c.fillStyle = g; c.fillRect(x - 90, 0, 180, 900); }
+  }
+  c.restore();
+  if (seen > 0) {
+    c.globalAlpha = clamp(seen * 3);
+    const k = card(AMBER, 0.95, 0, 1, 0.6);
+    piece(c, shape('M-40 -30H1640V4H-40ZM-30 896H1630V924H-30Z'), k, z);
+    for (let i = 0; i < 9; i++) { c.fillStyle = k.col; c.fillRect(30 + i * 192, -500, 6, 480); piece(c, shape(`M${20 + i * 192} -36H${46 + i * 192}V10H${20 + i * 192}Z`), k, z); }
+    c.fillStyle = '#f0dcae';
+    c.font = `44px ${HAND}`;
+    c.textAlign = 'left';
+    c.fillText('Rue, pluie. 12 m × 7. Ne pas plier.', 24, 962);
+    c.globalAlpha = 1;
+  }
+  c.restore();
   if (seen > 0) {
     c.save();
-    c.globalAlpha = clamp(seen * 1.2);
-    still(c, 'behind', behind);
+    c.globalAlpha = clamp(seen * 1.6);
+    c.translate(0, (1 - seen) * 160);
+    sheet(c, 'dos1', { paper: AMBER, depth: 0.88, light: [800, 760], ...WIDE }, (g) => planks(g, 808, 1000, 800, 160));
     c.restore();
-    beam(c, 800, 790, 30, 800, 60, 560 * seen, '255,214,140', 0.3 * seen);
-    glow(c, 800, 560, 420 + seen * 380, '255,190,100', 0.46 * seen);
+    dust(c, t, 40, 200, 60, 1200, 760, 0.6 * seen);
   }
-  vignette(c, 0.62, 800, 520);
   // She walks up to it, and lifts her hand.
-  nova(c, 800, 852, 3.8, t, { pose: { head: -0.12 - seen * 0.1, af: [-0.35 - seen * 1.5, -0.2 - seen * 0.4], ab: [0.3, 0.1], lean: seen * 0.05 } });
-}
-
-/** What the light finds: seams, a bare corner, battens, the painter's note. */
-function behind(g: C): void {
-  g.clearRect(0, 0, W, H);
-  const b = new Brush(g, 'theatre', undefined, 1.6);
-  for (const x of [400, 800, 1200]) {
-    b.stroke([x, -10, x + 2, 400, x - 1, 810], 5, 'rgba(14,8,14,0.75)', 1);
-    b.stroke([x + 4, -10, x + 6, 400, x + 3, 810], 2, 'rgba(255,240,210,0.35)', 1);
-    for (let y = 14; y < 800; y += 28) b.stroke([x - 11, y, x + 1, y + 6, x + 13, y + 1], 3, '#e8d8b0', 0.5);
-  }
-  // The paint stops here.
-  b.blob(mat('#c2a476'), [1620, -20, 1620, -20, 1620, 390, 1620, 390, 1570, 330, 1530, 300, 1500, 220, 1450, 180, 1410, 110, 1340, 70, 1320, -20, 1320, -20], { shade: 14, rim: 5 });
-  b.limb(mat('#7a5230'), [1354, 20, 26, 1620, 268, 26], { shade: 7, rim: 3 });
-  b.limb(mat('#8a5e36'), [1500, -20, 26, 1500, 176, 26], { shade: 7, rim: 3 });
-  b.blob(mat('#efe0ba'), [1318, -20, 1318, -20, 1340, 72, 1412, 112, 1450, 182, 1502, 222, 1530, 302, 1572, 332, 1622, 392, 1622, 392, 1580, 398, 1528, 352, 1478, 296, 1448, 236, 1392, 196, 1352, 140, 1296, 104, 1280, 40], { shade: 9, rim: 4 });
-  g.fillStyle = 'rgba(16,10,16,0.5)';
-  g.fillRect(0, 796, W, 10);
-  boards(g, 806, H, '#7c4a2c', 800, 560, 16, 7);
-  g.fillStyle = 'rgba(250,240,210,0.92)';
-  g.font = `42px ${HAND}`;
-  g.textAlign = 'left';
-  g.fillText('Rue, pluie. 12 m × 7. Ne pas plier.', 54, 780);
+  lamp(c, card(NIGHT, 1, 0, -1, 0.6), { x: 800, y: 862, s: 3.6, head: -0.1 - seen * 0.12, arms: [0.3, -0.3 - seen * 2], lean: seen * 0.04, key: t * 0.6 });
+  press(c, 0.3 * seen, 800, 520);
 }

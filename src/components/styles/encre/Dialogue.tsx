@@ -46,8 +46,8 @@ const SignPortrait: React.FC<{ speaker: CutsceneSpeakerId; mood?: CutsceneMood; 
   const at = 'translate(1 5) scale(1.26)';
   const eyes = (fill: string, wide = mood === 'alert') => (
     <g fill={fill}>
-      <ellipse cx="34.6" cy="35.800" rx="2" ry={wide ? 4.2 : 3.3} />
-      <ellipse cx="41.4" cy="35.800" rx="2" ry={wide ? 4.2 : 3.3} />
+      <ellipse cx="37" cy="38.5" rx="2.6" ry={wide ? 5.6 : 4.4} />
+      <ellipse cx="46.4" cy="38.5" rx="2.6" ry={wide ? 5.6 : 4.4} />
     </g>
   );
   if (speaker === 'nova')
@@ -55,7 +55,8 @@ const SignPortrait: React.FC<{ speaker: CutsceneSpeakerId; mood?: CutsceneMood; 
       <svg viewBox="0 0 56 56" className={cls}>
         <path d={NOVA_HEAD} transform={at} fill={PEN} />
         <g transform={at}>
-          <path d="M20.6 20.6a7.900 7.900 0 0 0 15.8 0Z" fill="#fffdf3" />
+          <ellipse cx="31.5" cy="25" rx="9.6" ry="8.2" fill="#fffdf3" />
+          <path d="M19 24 20 14 32 12 41 17 42 23 38 19.5 34 18.6 31 21.6 27.5 19.2 23.5 25Z" fill={PEN} />
         </g>
         {eyes(PEN)}
       </svg>

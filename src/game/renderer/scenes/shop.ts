@@ -1,97 +1,78 @@
 // Pélagie's workshop: thirty times the same dress, and the lamp that lights her work.
 
-import { Brush, blend } from '../brush';
-import { beam, boards, dust, fill, glow, H, hash, mat, shades, still, strokes, TAU, vignette, W, type C } from '../stagecraft';
-import { label, nova, person } from './actors';
+import { dust, glow, TAU, type C } from '../stagecraft';
+import { card, GREEN, hole, lamp, lit, piece, press, shape, sheet, tone } from './cut';
+import { figure } from './figures';
+import { plane, planks, WIDE, type Cam } from './house';
+import { tag } from './lever';
 
-function room(g: C): void {
-  fill(g, shades(g, 0, 0, 0, 760, [[0, '#1a2322'], [0.6, '#40503f'], [1, '#2c3830']]));
-  // Panelling and old paper.
-  for (let i = 0; i < 27; i++) fill(g, i % 2 ? 'rgba(240,220,160,0.045)' : 'rgba(0,0,0,0.07)', i * 62, 0, 31, 560);
-  strokes(g, 0, 0, W, 560, '#8a9a70', '#0c1412', 420, 5, 1.4, 0.13);
-  const b = new Brush(g, 'theatre', undefined, 1.8);
-  b.solid(mat('#4a3524'), [-10, 556, 1610, 556, 1610, 578, -10, 578], { shade: 5 });
-  for (let i = 0; i < 9; i++) b.solid(mat('#3a4238'), [i * 184 + 10, 596, i * 184 + 168, 596, i * 184 + 168, 730, i * 184 + 10, 730], { shade: 7, rim: 3 });
-  // The window on the yard, at night.
-  b.solid(mat('#5a4230'), [60, 200, 330, 200, 330, 500, 60, 500], { shade: 9, rim: 3 });
-  for (const x of [78, 160, 242]) fill(g, shades(g, 0, 218, 0, 482, [[0, '#1b2c44'], [1, '#33506a']]), x, 218, 70, 264);
-  g.fillStyle = 'rgba(236,240,226,0.9)';
-  g.beginPath();
-  g.arc(278, 266, 20, 0, TAU);
-  g.fill();
-  // Patterns pinned up; a poster of hers.
-  for (const [x, y, w, h, a, k] of [[1190, 250, 150, 210, 0.04, '#d8c49a'], [1370, 230, 170, 240, -0.03, '#c9b184'], [420, 262, 130, 176, -0.05, '#d8c49a']] as const) {
-    g.save();
-    g.translate(x, y);
-    g.rotate(a);
-    b.solid(mat(k), [0, 0, w, 0, w, h, 0, h], { shade: 6 });
-    b.stroke([w * 0.3, 24, w * 0.2, h * 0.4, w * 0.26, h * 0.7, w * 0.14, h - 24], 3, '#8a3a34');
-    b.stroke([w * 0.7, 24, w * 0.8, h * 0.4, w * 0.74, h * 0.7, w * 0.86, h - 24], 3, '#8a3a34');
-    b.stroke([w * 0.3, 24, w * 0.5, 34, w * 0.7, 24], 3, '#8a3a34');
-    for (let i = 0; i < 5; i++) b.stroke([w * 0.24, h * (0.3 + i * 0.13), w * 0.76, h * (0.3 + i * 0.13)], 1.4, 'rgba(60,40,70,0.5)', 1);
-    b.egg(mat('#c4311f'), w / 2, 8, 6, 6, 0, { shade: 2 });
-    g.restore();
-  }
-  boards(g, 740, H, '#6a4630', 800, 460, 14, 3);
-}
+const DRESS = 'M-5 -6C-5 -16 8 -16 6 -6L30 10L24 34L18 30C18 52 14 66 13 78C30 124 46 170 58 226C44 234 34 224 22 232C8 238 -6 226 -20 233C-34 238 -46 226 -58 228C-46 170 -30 124 -13 78C-14 66 -18 52 -18 30L-24 34L-30 10ZM-15 76L-14 81H14L15 76ZM-24 206A3 3 0 1 0 -18 206A3 3 0 1 0 -24 206ZM-6 206A3 3 0 1 0 0 206A3 3 0 1 0 -6 206ZM12 206A3 3 0 1 0 18 206A3 3 0 1 0 12 206ZM30 204A3 3 0 1 0 36 204A3 3 0 1 0 30 204ZM-42 204A3 3 0 1 0 -36 204A3 3 0 1 0 -42 204ZM-8 22L0 12L8 22L0 58Z';
 
-function table(g: C): void {
-  const b = new Brush(g, 'theatre', undefined, 1.9);
-  for (const x of [262, 1296]) b.solid(mat('#54341f'), [x, 648, x + 46, 648, x + 40, 850, x + 8, 850], { shade: 10, rim: 3 });
-  b.solid(mat('#7c4e2c'), [210, 606, 1400, 606, 1414, 660, 196, 660], { shade: 12, rim: 4 });
-  for (let i = 0; i < 26; i++) b.stroke([226 + i * 46, 618 + hash(i) * 26, 262 + i * 46, 616 + hash(i) * 26, 300 + i * 46, 619 + hash(i) * 26], 2, 'rgba(40,18,10,0.45)');
-  // The machine, black and gold: older than she is.
-  b.solid(mat('#5c3822'), [300, 588, 560, 588, 566, 610, 294, 610], { shade: 5, rim: 2 });
-  b.blob(mat('#20242e'), [324, 588, 324, 588, 330, 540, 344, 492, 380, 478, 470, 474, 520, 482, 536, 510, 534, 566, 534, 566, 508, 566, 508, 566, 506, 524, 486, 514, 404, 516, 388, 530, 392, 588, 392, 588], { shade: 10, rim: 4 });
-  b.stroke([360, 496, 420, 490, 500, 494], 3, '#d9a44c');
-  b.stroke([368, 508, 420, 502, 480, 504], 2, '#d9a44c');
-  b.limb(mat('#c8ccd6'), [521, 564, 5, 521, 590, 3], { shade: 0 });
-  b.egg(mat('#d9a441'), 332, 528, 34, 34, 0, { shade: 8, rim: 3 });
-  b.egg(mat('#20242e'), 332, 528, 22, 22, 0, { shade: 4 });
-  for (let i = 0; i < 5; i++) b.limb(mat('#d9a441'), [332, 528, 5, 332 + Math.cos(i * 1.257) * 24, 528 + Math.sin(i * 1.257) * 24, 5], { shade: 0, line: 0.6 });
-  // Yellow cloth running under the needle, and down.
-  b.blob(mat('#d8a040'), [430, 586, 540, 584, 610, 594, 640, 620, 648, 700, 630, 770, 596, 764, 604, 690, 590, 640, 520, 606, 440, 606], { shade: 10, rim: 4 });
-  ['#c4281c', '#f1c04e', '#3d6476', '#8d3a55', '#efe6cf', '#4d5c37', '#d9772c'].forEach((k, i) => {
-    const x = 1110 + i * 38;
-    const y = i % 3 === 1 ? 566 : 574;
-    b.solid(mat('#e2cfa2'), [x, y, x + 28, y, x + 28, y + 5, x, y + 5], { shade: 1 });
-    b.solid(mat(k), [x + 3, y + 5, x + 25, y + 5, x + 25, y + 30, x + 3, y + 30], { shade: 6, rim: 3 });
-    b.solid(mat('#e2cfa2'), [x, y + 30, x + 28, y + 30, x + 28, y + 35, x, y + 35], { shade: 1 });
+export function workshop(c: C, t: number, age: number): void {
+  const cam: Cam = { x: 760 + Math.min(age, 14) * 5, y: 470, z: 1.03 + Math.min(age, 14) * 0.004 };
+  lit(c, GREEN, 690, 470, 1050, 0.8);
+  plane(c, cam, 0.35, () => sheet(c, 'shop0', { paper: GREEN, depth: 0.42, light: [690, 470], ...WIDE }, (g) => {
+    // A wall with a window on the yard; patterns pinned up.
+    g.fillRect(-200, -100, 2000, 1100);
+    hole(g, () => {
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) g.fillRect(96 + i * 82, 300 + j * 116, 70, 104);
+      g.lineWidth = 2;
+      for (let i = 0; i < 34; i++) { g.globalAlpha = 0.35; g.fillRect(-190 + i * 60, 620, 2, 200); }
+      g.globalAlpha = 1;
+      for (const [x, y, a] of [[1180, 420, 0.05], [1360, 390, -0.04], [470, 420, -0.05]] as const) {
+        g.save(); g.translate(x, y); g.rotate(a); g.strokeRect(-60, -80, 120, 160);
+        g.beginPath(); g.moveTo(-20, -60); g.quadraticCurveTo(-34, 0, -40, 60); g.moveTo(20, -60); g.quadraticCurveTo(34, 0, 40, 60); g.moveTo(-20, -60); g.quadraticCurveTo(0, -46, 20, -60); g.stroke();
+        g.restore();
+      }
+    });
+  }));
+  // Night in the yard, and the moon.
+  plane(c, cam, 0.35, () => { c.fillStyle = '#fff4cc'; c.beginPath(); c.arc(300, 346, 17, 0, TAU); c.fill(); });
+  // Two rails of dresses.
+  for (const [depth, q, y, s, n, first] of [[0.6, 0.55, 90, 1.02, 16, 3], [0.76, 0.8, 70, 1.36, 12, 17]] as const) plane(c, cam, q, () => {
+    c.fillStyle = tone(GREEN, depth + 0.1);
+    c.fillRect(-200, y - 16, 2000, 7);
+    for (let i = 0; i < n; i++) {
+      const x = -150 + (i + 0.5) * (1900 / n);
+      const k = card(GREEN, depth - 0.05 * Math.max(0, 1 - Math.abs(x - 690) / 500), 0, 0.9, 0.3);
+      c.save();
+      c.translate(x, y);
+      c.rotate(Math.sin(t * 0.8 + i * 1.3 + depth * 9) * 0.024);
+      c.save();
+      c.scale(s, s);
+      piece(c, shape(DRESS), k, s);
+      c.restore();
+      tag(c, k, 0, 58 * s, s * 0.8, String(first + i), 0, 0.42);
+      c.restore();
+    }
   });
-  b.blob(mat('#b5382e'), [760, 606, 764, 586, 790, 576, 818, 584, 824, 606], { shade: 7, rim: 3 });
-  for (let i = 0; i < 6; i++) { b.limb(mat('#c8ccd6'), [774 + i * 9, 590, 2, 768 + i * 12, 560 - (i % 2) * 8, 2], { shade: 0 }); b.egg(mat(i % 2 ? '#f1c04e' : '#e8e0cc'), 768 + i * 12, 558 - (i % 2) * 8, 4, 4, 0, { shade: 1 }); }
-}
-
-function dress(g: C, warm: number): void {
-  const b = new Brush(g, 'theatre', undefined, 1.7);
-  b.stroke([0, -4, 0, 20], 4, '#1a1410', 1);
-  b.stroke([-38, 42, -14, 26, 0, 21, 14, 26, 38, 42], 6, '#54341f', 0.8);
-  const col = blend('#3a3020', '#e0a23a', warm);
-  b.blob(mat(col), [-34, 40, -18, 44, 0, 56, 18, 44, 34, 40, 32, 74, 25, 116, 44, 180, 64, 262, 64, 262, 42, 272, 20, 262, 0, 274, -20, 262, -42, 272, -64, 262, -64, 262, -44, 180, -25, 116, -32, 74], { shade: 13, rim: 4 });
-  for (const p of [[-14, 126, -26, 190, -34, 256], [2, 126, 2, 190, 0, 262], [16, 126, 26, 190, 34, 254]]) b.stroke(p, 3, blend(col, '#241006', 0.55), 0.1);
-  b.stroke([-26, 116, 0, 122, 26, 116], 9, blend('#3a1418', '#b8342a', warm), 0.8);
-}
-
-export function workshop(c: C, t: number): void {
-  still(c, 'shop', room);
-  fill(c, '#17120f', 0, 112, W, 9);
-  fill(c, '#6b5236', 0, 112, W, 3);
-  for (let i = 0; i < 17; i++) {
-    const x = 40 + i * 98;
-    const step = Math.round(6 * Math.max(0, 1 - Math.abs(x - 760) / 900)) / 6;
-    c.save();
-    c.translate(x, 116);
-    c.rotate(Math.sin(t * 0.8 + i * 1.3) * 0.022);
-    still(c, `dress${step}`, (g) => dress(g, 0.2 + step * 0.8), -76, -10, 152, 300);
-    label(c, 0, 92, 1.35, String(i + 13));
-    c.restore();
-  }
-  // A lamp with a green shade over the table.
-  beam(c, 760, 150, 30, 760, 640, 470, '255,214,140', 0.24);
-  still(c, 'table', table, 180, 450, 1260, 420);
-  person(c, 'pelagie', 1000, 842, 3.9, t, -1, { talk: true, gaze: [0.7, 0.4] });
-  nova(c, 700, 612, 3.3, t, { pose: { lean: 0.06, head: 0.1 + Math.sin(t * 0.9) * 0.05, lb: [-1.2, 1.2], lf: [-1.4, 1.35] } });
-  glow(c, 700, 540, 520, '255,190,96', 0.42);
+  // The lamp over the table.
+  plane(c, cam, 0.95, () => {
+    glow(c, 690, 560, 640, '255,214,130', 0.62);
+    sheet(c, 'shop3', { paper: GREEN, depth: 0.9, light: [690, 640], ...WIDE }, (g) => planks(g, 786, 1000, 800, 200));
+  });
+  plane(c, cam, 1, () => {
+    const k = card(GREEN, 1, 0, -0.8, 0.62);
+    figure(c, 'pelagie', 1020, 872, 1.78, { ...k, dx: 0.8 }, { facing: -1, t, talk: true, nod: 0.12, near: [92, -176 + Math.sin(t * 2.6) * 9], far: [84, -150] });
+    sheet(c, 'shop4', { paper: GREEN, depth: 0.99, light: [690, 560], x: 160, y: 440, w: 1300, h: 460 }, (g) => {
+      g.fillRect(220, 652, 760, 22);
+      for (const x of [262, 900]) { g.beginPath(); g.moveTo(x, 672); g.lineTo(x + 36, 672); g.lineTo(x + 24, 880); g.lineTo(x + 8, 880); g.fill(); }
+      g.fillRect(270, 800, 650, 9);
+      // The machine: older than she is.
+      g.fill(shape('M280 652V640H520V652ZM300 640C300 606 304 578 326 560C346 546 440 552 486 548C502 550 508 562 506 576L508 622H498L494 590C470 584 400 588 372 594C360 606 362 626 366 640ZM500 622H505V646H500Z'), 'evenodd');
+      g.beginPath(); g.arc(306, 590, 33, 0, TAU); g.fill();
+      hole(g, () => { for (let i = 0; i < 5; i++) { g.beginPath(); g.arc(306 + Math.cos(i * 1.257) * 17, 590 + Math.sin(i * 1.257) * 17, 7.5, 0, TAU); g.fill(); } g.lineWidth = 2; g.beginPath(); g.moveTo(346, 570); g.bezierCurveTo(380, 560, 430, 574, 480, 562); g.stroke(); for (let i = 0; i < 4; i++) { g.beginPath(); g.arc(380 + i * 26, 574, 2.4, 0, TAU); g.fill(); } });
+      // Reels
+      for (let i = 0; i < 5; i++) { const x = 800 + i * 32; g.fillRect(x, 646, 24, 6); g.fillRect(x + 4, 622 - (i % 2) * 6, 16, 26 + (i % 2) * 6); g.fillRect(x, 617 - (i % 2) * 6, 24, 6); }
+    });
+    // Yellow cloth, running under the needle and down to the floor.
+    c.fillStyle = '#e9a53a';
+    c.fill(shape('M448 648C500 640 540 646 572 654C606 664 590 720 612 770C620 800 606 830 618 862L560 868C566 820 552 780 548 740C544 700 536 676 500 670L448 660Z'));
+    c.strokeStyle = '#a8641e';
+    c.lineWidth = 2.4;
+    for (const d of ['M520 660C556 672 566 730 572 780L578 860', 'M546 658C580 672 582 730 592 780L598 858']) c.stroke(shape(d));
+    lamp(c, k, { x: 700, y: 720, s: 3.3, head: 0.06 + Math.sin(t * 0.9) * 0.06, legs: [-1.45, -1.62], arms: [0.5, -0.5], key: t * 0.5 });
+  });
   dust(c, t, 46, 260, 160, 1000, 500, 0.7);
-  vignette(c, 0.7, 760, 480);
+  press(c, 0.68, 760, 500);
 }

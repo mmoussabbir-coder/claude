@@ -10,7 +10,7 @@ import { ChapterCard } from './styles/encre/ink';
 import { StageCard } from './styles/theatre/parts';
 import { useStyle } from './styles/look';
 import { Opening } from './cutscene/Opening';
-import { Tableau } from './cutscene/Tableau';
+import { Tableau, usePrepared } from './cutscene/Tableau';
 import { TABLEAUX, type Tableau as Picture } from '../game/renderer/tableaux';
 import { DialogueBox, isWordless, SpeechBubble } from './cutscene/DialogueParts';
 import { GameSimulation } from '../game/simulation';
@@ -58,6 +58,8 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
   const stepEnteredAtRef = useRef<number>(typeof performance !== 'undefined' ? performance.now() : Date.now());
 
   const step: CutsceneStep | undefined = sequence.steps[stepIdx];
+  const coming = sequence.steps.slice(stepIdx + 1).find((s) => s.type === 'tableau');
+  usePrepared((coming?.type === 'tableau' && TABLEAUX.find((n) => n === coming.picture)) || null);
 
   const finishSequence = (skipped = false) => {
     if (completedRef.current) return;

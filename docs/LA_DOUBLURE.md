@@ -185,3 +185,12 @@ Ce qui a changé, et qu'il faudra faire aux autres chapitres :
 La version à envoyer aux amis est décrite dans `docs/amis.md`.
 
 L'ancien jeu (Gravity Protocol, 204 salles) reste entier sur la branche `main`.
+
+## Les images de l'histoire : un théâtre de papier éclairé par derrière
+
+- **Une seule règle** (`renderer/scenes/cut.ts`) : des feuilles de carton découpées, l'une derrière l'autre. Loin, le carton laisse passer la lumière ; près, il est noir. Personne n'a de visage peint. Seules choses qui ont leur couleur : la lampe, et ce qui est rouge.
+- **Les gens** (`scenes/figures.ts`) : de profil, reconnaissables à leur silhouette ; articulés (tête, mâchoire, bras, jambes). `figure` les montre en pied, `head` de près (aussi pour les portraits des dialogues, `cutscene/FolkPortrait.tsx`), `walker` est Suzanne à vingt-trois ans.
+- **La salle, le velours, les planches** : `scenes/house.ts`. `plane` donne la profondeur : ce qui est loin bouge moins.
+- **Sans arrêt entre deux plans** : `prepareTableau` peint les couches d'avance, une à la fois. Un nouveau plan dans un film s'ajoute à `SHOTS` (`tableaux.ts`). Les bruits suivent les secondes : `scenes/cues.ts`.
+- **Entre deux décors** (`theatre/legs.ts`) : le velours reste dessiné tant qu'un morceau est à l'écran, même quand la salle voisine en est sortie.
+

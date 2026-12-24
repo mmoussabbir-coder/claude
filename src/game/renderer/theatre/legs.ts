@@ -58,10 +58,24 @@ function velvet(c: Ctx, colour: string, shade: string, x: number, y: number, h: 
   c.restore();
 }
 
-/** Hides every place where two sets touch, among the rooms in view. */
-export function drawLegs(c: Ctx, regs: readonly Region[], camX: number, camY: number, vh: number, t: number): void {
-  for (const a of regs) for (const b of regs) {
-    if (a.localCol0 + a.cols !== b.localCol0 || a.zone !== b.zone || (!sceneOf(a.id) && !sceneOf(b.id))) continue;
+const pairs = new WeakMap<readonly Region[], Array<readonly [Region, Region]>>();
+/** The rooms that stand side by side and need a cloth between them. */
+function seams(all: readonly Region[]): Array<readonly [Region, Region]> {
+  let out = pairs.get(all);
+  if (!out) {
+    out = [];
+    for (const a of all) for (const b of all)
+      if (a.localCol0 + a.cols === b.localCol0 && a.zone === b.zone && (sceneOf(a.id) || sceneOf(b.id)) && Math.max(a.localRow0, b.localRow0) < Math.min(a.localRow0 + a.rows, b.localRow0 + b.rows)) out.push([a, b]);
+    pairs.set(all, out);
+  }
+  return out;
+}
+
+/** Hides every place where two sets touch. All the rooms are looked at, not only those in view: the cloth is wide, and
+ *  half of it still shows when the room on its other side has just left the picture. */
+export function drawLegs(c: Ctx, all: readonly Region[], camX: number, camY: number, vw: number, vh: number, t: number): void {
+  for (const [a, b] of seams(all)) {
+    if (Math.abs(b.localCol0 * T - camX - vw / 2) > vw / 2 + DARK + 20) continue;
     const y0 = Math.max(Math.min(a.localRow0, b.localRow0) * T - camY, -60);
     const y1 = Math.min(Math.max(a.localRow0 + a.rows, b.localRow0 + b.rows) * T - camY, vh + 60);
     if (y1 <= y0) continue;

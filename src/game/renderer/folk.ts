@@ -129,20 +129,3 @@ export function drawFolk(c: C, who: Folk, look: GameStyle, x: number, y: number,
   c.drawImage(cv, -l, -u, w / px, h / px);
   c.restore();
 }
-
-/** The head alone in a square of `size` at (0, 0). */
-export function drawFolkHead(c: C, who: Folk, look: GameStyle, size: number, t: number, pose: FolkPose = {}): void {
-  const [hx, hy, half] = CAST[who].frame;
-  const a = actOf(who, t, pose);
-  const k = size / (half * 2);
-  c.save();
-  c.beginPath();
-  c.rect(0, 0, size, size);
-  c.clip();
-  c.scale(k, k);
-  c.translate(half - hx, half - hy);
-  c.translate(0, -a.talk * 1.6);
-  c.rotate(Math.sin(a.t * 0.9 + who.length) * 0.02 + a.talk * 0.015);
-  CAST[who].head(new Brush(c, look, pose.inks, 0.95), a);
-  c.restore();
-}

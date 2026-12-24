@@ -35,7 +35,7 @@ const SPEAKER_STYLE: Record<CutsceneSpeakerId, SpeakerStyle> = {
 /** A face each, cut from the same parts as everything else: whoever speaks is a piece of the station. */
 const FACES: Partial<Record<CutsceneSpeakerId, React.ReactNode>> = {
   // The first washer of the box, and its hole.
-  nova: <path fillRule="evenodd" d="M23 4h10v7c10 2 17 10 18 21h-8a14 14 0 1 1-28 0H5C6 21 13 13 23 11zM20 32a10 10 0 0 0 20 0zm7 2.500a1.600 2.600 0 1 0 3.200 0 1.600 2.600 0 1 0-3.200 0zm6.500 0a1.600 2.600 0 1 0 3.200 0 1.600 2.600 0 1 0-3.200 0z" />,
+  nova: <path fillRule="evenodd" d="M28 8a20 20 0 1 0 0 40 20 20 0 0 0 0-40zm6 9a9 9 0 1 1 0 18 9 9 0 0 1 0-18z" />,
   // An earlier copy: the same face, looking away.
   echo: <path fillRule="evenodd" d="M28 8a20 20 0 1 0 0 40 20 20 0 0 0 0-40zm-7 14a9 9 0 1 1 0 18 9 9 0 0 1 0-18z" />,
   // Helios: a flange, seven bolts and one eye.
