@@ -162,6 +162,12 @@ Ce qui a changé, et qu'il faudra faire aux autres chapitres :
 - **Entre deux décors pend un rideau de coulisse** (`legs.ts`), comme dans un vrai théâtre : l'image ne change plus d'un coup.
 - **Les décors sont peints par un ouvrier à part** (`painter.ts`, `paintWorker.ts`), pendant qu'on joue. Une page qui ne peut pas avoir d'ouvrier les peint elle-même, petit bout par petit bout.
 
+## Le chapitre 3, refait sur le même modèle
+
+- **Les cintres sont l'endroit où un théâtre range son ciel** (`scenes3.ts`) : les cordes et leurs sacs, les toits, un salon accroché à l'envers (à l'endroit pour qui tombe au plafond), la cour et ses voisins, la réserve de nuages, la volière, le vent et le tonnerre à la main, l'intérieur de l'horloge arrêtée à 23 h 10, les pays roulés sur leurs perches, le filet à neige, le grenier sous les draps, et la salle vue de tout en haut.
+- **La salle dont on se souvient : le tour du ciel** (`pw_e57_ballon`). On monte dans la nacelle d'un ballon qui traverse une journée entière, du matin à la nuit. Quand un mur bouche la route, on tombe au plafond avec un contrepoids, on court au-dessus, et un autre contrepoids fait retomber dans la nacelle, qui a continué sans nous. C'est un `zip_track` avec `craft: 'balloon'` ; sa toile passe derrière les murs (`renderer/boat.ts`).
+- Ce que les chapitres 2 et 3 ont en commun est dans `theatre/shelf.ts`.
+
 ## Plan de travail
 - [x] A. Moteur : l'envers (tuiles, touche, solveur, éditeur, dessin dans les trois styles)
 - [x] B. Répliques pendant le jeu, trois coups, cartons de chapitre

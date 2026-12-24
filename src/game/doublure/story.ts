@@ -189,6 +189,12 @@ const THREE: StoryDef[] = [
     n('Et Nova l’a fait ?', 'And Nova did it?'),
     m('Elle l’a commencé.', 'She started it.', 'sad'),
   ]),
+  scene('ld3_ballon', ['Le ballon', 'The balloon'], 'pw_e57_ballon', [3, 13], [
+    p('Voilà le ballon du deuxième acte. Je l’ai cousu dans vingt-six draps.', 'Here’s the balloon from act two. I sewed it out of twenty-six bed sheets.', 'joy'),
+    n('Il est solide ?', 'Will it hold?'),
+    p('Nova y montait à toutes les répétitions. Elle riait tout le long.', 'Nova rode in it at every rehearsal. She laughed the whole way.'),
+    p('Si la route est bouchée, tombe au plafond et cours. Et dépêche-toi : le ballon continue sans toi !', 'If the way is blocked, fall up to the ceiling and run. And hurry: the balloon goes on without you!'),
+  ]),
   scene('ld3_perches', ['Les mains gelées', 'Cold hands'], 'pw_e54_perches', [4, 12], [
     n('Elle avait peur, Nova ?', 'Was Nova afraid?'),
     p('Elle disait que non. Mais elle avait les mains gelées. Et elle regardait jamais en bas.', 'She said she wasn’t. But her hands were freezing. And she never looked down.', 'sad'),

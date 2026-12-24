@@ -1,7 +1,7 @@
 // Main world pass (pass 3): dynamic world, particles and effects drawn over the cached tiles.
 // Methods of GravityRenderer, attached to its prototype in ../renderer.ts.
 
-import { drawBoat, drawLift } from './boat';
+import { drawBehindWalls, drawCraft } from './boat';
 import { drawBoards, drawChalk, drawTeeth } from './faceTiles';
 import { GameSimulation, MAX_PARTICLES } from '../simulation';
 import { drawTeslaCurrent, drawTeslaReform, teslaReformProgress, updateTeslaForm } from './teslaForm';
@@ -626,8 +626,8 @@ export function drawWorldPass3(this: GravityRenderer,
     const maxY = Math.max(zt.startY, zt.endY) + 64;
     if (maxX < vx0 || minX > vx1 || maxY < vy0 || minY > vy1) continue;
     if (zt.sail) {
-      if (zt.rotation & 1) drawLift(c, this.look, zt.x, zt.y, zt.h, Math.min(zt.startY, zt.endY), zt.state === 'zip' || zt.state === 'return', sim.worldTime);
-      else drawBoat(c, this.look, zt.x, zt.y, zt.h, Math.sign(zt.endX - zt.startX), zt.state === 'zip' || zt.state === 'return', sim.worldTime);
+      if (this.look !== 'theatre') drawBehindWalls(c, this.look, [zt], sim.worldTime);
+      drawCraft(c, this.look, zt, sim.worldTime);
       continue;
     }
     this.drawZipTrackVisual(

@@ -289,6 +289,7 @@ export interface ZipTrackEntity {
   pauseTimer: number;
   /** A boat rather than a block on a rail: px per second. It rocks, and comes back for whoever stayed ashore. */
   sail?: number;
+  craft?: 'balloon';
   /** For how long nobody has been aboard. */
   empty?: number;
 }

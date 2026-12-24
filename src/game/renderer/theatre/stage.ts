@@ -1,5 +1,6 @@
 // One frame of the model theatre, from the back cloth to the curtain. Drawing only: nothing here changes the game.
 
+import { drawBehindWalls } from '../boat';
 import { drawCreatures } from '../creatures';
 import { eachSticky } from '../sticky';
 import { drawFelt } from './props2';
@@ -260,7 +261,7 @@ export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, v
     if (scene?.live) {
       ctx.save();
       ctx.translate(vw / 2 + dx * nearS, vh / 2 + dy * nearS);
-      scene.live({ g: ctx, t: sim.worldTime, floor: (scene.floor * T - h / 2) * nearS, W: s.nw, H: s.nh, gel: scene.gel, mid: -dx * nearS, beat: (sim.beatPhaseOn ? 1 : -1) * Math.cos(clamp(sim.beatTimer / sim.beatPeriod, 0, 1) * Math.PI) });
+      scene.live({ g: ctx, t: sim.worldTime, floor: (scene.floor * T - h / 2) * nearS, top: (scene.top * T - h / 2) * nearS, W: s.nw, H: s.nh, gel: scene.gel, mid: -dx * nearS, beat: (sim.beatPhaseOn ? 1 : -1) * Math.cos(clamp(sim.beatTimer / sim.beatPeriod, 0, 1) * Math.PI) });
       ctx.restore();
     }
     ctx.restore();
@@ -359,6 +360,8 @@ export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, v
     for (const pl of sim.players) if (!pl.bubbleRespawn && !pl.teslaSurf) hand.drawCast(ctx, sim, pl, gel.shade);
     for (const peer of r.remotePeers) hand.drawCast(ctx, sim, guestOf(sim, peer), gel.shade);
   }
+
+  drawBehindWalls(ctx, 'theatre', sim.zipTracks, sim.worldTime);
 
   // 3. the set itself: the depth of the boxes, then their front faces
   const cc0 = Math.max(0, Math.floor(camX / (CHUNK * T)));

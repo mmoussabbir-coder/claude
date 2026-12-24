@@ -605,7 +605,7 @@ export function loadLevel(this: GameSimulation, level: LevelData, fullReset = tr
           prevY: cy,
           w: sail ? 168 : 64,
           h: 48,
-          ...(sail ? { sail, empty: 0 } : {}),
+          ...(sail ? { sail, empty: 0, craft: e.craft } : {}),
           rotation: rot,
           state: 'idle',
           progress: 0,

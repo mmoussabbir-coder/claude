@@ -807,7 +807,9 @@ export function updateSharedPlatformingBlocks(
     const totalDist = Math.max(1, Math.hypot(zt.endX - zt.startX, zt.endY - zt.startY));
     if (zt.sail) {
       // A boat: it leaves with whoever steps in, waits at the other side, and hurries back when it is empty.
-      zt.empty = (zt.empty ?? 0) + worldDt;
+      // Whoever has fallen up runs along the ceiling and means to come back down into it.
+      const above = this.players.some((pl) => pl.gravDir < 0 && !pl.bubbleRespawn && Math.abs(pl.x - zt.x) < TILE_SIZE * 12);
+      zt.empty = above ? 0 : (zt.empty ?? 0) + worldDt;
       if (zt.state === 'zip') {
         // It gathers way, and it slows down for the landing.
         const left = (1 - zt.progress) * totalDist;

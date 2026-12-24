@@ -62,6 +62,7 @@ export const RESIDENTS: Record<string, readonly Resident[]> = {
   pw_e50_contrepoids: [{ who: 'horn', at: [3, 3], job: 'stay' }],
   pw_e51_plafond: [{ who: 'miette', at: [7, 11], job: 'pop' }, { who: 'falot', at: [9, 11], job: 'stay' }],
   pw_e53_deux_sacs: [{ who: 'miette', at: [7, 13], job: 'pop' }],
+  pw_e57_ballon: [{ who: 'pelagie', at: [4, 13], job: 'crank' }, { who: 'miette', at: [69, 13], job: 'cheer' }],
   pw_e54_perches: [{ who: 'pelagie', at: [7, 12], to: 8, job: 'stay' }],
   pw_e55_corde: [{ who: 'miette', at: [22, 13], job: 'pop' }],
   pw_e56_vertige: [{ who: 'horn', at: [61, 2], job: 'stay' }],

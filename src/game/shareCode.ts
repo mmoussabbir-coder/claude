@@ -166,6 +166,7 @@ function sanitizeEntityForCloud(e: PlacedEntity, cols: number, rows: number): Re
   if (typeof e.moveDist === 'number' && Number.isFinite(e.moveDist)) {
     clean.moveDist = Math.max(0.2, Math.min(12, Math.round(e.moveDist * 100) / 100));
   }
+  if (e.craft === 'balloon') clean.craft = 'balloon';
   if (typeof e.moveSpeed === 'number' && Number.isFinite(e.moveSpeed)) {
     clean.moveSpeed = Math.max(0.1, Math.min(6, Math.round(e.moveSpeed * 100) / 100));
   }

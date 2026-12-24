@@ -1,6 +1,8 @@
-// What carries her a long way: the lift of the house cut in half (chapter 2), and the cardboard boat of the storm (chapter 1). Her deck is at the top of its box; it noses into the waves as it goes.
+// What carries her a long way: the cardboard boat of the storm (chapter 1), the lift of the house cut in half (chapter 2),
+// and the balloon that goes round the sky (chapter 3). Her deck is at the top of its box; it noses into the waves as it goes.
 
 import type { GameStyle } from '../style';
+import type { ZipTrackEntity } from '../simulation';
 import { Brush } from './brush';
 
 type C = CanvasRenderingContext2D;
@@ -43,7 +45,7 @@ function picture(look: GameStyle): HTMLCanvasElement {
   return cv;
 }
 
-export function drawBoat(c: C, look: GameStyle, x: number, y: number, h: number, dir: number, moving: boolean, t: number): void {
+function drawBoat(c: C, look: GameStyle, x: number, y: number, h: number, dir: number, moving: boolean, t: number): void {
   const a = moving ? Math.sin(x / 62 + 1.1) * 0.05 * dir : Math.sin(t * 1.3) * 0.018;
   const top = y - h / 2;
   // Foam at the bow, cut out of paper.
@@ -67,7 +69,7 @@ export function drawBoat(c: C, look: GameStyle, x: number, y: number, h: number,
 }
 
 /** The lift: a tray for a very large dinner, its two ropes, and the wheels at the top of the shaft. */
-export function drawLift(c: C, look: GameStyle, x: number, y: number, h: number, top: number, moving: boolean, t: number): void {
+function drawLift(c: C, look: GameStyle, x: number, y: number, h: number, top: number, moving: boolean, t: number): void {
   const deck = y - h / 2;
   const b = new Brush(c, look === 'neon' ? 'theatre' : look, undefined, 1.2);
   const ink = look === 'encre' ? '#16110f' : '#17101a';
@@ -95,4 +97,79 @@ export function drawLift(c: C, look: GameStyle, x: number, y: number, h: number,
   c.textBaseline = 'middle';
   c.fillText('PLATS CHAUDS', x, deck + 13);
   c.textBaseline = 'alphabetic';
+}
+
+const silks = new Map<GameStyle, HTMLCanvasElement>();
+const BW = 460;
+const BH = 640;
+
+function silk(look: GameStyle): HTMLCanvasElement {
+  const had = silks.get(look);
+  if (had) return had;
+  const cv = document.createElement('canvas');
+  cv.width = BW * 1.5;
+  cv.height = BH * 1.5;
+  const c = cv.getContext('2d')!;
+  c.scale(1.5, 1.5);
+  c.translate(BW / 2, BH - 20);
+  const b = new Brush(c, look === 'neon' ? 'theatre' : look, undefined, 1.3);
+  const rope = look === 'encre' ? '#16110f' : '#e6d2a0';
+  // From the ring down to the four corners of the basket.
+  for (const [u, v] of [[-34, -80], [-14, -36], [14, 36], [34, 80]]) b.stroke([u, -196, (u + v) / 2, -100, v, 0], 3.2, rope, 0.95);
+  b.solid(['#b98a58', 'B', 'p'], [-42, -206, 42, -206, 38, -188, -38, -188], { shade: 3 });
+  // Bed sheets, sewn side by side; no two from the same bed.
+  b.blob(['#d0503e', 'R', 'r'], [0, -608, 104, -588, 186, -516, 204, -424, 170, -330, 92, -246, 40, -204, -40, -204, -92, -246, -170, -330, -204, -424, -186, -516, -104, -588], { shade: 24, rim: 6 });
+  for (const q of [-1, 1]) b.blob(['#f0dcae', 'W', 'w'], [q * 34, -604, q * 98, -582, q * 146, -508, q * 156, -420, q * 126, -320, q * 62, -226, q * 28, -206, q * 62, -320, q * 78, -424, q * 70, -520], { shade: 12, line: 0.7 });
+  b.blob(['#e0ac4a', 'B', 'p'], [0, -606, 24, -560, 32, -424, 24, -300, 10, -206, -10, -206, -24, -300, -32, -424, -24, -560], { shade: 6, line: 0.7 });
+  // A patch with flowers on it, and one with a button.
+  b.solid(['#7fa8a0', 'B', 'p'], [92, -476, 146, -470, 140, -418, 88, -424], { shade: 4 });
+  for (const [x, y] of [[104, -460], [126, -452], [110, -438]]) b.egg(['#f8ecd0', 'W', 'w'], x, y, 5, 5, 0, { shade: 0, line: 0.5 });
+  b.solid(['#8a6aa6', 'R', 'r'], [-150, -388, -100, -396, -94, -346, -142, -340], { shade: 4 });
+  // The belt, with its scallops.
+  for (let i = 0; i < 7; i++) {
+    const x = -168 + i * 56;
+    const y = -330 + Math.cos(((x + 14) / 180) * 1.35) * 18;
+    b.blob([i % 2 ? '#d9a441' : '#f6e6c0', 'W', 'p'], [x - 26, y - 6, x + 26, y - 6, x + 22, y + 18, x, y + 30, x - 22, y + 18], { shade: 4, line: 0.7 });
+  }
+  silks.set(look, cv);
+  return cv;
+}
+
+/** The silk of the balloon. It is drawn before the walls, and goes by behind them: only the basket has to find a way through. */
+function drawSilk(c: C, look: GameStyle, x: number, y: number, h: number, moving: boolean, t: number): void {
+  c.save();
+  c.translate(x, y - h / 2 + 6);
+  c.rotate(Math.sin(t * 0.9) * 0.02 - (moving ? 0.03 : 0));
+  c.drawImage(silk(look), -BW / 2, -BH + 20, BW, BH);
+  c.restore();
+}
+
+function drawBasket(c: C, look: GameStyle, x: number, y: number, h: number, moving: boolean, t: number): void {
+  const b = new Brush(c, look === 'neon' ? 'theatre' : look, undefined, 1.2);
+  const deck = y - h / 2;
+  c.save();
+  c.translate(x, deck);
+  c.rotate(Math.sin(t * 1.1) * (moving ? 0.022 : 0.012));
+  for (const q of [-58, 58]) {
+    b.stroke([q, 20, q * 1.12, 44, q * 1.1, 66], 3, look === 'encre' ? '#16110f' : '#e0c896', 0.95);
+    b.blob(['#c2a06c', 'W', 'p'], [q * 1.1 - 8, 62, q * 1.1 + 8, 62, q * 1.1 + 17, 84, q * 1.1 + 12, 98, q * 1.1 - 12, 98, q * 1.1 - 17, 84], { shade: 4 });
+  }
+  b.solid(['#b98a58', 'B', 'p'], [-84, 0, 84, 0, 70, 58, -70, 58], { shade: 8, rim: 4 });
+  // Wicker
+  for (let r = 0; r < 3; r++) for (let i = 0; i < 8; i++) b.stroke([-72 + i * 19 + (r % 2) * 8, 17 + r * 13, -65 + i * 19 + (r % 2) * 8, 22 + r * 13, -58 + i * 19 + (r % 2) * 8, 17 + r * 13], 3, '#6d4a2c', 0.75);
+  b.solid(['#d0503e', 'R', 'r'], [-90, -3, 90, -3, 88, 11, -88, 11], { shade: 4, rim: 3 });
+  c.restore();
+}
+
+const away = (z: ZipTrackEntity): boolean => z.state === 'zip' || z.state === 'return';
+
+export function drawCraft(c: C, look: GameStyle, z: ZipTrackEntity, t: number): void {
+  if (z.craft === 'balloon') drawBasket(c, look, z.x, z.y, z.h, away(z), t);
+  else if (z.rotation & 1) drawLift(c, look, z.x, z.y, z.h, Math.min(z.startY, z.endY), away(z), t);
+  else drawBoat(c, look, z.x, z.y, z.h, Math.sign(z.endX - z.startX), away(z), t);
+}
+
+/** What of it goes by behind the walls. */
+export function drawBehindWalls(c: C, look: GameStyle, tracks: readonly ZipTrackEntity[], t: number): void {
+  for (const z of tracks) if (z.craft === 'balloon') drawSilk(c, look, z.x, z.y, z.h, away(z), t);
 }

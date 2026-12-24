@@ -40,6 +40,13 @@ export const CHAPTER_3: CampaignChapter = {
     },
     { old: 'pw_d5_horloge', name: ['L’horloge du foyer', 'The Lobby Clock'], hint: ['Elle s’est arrêtée à onze heures dix.', 'It stopped at ten past eleven.'] },
     {
+      id: 'pw_e57_ballon',
+      name: ['Le tour du ciel', 'Around the Sky'],
+      hint: ['Monte dans la nacelle. Route bouchée ? Tombe au plafond, cours, et retombe dedans.', 'Get in the basket. Way blocked? Fall to the ceiling, run, and drop back in.'],
+      map: draw(`74x19 .0,11,73,13 .1,2,72,13 .7,14,64,17 ^7,17,64,17 #17,13,17,13 &24,11 #21,2,39,4 #28,7,31,13 &36,5 &42,11 #40,2,44,4 ■45,3,48,4 □49,3,52,4 v45,2,52,2 #53,2,60,4 #46,8,50,13 &57,5 o18,9 o47,6`),
+      extra: [{ kind: 'zip_track', col: 8, row: 14, rotation: 0, moveDist: 54, moveSpeed: 4.6, craft: 'balloon' }],
+    },
+    {
       id: 'pw_e54_perches',
       name: ['Les perches', 'The Battens'],
       hint: ['Elles montent et descendent. Le plancher aussi, à sa façon.', 'They go up and down. So does the floor, in its own way.'],
