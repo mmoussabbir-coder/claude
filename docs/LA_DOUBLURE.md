@@ -38,9 +38,25 @@ la soirée n'est pas finie. Anselme ne l'a jamais éteinte. **Un soir dedans = u
 28 fois sans Nova, en s'arrêtant avant la dernière scène ; puis ils ont posé la lampe sur un costume. **C'est toi.** Tu
 joues les représentations 29 à 40.
 
+**La seule chose magique, c'est la lampe.** Tout le reste s'explique. Un costume qu'elle éclaire se réveille ; loin d'elle, les
+quatre s'endorment debout ; tant qu'elle brûle, la soirée recommence.
+
 **Pourquoi on ne sort pas.** La sortie de la scène est peinte. La vraie est la porte verte, au fond de la salle ; elle ne
 s'ouvre que de l'intérieur, et on n'y va que par la corde. Anselme fait tout recouvrir par le Colleur (« Dernière
-demain »), parce qu'il a peur qu'une autre tombe.
+demain »), parce qu'il a peur qu'une autre tombe. Les fils de la Doublure s'arrêtent au bord de la scène : elle ne peut pas y aller à pied.
+
+**Ce que chacun refait.** Chacun recommence sur la Doublure la faute, ou la peur, de ce soir-là :
+- **Falot** a peur de tout ce qui est allumé, dès le chapitre 1. Au chapitre 4, il voit la fumée du cirque, croit au feu, baisse
+  le rideau de fer et ouvre l'eau : la même erreur, pour rien, une deuxième fois. C'est pour cela qu'il attaque.
+- **Pélagie** recoud tout trois fois, même ce qui n'est pas décousu.
+- **Anselme** retient : il cache la porte, fait recouvrir la vérité, raye la fin.
+- **Miette** se cache derrière les répliques des autres.
+
+**« Ma lampe, elle vient d'où ? »** La Doublure le demande au chapitre 1. « Du magasin » : on lui ment. La question revient aux
+chapitres 7 et 8, où elle apprend que c'est la lampe d'Anselme. Personne ne le lui disait, de peur de ce qu'elle en ferait.
+
+**Pourquoi elle enquête.** Au chapitre 4, elle apprend que la seule sortie passe par la corde de Nova. Il faut savoir pourquoi Nova
+est tombée, pour passer sans tomber.
 
 **Qui frappe.** Suzanne revient une fois par an, le même soir. Trois coups en arrivant, un de plus avant son train. Elle
 glisse une carte sous la porte, signée S. Dedans, chacun croit que c'est un autre qui frappe.
@@ -51,14 +67,14 @@ glisse une carte sous la porte, signée S. Dedans, chacun croit que c'est un aut
 | 1 | remplacer Nova pour un soir | le public est en carton, et ce sera « ce soir » demain aussi |
 | 2 | savoir ce qu'a Nova | elle n'est pas malade : elle est tombée |
 | 3 | savoir d'où elle est tombée | de la corde ; personne n'a regardé en bas |
-| 4 | sortir | la rue est peinte ; la vraie porte est verte ; on y frappe |
+| 4 | sortir | la rue est peinte ; la vraie porte est verte, et on n'y va que par la corde ; on y frappe |
 | 5 | savoir qui a éteint | Falot |
 | 6 | savoir qui était Nova | Suzanne, 23 ans ; la robe de Pélagie |
 | 7 | parler à Anselme | il a lâché la corde ; il a laissé une lampe |
-| 8 | trouver la lampe | un soir = un an ; la lampe, c'est toi |
+| 8 | savoir d'où vient sa lampe | un soir = un an ; la lampe, c'est toi |
 | 9 | savoir comment finit la pièce | la dernière page est arrachée |
-| 10 | trouver l'auteur | c'est Miette ; on ne va à la porte que par la corde |
-| 11 | trouver la page | le public a applaudi : il n'a vu tomber personne |
+| 10 | trouver l'auteur | c'est Miette ; elle a rayé le filet |
+| 11 | trouver la page | en bas, aucune trace de Nova ; le public a applaudi : il n'a vu tomber personne |
 | 12 | traverser | c'est Suzanne qui frappe ; ce n'était la faute de personne |
 
 ## Les gens
@@ -79,6 +95,7 @@ glisse une carte sous la porte, signée S. Dedans, chacun croit que c'est un aut
   cris de trois mots pendant la dernière traversée, et des remarques qui attendent qu'on soit à l'arrêt.
 - Une question posée reçoit une réponse, tout de suite ou plus loin. Aucune devinette. Des mots simples, des phrases entières.
 - Chaque chapitre a un but, dit au début, affiché sur son carton et dans la pause.
+- **« Ce que je sais déjà »** : deux phrases, avec une image, avant chaque représentation à partir de la deuxième (`known`).
 - **Le carnet** (menu pause, `doublure/notebook.ts`, `components/Notebook.tsx`) : le but, ce qu'on sait, et toutes les conversations.
 - Qui parle est dans la salle, debout sur un vrai sol, des deux côtés du décor.
 - On ne parle pas du temps passé dehors avant la carte postale du chapitre 8.
