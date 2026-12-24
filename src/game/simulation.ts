@@ -287,6 +287,10 @@ export interface ZipTrackEntity {
   state: 'idle' | 'zip' | 'pause' | 'return';
   progress: number;
   pauseTimer: number;
+  /** A boat rather than a block on a rail: px per second. It rocks, and comes back for whoever stayed ashore. */
+  sail?: number;
+  /** For how long nobody has been aboard. */
+  empty?: number;
 }
 
 export interface GrappleNodeEntity {
@@ -2986,16 +2990,20 @@ export class GameSimulation {
           standingOnHover = true;
           carriedPlatVx = zDx / safePlayerDt;
           carriedPlatVy = zDy / safePlayerDt;
+          zt.empty = 0;
           if (zt.state === 'idle') {
             zt.state = 'zip';
-            this.audio?.zipLaunch();
-            this.addShockwave(zt.x, zt.y, 64, '#38f9d7', 380);
+            if (!zt.sail) {
+              this.audio?.zipLaunch();
+              this.addShockwave(zt.x, zt.y, 64, '#38f9d7', 380);
+            }
           }
         }
       }
       // Side touch / wall-cling also activates Zip-Track!
       if (
         zt.state === 'idle' &&
+        !zt.sail &&
         Math.abs(p.x - zt.x) <= halfW + p.w * 0.5 + 6 &&
         Math.abs(p.y - zt.y) <= halfH + p.h * 0.5
       ) {

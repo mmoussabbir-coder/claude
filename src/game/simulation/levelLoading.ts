@@ -589,7 +589,8 @@ export function loadLevel(this: GameSimulation, level: LevelData, fullReset = tr
       }
       case 'zip_track': {
         const rot = ((e.rotation ?? 0) & 3) as Rotation;
-        const distPx = clamp(Number(e.moveDist ?? 5), 1, 12) * TILE_SIZE;
+        const sail = e.moveSpeed ? e.moveSpeed * TILE_SIZE : undefined;
+        const distPx = clamp(Number(e.moveDist ?? 5), 1, sail ? 80 : 12) * TILE_SIZE;
         const dx = rot === 0 ? distPx : rot === 2 ? -distPx : 0;
         const dy = rot === 1 ? distPx : rot === 3 ? -distPx : 0;
         this.zipTracks.push({
@@ -602,8 +603,9 @@ export function loadLevel(this: GameSimulation, level: LevelData, fullReset = tr
           y: cy,
           prevX: cx,
           prevY: cy,
-          w: 64,
+          w: sail ? 168 : 64,
           h: 48,
+          ...(sail ? { sail, empty: 0 } : {}),
           rotation: rot,
           state: 'idle',
           progress: 0,

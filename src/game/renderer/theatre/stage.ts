@@ -190,7 +190,7 @@ export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, v
     if (scene?.live) {
       ctx.save();
       ctx.translate(vw / 2 + dx * NEAR_S, vh / 2 + dy * NEAR_S);
-      scene.live({ g: ctx, t: sim.worldTime, floor: (scene.floor * T - h / 2) * NEAR_S, W: s.nw, H: s.nh, gel: scene.gel });
+      scene.live({ g: ctx, t: sim.worldTime, floor: (scene.floor * T - h / 2) * NEAR_S, W: s.nw, H: s.nh, gel: scene.gel, mid: -dx * NEAR_S });
       ctx.restore();
     }
     ctx.restore();

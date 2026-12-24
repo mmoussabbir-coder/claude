@@ -34,8 +34,8 @@ export function titleLayout(w: number, h: number): TitleLayout {
 }
 
 const FLOOR = 74;
-const TOP = 62;
-const TALL = 224;
+const TOP = 58;
+const TALL = 172;
 let kept: { key: string; cv: HTMLCanvasElement; hook: Pt } | null = null;
 
 const pose = (o: Partial<Pose>): Pose => ({ facing: 1, flip: 1, tilt: 0, state: 'idle', run: 0, vx: 0, vy: 0, sx: 1, sy: 1, dash: true, charge: false, time: 0, take: 0, ...o });

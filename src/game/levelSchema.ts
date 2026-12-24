@@ -507,7 +507,7 @@ export function parseLevelJson(raw: string): { ok: true; level: LevelData } | { 
             }
             if (typeof e.cutsceneId === 'string' && e.cutsceneId) parsed.cutsceneId = e.cutsceneId;
             if (typeof e.moveDist === 'number' && Number.isFinite(e.moveDist)) {
-              parsed.moveDist = Math.max(0.2, Math.min(12, e.moveDist));
+              parsed.moveDist = Math.max(0.2, Math.min(e.kind === 'zip_track' && e.moveSpeed ? 80 : 12, e.moveDist));
             }
             if (e.face === 1 || e.face === 2) parsed.face = e.face;
             if (typeof e.moveSpeed === 'number' && Number.isFinite(e.moveSpeed)) {

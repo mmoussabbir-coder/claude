@@ -9,7 +9,7 @@ import { Shop } from './pieces';
 /** What the walls of the room are made of. */
 export type Finish = 'boards' | 'hedge' | 'brick' | 'stone' | 'bark' | 'paper' | 'panel' | 'iron' | 'tiles' | 'hull';
 
-export interface Live { g: Ctx; t: number; floor: number; W: number; H: number; gel: Gel }
+export interface Live { g: Ctx; t: number; floor: number; W: number; H: number; gel: Gel; /** The middle of what is on the screen, in the picture. */ mid: number }
 export interface SetScene {
   gel: Gel;
   finish: Finish;
@@ -348,6 +348,68 @@ export const SCENES: Record<string, SetScene> = {
     },
   },
 
+  /* 7 bis. The same sea, when everybody pushes at once. */
+  pw_c65_tempete: {
+    gel: G('#1a2a44', '#b9d2da', '#0a1220', '#ece6d6', '#8a94a2', '#c4d0d4'),
+    finish: 'hull',
+    floor: 12,
+    top: 2,
+    *back(s) {
+      s.cloth('#2c4466', '#a9c8cc', 200, 40, 1100, 0.85);
+      yield;
+      yield* spread(s, 11, (x, i) => s.cloud(x, s.top + 40 + (i % 3) * 62, 1 + (i % 2) * 0.5, ['#8494aa', '#9dabbd', '#6d7d96'][i % 3]), 0.7);
+      yield* spread(s, 4, (x, i) => {
+        // Lightning, cut with scissors and hung on a wire.
+        const y = s.top + 170 + (i % 2) * 40;
+        s.wire(x, y, -s.H / 2);
+        s.board('#f2cf5a', [x - 14, y, x + 26, y, x + 6, y + 66, x + 34, y + 62, x - 22, y + 172, x - 4, y + 92, x - 30, y + 96], { shade: 4 });
+      }, 0.6);
+    },
+    *near(s) {
+      void s;
+      yield;
+    },
+    live({ g, t, floor, W, H, mid }) {
+      // Somebody shakes the thunder sheet, and somebody else works the lamp.
+      const beat = t % 5.2;
+      const flash = beat < 0.09 || (beat > 0.17 && beat < 0.3) ? 1 : beat < 0.7 ? 0.35 * (0.7 - beat) : 0;
+      if (flash > 0) {
+        g.fillStyle = `rgba(222,236,255,${(0.4 * flash).toFixed(3)})`;
+        g.fillRect(-W / 2, -H / 2, W, H);
+      }
+      const waves = sea();
+      const row = (i: number, y: number, way: number): void => {
+        const w = waves[i];
+        const step = 190;
+        const x = way > 0 ? ((t * way) % step) - step : -((t * -way) % step);
+        for (let k = -W / 2 - step; k < W / 2 + step * 2; k += w.width / 2 - 1) g.drawImage(w, k + x, y - 80, w.width / 2, w.height / 2);
+      };
+      row(0, floor - 92 + Math.sin(t * 1.5) * 16, -60);
+      // It comes up beside the boat, has a look, and goes down again: a leap to one side, then to the other.
+      const n = Math.floor(t / 7.5);
+      const u = (t % 7.5) / 5.4;
+      if (u < 1) {
+        const way = n % 2 ? -1 : 1;
+        whale(g, mid + way * (u - 0.5) * 620, floor + 190 - Math.sin(u * Math.PI) * 330, (u - 0.5) * 0.9, way < 0, t);
+      }
+      row(1, floor - 30 + Math.sin(t * 1.7 + 1.4) * 15, 84);
+      row(2, floor + 34 + Math.sin(t * 1.9 + 2.8) * 12, -118);
+      // Rain: threads with a bead, all let down together.
+      g.strokeStyle = 'rgba(214,230,240,0.5)';
+      g.lineWidth = 2.4;
+      g.beginPath();
+      for (let i = 0; i < W / 26; i++) {
+        const q = Math.sin(i * 78.2) * 4375.5;
+        const u = (t * (1.5 + (i % 5) * 0.14) + q - Math.floor(q)) % 1;
+        const x = -W / 2 + i * 26 + u * -60;
+        const y = -H / 2 + u * (H / 2 + floor);
+        g.moveTo(x, y);
+        g.lineTo(x - 7, y + 34);
+      }
+      g.stroke();
+    },
+  },
+
   /* 8. Under the stage: what makes the rest go round. */
   pw_c57_peigne: {
     gel: G('#20141a', '#ff9c54', '#150a12', '#ead2b0', '#96705a', '#d2b49c'),
@@ -455,10 +517,11 @@ export const SCENES: Record<string, SetScene> = {
     live({ g, t, floor, W }) {
       // The leak, and Anselme's bucket.
       const x = -0.13 * W;
+      pail(g, x, floor + 84);
       const u = (t * 0.8) % 1;
       g.fillStyle = 'rgba(200,226,240,0.9)';
       g.beginPath();
-      const y = floor - 700 + u * u * 690;
+      const y = floor - 660 + u * u * 690;
       g.ellipse(x, y, 3.4, 7 + u * 5, 0, 0, 7);
       g.fill();
       if (u < 0.2) {
@@ -726,4 +789,70 @@ function boat(g: Ctx, x: number, y: number, a: number): void {
   g.rotate(a);
   g.drawImage(ship, -180, -290, 360, 360);
   g.restore();
+}
+
+let beast: HTMLCanvasElement | null = null;
+/** A whale on a stick. It is made of sixteen boards and one good eye. */
+function whale(g: Ctx, x: number, y: number, a: number, left: boolean, t: number): void {
+  if (!beast) {
+    beast = document.createElement('canvas');
+    beast.width = 1240;
+    beast.height = 760;
+    const c = beast.getContext('2d')!;
+    c.scale(2, 2);
+    c.translate(330, 210);
+    const s = new Shop(c, SCENES.pw_c65_tempete.gel, 620, 380, 0, 0, 0.16, 9);
+    // Tail, body, belly, fin.
+    s.shape('#93b2bd', [-190, 6, -250, -34, -296, -104, -296, -104, -262, -96, -246, -74, -232, -108, -200, -126, -200, -126, -206, -70, -176, -28], { shade: 10 });
+    s.shape('#b4d0d6', [-214, 16, -150, -46, -40, -92, 90, -98, 196, -64, 246, 0, 236, 60, 160, 110, 10, 122, -120, 84], { shade: 22 });
+    s.shape('#e4e0d0', [236, 34, 200, 60, 90, 70, -40, 60, -40, 60, 0, 112, 90, 116, 178, 98, 230, 60], { shade: 9 });
+    for (let i = 0; i < 7; i++) s.pen([204 - i * 34, 62 + (i % 2) * 2, 192 - i * 34, 88, 170 - i * 34, 106], 4, 0.55);
+    s.pen([240, 30, 190, 44, 140, 34], 6, 0.9);
+    for (const [px, py] of [[-120, -34], [-40, -72], [60, -84], [150, -66], [-150, 30], [-60, 10]]) s.b.dot('#4b6a7a', px, py, 5);
+    s.pen([-30, -88, -44, 0, -30, 84], 4, 0.35);
+    s.pen([92, -96, 84, -30, 98, 20], 4, 0.35);
+    s.shape('#7d9fac', [30, 74, 66, 84, 60, 132, 22, 160, 22, 160, 16, 110], { shade: 8 });
+    s.board('#f6efdc', [150, -22, 164, -36, 186, -36, 200, -22, 196, 2, 176, 10, 154, 2], { shade: 0 });
+  }
+  g.save();
+  g.translate(x, y);
+  g.scale(left ? -1 : 1, 1);
+  g.rotate(a);
+  // The stick somebody holds, below.
+  g.fillStyle = '#5a4436';
+  g.fillRect(6, 60, 14, 300);
+  g.drawImage(beast, -330, -210, 620, 380);
+  g.fillStyle = '#1b1418';
+  g.beginPath();
+  g.ellipse(176 + Math.sin(t * 0.6) * 9, -12 + Math.cos(t * 0.43) * 5, 8, 9.5, 0, 0, 7);
+  g.fill();
+  // Its spout: strips of silk in front of a fan.
+  g.strokeStyle = 'rgba(214,236,240,0.85)';
+  g.lineWidth = 5;
+  g.lineCap = 'round';
+  g.beginPath();
+  for (let i = -2; i <= 2; i++) {
+    const w = Math.sin(t * 9 + i * 1.7) * 7;
+    g.moveTo(62 + i * 3, -100);
+    g.quadraticCurveTo(62 + i * 10, -150, 62 + i * 26 + w, -164 + Math.abs(i) * 16);
+  }
+  g.stroke();
+  g.restore();
+}
+
+let tub: HTMLCanvasElement | null = null;
+/** A bucket, and the bucket under the bucket. */
+function pail(g: Ctx, x: number, y: number): void {
+  if (!tub) {
+    tub = document.createElement('canvas');
+    tub.width = 320;
+    tub.height = 320;
+    const c = tub.getContext('2d')!;
+    c.scale(2, 2);
+    c.translate(80, 140);
+    const s = new Shop(c, SCENES.pw_c58_echelle.gel, 160, 160, 0, 0, 0.1, 4);
+    s.bucket(0, 0, 0.95, '#6f8a94');
+    s.bucket(2, -38, 0.75, '#c4483a');
+  }
+  g.drawImage(tub, x - 80, y - 140, 160, 160);
 }

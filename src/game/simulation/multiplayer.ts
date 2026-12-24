@@ -1582,14 +1582,14 @@ export function runStepMulti(
             carriedPlatVy = zDy / safePlayerDt;
             if (zt.state === 'idle') {
               zt.state = 'zip';
-              this.audio?.zipLaunch();
+              if (!zt.sail) this.audio?.zipLaunch();
               this.addShockwave(zt.x, zt.y, 64, '#38f9d7', 380);
             }
           }
         }
         if (zt.state === 'idle' && Math.abs(p.x - zt.x) <= halfW + p.w * 0.5 + 6 && Math.abs(p.y - zt.y) <= halfH + p.h * 0.5) {
           zt.state = 'zip';
-          this.audio?.zipLaunch();
+          if (!zt.sail) this.audio?.zipLaunch();
           this.addShockwave(zt.x, zt.y, 64, '#38f9d7', 380);
         }
       }

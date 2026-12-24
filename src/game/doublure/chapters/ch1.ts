@@ -53,6 +53,13 @@ export const CHAPTER_1: CampaignChapter = {
       map: draw(`48x16 .0,9,46,11 .1,2,46,11 .8,12,40,14 ^8,14,40,14 ■10,11,12,11 □17,10,18,10 ■23,9,24,9 □29,9,30,9 ■35,10,36,10 .47,9,47,11`),
     },
     {
+      id: 'pw_c65_tempete',
+      name: ['La tempête', 'The Storm'],
+      hint: ['Monte dans la barque, et reste dedans. Tourne quand quelque chose arrive.', 'Get in the boat, and stay in it. Turn when something comes.'],
+      map: draw(`70x17 .0,9,69,11 .1,2,68,11 .7,12,60,15 ^7,15,60,15 ■17,8,17,11 □23,8,23,11 #29,11,29,11 ▲35,11,37,11 △41,11,43,11 ■48,8,48,11 □50,8,50,11 #55,11,55,11`),
+      extra: [{ kind: 'zip_track', col: 8, row: 12, rotation: 0, moveDist: 50, moveSpeed: 4.6 }],
+    },
+    {
       id: 'pw_c57_peigne',
       name: ['Le peigne', 'The Comb'],
       hint: ['Ne t’arrête pas de courir. Tourne à chaque rangée.', 'Never stop running. Turn at every row.'],
@@ -184,8 +191,31 @@ export const CHAPTER_1: CampaignChapter = {
       row: 11,
       aside: true,
       beats: [
-        { say: 'anselme', text: ['La tempête, à présent ! Pélagie, vos vagues, je vous prie. La salle est aux anges : pas une toux depuis le début.', 'And now, the storm! Pélagie, your waves, if you please. The house is spellbound: not one cough since we began.'] },
-        { say: 'pelagie', feel: 'anger', text: ['Ça fait quarante ans que je la tourne, sa mer ! Elle n’est jamais arrivée nulle part !', 'Forty years I’ve been cranking that sea of his! It has never got anywhere!'] },
+        { say: 'anselme', text: ['La salle est aux anges. Pas une toux, pas un bonbon, rien. Quarante ans que je n’ai pas entendu un public aussi poli.', 'The house is spellbound. Not a cough, not a sweet wrapper, nothing. In forty years I have never heard such a polite audience.'] },
+      ],
+    },
+    {
+      id: 'ld1_tempete',
+      title: ['La tempête', 'The storm'],
+      roomId: 'pw_c65_tempete',
+      col: 3,
+      row: 11,
+      aside: true,
+      beats: [
+        { say: 'anselme', feel: 'joy', text: ['La tempête, à présent ! Pélagie, vos vagues ! Plus fort, le tonnerre, plus fort !', 'And now, the storm! Pélagie, your waves! Louder, the thunder, louder!'] },
+        { say: 'pelagie', feel: 'anger', text: ['Je tourne, je tourne ! Quarante ans que je la tourne, ta mer, elle n’est jamais arrivée nulle part ! … Grimpe, ma puce. Et tiens ton chapeau.', 'I’m cranking, I’m cranking! Forty years I’ve cranked that sea of yours, it has never got anywhere! … Hop in, sweetie. And hold on to your hat.'] },
+      ],
+    },
+    {
+      id: 'ld1_baleine',
+      title: ['La baleine', 'The whale'],
+      roomId: 'pw_c65_tempete',
+      col: 65,
+      row: 11,
+      aside: true,
+      beats: [
+        { say: 'nova', text: ['Il y avait une baleine.', 'There was a whale.'] },
+        { say: 'falot', feel: 'worry', text: ['Une baleine ? Elle a son permis, au moins ?', 'A whale? Does it have a permit, at least?'] },
       ],
     },
     {

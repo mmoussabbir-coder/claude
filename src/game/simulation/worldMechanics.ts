@@ -805,6 +805,24 @@ export function updateSharedPlatformingBlocks(
     zt.prevX = zt.x;
     zt.prevY = zt.y;
     const totalDist = Math.max(1, Math.hypot(zt.endX - zt.startX, zt.endY - zt.startY));
+    if (zt.sail) {
+      // A boat: it leaves with whoever steps in, waits at the other side, and hurries back when it is empty.
+      zt.empty = (zt.empty ?? 0) + worldDt;
+      if (zt.state === 'zip') {
+        // It gathers way, and it slows down for the landing.
+        const left = (1 - zt.progress) * totalDist;
+        const way = Math.min(1, 0.25 + (zt.progress * totalDist) / 150, 0.3 + left / 130);
+        zt.progress = Math.min(1, zt.progress + ((zt.sail * way) / totalDist) * worldDt);
+        if (zt.empty > 2.2) zt.state = 'return';
+      } else if (zt.state === 'return') {
+        zt.progress = Math.max(0, zt.progress - (820 / totalDist) * worldDt);
+        if (zt.progress <= 0) zt.state = 'idle';
+      }
+      const far = zt.progress * totalDist;
+      zt.x = zt.startX + (zt.endX - zt.startX) * zt.progress;
+      zt.y = zt.startY + Math.sin(far / 62) * 9 * Math.min(1, far / 120, (totalDist - far) / 90);
+      continue;
+    }
     if (zt.state === 'zip') {
       zt.progress = Math.min(1, zt.progress + (540 / totalDist) * worldDt);
       if (Math.random() < 0.5) {

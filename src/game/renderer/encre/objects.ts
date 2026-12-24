@@ -236,7 +236,7 @@ function legacy(rd: GravityRenderer, c: Ctx, sim: GameSimulation, v: View): void
   if (!sim.level.precision || wired(sim.wires))
     rd.drawWiringLayer(c, sim.tiles, sim.wires, sim.rotations, sim.level.cols, sim.level.rows, sim.powered, sim.activeSwitches, sim.capacitorCharges, sim.worldTime, themeStub(sim), null, null, Math.max(0, Math.floor(v.x / T)), Math.min(sim.level.cols - 1, Math.ceil((v.x + v.w) / T)), Math.max(0, Math.floor(v.y / T)), Math.min(sim.level.rows - 1, Math.ceil((v.y + v.h) / T)), sim.leverAnimMap, sim.tubeRotateAnimMap);
   for (const pl of sim.plates) rd.drawPlateVisual(c, pl.col * T, pl.rotation === 2 ? pl.row * T : (pl.row + 1) * T, pl.rotation, sim.plateDepressMap.get(pl.id) ?? 0, themeStub(sim), sim.worldTime);
-  for (const z of sim.zipTracks) rd.drawZipTrackVisual(c, z.startX, z.startY, z.endX, z.endY, z.x, z.y, z.w, z.h, z.rotation, z.state, sim.worldTime);
+  for (const z of sim.zipTracks) if (!z.sail) rd.drawZipTrackVisual(c, z.startX, z.startY, z.endX, z.endY, z.x, z.y, z.w, z.h, z.rotation, z.state, sim.worldTime);
   for (const d of sim.roomDoors) {
     const near = Math.min(...sim.players.map((pl) => Math.hypot(pl.x - d.x, pl.y - d.y)));
     rd.drawRoomDoorPortal(c, d.x, d.y, d.rotation, Boolean(d.targetRoomId), sim.worldTime, undefined, clamp01(1 - near / 145));
