@@ -4,6 +4,8 @@ import { doing } from '../../hitches';
 import { forgetOld, letGo } from '../memory';
 import type { GameSimulation } from '../../simulation';
 import { TileType, type ContinuousRoomRegion } from '../../types';
+import type { Glass } from '../glass';
+import { rgbOf } from '../helpers';
 import { twoFaces } from '../faces';
 import { compose, composeUnder, type Room } from './posters';
 import { Press } from './press';
@@ -51,6 +53,12 @@ export interface Sheet {
   air: Path2D;
   key: string;
   used: number;
+}
+
+/** The graphics card, when it lays the sheets. */
+let glass: Glass | null = null;
+export function useGlass(g: Glass | null): void {
+  glass = g;
 }
 
 const sheets = new Map<string, Sheet>();
@@ -240,6 +248,7 @@ const sameSheet = (a: string | undefined, b: string): boolean => a !== undefined
 function file(g: ContinuousRoomRegion, s: Sheet): Sheet {
   letGo(...(sheets.get(g.id)?.prints ?? []));
   sheets.set(g.id, s);
+  glass?.expect(...s.prints);
   if (sheets.size > MAX_SHEETS) {
     let oldest: string | null = null;
     for (const [id, o] of sheets) if (oldest === null || o.used < sheets.get(oldest)!.used) oldest = id;
@@ -401,10 +410,14 @@ export function layOutside(ctx: Ctx, sim: GameSimulation, v: View): void {
       const { img, plain } = outsideBlock(sim, bc, br, s);
       const x = Math.round((bc * size - v.camX) * s);
       const y = Math.round((br * size - v.camY) * s);
-      if (img) ctx.drawImage(img, x, y);
+      const side = Math.ceil(size * s);
+      if (glass) {
+        if (img) glass.image(img, [x, y, x + img.width, y + img.height]);
+        else if (plain) glass.plain([x, y, x + side, y + side], ...rgbOf(plain));
+      } else if (img) ctx.drawImage(img, x, y);
       else if (plain) {
         ctx.fillStyle = plain;
-        ctx.fillRect(x, y, Math.ceil(size * s), Math.ceil(size * s));
+        ctx.fillRect(x, y, side, side);
       }
     }
   }
@@ -424,5 +437,6 @@ export function layPart(ctx: Ctx, sheet: Sheet, which: 0 | 1, v: View, y0 = 0, y
   const left = Math.max(x, 0);
   const right = Math.min(x + img.width, Math.ceil(v.w * s));
   if (bottom <= top || right <= left) return;
+  if (glass) return glass.image(img, [left, top, right, bottom], { from: [left - x, top - y, right - x, bottom - y] });
   ctx.drawImage(img, left - x, top - y, right - left, bottom - top, left, top, right - left, bottom - top);
 }

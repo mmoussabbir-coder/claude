@@ -2,7 +2,10 @@
 // Reads the simulation, never writes to it.
 
 import { doing } from '../../hitches';
+import type { Fan, Glass } from '../glass';
+import { rgbOf } from '../helpers';
 import { letGo } from '../memory';
+import { still } from '../pen';
 import { TILE_SIZE as T, type ZoneId } from '../../types';
 import type { GameSimulation } from '../../simulation';
 import { drawFallen } from '../fallen';
@@ -41,6 +44,9 @@ interface Baked {
   /** With two faces each side is a page of its own, and needs the shadows of one gravity only. */
   gravs: ReadonlyArray<1 | -1>;
 }
+
+/** The graphics card, when it lays the pages. */
+let glass: Glass | null = null;
 
 const baked = new Map<string, Baked>();
 const drop = (b: Baked): void => letGo(b.scene, b.walls, b.front[1], b.front[-1]);
@@ -86,6 +92,7 @@ function* bake(b: Baked, g: Grid, a: Area, k: number): Generator<void> {
   const sc = b.scene.getContext('2d')!;
   yield* bakeScene(sc, g, a, page, SLIDE, k, b.movers);
   if (b.gravs.length === 1 && b.gravs[0] === -1) nightSky(sc, g, a, page);
+  glass?.expect(b.scene);
   yield* bakeWalls(b.walls.getContext('2d')!, g, a, page);
   for (const grav of b.gravs) {
     const [cv, c] = sheet(W, H, k);
@@ -96,6 +103,7 @@ function* bake(b: Baked, g: Grid, a: Area, k: number): Generator<void> {
     c.drawImage(b.walls, 0, 0);
     c.restore();
     b.front[grav] = cv;
+    glass?.expect(cv);
     b.ready = true;
     yield;
   }
@@ -207,24 +215,23 @@ function nightSky(c: Ctx, g: Grid, a: Area, p: Page): void {
   }
 }
 
-/** Ink spilt from where she let go: a blot that runs ahead in places, and the drops it throws. Clips to the new face. */
-function spill(c: Ctx, w: Wave, now: number, v: View, z: number): void {
+/** Ink spilt from where she let go: a blot that runs ahead in places, and the drops it throws. */
+function spill(w: Wave, now: number, v: View, z: number): Fan[] {
   const R = frontOf(w, now, v) * z;
   const x = (w.x - v.x) * z;
   const y = (w.y - v.y) * z;
   const u = goneOf(w, now);
   const r = new Rng(w.seed * 31 + 7);
   const n = 220;
-  c.beginPath();
-  for (let i = 0; i <= n; i++) {
-    const a = ((i % n) / n) * Math.PI * 2;
+  const blot: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
     // Broad lobes, and a few runs of ink well ahead of the rest.
-    const run = Math.max(0, noise1((i % n) * 0.3, w.seed + 9) - 0.35) ** 1.5 * 0.8;
-    const d = R * (0.93 + noise1((i % n) * 0.09, w.seed) * 0.12 + noise1((i % n) * 0.5, w.seed + 4) * 0.025 + run * (0.4 + 0.6 * (1 - u)));
-    if (i) c.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d);
-    else c.moveTo(x + Math.cos(a) * d, y + Math.sin(a) * d);
+    const run = Math.max(0, noise1(i * 0.3, w.seed + 9) - 0.35) ** 1.5 * 0.8;
+    const d = R * (0.93 + noise1(i * 0.09, w.seed) * 0.12 + noise1(i * 0.5, w.seed + 4) * 0.025 + run * (0.4 + 0.6 * (1 - u)));
+    blot.push(x + Math.cos(a) * d, y + Math.sin(a) * d);
   }
-  c.closePath();
+  const out: Fan[] = [{ x, y, around: blot }];
   for (let i = 0; i < 46; i++) {
     const a = r.range(0, 6.283);
     const d = R * r.range(1.02, 1.42) + r.range(4, 60) * z;
@@ -232,8 +239,25 @@ function spill(c: Ctx, w: Wave, now: number, v: View, z: number): void {
     const px = x + Math.cos(a) * d;
     const py = y + Math.sin(a) * d;
     // A drop is thrown: longer along its flight.
-    c.moveTo(px + Math.cos(a) * s * 1.7, py + Math.sin(a) * s * 1.7);
-    c.ellipse(px, py, s * 1.7, s, a, 0, Math.PI * 2);
+    const drop: number[] = [];
+    for (let q = 0; q < 20; q++) {
+      const g = Math.cos((q / 20) * Math.PI * 2) * s * 1.7;
+      const h = Math.sin((q / 20) * Math.PI * 2) * s;
+      drop.push(px + Math.cos(a) * g - Math.sin(a) * h, py + Math.sin(a) * g + Math.cos(a) * h);
+    }
+    out.push({ x: px, y: py, around: drop });
+  }
+  return out;
+}
+
+function trace(c: Ctx, fans: readonly Fan[]): void {
+  c.beginPath();
+  for (const { around: p } of fans) {
+    for (let i = 0; i < p.length; i += 2) {
+      if (i) c.lineTo(p[i], p[i + 1]);
+      else c.moveTo(p[i], p[i + 1]);
+    }
+    c.closePath();
   }
 }
 
@@ -242,6 +266,14 @@ export function renderNotebook(rd: GravityRenderer, ctx: Ctx, sim: GameSimulatio
   frameNo++;
   loadHands();
   const m = ctx.getTransform();
+  // With the card, `ctx` is the pen: glass.ink() before what is drawn with it, and the pages go under.
+  glass = rd.glass && rd.glass.works && rd.glassOn ? rd.glass : null;
+  if (rd.glass) rd.glass.used = !!glass;
+  if (glass) {
+    glass.begin(ctx.canvas.width, ctx.canvas.height);
+    ctx = glass.pen;
+    ctx.setTransform(m);
+  }
   const k = m.a * z;
   const p = sim.player;
   const recto = pageOf(sim.currentRegionId ?? sim.level.id, sim.level.zone);
@@ -264,8 +296,11 @@ export function renderNotebook(rd: GravityRenderer, ctx: Ctx, sim: GameSimulatio
   /** The whole page, on one of its faces. */
   const lay = (side: Side): void => {
   const page = pageFor(side);
-  ctx.fillStyle = page.ink;
-  ctx.fillRect(0, 0, screenW, screenH);
+  if (glass) glass.plain([0, 0, screenW * m.a, screenH * m.a], ...rgbOf(page.ink));
+  else {
+    ctx.fillStyle = page.ink;
+    ctx.fillRect(0, 0, screenW, screenH);
+  }
   // Bitmaps go down in device pixels: one baked pixel is one screen pixel, or the line turns to felt.
   const grav = faces ? (side ? -1 : 1) : p.gravDir;
   const wipe = faces ? null : flipWipe(sim, view);
@@ -287,25 +322,41 @@ export function renderNotebook(rd: GravityRenderer, ctx: Ctx, sim: GameSimulatio
     const Y1 = Math.min(ch, dy + h);
     if (X1 > X0 && Y1 > Y0) {
       const sx = Math.max(0, Math.min(b.scene.width - (X1 - X0), X0 - dx + Math.round((SLIDE + slide) * k)));
-      ctx.drawImage(b.scene, sx, Y0 - dy, X1 - X0, Y1 - Y0, X0, Y0, X1 - X0, Y1 - Y0);
+      const to = [X0, Y0, X1, Y1] as const;
+      if (glass) glass.image(b.scene, to, { from: [sx, Y0 - dy, sx + X1 - X0, Y1 - dy] });
+      else ctx.drawImage(b.scene, sx, Y0 - dy, X1 - X0, Y1 - Y0, X0, Y0, X1 - X0, Y1 - Y0);
       if (b.movers.length) {
+        glass?.within([to]);
         ctx.save();
         ctx.beginPath();
         ctx.rect(X0, Y0, X1 - X0, Y1 - Y0);
         ctx.clip();
+        glass?.ink();
         for (const mv of b.movers) {
           // The scene is read at `sx`: the moving pieces slide with it.
           ctx.setTransform(1, 0, 0, 1, X0 - sx + (SLIDE + mv.x) * k, dy + mv.y * k);
           ctx.rotate(mv.angle(sim));
-          ctx.drawImage(mv.cv, -mv.ox * k, -mv.oy * k);
+          ctx.drawImage(still(mv.cv), -mv.ox * k, -mv.oy * k, mv.cv.width, mv.cv.height);
         }
         ctx.restore();
+        glass?.lay();
+        glass?.within(null);
       }
       const put = (g: 1 | -1) => {
         const f = b.front[g] ?? b.front[1];
-        if (f) ctx.drawImage(f, X0 - dx, Y0 - dy, X1 - X0, Y1 - Y0, X0, Y0, X1 - X0, Y1 - Y0);
+        if (f && glass) glass.image(f, to, { from: [X0 - dx, Y0 - dy, X1 - dx, Y1 - dy] });
+        else if (f) ctx.drawImage(f, X0 - dx, Y0 - dy, X1 - X0, Y1 - Y0, X0, Y0, X1 - X0, Y1 - Y0);
       };
-      if (wipe) {
+      if (wipe && glass) {
+        const x = (wipe.x - view.x) * k;
+        const y = (wipe.y - view.y) * k;
+        const old = glass.cutOut([{ x, y, around: wipe.around(x, y, k, -1) }]);
+        glass.inside(-old);
+        put((-grav) as 1 | -1);
+        glass.inside(glass.cutOut([{ x, y, around: wipe.around(x, y, k, 1) }]));
+        put(grav);
+        glass.inside(0);
+      } else if (wipe) {
         // The page is being turned over: the new shadows come out from where she let go of the floor.
         ctx.save();
         wipe.path(ctx, (wipe.x - view.x) * k, (wipe.y - view.y) * k, k, true);
@@ -321,6 +372,7 @@ export function renderNotebook(rd: GravityRenderer, ctx: Ctx, sim: GameSimulatio
     }
     ctx.restore();
   }
+  glass?.ink();
   // Two rooms open on one another are two sheets sewn together: the thread hides the change of drawing.
   for (const a of shown)
     for (const b of shown) {
@@ -367,11 +419,15 @@ export function renderNotebook(rd: GravityRenderer, ctx: Ctx, sim: GameSimulatio
   if (faces) {
     lay(faces.base);
     for (const w of faces.waves) {
+      const blot = spill(w, sim.worldTime, view, z);
       ctx.save();
-      spill(ctx, w, sim.worldTime, view, z);
+      trace(ctx, blot);
+      // The card is told once what the pen has drawn so far is laid.
+      glass?.inside(glass.cutOut(blot.map((f) => ({ x: f.x * m.a, y: f.y * m.a, around: f.around.map((q) => q * m.a) }))));
       ctx.clip();
       lay(w.side);
       ctx.restore();
+      glass?.inside(0);
     }
     // The other face is drawn ahead: a flip must not wait for it.
     for (const a of shown) for (const side of [0, 1] as const) get(sim, a, k, false, side).used = frameNo;
@@ -391,6 +447,7 @@ export function renderNotebook(rd: GravityRenderer, ctx: Ctx, sim: GameSimulatio
     }
   }
 
+  glass?.ink();
   ctx.save();
   if (z !== 1) ctx.scale(z, z);
   ctx.translate(-view.x, -view.y);
@@ -399,4 +456,5 @@ export function renderNotebook(rd: GravityRenderer, ctx: Ctx, sim: GameSimulatio
   screenPowers(rd, ctx, sim, screenW, screenH);
   drawBanner(ctx, sim, screenW, screenH);
   drawRespawnWipe(ctx, sim, screenW, screenH);
+  glass?.end();
 }

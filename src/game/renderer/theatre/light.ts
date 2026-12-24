@@ -7,7 +7,8 @@ import { TILE_SIZE, TileType } from '../../types';
 import type { Blend, Glass, Rgba } from '../glass';
 import { canvas, type Ctx } from './bake';
 import { GELS, mix, rgba, type Gel } from './gels';
-import { isCard, isGlass, rgbOf } from './walls';
+import { rgbOf } from '../helpers';
+import { isCard, isGlass } from './walls';
 
 const T = TILE_SIZE;
 const MASK = 8;

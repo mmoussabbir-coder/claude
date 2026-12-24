@@ -16,28 +16,35 @@ const easeOut = (v: number) => 1 - (1 - v) ** 3;
 const FLIP_TIME = 0.36;
 const flipReach = (k: number, v: View) => 40 + (k * 0.7 + k * k * 0.3) * Math.hypot(v.w, v.h) * 0.95;
 
-export function flipWipe(sim: GameSimulation, view: View): { x: number; y: number; k: number; path: (c: Ctx, x: number, y: number, s: number, outside: boolean) => void } | null {
+export function flipWipe(sim: GameSimulation, view: View): { x: number; y: number; k: number; around: (x: number, y: number, s: number, grow: number) => number[]; path: (c: Ctx, x: number, y: number, s: number, outside: boolean) => void } | null {
   let e = null as (typeof sim.fxEvents)[number] | null;
   for (const q of sim.fxEvents) if (q.kind === 'flip' && sim.worldTime - q.t0 < FLIP_TIME && sim.worldTime >= q.t0) e = q;
   if (!e) return null;
   const k = (sim.worldTime - e.t0) / FLIP_TIME;
   const R = flipReach(k, view);
   const seed = Math.floor(e.t0 * 1000) % 9999;
+  const around = (x: number, y: number, s: number, grow: number): number[] => {
+    const out: number[] = [];
+    for (let i = 0; i < 64; i++) {
+      const a = (i / 64) * Math.PI * 2;
+      const d = R * s * (1 + noise1(i * 0.6, seed) * 0.09) + grow;
+      out.push(x + Math.cos(a) * d, y + Math.sin(a) * d);
+    }
+    return out;
+  };
   return {
     x: e.x,
     y: e.y,
     k,
+    around,
     path: (c, x, y, s, outside) => {
       c.beginPath();
       if (outside) c.rect(-10, -10, c.canvas.width + 20, c.canvas.height + 20);
-      for (let i = 0; i <= 64; i++) {
-        const a = (i / 64) * Math.PI * 2;
-        // The two halves overlap a little: no seam through the black.
-        const d = R * s * (1 + noise1((i % 64) * 0.6, seed) * 0.09) + (outside ? -1 : 1);
-        const px = x + Math.cos(a) * d;
-        const py = y + Math.sin(a) * d;
-        if (i) c.lineTo(px, py);
-        else c.moveTo(px, py);
+      // The two halves overlap a little: no seam through the black.
+      const p = around(x, y, s, outside ? -1 : 1);
+      for (let i = 0; i < p.length; i += 2) {
+        if (i) c.lineTo(p[i], p[i + 1]);
+        else c.moveTo(p[i], p[i + 1]);
       }
       c.closePath();
     },

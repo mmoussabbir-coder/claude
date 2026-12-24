@@ -2,6 +2,9 @@
 // Drawn in device px, under everything that moves.
 
 import { frontOf, goneOf, type Faces, type Side, type Wave } from '../faces';
+import type { Glass } from '../glass';
+import { rgbOf } from '../helpers';
+import { still } from '../pen';
 import { canvas, random, T, WHITE, type Ctx } from './ink';
 import { layPart, type Sheet, type View } from './sheets';
 
@@ -38,39 +41,62 @@ const edgesOf = (seed: number): ReturnType<typeof edges> => {
   return e;
 };
 
-function outline(w: Wave, now: number, v: View, lip: number): Path2D {
+/** The points of the tear, `lip` times the width of its edge further out, and `by` px (of the sheet) further in. */
+function outline(w: Wave, now: number, v: View, lip: number, by = 0): number[] {
   const e = edgesOf(w.seed);
   const R = frontOf(w, now, { x: v.camX, y: v.camY, w: v.w, h: v.h }) * 1.12;
-  const p = new Path2D();
+  const p: number[] = [];
   for (let i = 0; i < POINTS; i++) {
     const a = (i / POINTS) * Math.PI * 2;
-    const d = (R * e.tear[i] + e.lip[i] * lip) * v.scale;
-    p.lineTo((w.x - v.camX) * v.scale + Math.cos(a) * d, (w.y - v.camY) * v.scale + Math.sin(a) * d);
+    const d = Math.max(0, R * e.tear[i] + e.lip[i] * lip - by) * v.scale;
+    p.push((w.x - v.camX) * v.scale + Math.cos(a) * d, (w.y - v.camY) * v.scale + Math.sin(a) * d);
   }
+  return p;
+}
+function pathOf(points: number[]): Path2D {
+  const p = new Path2D();
+  for (let i = 0; i < points.length; i += 2) p.lineTo(points[i], points[i + 1]);
   p.closePath();
   return p;
 }
 
-export function layFaces(c: Ctx, sheets: Sheet[], f: Faces, now: number, v: View): void {
+export function layFaces(c: Ctx, sheets: Sheet[], f: Faces, now: number, v: View, glass: Glass | null): void {
   const lay = (side: Side): void => {
     for (const s of sheets) layPart(c, s, side, v);
   };
   lay(f.base);
   for (const w of f.waves) {
     // The torn sheet stands off the wall: its shade falls on the one below, inside the hole.
-    const hole = outline(w, now, v, 0);
+    const s = v.scale;
+    if (glass) {
+      const x = (w.x - v.camX) * s;
+      const y = (w.y - v.camY) * s;
+      const over = [0, 0, v.w * s + 2, v.h * s + 2] as const;
+      glass.plainFan({ x, y, around: outline(w, now, v, 1) }, ...rgbOf(WHITE));
+      const hole = glass.cutOut([{ x, y, around: outline(w, now, v, 0) }]);
+      glass.inside(hole);
+      lay(w.side);
+      // Its shade: all of the hole but a smaller hole, a little lower.
+      const lit = outline(w, now, v, 0, 13).map((q, i) => q + (i % 2 ? 9 : 5) * s);
+      glass.cutOut([{ x: x + 5 * s, y: y + 9 * s, around: lit }]);
+      glass.inside(hole);
+      glass.plain(over, 12 / 255, 6 / 255, 10 / 255, 0.34);
+      glass.inside(0);
+      continue;
+    }
+    const hole = pathOf(outline(w, now, v, 0));
     c.fillStyle = WHITE;
-    c.fill(outline(w, now, v, 1));
+    c.fill(pathOf(outline(w, now, v, 1)));
     c.save();
     c.clip(hole);
     lay(w.side);
-    const s = v.scale;
     c.strokeStyle = 'rgba(12, 6, 10, 0.34)';
     c.lineWidth = 26 * s;
     c.translate(5 * s, 9 * s);
     c.stroke(hole);
     c.restore();
   }
+  if (f.thrown.length) glass?.ink();
   for (const w of f.thrown) shreds(c, sheets, w, now, v);
 }
 
@@ -138,6 +164,6 @@ function piece(sheets: Sheet[], w: Wave, i: number, x: number, y: number, size: 
     }
   }
   if (pieces.size > 90) pieces.clear();
-  pieces.set(key, cv);
+  pieces.set(key, still(cv));
   return cv;
 }

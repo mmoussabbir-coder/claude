@@ -1338,7 +1338,7 @@ export default function App() {
         // A poster is laid over each chapter it opens, once the way is clear.
         setCards(curMode !== 'title' && !passage.holds);
         // The title of each style is a picture of its own; only the notebook's is drawn here.
-        rd.glassOn = curMode !== 'title' && next === 'theatre' && passage.still;
+        rd.glassOn = curMode !== 'title' && passage.still;
         if (rd.glass && !rd.glassOn) rd.glass.used = false;
         if (curMode !== 'title') rd.renderSimulation(ctx, sim, viewW, viewH, pipelineRef.current);
         else if (next === 'encre') {
@@ -2657,8 +2657,9 @@ export default function App() {
         }}
       />
 
-      {/* Over it, the same picture laid by the graphics card (renderer/glass.ts), when there is one. */}
-      <canvas ref={glassRef} aria-hidden className={`absolute inset-0 w-full h-full pointer-events-none ${pipeline.grayscale ? 'grayscale contrast-105' : ''}`} style={{ visibility: 'hidden' }} />
+      {/* Over it, the same picture laid by the graphics card (renderer/glass.ts), when there is one. Turned by nothing one can see:
+          Chrome leaves out of a straight one what an opaque panel hides, but takes it from the wrong end, and a black box shows. */}
+      <canvas ref={glassRef} aria-hidden className={`absolute inset-0 w-full h-full pointer-events-none ${pipeline.grayscale ? 'grayscale contrast-105' : ''}`} style={{ visibility: 'hidden', transform: 'rotate(0.0001deg)' }} />
 
       {userSettings.showPace && mode === 'playing' && (
         <div ref={paceRef} className="fixed bottom-3 right-3 z-30 px-2 py-1 rounded-ui bg-ui-card border border-ui-line text-ui-ink text-xs font-mono-tabular pointer-events-none" />
