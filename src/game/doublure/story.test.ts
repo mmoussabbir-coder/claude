@@ -44,7 +44,7 @@ test('whoever speaks is in the room', () => {
     for (const b of s.beats) {
       if (!('say' in b) || b.say === 'nova' || b.say === 'suzanne' || b.say === s.prop || here.has(b.say as never)) continue;
       // Falot is there in person: he is the one she has to get past.
-      if (s.roomId === 'pw_f53_falot' && b.say === 'falot') continue;
+      if (s.roomId === 'pw_f57_falot' && b.say === 'falot') continue;
       missing.push(`${s.id}: ${b.say}`);
     }
   }

@@ -1,21 +1,33 @@
-// The three confrontations of the story: Fire Officer Falot and his hose, the Bill Poster and his bills, the Strikeout.
-// Nobody is hit: she has to reach the marks, one after the other, while the room itself is being taken from her.
-// What strikes stands on one side of the set only; the other side is a shelter, with its own trouble.
-// Methods of GameSimulation, attached to its prototype in ../simulation.ts.
+// The confrontations of the story. Each is won in its own way:
+//   lapin    the clockwork rabbit of the magic act hops at her light: have it land in its hat.
+//   falot    he waters whatever is lit: have him water the smoke machines.
+//   machine  Pélagie's sewing machine: when its needle is stuck, dash through the thread.
+//   treuil   Anselme's winches pull her back by a string: have the scissors run through it.
+//   colleur  the Bill Poster hides behind one of his bills: look from behind, then tear the right one.
+//   chat     Corvin the cat only sees what moves: get to him, and stand still when he looks.
+//   rature   the pen strikes everything out: save the last line, word by word.
+// Nobody is hit: what strikes stands on one side of the set only, or can be jumped over.
+// The acts themselves are in ./duelActs.ts. Methods of GameSimulation, attached to its prototype in ../simulation.ts.
 
 import { TILE_SIZE as T, type PlacedEntity } from '../types';
-import type { GameSimulation } from '../simulation';
+import type { GameSimulation, PlayerState } from '../simulation';
+import { ACTS } from './duelActs';
 
-export type DuelKind = 'falot' | 'colleur' | 'rature';
-export const DUELS: readonly DuelKind[] = ['falot', 'colleur', 'rature'];
+export type DuelKind = 'lapin' | 'falot' | 'machine' | 'treuil' | 'colleur' | 'chat' | 'rature';
+export const DUELS: readonly DuelKind[] = ['lapin', 'falot', 'machine', 'treuil', 'colleur', 'chat', 'rature'];
 
 /** `side`: 0 in front, 1 behind, 2 on both sides. It warns until `at`, strikes until `end`. */
 export type Strike =
   | { type: 'jet'; side: 0 | 1 | 2; at: number; end: number; t0: number; x: number; y: number; angle: number; turn: number; width: number }
   | { type: 'bill'; side: 0 | 1 | 2; at: number; end: number; t0: number; x: number; y: number; w: number; h: number; n: number }
   | { type: 'line'; side: 0 | 1 | 2; at: number; end: number; t0: number; x: number; y: number; angle: number; width: number }
-  | { type: 'bucket'; side: 0 | 1 | 2; at: number; end: number; t0: number; x: number; y: number; vy: number };
+  | { type: 'bucket'; side: 0 | 1 | 2; at: number; end: number; t0: number; x: number; y: number; vy: number }
+  /** Along the floor: a board that lifts. */
+  | { type: 'wave'; side: 0 | 1 | 2; at: number; end: number; t0: number; x: number; y: number; vx: number }
+  /** A stitch left in the floor. */
+  | { type: 'stitch'; side: 0 | 1 | 2; at: number; end: number; t0: number; x: number; y: number };
 
+/** What is to be reached, or used: hats, smoke machines, reels, winches, bills, the seats of a cat, words. */
 export interface Mark { x: number; y: number; side: 0 | 1 | 2 }
 
 export interface Duel {
@@ -26,6 +38,8 @@ export interface Duel {
   top: number;
   bottom: number;
   marks: Mark[];
+  /** How many times it must be done. */
+  need: number;
   /** Marks reached. Halfway through, a fall no longer takes everything back. */
   hits: number;
   kept: number;
@@ -41,6 +55,25 @@ export interface Duel {
   y: number;
   count: number;
   wipes: number;
+  /** What it is doing, since when, and until when (acts of ./duelActs.ts). */
+  phase: string;
+  since: number;
+  until: number;
+  /** From where to where, while it moves. */
+  fromX: number;
+  toX: number;
+  fromY: number;
+  toY: number;
+  /** How many in a row are left (hops, stitches). */
+  more: number;
+  /** Length of the string. */
+  len: number;
+  /** The bills up (which marks), the one he hides behind, and the one he is going to. */
+  up: number[];
+  at: number;
+  going: number;
+  /** Whom it is after: the index of a player. */
+  who: number;
 }
 
 const BODY = 17;
@@ -59,6 +92,7 @@ export function addDuel(this: GameSimulation, e: PlacedEntity): void {
     top,
     bottom: top + (reg?.rows ?? this.level.rows) * T,
     marks: (e.marks ?? []).map(([dc, dr, side]) => ({ x: (e.col + dc + 0.5) * T, y: (e.row + dr + 0.5) * T, side })),
+    need: kind === 'colleur' ? Math.min(4, e.marks?.length ?? 4) : e.marks?.length ?? 1,
     hits: 0,
     kept: 0,
     on: false,
@@ -71,11 +105,53 @@ export function addDuel(this: GameSimulation, e: PlacedEntity): void {
     y: top + 3 * T,
     count: 0,
     wipes: 0,
+    phase: '',
+    since: 0,
+    until: 0,
+    fromX: 0,
+    toX: 0,
+    fromY: 0,
+    toY: 0,
+    more: 0,
+    len: 0,
+    up: [],
+    at: -1,
+    going: -1,
+    who: 0,
   });
 }
 
 /** The mark to reach now. */
 export const markOf = (d: Duel): Mark | null => (d.on && !d.beaten ? d.marks[d.hits] ?? null : null);
+/** 0 at the start, 1 at the last one. */
+export const heatOf = (d: Duel): number => Math.min(1, d.hits / Math.max(1, d.need - 1));
+/** Whether something of that side is there, on the side now shown. */
+export const shown = (sim: GameSimulation, side: 0 | 1 | 2): boolean => side === 2 || side === sim.worldSide;
+export const enter = (d: Duel, phase: string, now: number, sec: number): void => {
+  d.phase = phase;
+  d.since = now;
+  d.until = now + sec;
+};
+
+/** One step closer to the end of it. */
+export function score(sim: GameSimulation, d: Duel, x: number, y: number, inside: readonly PlayerState[], now: number): void {
+  d.hits++;
+  d.hitT0 = now;
+  if (d.hits * 2 >= d.need) d.kept = Math.max(d.kept, Math.floor(d.need / 2));
+  // It staggers: time to breathe and look for the next one.
+  d.strikes = [];
+  d.next = now + 0.9;
+  sim.audio?.bossHit();
+  sim.addShockwave(x, y, 170, '#ffd23a', 480);
+  sim.spawnParticles(x, y, 26, '#ffd23a', 260, 0.6, 4, 0);
+  sim.trauma = Math.min(1, sim.trauma + 0.5);
+  for (const q of inside) q.airDashUsed = false;
+  if (d.hits >= d.need) {
+    d.beaten = true;
+    sim.playedCutsceneIds.add(`duel_${d.kind}`);
+    sim.pendingCutsceneTrigger = `duel_${d.kind}`;
+  }
+}
 
 export function updateDuels(this: GameSimulation, dt: number): void {
   const now = this.worldTime;
@@ -94,6 +170,7 @@ export function updateDuels(this: GameSimulation, dt: number): void {
       d.wipes = this.wipes;
       d.next = now + 1.1;
       d.count = 0;
+      ACTS[d.kind]?.start(this, d, inside, now);
       this.audio?.alarmPing();
     }
     // Nobody leaves before the end.
@@ -103,8 +180,9 @@ export function updateDuels(this: GameSimulation, dt: number): void {
         p.vx = Math.min(0, p.vx);
       }
     const p = inside[Math.floor(now) % inside.length];
-    move(d, p.x, p.y, now, dt);
-    if (now >= d.next) attack(this, d, p, now);
+    const act = ACTS[d.kind];
+    if (!act?.moves) move(d, p.x, p.y, now, dt);
+    if (!act?.moves && now >= d.next) attack(d, p, now);
     d.strikes = d.strikes.filter((s) => s.end > now);
     for (const s of d.strikes) {
       if (s.type === 'jet') {
@@ -116,7 +194,11 @@ export function updateDuels(this: GameSimulation, dt: number): void {
         s.vy += 2300 * dt;
         s.y += s.vy * dt;
       }
-      if (now - dt < s.at && now >= s.at) {
+      if (s.type === 'wave' && now > s.at) {
+        s.x += s.vx * dt;
+        if (s.x < d.left + T || s.x > d.right - T || this.isTileSolid(Math.floor(s.x / T), Math.floor((s.y - 20) / T))) s.end = now;
+      }
+      if (s.type !== 'wave' && s.type !== 'stitch' && now - dt < s.at && now >= s.at) {
         this.trauma = Math.min(1, this.trauma + (s.type === 'bill' ? 0.42 : 0.24));
         if (s.type === 'jet') this.audio?.bossBeam();
         else this.audio?.bossSlam();
@@ -125,25 +207,12 @@ export function updateDuels(this: GameSimulation, dt: number): void {
       for (const q of inside) if ((s.side === 2 || s.side === this.worldSide) && touches(s, q.x, q.y, now)) this.damagePlayer(true, q);
     }
     if (this.wipes !== d.wipes) continue;
-    const m = markOf(d);
-    if (m && inside.some((q) => Math.hypot(q.x - m.x, q.y - m.y) < 46) && (m.side === 2 || m.side === this.worldSide)) {
-      d.hits++;
-      d.hitT0 = now;
-      if (d.hits * 2 >= d.marks.length) d.kept = Math.max(d.kept, Math.floor(d.marks.length / 2));
-      // It staggers: time to breathe and look for the next one.
-      d.strikes = [];
-      d.next = now + 0.9;
-      this.audio?.bossHit();
-      this.addShockwave(m.x, m.y, 170, '#ffd23a', 480);
-      this.spawnParticles(m.x, m.y, 26, '#ffd23a', 260, 0.6, 4, 0);
-      this.trauma = Math.min(1, this.trauma + 0.5);
-      for (const q of inside) q.airDashUsed = false;
-      if (d.hits >= d.marks.length) {
-        d.beaten = true;
-        this.playedCutsceneIds.add(`duel_${d.kind}`);
-        this.pendingCutsceneTrigger = `duel_${d.kind}`;
-      }
+    if (act) {
+      act.step(this, d, inside, p, now, dt);
+      continue;
     }
+    const m = markOf(d);
+    if (m && shown(this, m.side) && inside.some((q) => Math.hypot(q.x - m.x, q.y - m.y) < 46)) score(this, d, m.x, m.y, inside, now);
   }
 }
 
@@ -166,8 +235,8 @@ function move(d: Duel, px: number, py: number, now: number, dt: number): void {
   d.y += (ty - d.y) * k;
 }
 
-function attack(sim: GameSimulation, d: Duel, p: { x: number; y: number; vx: number; vy: number }, now: number): void {
-  const heat = d.hits / Math.max(1, d.marks.length - 1); // 0 at the start, 1 at the last mark
+function attack(d: Duel, p: { x: number; y: number; vx: number; vy: number }, now: number): void {
+  const heat = heatOf(d);
   const n = d.count++;
   // First it stands in front, then it learns to come from both sides.
   const side: 0 | 1 = heat < 0.34 ? 0 : (n % 2) as 0 | 1;
@@ -194,7 +263,6 @@ function attack(sim: GameSimulation, d: Duel, p: { x: number; y: number; vx: num
     for (let i = 0; i < lines; i++) d.strikes.push({ type: 'line', side: i === 0 ? side : (i % 2 ? side : side ? 0 : 1) as 0 | 1, t0: now + i * 0.22, at: now + warn + i * 0.22, end: now + warn + i * 0.22 + 0.42, x: p.x + p.vx * 0.12 * i, y: p.y + i * 12, angle: a0 + i * 1.15, width: 24 });
     d.next = now + 1.95 - heat * 0.45;
   }
-  void sim;
 }
 
 /** How far a jet or a line reaches: across any room. */
@@ -202,6 +270,8 @@ export const REACH = 34 * T;
 
 function touches(s: Strike, x: number, y: number, now: number): boolean {
   if (s.type === 'bill') return now < s.at + 0.16 && x > s.x - BODY + 6 && x < s.x + s.w + BODY - 6 && y > s.y - BODY && y < s.y + s.h + BODY;
+  if (s.type === 'wave') return Math.abs(x - s.x) < 26 && y > s.y - T * 0.82 && y < s.y + 8;
+  if (s.type === 'stitch') return Math.abs(x - s.x) < 34 && y > s.y - 44 && y < s.y + 8;
   if (s.type === 'bucket') return Math.abs(x - s.x) < 34 && Math.abs(y - s.y) < 34;
   const dx = x - s.x;
   const dy = y - s.y;
@@ -210,4 +280,12 @@ function touches(s: Strike, x: number, y: number, now: number): boolean {
   const along = dx * c + dy * n;
   if (s.type === 'jet' && (along < 0 || along > REACH * Math.min(1, (now - s.at) / 0.16))) return false;
   return Math.abs(-dx * n + dy * c) < s.width / 2 + BODY - 5;
+}
+
+/** Where somebody who knows how to win would stand now (roomSolver.ts). */
+export function aimOf(sim: GameSimulation, d: Duel): { x: number; y: number; side: 0 | 1 | 2; near: number } | null {
+  const aim = ACTS[d.kind]?.aim(sim, d);
+  if (aim) return aim;
+  const m = d.marks[d.hits];
+  return m ? { ...m, near: 0 } : null;
 }

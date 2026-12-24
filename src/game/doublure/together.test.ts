@@ -42,7 +42,7 @@ test('three players run about in every room where something lives, and nothing b
 });
 
 test('a confrontation goes on when one friend falls, and starts again when the last one falls', () => {
-  const sim = open('pw_f53_falot', 2);
+  const sim = open('pw_f57_falot', 2);
   const d = sim.duels[0];
   for (const p of sim.players) {
     p.x = p.prevX = d.left + 64 * 6;

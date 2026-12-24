@@ -45,6 +45,13 @@ export const CHAPTER_6: CampaignChapter = {
       map: draw(`98x16 .0,8,97,10 .1,2,96,10 %13,2,17,10 .22,11,33,14 ^22,14,33,14 %25,5,30,12 ■38,2,38,10 %43,2,48,10 □53,2,53,10 .56,11,71,14 ^56,14,71,14 %58,4,62,11 %66,4,69,11 #76,9,78,10 %82,2,86,10 ■90,2,90,10`),
     },
     {
+      id: 'pw_h55_machine',
+      name: ['La machine à coudre', 'The Sewing Machine'],
+      hint: ['Quand l’aiguille reste coincée, fonce à travers le fil.', 'When the needle is stuck, dash through the thread.'],
+      extra: [{ kind: 'duel', col: 0, row: 0, rotation: 0, duel: 'machine', marks: [[3, 5, 2], [29, 5, 2], [3, 5, 1], [29, 5, 0], [3, 5, 1]] }],
+      map: draw(`33x16 .0,11,32,13 .1,1,31,13`),
+    },
+    {
       id: 'pw_h53_ourlet',
       name: ['L’ourlet', 'The Hem'],
       map: draw(`40x16 .0,10,39,12 .1,2,38,12`),

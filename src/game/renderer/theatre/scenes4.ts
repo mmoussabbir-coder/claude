@@ -1046,7 +1046,7 @@ export const SCENES_4: Record<string, SetScene> = {
   },
 
   /* 13. Falot's own station. Everything shines: nothing has ever burned here. */
-  pw_f53_falot: {
+  pw_f57_falot: {
     gel: G('#2c1a20', '#ffc06a', '#180d14', '#ecc4a0', '#9c5c50', '#cc9c88'),
     finish: 'brick',
     floor: 13,

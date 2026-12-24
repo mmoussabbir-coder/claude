@@ -43,6 +43,13 @@ export const CHAPTER_2: CampaignChapter = {
     { old: 'pw_d14_fleche', name: ['La flèche', 'The Arrow'], hint: ['Les flèches te projettent et te rendent ta ruée.', 'Arrows throw you and give your dash back.'] },
     { old: 'pw_d16_fleches_rythme', name: ['Flèches et mesure', 'Arrows in Time'] },
     {
+      id: 'pw_d56_lapin',
+      name: ['Le lapin du chapeau', 'The Rabbit from the Hat'],
+      hint: ['Il saute là où tu es. Fais-le retomber dans son chapeau.', 'He hops to where you are. Have him land in his hat.'],
+      extra: [{ kind: 'duel', col: 0, row: 0, rotation: 0, duel: 'lapin', marks: [[16, 13, 2], [8, 13, 2], [25, 13, 1], [16, 13, 0]] }],
+      map: draw(`33x16 .0,11,32,13 .1,1,31,13 -5,10,8,10 -24,10,27,10`),
+    },
+    {
       id: 'pw_d53_monte_plats',
       name: ['Le monte-plats', 'The Dumbwaiter'],
       hint: ['Rebondis, tourne, pose-toi sur ce que tu viens de traverser.', 'Bounce, turn, and land on what you just went through.'],

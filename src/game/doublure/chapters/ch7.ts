@@ -45,6 +45,13 @@ export const CHAPTER_7: CampaignChapter = {
     },
     { old: 'pw_i13_transformateur', name: ['Le transformateur', 'The Transformer'], hint: ['Le grand circuit. Laisse-toi porter.', 'The great circuit. Let it carry you.'] },
     {
+      id: 'pw_i55_treuils',
+      name: ['Les treuils', 'The Winches'],
+      hint: ['Un treuil te ramène par un fil. Saute par-dessus les ciseaux : ils passent, et le coupent.', 'A winch reels you in by a string. Jump over the scissors: they run through, and cut it.'],
+      extra: [{ kind: 'duel', col: 0, row: 0, rotation: 0, duel: 'treuil', marks: [[4, 13, 2], [28, 13, 2], [4, 13, 2], [28, 13, 2]] }, ...beasts('ciseaux27,13 ciseaux5,13b')],
+      map: draw(`33x16 .0,11,32,13 .1,1,31,13 -13,10,19,10`),
+    },
+    {
       id: 'pw_i53_regie',
       name: ['La régie', 'The Prompt Desk'],
       map: draw(`40x16 .0,10,39,12 .1,2,38,12`),

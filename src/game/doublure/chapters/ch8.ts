@@ -39,10 +39,10 @@ export const CHAPTER_8: CampaignChapter = {
     { old: 'pw_j8_chemin_definitif', name: ['Ni repris ni échangé', 'No Refunds'], hint: ['Une fois cassé, c’est cassé.', 'Once broken, it is broken.'] },
     { old: 'pw_j5_lecture', name: ['Le bureau des objets trouvés', 'Lost Property'] },
     {
-      id: 'pw_j52_colleur',
+      id: 'pw_j54_colleur',
       name: ['Le Colleur', 'The Bill Poster'],
-      hint: ['Décolle les coins : touche celui qui bouge. Regarde de quel côté l’affiche va tomber.', 'Peel the corners: touch the one that moves. Watch which side the bill will land on.'],
-      extra: [{ kind: 'duel', col: 0, row: 0, rotation: 0, duel: 'colleur', marks: [[7, 9, 2], [26, 9, 2], [14, 7, 0], [16, 3, 1], [6, 5, 0], [26, 5, 0], [20, 7, 1], [16, 12, 0], [5, 12, 1]] }],
+      hint: ['Il se cache sous une affiche. Va voir par-derrière laquelle, reviens, et fonce dedans.', 'He is hiding under a bill. Look from behind to see which one, come back, and dash into it.'],
+      extra: [{ kind: 'duel', col: 0, row: 0, rotation: 0, duel: 'colleur', marks: [[6, 9, 0], [26, 9, 0], [16, 7, 0], [6, 5, 0], [26, 5, 0], [16, 3, 0], [11, 12, 0], [22, 12, 0]] }],
       map: draw(`33x16 .0,11,32,13 .1,1,31,13 □5,11,8,11 ■12,9,15,9 □19,9,21,9 ■25,11,28,11 ■5,7,8,7 □14,5,18,5 ■24,7,27,7 △14,13,18,13`),
     },
     {

@@ -9,6 +9,7 @@
 import { GameSimulation, type InputState } from './simulation';
 import { compileWorldToContinuousPlayfield } from './worldSchema';
 import { roomSpawnPoint } from './chapterStats';
+import { aimOf } from './simulation/duels';
 import { TILE_SIZE, TileType, type LevelAbilities, type LevelData, type WorldData, type WorldRoom } from './types';
 import { isPortalTile, levelPortalNetwork } from './portals';
 
@@ -571,8 +572,8 @@ export function solveRoom(room: WorldRoom, opts: SolveOptions): SolveResult {
     const duelScore = (sim: GameSimulation, path: SolverMove[]): number | null => {
       const d = sim.duels.find((q) => !q.beaten);
       if (!d) return null;
-      const m = d.marks[d.hits];
-      return path.length * 0.5 + (d.marks.length - d.hits) * 90 + (m ? Math.hypot(sim.player.x - m.x, sim.player.y - m.y) / TILE_SIZE + (m.side < 2 && m.side !== sim.worldSide ? 1 : 0) : 0);
+      const m = aimOf(sim, d);
+      return path.length * 0.5 + (d.need - d.hits) * 90 + (m ? Math.max(0, Math.hypot(sim.player.x - m.x, sim.player.y - m.y) / TILE_SIZE - m.near) + (m.side < 2 && m.side !== sim.worldSide ? 1 : 0) : 0);
     };
     // Guided: tiles left to the next spot, then along all the others.
     const via = opts.via ?? [];

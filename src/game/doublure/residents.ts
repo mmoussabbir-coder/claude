@@ -50,6 +50,7 @@ export const RESIDENTS: Record<string, readonly Resident[]> = {
   pw_d54_mites: [{ who: 'pelagie', at: [5, 11], to: 8, job: 'stay' }],
   pw_d52_quatre_temps: [{ who: 'falot', at: [5, 10], to: 7, job: 'stay' }, { who: 'horn', at: [3, 2], job: 'stay' }],
   pw_d14_fleche: [{ who: 'pelagie', at: [3, 5], job: 'stay' }],
+  pw_d56_lapin: [{ who: 'falot', at: [5, 13], to: 3, job: 'stay' }],
   pw_d53_monte_plats: [{ who: 'horn', at: [6, 2], job: 'stay' }],
   pw_d55_maison: [
     { who: 'pelagie', at: [5, 50], to: 6, job: 'stay' },
@@ -84,18 +85,20 @@ export const RESIDENTS: Record<string, readonly Resident[]> = {
   pw_h1_lisiere: [{ who: 'horn', at: [3, 2], job: 'stay' }],
   pw_h3_diagonale: [{ who: 'miette', at: [6, 13], job: 'pop' }],
   pw_h50_affiches: [{ who: 'falot', at: [7, 12], to: 8, job: 'stay' }],
+  pw_h55_machine: [{ who: 'pelagie', at: [4, 13], job: 'stay' }],
   pw_h8_tempo: [{ who: 'miette', at: [1, 13], job: 'pop' }],
   // Chapter 7
   pw_i1_prise: [{ who: 'horn', at: [3, 3], job: 'stay' }],
   pw_i2_jaillissement: [{ who: 'falot', at: [6, 13], job: 'stay' }],
   pw_i51_facade: [{ who: 'miette', at: [6, 27], job: 'pop' }],
+  pw_i55_treuils: [{ who: 'horn', at: [7, 3], job: 'stay' }],
   pw_i10_rythme: [{ who: 'pelagie', at: [1, 4], job: 'stay' }],
   // Chapter 8
   pw_j1_selecteur: [{ who: 'horn', at: [3, 2], job: 'stay' }],
   pw_j50_ferme: [{ who: 'miette', at: [7, 11], job: 'pop' }],
   pw_j51_etages: [{ who: 'falot', at: [2, 5], job: 'stay' }],
   pw_j14_cheminee: [{ who: 'miette', at: [7, 28], job: 'pop' }],
-  pw_j52_colleur: [{ who: 'horn', at: [4, 1], job: 'stay' }, { who: 'miette', at: [7, 13], job: 'pop' }],
+  pw_j54_colleur: [{ who: 'horn', at: [4, 1], job: 'stay' }, { who: 'miette', at: [7, 13], job: 'pop' }],
   // Chapter 9
   pw_k1_lac: [{ who: 'horn', at: [3, 1], job: 'stay' }, { who: 'miette', at: [5, 11], job: 'pop' }],
   pw_k50_bavures: [{ who: 'miette', at: [7, 10], job: 'pop' }],
@@ -104,6 +107,7 @@ export const RESIDENTS: Record<string, readonly Resident[]> = {
   pw_k15_tour: [{ who: 'pelagie', at: [7, 19], to: 8, job: 'stay' }],
   // Chapter 10
   pw_l1_premier: [{ who: 'horn', at: [3, 5], job: 'stay' }],
+  pw_l55_corvin: [{ who: 'miette', at: [5, 17], job: 'pop' }],
   pw_l50_verso: [{ who: 'pelagie', at: [7, 12], to: 9, job: 'stay' }],
   pw_l9_echo: [{ who: 'falot', at: [6, 11], to: 8, job: 'stay' }],
   // Chapter 11

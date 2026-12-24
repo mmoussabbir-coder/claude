@@ -82,6 +82,6 @@ export function updateChases(this: GameSimulation, dt: number): void {
 /** What the music should know: 0 nothing, 1 something runs after her or stands in her way, 2 the end of a confrontation. */
 export function tension(this: GameSimulation): 0 | 1 | 2 {
   const duel = this.duels.find((d) => d.on && !d.beaten);
-  if (duel) return duel.hits * 3 >= duel.marks.length * 2 ? 2 : 1;
+  if (duel) return duel.hits * 3 >= duel.need * 2 ? 2 : 1;
   return this.chases.some((c) => c.woken) ? 1 : 0;
 }

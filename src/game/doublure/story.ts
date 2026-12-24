@@ -161,6 +161,20 @@ const TWO: StoryDef[] = [
     n('Il vous est arrivé quelque chose ?', 'Did something happen to you?'),
     f('… Non. Rien. Circulez.', '… No. Nothing. Move along.', 'sad'),
   ]),
+  scene('ld2_lapin', ['Le lapin', 'The rabbit'], 'pw_d56_lapin', [2, 13], [
+    { fx: 'shake', sec: 0.5 },
+    f('LE LAPIN ! Il s’est remonté tout seul !', 'THE RABBIT! He has wound himself up!', 'worry'),
+    n('Il est énorme. Il vient d’où ?', 'He is enormous. Where does he come from?'),
+    f('Du numéro de magie. Il a un ressort dans le ventre, et il saute sur tout ce qui brille. Donc sur vous.', 'From the magic act. He has a spring in his belly, and he jumps on anything that shines. So, on you.', 'worry'),
+    f('Article 31 ! Il doit rentrer dans son chapeau avant minuit !', 'Article 31! He must go back into his hat before midnight!', 'anger'),
+    n('Il est toujours onze heures dix.', 'It is always ten past eleven.'),
+    f('Alors ça laisse un peu de temps. … Courez !', 'Then that leaves us some time. … Run!', 'worry'),
+  ]),
+  { id: 'duel_lapin', title: ['Dans le chapeau', 'In the hat'], roomId: 'pw_d56_lapin', col: -1, row: -1, beats: [
+    f('Article 31 respecté. C’est la première fois.', 'Article 31 observed. It is the first time ever.', 'joy'),
+    n('Il ne voulait pas me faire de mal. Il voulait juste de la lumière.', 'He did not mean to hurt me. He just wanted some light.'),
+    f('Comme tout le monde ici, petite. Comme tout le monde.', 'Like everybody here, little one. Like everybody.', 'sad'),
+  ] },
   scene('ld2_maison', ['Chez eux', 'Their place'], 'pw_d55_maison', [3, 50], [
     p('C’est ici qu’on habite. Un étage chacun.', 'This is where we live. One floor each.', 'joy'),
     n('Vous ne rentrez jamais chez vous ?', 'Don’t you ever go home?'),
@@ -280,12 +294,12 @@ const FOUR: StoryDef[] = [
     n('Mais non ! C’est la machine à fumée du cirque !', 'No! It’s the smoke machine from the circus!', 'worry'),
     f('Le rideau de fer ! L’eau ! Tout le monde dehors !', 'The iron curtain! The water! Everybody out!', 'worry'),
   ]),
-  scene('ld4_brigadier', ['Halte !', 'Halt!'], 'pw_f53_falot', [2, 12], [
+  scene('ld4_brigadier', ['Halte !', 'Halt!'], 'pw_f57_falot', [2, 12], [
     f('Plus un pas ! J’éteins cette lampe, et tout le monde est sauvé !', 'Not one step further! I put out that lamp, and everybody is safe!', 'anger'),
     n('Il n’y a pas de feu, Falot ! Regardez !', 'There is no fire, Falot! Look!', 'worry'),
     f('Si on regarde, on perd du temps ! Et après, c’est trop tard ! Lance en position !', 'If one looks, one loses time! And then it is too late! Hose at the ready!', 'worry'),
   ]),
-  { id: 'duel_falot', title: ['Plus d’eau', 'No more water'], roomId: 'pw_f53_falot', col: -1, row: -1, beats: [
+  { id: 'duel_falot', title: ['Plus d’eau', 'No more water'], roomId: 'pw_f57_falot', col: -1, row: -1, beats: [
     f('Plus d’eau… Et pas de feu.', 'No more water… And no fire.', 'worry'),
     n('Il n’y en a jamais eu.', 'There never was one.'),
     f('J’ai vu de la fumée, et j’ai perdu la tête. J’ai failli t’éteindre. Pour rien. Encore une fois.', 'I saw smoke, and I lost my head. I nearly put you out. For nothing. Once again.', 'sad'),
@@ -394,6 +408,17 @@ const SIX: StoryDef[] = [
     n('Pourquoi c’est écrit « Dernière demain » sur toutes les affiches ?', 'Why does every poster say “Last show tomorrow”?'),
     m('C’est Anselme qui le demande. Comme ça, on croit toujours que c’est bientôt fini.', 'Anselme asks for it. That way, we always think it’s nearly over.', 'sad'),
   ]),
+  scene('ld6_machine', ['Trois fois', 'Three times'], 'pw_h55_machine', [2, 13], [
+    p('Attention ! Ma machine s’est emballée ! Elle veut te recoudre !', 'Look out! My machine has run away! It wants to sew you up again!', 'worry'),
+    n('Mais je ne suis pas décousue.', 'But I’m not torn.'),
+    p('Je sais ! Depuis ce soir-là, je recouds tout, même ce qui tient. Elle a pris l’habitude.', 'I know! Ever since that night, I sew everything again, even what holds. It got into the habit.', 'sad'),
+    p('Quand l’aiguille se coince, coupe le fil !', 'When the needle gets stuck, cut the thread!'),
+  ]),
+  { id: 'duel_machine', title: ['Plus de fil', 'Out of thread'], roomId: 'pw_h55_machine', col: -1, row: -1, beats: [
+    p('Elle s’arrête. … Elle s’était jamais arrêtée.', 'It’s stopping. … It never stopped before.', 'sad'),
+    n('Pourquoi tu recouds toujours tout ?', 'Why do you always sew everything again?'),
+    p('Parce qu’une fois, une seule, j’ai mal cousu. … Viens. Je vais te raconter.', 'Because once, just once, I sewed something wrong. … Come. I’ll tell you.', 'sad'),
+  ] },
   scene('ld6_aveu', ['Pélagie raconte', 'Pélagie’s story'], 'pw_h53_ourlet', [17, 12], [
     p('Lève le bras, ma puce. Voilà.', 'Lift your arm, sweetie. There.'),
     n('Falot dit que Nova est tombée à cause de lui.', 'Falot says that Nova fell because of him.'),
@@ -435,6 +460,16 @@ const SEVEN: StoryDef[] = [
     n('Pourquoi Anselme se cache ?', 'Why does Anselme hide?'),
     p('Il a honte. Il porte des gants depuis ce soir-là. Il les enlève même pas pour manger.', 'He’s ashamed. He has worn gloves since that night. He doesn’t even take them off to eat.', 'sad'),
   ]),
+  scene('ld7_treuils', ['C’est fermé', 'It is closed'], 'pw_i55_treuils', [2, 13], [
+    a('N’avancez plus. Je vous en prie.', 'Do not come any closer. I beg you.', 'worry'),
+    n('Vous avez peur de moi, Anselme ?', 'Are you afraid of me, Anselme?'),
+    a('J’ai peur pour vous. Cette fois, je ne lâcherai pas. J’ai des treuils.', 'I am afraid for you. This time, I will not let go. I have winches.', 'sad'),
+  ]),
+  { id: 'duel_treuil', title: ['Lâchez', 'Let go'], roomId: 'pw_i55_treuils', col: -1, row: -1, beats: [
+    a('… Vous les avez tous coupés.', '… You have cut them all.', 'sad'),
+    n('Vous me teniez trop fort.', 'You were holding me too tight.'),
+    a('Une fois, je n’ai pas tenu assez fort. … La porte est ouverte. Entrez.', 'Once, I did not hold tight enough. … The door is open. Come in.', 'sad'),
+  ] },
   scene('ld7_aveu', ['Anselme raconte', 'Anselme’s story'], 'pw_i53_regie', [17, 12], [
     a('Vous êtes montée jusqu’ici. Personne ne monte jamais.', 'You came all the way up. Nobody ever comes up.', 'worry'),
     n('Falot dit que c’est sa faute. Pélagie dit que c’est la sienne.', 'Falot says it was his fault. Pélagie says it was hers.'),
@@ -483,12 +518,12 @@ const EIGHT: StoryDef[] = [
     m('Non. Ta lumière s’en va, ta lumière revient. Entre les deux, il n’y a rien.', 'No. Your light goes, your light comes back. In between, there is nothing.'),
     m('Enfin… Si la carte dit vrai, entre les deux, il y a une année.', 'Well… If the postcard is right, in between, there is a year.', 'sad'),
   ]),
-  scene('ld8_colleur', ['Le Colleur', 'The Bill Poster'], 'pw_j52_colleur', [2, 13], [
+  scene('ld8_colleur', ['Le Colleur', 'The Bill Poster'], 'pw_j54_colleur', [2, 13], [
     n('Laissez-moi passer. Je veux savoir d’où je viens.', 'Let me through. I want to know where I come from.'),
     wait(0.7),
     a('Il ne vous répondra pas. Il recouvre ce que je ne peux plus regarder. Je suis désolé.', 'He will not answer. He covers up whatever I can no longer bear to look at. I am sorry.', 'sad'),
   ]),
-  { id: 'duel_colleur', title: ['La première affiche', 'The first poster'], roomId: 'pw_j52_colleur', col: -1, row: -1, beats: [
+  { id: 'duel_colleur', title: ['La première affiche', 'The first poster'], roomId: 'pw_j54_colleur', col: -1, row: -1, beats: [
     { fx: 'shake', sec: 0.6 },
     n('Il s’arrête. Il me donne une affiche.', 'He has stopped. He is giving me a poster.'),
     m('C’est la toute première ! Celle du soir de Nova. Il l’avait gardée sur lui.', 'It’s the very first one! From Nova’s night. He had kept it on him.', 'joy'),
@@ -586,6 +621,17 @@ const TEN: StoryDef[] = [
     n('Vous n’avez plus peur ?', 'Are you not afraid any more?'),
     f('Si. Mais j’y suis allé quand même. C’est toi qui m’as appris ça.', 'I am. But I went all the same. You taught me that.', 'joy'),
   ]),
+  scene('ld10_chat', ['Le chat', 'The cat'], 'pw_l55_corvin', [2, 17], [
+    n('Il y a un chat, dans la marge. Il est immense. Il est fait d’encre.', 'There is a cat, in the margin. It is huge. It is made of ink.', 'worry'),
+    m('C’est Corvin ! Ne bouge plus ! Je l’ai dessiné pour garder mon secret.', 'It’s Corvin! Don’t move! I drew him to guard my secret.', 'worry'),
+    n('Corvin ? Comme l’auteur ?', 'Corvin? Like the author?'),
+    m('… Il ne voit que ce qui bouge. S’il se laisse caresser, je te raconte tout.', '… He only sees what moves. If he lets you stroke him, I’ll tell you everything.'),
+  ]),
+  { id: 'duel_chat', title: ['Il ronronne', 'He is purring'], roomId: 'pw_l55_corvin', col: -1, row: -1, beats: [
+    n('Il ronronne. Il m’a mis de l’encre partout.', 'He is purring. He got ink all over me.', 'joy'),
+    m('Il n’a jamais ronronné pour personne. Même pas pour moi.', 'He has never purred for anybody. Not even for me.', 'sad'),
+    m('Alors, d’accord. Viens dans mon trou. C’est l’heure.', 'All right, then. Come to my box. It’s time.'),
+  ] },
   scene('ld10_aveu', ['Miette raconte', 'Miette’s story'], 'pw_l52_souffleuse', [17, 12], [
     m('Corvin, c’était mon chat.', 'Corvin was my cat.'),
     n('C’est ton chat qui a écrit la pièce ?', 'Your cat wrote the play?'),

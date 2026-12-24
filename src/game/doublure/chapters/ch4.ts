@@ -52,10 +52,10 @@ export const CHAPTER_4: CampaignChapter = {
       map: draw(`92x16 .0,8,91,10 .1,2,90,10 #14,9,17,10 ■23,7,23,10 .28,11,34,14 ^28,14,34,14 □30,10,31,10 □39,2,39,10 #46,9,49,10 .53,11,63,14 ^53,14,63,14 ■55,10,56,10 □60,9,61,9 #67,2,68,6 ■74,2,74,10 .78,11,86,14 ^78,14,86,14 F79,11,80,11 □83,10,84,10`),
     },
     {
-      id: 'pw_f53_falot',
+      id: 'pw_f57_falot',
       name: ['Le brigadier Falot', 'Fire Officer Falot'],
-      hint: ['Sonne l’alarme : touche la cloche qui bouge. Le jet ne mouille que d’un côté du décor.', 'Ring the alarm: touch the bell that moves. The hose only reaches one side of the set.'],
-      extra: [{ kind: 'duel', col: 0, row: 0, rotation: 0, duel: 'falot', marks: [[6, 7, 2], [24, 7, 2], [15, 5, 2], [8, 4, 0], [22, 4, 1], [15, 9, 0], [5, 9, 1], [25, 5, 2]] }],
+      hint: ['Il arrose ta lampe. Fais-lui arroser la machine qui fume : attends-le devant, puis sauve-toi.', 'He waters your lamp. Have him water the machine that smokes: wait for him there, then run.'],
+      extra: [{ kind: 'duel', col: 0, row: 0, rotation: 0, duel: 'falot', marks: [[9, 12, 2], [22, 12, 2], [6, 9, 0], [24, 9, 1], [22, 6, 0], [15, 12, 0]] }],
       map: draw(`31x16 .0,10,30,12 .1,1,29,12 ■4,10,8,10 □11,9,13,9 ■17,9,19,9 □22,10,26,10 □6,7,9,7 ■21,7,24,7 △13,12,17,12`),
     },
     {

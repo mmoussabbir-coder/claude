@@ -444,7 +444,7 @@ function word(c: C, i: number, live: boolean, saved: boolean, here: boolean, t: 
 
 /** How many are left, small, above the room. */
 function count(c: C, look: GameStyle, d: Duel): void {
-  const n = d.marks.length;
+  const n = d.need;
   c.save();
   c.translate((d.left + d.right) / 2 - (n - 1) * 17, d.top + 34);
   for (let i = 0; i < n; i++) {
