@@ -1730,6 +1730,8 @@ export default function App() {
         visitedRoomIds: base.visitedRoomIds.includes(chapter.firstRoomId) ? base.visitedRoomIds : [...base.visitedRoomIds, chapter.firstRoomId],
         roomEnter: { roomId: chapter.firstRoomId, time: base.elapsedTime, deaths },
         chapterRun: { index, startTime: base.elapsedTime, startDeaths: deaths },
+        // Whoever was beaten there is to be faced again.
+        playedCutscenes: base.playedCutscenes.filter((id) => !activeWorld.rooms.some((r) => chapter.roomIds.includes(r.level.id) && r.level.entities.some((e) => e.kind === 'duel' && id === `duel_${e.duel}`))),
         updatedAt: Date.now(),
       };
       saveMetroidvaniaSave(next);
