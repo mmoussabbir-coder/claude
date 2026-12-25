@@ -31,19 +31,23 @@ export const phaseOf = (b: Boss): number => Math.min(3, b.hits);
 /** Is there stone above this place now? */
 export const roofed = (b: Boss, x: number): boolean => x > b.m.mouth && x < b.m.end && !(x > b.m.from && x < b.m.to);
 export const breathOf = (b: Boss): number => b.m.c % BREATH.all;
-export const steaming = (b: Boss): boolean => { if (b.won) return true; const c = breathOf(b); return c > BREATH.on && c < BREATH.off; };
+export const steaming = (b: Boss): boolean => { if (b.won) return false; const c = breathOf(b); return c > BREATH.on && c < BREATH.off; };
 export const puffing = (b: Boss): boolean => { const c = breathOf(b); return !b.won && c > BREATH.puff && c < BREATH.end; };
 
 const cell = (h: Hands, x: number, y: number) => h.cell(Math.floor(x), Math.floor(y));
-const start = (p: number): Record<string, number> => ({ laid: 0, /** Clock of the phase. */ c: 0, /** Next line of the score. */ k: 0, /** When its round began. */ base: 0, /** Strokes this wheel has had. */ knock: 0, sore: 0, v: PACE[p], way: 0, /** Stone overhead: from, to, and the hole where light falls in. */ mouth: 999, end: 999, from: -99, to: -99, holes: 0, arm0: -99, arm1: -99, arm2: -99, /** Seconds since the gust was announced. */ gust: 99, loose: -1, off: 0, drop: -1, dropX: 0, /** The wheel runs back and throws him over the chimney. */ fling: 0, wait: 1.2, x0: 0, y0: 0, stop: 0 });
+const start = (p: number): Record<string, number> => ({ laid: 0, /** Clock of the phase. */ c: 0, /** Next line of the score. */ k: 0, /** When its round began. */ base: 0, /** Strokes this wheel has had. */ knock: 0, sore: 0, v: PACE[p], way: 0, /** Stone overhead: from, to, and the hole where light falls in. */ mouth: 999, end: 999, from: -99, to: -99, holes: 0, arm0: -99, arm1: -99, arm2: -99, /** Seconds since the gust was announced. */ gust: 99, loose: -1, off: 0, drop: -1, dropX: 0, /** The wheel runs back and throws him over the chimney. */ fling: 0, wait: 1.2, x0: 0, y0: 0, stop: 0, /** Where the country changed. */ way0: -999 });
 export const train: Rules = {
   fresh: (_p, hits) => { const p = Math.min(3, hits); return { need: 4, state: 'ride', x: WHEELS[p][0], y: WHEELS[p][1], m: start(p) }; }, step,
   /** The wheels are bitten at last. Weight does not stop at once. */
-  after(b, h) { if (cell(h, 0, 14) !== '#') lay(b, h, 3); const m = b.m; m.c += h.step; m.v = Math.max(0, m.v - h.step * (m.v > 9 ? 5.2 : 1.6 + m.v * 0.42)); m.way += m.v * h.step; if (m.v <= 0 && !m.stop) { m.stop = 1; for (const x of [6]) h.put(x, 11, '#'); h.say('boss', { x: 13, y: 11, id: 'train-stop', power: 1 }); } if (b.t < h.step * 1.5) h.put(6, 11, '#'); steam(b, h); },
+  after(b, h) {
+    const m = b.m, me = h.me; if (cell(h, 0, 14) !== '#') lay(b, h, 3); m.c += h.step; m.v = Math.max(0, m.v - h.step * (m.v > 9 ? 5.2 : 1.6 + m.v * 0.42)); m.way += m.v * h.step;
+    // nobody steps off a train that still runs: all its weight leans forward, he holds on to the wheel
+    if (m.v > 0) { if (me.x > 25) { me.x = 25; me.vx = Math.min(0, me.vx); } } else if (!m.stop) { m.stop = 1; h.say('boss', { x: 13, y: 11, id: 'train-stop', power: 1 }); }
+  },
 };
 
 function lay(b: Boss, h: Hands, p: number): void {
-  const T = TRAIN[p]; for (let y = 0; y < h.rows; y++) for (let x = 0; x < WIDE; x++) { const c = T[y - ROW]?.[x]; h.put(x, y, c === '#' || c === 's' ? c : null); } h.put(0, 14, '#'); b.m.laid = 1; if (p === 3) { h.put(24, 14, '#'); }
+  const T = TRAIN[p]; for (let y = 0; y < h.rows; y++) for (let x = 0; x < WIDE; x++) { const c = T[y - ROW]?.[x]; h.put(x, y, c === '#' || c === 's' ? c : null); } h.put(0, 14, '#'); b.m.laid = 1; if (b.won) for (let x = 6; x < 7; x++) h.put(x, 11, '#');
 }
 const snowAt = (h: Hands, x: number): number => { for (let y = ROOF; y < 11; y++) if (cell(h, x, y) === 's') return y; return 11; };
 /** Wind takes the top layer of every open wagon. */
@@ -62,7 +66,7 @@ function step(b: Boss, h: Hands): void {
   /* the wheel: only a dive breaks ice */
   if (m.sore <= 0 && (h.quick || (h.held.dive && me.vy > 6)) && Math.hypot(me.x - b.x, cy - b.y) < 1.12) {
     m.knock++; m.sore = p === 3 ? 1.3 : 0.4; const s = me.x < b.x ? -1 : 1; if (m.knock < KNOCKS[p]) { h.say('boss', { x: b.x, y: b.y, id: 'train-ice', power: 0.7 + 0.15 * m.knock }); if (p === 0) h.toss(s * 14.5, -16); else if (p === 1) h.toss(22, -12); else if (p === 2) { h.toss(-19, -9); b.sparks.length = 0; m.drop = -1.3; } else { h.toss(FLING, -29); m.fling = 0.95; b.sparks.length = 0; m.c += BREATH.all - breathOf(b) - 0.15; m.base = m.c; m.k = 0; if (m.mouth > 24 && m.mouth < 900) { m.mouth += 26; m.end += 26; } } if (p !== 2) me.ready = false; if (p === 1 && m.gust > GUST.warn + GUST.blow) m.gust = 0.3; return; }
-    m.x0 = me.x; m.y0 = me.y; hit(b, h, 'lurch'); h.toss(p === 3 ? 0 : 6, p === 3 ? -10 : -20); b.sparks.length = 0; if (!b.won) h.say('boss', { x: b.x, y: 11.5, id: 'train-squeal', power: 1 }); }
+    m.x0 = me.x; m.y0 = me.y; m.way0 = m.way; hit(b, h, 'lurch'); h.toss(p === 3 ? 0 : 6, p === 3 ? -10 : -20); b.sparks.length = 0; if (!b.won) h.say('boss', { x: b.x, y: 11.5, id: 'train-squeal', power: 1 }); }
 }
 function announce(b: Boss, h: Hands, what: string): void {
   const m = b.m, far = WIDE + 1; if (what === 'arm') { const k = ['arm0', 'arm1', 'arm2'].find((q) => m[q] < -5); if (k) { m[k] = far + m.v * 0.35; h.say('boss', { x: far, y: ARM.y, id: 'train-bell', power: 0.6 }); } }
@@ -119,5 +123,5 @@ function lurch(b: Boss, h: Hands): void {
   const m = b.m, me = h.me, p = phaseOf(b), u = Math.min(1, b.t / LURCH), e = u * u * (3 - 2 * u); m.v += (PACE[p] * (u < 0.55 ? 0.35 : 1) - m.v) * h.step * 5; m.way += m.v * h.step; if (!me.alive) return;
   if (cell(h, 3, 11) === '#' && b.t < h.step * 3) for (let y = 0; y < 14; y++) for (let x = 0; x < WIDE; x++) h.put(x, y, null);
   const X = 4.4, was = me.y; me.x = m.x0 + (X - m.x0) * e; me.y = m.y0 + (ROOF - m.y0) * u - 4 * (m.y0 - 1.9 + (ROOF - m.y0) * 0.5) * u * (1 - u); me.vy = (me.y - was) / h.step; me.vx = 5; me.face = 1; me.swim = false; me.ground = false; me.lunge = 0;
-  if (u >= 1) { const keep = { v: m.v, way: m.way }; b.m = { ...start(p), ...keep }; b.state = 'ride'; b.t = 0; b.x = WHEELS[p][0]; b.y = WHEELS[p][1]; me.y = ROOF; me.vy = 0; me.vx = 0; lay(b, h, p); }
+  if (u >= 1) { const keep = { v: m.v, way: m.way, way0: m.way0 }; b.m = { ...start(p), ...keep }; b.state = 'ride'; b.t = 0; b.x = WHEELS[p][0]; b.y = WHEELS[p][1]; me.y = ROOF; me.vy = 0; me.vx = 0; lay(b, h, p); }
 }

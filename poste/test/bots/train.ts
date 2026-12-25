@@ -16,7 +16,7 @@ function fall(w: World): Input { const [X, Y] = WHEELS[phaseOf(w.boss!)], m = w.
 function back(w: World, edge: number, home: number): Input { const m = w.me, d = Math.sign(home - m.x), gone = (edge - m.x) * d < 0; if (gone && m.y > 3) return { x: 0, y: 1, jump: false, dive: tap(w) }; const far = Math.abs(edge - m.x); return { x: d, y: far < 3 ? 0.35 : 0, jump: false, dive: far < 3.6 && m.y > 5 && m.ready && tap(w) }; }
 /** Those who understood the train: hide in the snow when something comes, go for the wheel when nothing does. */
 export function train(w: World): Input {
-  const b = w.boss!, m = w.me, p = phaseOf(b); if (!m.alive || b.won) return b.won && w.time > 0 ? { ...STILL, x: 1, jump: m.ground && tap(w) } : STILL; if (b.state === 'lurch') return STILL;
+  const b = w.boss!, m = w.me, p = phaseOf(b); if (!m.alive || b.won) return b.won && b.m.stop ? { ...STILL, x: 1 } : STILL; if (b.state === 'lurch') return STILL;
   return [open, over, inside, engine][p](w);
 }
 function open(w: World): Input {
