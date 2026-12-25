@@ -2,7 +2,8 @@
 import { curve, limb, noise, oval, rect, rng, type Pt } from '../chalk/hand.ts';
 import { ink, type Colour, type Look, type Pen } from '../chalk/pen.ts';
 import { C } from '../chalk/things.ts';
-import { BELL, BLADE, type Boss } from '../sim/boss.ts';
+import { BELL, BLADE } from '../sim/boss/plough.ts';
+import type { Boss } from '../sim/boss/index.ts';
 import { gaspard } from './people.ts';
 
 const INK = ink('#0c0e16'), FEA = ink('#b07a48'), FEAE = ink('#f2cd9c'), DARK = ink('#7a5138'), DARKE = ink('#d6a276'), DISC = ink('#f6e6c8'), EYE = ink('#ffd23a'), EYEE = ink('#fff2a8'), HOT = ink('#ff6a2a'), HOTE = ink('#ffc08a'), BODY = ink('#2f6f8f'), BODYE = ink('#7fc4e0'), STEEL = ink('#6a7488'), STEELE = ink('#b4c0d6');

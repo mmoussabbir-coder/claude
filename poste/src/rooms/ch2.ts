@@ -1,7 +1,8 @@
 // Chapter 2, the road. It has frozen again over the snow: the crust holds who walks, and gives way to who falls on it diving.
 import { room, type Room } from '../sim/world.ts';
+import type { Word } from './index.ts';
 
-export const CH2: Room[] = [
+export const ROOMS: Room[] = [
   room('2-1', ['La croûte', 'The crust'], `
 ...............######....................#######................
 ...............######....................#######................
@@ -138,4 +139,10 @@ ssssssssssssssssssssssssss
 ssssssssssssssssssssssssss
 ssssssssssssssssssssssssss
 ##########################`, { boss: 'plough' }),
+];
+/** His thoughts, once, when he has stopped. */
+export const WORDS: Word[] = [
+  { room: '2-1', x: 0, to: 14, fr: 'La neige a gelé. Il faut tomber dessus : saute, puis [dive] vers le bas.', en: 'The snow has frozen. Fall on it: jump, then [dive] downward.' },
+  { room: '2-4', x: 0, to: 6, fr: 'La route est coupée. Pas la tournée.', en: 'The road is cut. The round is not.' },
+  { room: '2-6', x: 0, to: 10, fr: 'Une lampe, là-bas, à la gare. Elle s’éteint tard.', en: 'A lamp, over there, at the station. It goes out late.' },
 ];

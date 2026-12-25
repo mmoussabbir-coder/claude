@@ -1,5 +1,6 @@
 // Chapter 1, the last evening. One idea a room, shown before it is asked. White: he can dive. Hot red: it hurts. Everything else is ground.
 import { room, type Room } from '../sim/world.ts';
+import type { Word } from './index.ts';
 
 /** Puts drawings of the same height side by side. */
 export const side = (...b: string[]): string => { const p = b.map((s) => s.replace(/^\n|\n\s*$/g, '').split('\n')); return p[0].map((_, i) => p.map((l) => l[i].padEnd(Math.max(...l.map((q) => q.length)), '.')).join('')).join('\n'); };
@@ -97,7 +98,7 @@ export const ROOMS: Room[] = [
 ########sssssss^^^ssssssss........ssssssss^^^sssssssss##########............##############
 ########ssssssssssssssssss........ssssssssssssssssssss##########............##############
 ########ssssssssssssssssss^^^^^^^^ssssssssssssssssssss##########^^^^^^^^^^^^##############
-##########################################################################################`),
+##########################################################################################`, { path: true }),
   room('1-6', ['Ce qui descend', 'What comes down'], side(`
 ..................
 ..................
@@ -206,7 +207,7 @@ export const ROOMS: Room[] = [
 ###^^^^^^^^^^^########`), { slide: { from: -7, speed: 8.4, leash: 15 } }),
 ];
 /** Where his thoughts come, once, when he has stopped. */
-export const WORDS: { room: string; x: number; to: number; fr: string; en: string }[] = [
+export const WORDS: Word[] = [
   { room: '1-1', x: 32, to: 47, fr: '[dive] : garde appuyé pour plonger dans la neige. Vise le haut pour ressortir.', en: 'Hold [dive] to dive into the snow. Aim up to burst out.' },
   { room: '1-2', x: 0, to: 10, fr: 'La neige passe sous les murs. Moi aussi.', en: 'Snow goes under walls. So do I.' },
   { room: '1-3', x: 0, to: 11, fr: 'En l’air, [dive] me jette droit devant, une fois.', en: 'In the air, [dive] throws me forward, once.' },

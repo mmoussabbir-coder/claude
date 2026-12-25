@@ -1,8 +1,9 @@
 // Chapter 4, the first train. Wind on the pass, then the line. Under the snow there is no wind.
 import { room, type Room } from '../sim/world.ts';
+import type { Word } from './index.ts';
 import { side } from './ch1.ts';
 
-export const CH4: Room[] = [
+export const ROOMS: Room[] = [
   room('4-1', ['Le col', 'The pass'], `
 ................................................................
 ................................................................
@@ -185,4 +186,9 @@ ssssss.............###
 ####################################
 ####################################
 ####################################`),
+];
+/** His thoughts, once, when he has stopped. */
+export const WORDS: Word[] = [
+  { room: '4-1', x: 0, to: 14, fr: 'Le vent du col. Sous la neige, il n’existe pas.', en: 'The wind of the pass. Under the snow it does not exist.' },
+  { room: '4-5', x: 0, to: 12, fr: 'Le train. Il ne doit pas arriver avant moi.', en: 'The train. It must not get there before me.' },
 ];

@@ -3,6 +3,7 @@ import { limb, noise, rect, rng, type Pt } from './hand.ts';
 import { ink, Pen, type Colour } from './pen.ts';
 import { C, cloud, fir, hill, house, lantern, peak } from './things.ts';
 import type { Chalk, Sheet } from './index.ts';
+import { along } from '../rooms/index.ts';
 
 export interface Sun { x: number; y: number; r: number }
 export interface Theme { sun: Sun; fill: Colour; edge: Colour; /** Strokes, from the light outward. */ near: Colour; warm: Colour; cold: Colour; deep: Colour; kind: 'whirl' | 'curtain' | 'dawn'; glow: Colour; power: number; snowfall: number; land: 'village' | 'road' | 'forest' | 'line' }
@@ -12,9 +13,14 @@ export const THEMES: Theme[] = [
   { sun: { x: -6.4, y: -4.0, r: 1.15 }, fill: ink('#f6e6b4'), edge: ink('#fffbe6'), near: ink('#ffe9a0'), warm: ink('#9cc4b8'), cold: ink('#3f8fae'), deep: ink('#1f5a80'), kind: 'whirl', glow: [0.85, 0.85, 0.55], power: 0.20, snowfall: 1.35, land: 'road' },
   { sun: { x: 3, y: -9, r: 0 }, fill: C.green, edge: C.greenEdge, near: ink('#8dffc8'), warm: ink('#3fd0a4'), cold: ink('#25808f'), deep: ink('#1b4a66'), kind: 'curtain', glow: [0.12, 0.6, 0.45], power: 0.10, snowfall: 0.7, land: 'forest' },
   { sun: { x: 8.0, y: 1.6, r: 1.7 }, fill: ink('#ffc25a'), edge: ink('#fff1c4'), near: ink('#ffcf7a'), warm: ink('#ff9f7a'), cold: ink('#7fb8cc'), deep: ink('#3a6f98'), kind: 'dawn', glow: [1, 0.62, 0.28], power: 0.34, snowfall: 0.45, land: 'line' },
+  // the way back: morning on the thaw, noon on the lake, the storm, the evening. To be made each its own.
+  { sun: { x: 5.5, y: -3.4, r: 1.5 }, fill: ink('#ffe07a'), edge: ink('#fffbe0'), near: ink('#ffeaa0'), warm: ink('#a8dccc'), cold: ink('#6ab8cc'), deep: ink('#3b84a4'), kind: 'whirl', glow: [1, 0.85, 0.45], power: 0.3, snowfall: 0.1, land: 'road' },
+  { sun: { x: -5.0, y: -4.2, r: 1.3 }, fill: ink('#fff2c0'), edge: ink('#ffffff'), near: ink('#e8fbff'), warm: ink('#9fe4ec'), cold: ink('#5fb4d4'), deep: ink('#2f7ca6'), kind: 'whirl', glow: [0.7, 0.9, 1], power: 0.24, snowfall: 0.15, land: 'village' },
+  { sun: { x: 6.0, y: -4.0, r: 0.9 }, fill: ink('#dfe8f0'), edge: ink('#ffffff'), near: ink('#c4d2de'), warm: ink('#8fa3b6'), cold: ink('#5d7690'), deep: ink('#35506e'), kind: 'whirl', glow: [0.6, 0.7, 0.8], power: 0.12, snowfall: 2.4, land: 'line' },
+  { sun: { x: -7.4, y: 1.2, r: 1.8 }, fill: ink('#ff6a3c'), edge: ink('#ffd0a0'), near: ink('#ff8a52'), warm: ink('#d9705a'), cold: ink('#46749c'), deep: ink('#234668'), kind: 'dawn', glow: [1, 0.4, 0.18], power: 0.32, snowfall: 0.8, land: 'village' },
 ];
 /** The morning comes with every room of the last chapter. */
-export function themeOf(id: string): Theme { const [c, r] = id.split('-').map(Number), T = THEMES[(c || 1) - 1] ?? THEMES[0]; return c === 4 ? { ...T, sun: { ...T.sun, y: 2.6 - r * 0.85 }, power: 0.2 + r * 0.035 } : T; }
+export function themeOf(id: string): Theme { const c = Number(id.split('-')[0]) || 1, T = THEMES[c - 1] ?? THEMES[0], r = 1 + 5 * along(id); return c === 4 ? { ...T, sun: { ...T.sun, y: 2.6 - r * 0.85 }, power: 0.2 + r * 0.035 } : T; }
 
 export function drawSky(pen: Pen, t: number, T: Theme, half: number): void {
   pen.clear(); const sun = T.sun;

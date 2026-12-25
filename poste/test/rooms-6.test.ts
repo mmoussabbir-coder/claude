@@ -1,2 +1,3 @@
+import { ROOMS } from '../src/rooms/index.ts';
 import { prove } from './prove.ts';
-prove('4-3', '1-6');
+prove(...ROOMS.filter((r) => r.id.startsWith('6-')).map((r) => r.id));

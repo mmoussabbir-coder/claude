@@ -3,7 +3,7 @@ import { curve, limb, noise, oval, type Pt } from '../chalk/hand.ts';
 import { ink, type Colour, type Look, type Pen } from '../chalk/pen.ts';
 import { C } from '../chalk/things.ts';
 
-export type Who = 'leon' | 'anatole' | 'firmin' | 'gaspard' | 'hortense' | 'margot';
+export type Who = 'leon' | 'anatole' | 'firmin' | 'gaspard' | 'hortense' | 'margot' | 'rousse' | 'berthe' | 'barnabe' | 'ondine' | 'aristide';
 export interface Stage { x: number; y: number; face: 1 | -1; t: number; boil: number; /** Speaking now. */ talk: boolean; /** What the hands do. */ does?: 'idle' | 'read' | 'point' | 'sleep' | 'hold' | 'sit' }
 const INK = ink('#0c0e16'), PALE = ink('#fff0da'), GREY = ink('#8d97a8'), GREYE = ink('#c6cfdc'), COAT = ink('#3c6590'), COATE = ink('#86b4dc'), MUST = ink('#d9a03a'), MUSTE = ink('#ffd98a'), MARM = ink('#a06a40'), MARME = ink('#dca878'), TEAL = ink('#2a7f7c'), TEALE = ink('#6fcfc0'), BOAR = ink('#6e5a52'), BOARE = ink('#b89c88'), SNOUT = ink('#d99a88'), OCHRE = ink('#b9782f'), OCHREE = ink('#f0b96a'), CAT = ink('#7f93ab'), CATE = ink('#c3d3e6'), PINK = ink('#ff9a8c'), GOLD = ink('#ffd95a');
 
@@ -86,5 +86,5 @@ export function margot(pen: Pen, s: Stage): void {
 }
 export const PEOPLE: Partial<Record<Who, (pen: Pen, s: Stage) => void>> = { anatole, firmin, gaspard, margot };
 /** How high above their feet their words hang. */
-export const HEIGHT: Record<Who, number> = { leon: 2.0, anatole: 2.1, firmin: 1.85, gaspard: 2.6, hortense: 3.25, margot: 2.05 };
-export const INKS: Record<Who, string> = { leon: '#ffd9a8', anatole: '#bcd8f4', firmin: '#9fe0d2', gaspard: '#ffcf8a', hortense: '#ffe98a', margot: '#b9f0e6' };
+export const HEIGHT: Record<Who, number> = { leon: 2.0, anatole: 2.1, firmin: 1.85, gaspard: 2.6, hortense: 3.25, margot: 2.05, rousse: 2.0, berthe: 1.9, barnabe: 3.4, ondine: 1.8, aristide: 2.4 };
+export const INKS: Record<Who, string> = { leon: '#ffd9a8', anatole: '#bcd8f4', firmin: '#9fe0d2', gaspard: '#ffcf8a', hortense: '#ffe98a', margot: '#b9f0e6', rousse: '#ff9a5c', berthe: '#fff0da', barnabe: '#d8b48c', ondine: '#8fdcf0', aristide: '#e6d3a8' };

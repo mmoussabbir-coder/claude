@@ -1,7 +1,8 @@
 // Chapter 3, the forest. She sees whatever shows itself. A roof, a great fir or the snow hides him. And here the snow is light: it falls when touched.
 import { room, type Room } from '../sim/world.ts';
+import type { Word } from './index.ts';
 
-export const CH3: Room[] = [
+export const ROOMS: Room[] = [
   room('3-1', ['La poudreuse', 'Powder'], `
 ............................................................
 ............................................................
@@ -128,4 +129,9 @@ ssssssssssssssssssssssssss
 ssssssssssssssssssssssssss
 ssssssssssssssssssssssssss
 ##########################`, { boss: 'owl' }),
+];
+/** His thoughts, once, when he has stopped. */
+export const WORDS: Word[] = [
+  { room: '3-1', x: 0, to: 9, fr: 'Elle est légère, celle-ci. Elle tombe dès qu’on la touche.', en: 'This one is light. It falls as soon as you touch it.' },
+  { room: '3-2', x: 0, to: 8, fr: 'On me regarde. Sous un sapin ou sous la neige, elle me perd.', en: 'I am being watched. Under a fir or under the snow, she loses me.' },
 ];

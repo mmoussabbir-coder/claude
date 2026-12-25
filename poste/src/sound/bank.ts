@@ -1,7 +1,7 @@
 // Every noise he makes, built from what makes it: grains of snow that give way, chalk on slate, tin, paper, felt feet.
 import { Biquad, Mode, TAU, add, bell, between, ease, fades, rng, seamless, toLevel, toPeak, type Rng } from './dsp/core.ts';
 
-type Make = (sr: number, r: Rng) => Float32Array;
+export type Make = (sr: number, r: Rng) => Float32Array;
 const len = (sr: number, s: number) => new Float32Array(Math.round(s * sr));
 /** Snow under a weight: hundreds of small breaks, close together at first. */
 function crunch(sr: number, r: Rng, s: number, n: number, lo: number, hi: number, press = 0.35): Float32Array {
@@ -29,7 +29,9 @@ function reed(sr: number, r: Rng, s: number, f: number): Float32Array { const a 
 function pipe(sr: number, r: Rng, s: number, f: number): Float32Array { const a = len(sr, s + 0.2), b = Biquad.band(f * 2, 1.6, sr); let p = 0; for (let i = 0; i < a.length; i++) { const t = i / sr, e = Math.min(1, t / 0.09) * Math.min(1, Math.max(0, s + 0.18 - t) / 0.25); p += TAU * f * (0.94 + 0.06 * Math.min(1, t / 0.12)) * (1 + 0.003 * Math.sin(TAU * 5.5 * t)) / sr; a[i] = e * (Math.sin(p) + 0.35 * Math.sin(2 * p) + 0.14 * Math.sin(3 * p) + 0.8 * b.next(bell(r))); } return fades(a, sr, 0.01, 0.05); }
 const mixed = (sr: number, s: number, parts: [Float32Array, number, number][]): Float32Array => { const a = len(sr, s); for (const [p, t, g] of parts) add(a, p, Math.round(t * sr), g); return a; };
 
-export const BANK: Record<string, { takes: number; level: number; loop?: boolean; make: Make }> = {
+/** One noise: how many takes, how loud, and how it is made. */
+export interface Noise { takes: number; level: number; loop?: boolean; make: Make }
+export const BANK: Record<string, Noise> = {
   step: { takes: 5, level: 0.10, make: (sr, r) => mixed(sr, 0.16, [[crunch(sr, r, 0.07, 46, 900, 2600, 0.2), 0, 1], [thud(sr, 130, 70, 0.07), 0, 0.10]]) },
   snow: { takes: 5, level: 0.15, make: (sr, r) => mixed(sr, 0.24, [[crunch(sr, r, 0.15, 150, between(r, 1100, 1500), between(r, 3000, 4200), 0.5), 0, 1], [thud(sr, 110, 62, 0.09), 0, 0.12]]) },
   jump: { takes: 4, level: 0.13, make: (sr, r) => mixed(sr, 0.24, [[sweep(sr, r, 0.17, 500, 1500, 0.9, 0.2), 0, 0.7], [scratch(sr, r, 0.07, between(r, 1900, 2300)), 0, 0.35]]) },

@@ -1,7 +1,10 @@
 // Plays what happened. Under the snow everything closes: the music goes far away, one hears only him.
+import type { BossKind } from '../sim/boss/index.ts';
 import type { Event, Room, World } from '../sim/world.ts';
 import type { Settings } from '../ui/panel.ts';
 import { BANK, cook } from './bank.ts';
+import { MORE } from './more/index.ts';
+Object.assign(BANK, MORE);
 
 /** Files (the second one is the song, which waits for him when he stops) and exact length, in seconds. */
 const TUNES = {
@@ -9,9 +12,11 @@ const TUNES = {
   road: { files: ['road-low', 'road-song'], long: 24 * 4 * 60 / 108 }, plough: { files: ['plough'], long: 24 * 4 * 60 / 164 },
   forest: { files: ['forest-low', 'forest-song'], long: 20 * 5 * 60 / 100 }, owl: { files: ['owl'], long: 32 * 5 * 60 / 252 },
   dawn: { files: ['dawn-low', 'dawn-song'], long: 32 * 3 * 60 / 126 }, home: { files: ['home'], long: 24 * 3 * 60 / 84 },
-} as const; type Tune = keyof typeof TUNES; const ROUND: Tune[] = ['waltz', 'road', 'forest', 'dawn'];
+} as const; type Tune = keyof typeof TUNES; const ROUND: Tune[] = ['waltz', 'road', 'forest', 'dawn', 'dawn', 'waltz', 'road', 'forest'];
+/** What is played during each fight. */
+const FIGHT: Record<BossKind, Tune> = { fox: 'owl', plough: 'plough', owl: 'owl', train: 'plough', bear: 'plough', pike: 'owl', slope: 'slide', rousse: 'owl' };
 /** How each one's chalk sounds. */
-const VOICE: Record<string, number> = { leon: 1.15, anatole: 0.72, firmin: 1.32, gaspard: 0.6, hortense: 0.88, margot: 1.02 };
+const VOICE: Record<string, number> = { leon: 1.15, anatole: 0.72, firmin: 1.32, gaspard: 0.6, hortense: 0.88, margot: 1.02, rousse: 1.22, berthe: 0.95, barnabe: 0.55, ondine: 1.28, aristide: 0.8 };
 export function createSound(set: Settings) {
   type AC = AudioContext; const make = (window as unknown as { AudioContext?: new (o?: object) => AC; webkitAudioContext?: new () => AC }); const Ctx = make.AudioContext ?? make.webkitAudioContext; let ac: AC | null = null; try { ac = Ctx ? new Ctx({ latencyHint: 'interactive' }) : null; } catch { ac = null; }
   const nothing = () => {}; if (!ac) return { wake: nothing, play: nothing as (n: string) => void, event: nothing as (e: Event) => void, follow: nothing as (w: World, u: number, dt: number) => void, room: nothing as (r: Room) => void, hush: nothing as (v: boolean) => void, level: nothing, card: nothing as (c: number) => void, scene: nothing as (on: boolean) => void, write: nothing as (who: string) => void, home: nothing };
@@ -33,10 +38,10 @@ export function createSound(set: Settings) {
     wake(): void { if (!awake || A.state === 'suspended') { void A.resume().then(() => { awake = true; }); } }, play: (n: string) => play(n), level,
     /** The letter gets its postmark. */ card(c: number): void { own = want = ROUND[c - 1] ?? 'waltz'; last = null; fetchTune(own); setTimeout(() => play('stamp'), 900); },
     scene(v: boolean): void { to(duck.gain, v ? 0.55 : 1, 0.3); }, write(who: string): void { play('write', 0.8, VOICE[who] ?? 1); }, home(): void { heavy = false; last = 'home'; want = 'home'; fetchTune('home'); },
-    room(r: Room): void { heavy = !!r.slide; last = null; own = ROUND[Number(r.id[0]) - 1] ?? 'waltz'; want = own; if (heavy) fetchTune('slide'); if (r.boss) { want = r.boss; fetchTune(r.boss); fetchTune(own); } if (r.id === '4-6') { want = 'home'; own = 'home'; } if (r.id === '4-5') fetchTune('home'); }, hush(v: boolean): void { to(duck.gain, v ? 0.35 : 1, 0.12); },
+    room(r: Room): void { heavy = !!r.slide; last = null; own = ROUND[Number(r.id[0]) - 1] ?? 'waltz'; want = own; if (heavy) fetchTune('slide'); if (r.boss) { want = FIGHT[r.boss]; fetchTune(want); fetchTune(own); } if (r.id === '4-6') { want = 'home'; own = 'home'; } if (r.id === '4-5') fetchTune('home'); }, hush(v: boolean): void { to(duck.gain, v ? 0.35 : 1, 0.12); },
     event(e: Event): void {
       const p = e.power ?? 0; switch (e.type) {
-        case 'step': play(ground(e), 0.55 + 0.3 * Math.min(1, p / 10)); break; case 'land': play('land', 0.3 + 0.75 * Math.min(1, p / 19)); break; case 'enter': play('enter', 1); break; case 'burst': play('burst', 0.35 + 0.65 * p); break; case 'bump': play('bump', 0.8); break; case 'die': play('die'); to(duck.gain, 0.3, 0.03); break; case 'back': play('back'); to(duck.gain, 1, 0.3); break; case 'out': break; case 'strike': play('strike', p ? 1 : 0.6); break; case 'crumble': case 'grow': play(e.type, 0.8); break; case 'won': play('won'); want = own; break; default: play(e.type); }
+        case 'step': play(ground(e), 0.55 + 0.3 * Math.min(1, p / 10)); break; case 'land': play('land', 0.3 + 0.75 * Math.min(1, p / 19)); break; case 'enter': play('enter', 1); break; case 'burst': play('burst', 0.35 + 0.65 * p); break; case 'bump': play('bump', 0.8); break; case 'die': play('die'); to(duck.gain, 0.3, 0.03); break; case 'back': play('back'); to(duck.gain, 1, 0.3); break; case 'out': break; case 'strike': play('strike', p ? 1 : 0.6); break; case 'crumble': case 'grow': play(e.type, 0.8); break; case 'won': play('won'); want = own; break; case 'boss': play(e.id!, e.power ?? 1); break; default: play(e.type); }
     },
     follow(w: World, under: number, dt: number): void {
       if (!awake) return; const m = w.me, v = Math.hypot(m.vx, m.vy); music(); on = (x, y) => w.cell(Math.floor(x), Math.floor(y + 0.2)); far.frequency.setTargetAtTime(under > 0.4 ? 420 : 20000, A.currentTime, under > 0.4 ? 0.04 : 0.10); near.frequency.setTargetAtTime(under > 0.6 ? 2600 : 20000, A.currentTime, 0.05);

@@ -5,7 +5,10 @@ import { ink, PAPER, Pen, type Colour } from '../chalk/pen.ts';
 import { drawGround, trace } from '../chalk/ground.ts';
 import { drawFar, drawSky, themeOf, THEMES, viaduct, type Theme } from '../chalk/sky.ts';
 import { C, fence, fir, flake, house, lantern, letter, mailbox, postSign, sign, station, suitcase } from '../chalk/things.ts';
-import { eyes, owl, plough, train } from '../cast/big.ts';
+import { eyes, owl, train } from '../cast/big.ts';
+import { BOSSES, type Stagehand } from './bosses/index.ts';
+import { drawLife, gauges } from './life.ts';
+import { DECOR } from '../chalk/decor/index.ts';
 import { PEOPLE, type Stage, type Who } from '../cast/people.ts';
 import { Hare, type Act } from '../hare/hare.ts';
 import type { Event, Group, Room, World } from '../sim/world.ts';
@@ -28,6 +31,7 @@ export function createShow(chalk: Chalk) {
   const bit = (x: number, y: number, vx: number, vy: number, rr: number, life: number, c: Colour, fall = 22, long = 0) => { if (bits.length > 460) bits.shift(); bits.push({ x, y, vx, vy, r: rr, life, age: 0, c, fall, a: r() * 6, long }); };
   function spray(x: number, y: number, dx: number, dy: number, n: number, v: number, wide: number, size: number, c = [C.white, C.snow, C.snowBlue]): void { const a = Math.atan2(dy, dx); for (let i = 0; i < n; i++) { const b = a + (r() - 0.5) * wide * (0.4 + r()), s = v * (0.25 + 0.9 * r()); bit(x + (r() - 0.5) * 0.7, y + (r() - 0.5) * 0.25, Math.cos(b) * s, Math.sin(b) * s, size * (0.4 + r() * r() * 1.5), 0.45 + r() * 0.65, c[Math.floor(r() * c.length)], 24 + r() * 14); } }
 
+  const hand: Stagehand = { t: 0, boil: 0, cam: { x: 0, y: 0 }, half: 12, hare: hare.b, talk: false, bit, spray };
   const deck = (R: Room): number => (R.train ? 7.2 : 10.62);
   function load(R: Room, look?: Theme): void {
     for (const s of sheets) s.free(); play?.free(); line?.free(); line = null; T = look ?? themeOf(R.id); skyBeat = -1; swoop = 9; grown = new Map(); cast.list = []; cast.bags = []; cast.speaks = null; cast.train = 0; cast.lamps = 1; sheets = drawFar(chalk, R.id.charCodeAt(0) * 3 + Number(R.id.split('-')[1] ?? 1), R.cols, R.rows - 4.6, T);
@@ -37,10 +41,10 @@ export function createShow(chalk: Chalk) {
       const y = floorOf(d.x, d.y), s = d.x * 13 + d.n; if (d.kind === 'T') fir(p, d.x, y, 5.6 + ((d.n * 7) % 5) * 0.55, s); else if (d.kind === 't') fir(p, d.x, y, 2.3 + ((d.n * 5) % 4) * 0.35, s); else if (d.kind === 'g') fir(p, d.x, y, 2.6, s, 0, true);
       else if (d.kind === 'l') { lantern(p, d.x, y); glows.push([d.x, y - 2.95, 3.6, [1, 0.6, 0.2], 0.62]); } else if (d.kind === 'p') sign(p, d.x, y); else if (d.kind === 'q') sign(p, d.x, y, -1); else if (d.kind === 'f') fence(p, d.x, y, 5, d.n);
       else if (d.kind === 'H') { house(p, d.x, y, 2.45, { smoke: true, seed: d.n }); if (R.id === '1-1') postSign(p, d.x + 2.5, y - 2.0); glows.push([d.x + 1.15, y - 1.3, 2.2, [1, 0.6, 0.2], 0.3], [d.x, y - 3.2, 1.7, [1, 0.6, 0.2], 0.26]); } else if (d.kind === 'h') { house(p, d.x, y, 1.55, { smoke: d.n % 2 === 1, seed: d.n + 5, tint: C.brown, tintEdge: C.brownEdge, door: false }); glows.push([d.x, y - 0.8, 2, [1, 0.6, 0.2], 0.3]); }
-      else if (d.kind === 'S') { station(p, d.x, y, 8); for (const u of [-3.4, -2.05, 2.05, 3.4]) glows.push([d.x + u, y - 1.5, 1.6, [1, 0.6, 0.2], 0.26]); glows.push([d.x, y - 3.95, 1.5, [1, 0.8, 0.5], 0.3]); }
+      else if (/\d/.test(d.kind)) DECOR[Number(R.id[0]) - 1]?.(p, d.kind, d.x, y, d.n, glows); else if (d.kind === 'S') { station(p, d.x, y, 8); for (const u of [-3.4, -2.05, 2.05, 3.4]) glows.push([d.x + u, y - 1.5, 1.6, [1, 0.6, 0.2], 0.26]); glows.push([d.x, y - 3.95, 1.5, [1, 0.8, 0.5], 0.3]); }
     }
     // the first snowflake: someone has chalked the way
-    if (R.id === '1-5') { const f = R.things.find((q) => q.kind === 'flake')!, w: Pt[] = curve([[f.x - 6.4, 10.0], [f.x - 4.6, 7.9], [f.x - 2.6, 7.35], [f.x - 0.9, f.y - 0.05]], false, 5), e: Pt[] = curve([[f.x + 0.9, f.y - 0.05], [f.x + 3.4, f.y + 0.05], [f.x + 5.6, 8.7], [f.x + 7.3, 10.2]], false, 5); for (const l of [w, e]) { for (let i = 0; i + 1 < l.length; i += 2) p.seg(l[i][0], l[i][1], l[i + 1][0], l[i + 1][1], 0.1, C.iceEdge, 0.95, i); const [a, b] = [l[l.length - 2], l[l.length - 1]], g = Math.atan2(b[1] - a[1], b[0] - a[0]); for (const o of [2.55, -2.55]) p.seg(b[0], b[1], b[0] + Math.cos(g + o) * 0.36, b[1] + Math.sin(g + o) * 0.42, 0.1, C.iceEdge, 0.95, o); } p.lift(); }
+    if (R.path) { const f = R.things.find((q) => q.kind === 'flake')!, w: Pt[] = curve([[f.x - 6.4, 10.0], [f.x - 4.6, 7.9], [f.x - 2.6, 7.35], [f.x - 0.9, f.y - 0.05]], false, 5), e: Pt[] = curve([[f.x + 0.9, f.y - 0.05], [f.x + 3.4, f.y + 0.05], [f.x + 5.6, 8.7], [f.x + 7.3, 10.2]], false, 5); for (const l of [w, e]) { for (let i = 0; i + 1 < l.length; i += 2) p.seg(l[i][0], l[i][1], l[i + 1][0], l[i + 1][1], 0.1, C.iceEdge, 0.95, i); const [a, b] = [l[l.length - 2], l[l.length - 1]], g = Math.atan2(b[1] - a[1], b[0] - a[0]); for (const o of [2.55, -2.55]) p.seg(b[0], b[1], b[0] + Math.cos(g + o) * 0.36, b[1] + Math.sin(g + o) * 0.42, 0.1, C.iceEdge, 0.95, o); } p.lift(); }
     drawGround(p, R); play = chalk.sheet(p, [-16, Math.min(-2, R.rows - 18), R.cols + 16, R.rows + 6], 1);
   }
   function event(e: Event): void {
@@ -58,12 +62,14 @@ export function createShow(chalk: Chalk) {
       case 'back': born = 0; for (let i = 0; i < 40; i++) { const a = r() * 6.28, d = 0.9 + r() * 1.3; bits.push({ x: e.x + Math.cos(a) * d, y: e.y - 0.7 + Math.sin(a) * d, vx: 0, vy: 0, r: 0.05 + 0.05 * r(), life: 0.3, age: 0, c: HIS[Math.floor(r() * HIS.length)], fall: 0, a: 0, long: 0, home: [e.x + (r() - 0.5) * 0.4, e.y - 0.6 + (r() - 0.5) * 1.1] }); } break;
       case 'box': boxT.set(e.id!, 0); for (let i = 0; i < 14; i++) { const a = -3.0 + r() * 2.9; bit(e.x, e.y - 1.2, Math.cos(a) * 5, Math.sin(a) * 6, 0.05, 0.5, r() < 0.5 ? C.box : C.boxEdge, 14); } break;
       case 'letter': got.set(e.id!, { t: 0, x: e.x, y: e.y }); break;
-      case 'crack': { const g = room!.groups[Number(e.id)]; for (const [a, c] of g.cells) for (let i = 0; i < 7; i++) bit(a + r(), c + r(), (r() - 0.5) * 7 + (e.dx ?? 0) * 0.2, -3 - r() * 7 + Math.max(0, -(e.dy ?? 0)) * -0.3, 0.07 + r() * 0.10, 0.5 + r() * 0.5, i % 3 ? CRUST : C.white, 30); break; }
+      case 'crack': { const g = room!.groups[Number(e.id)]; if (!g) break; for (const [a, c] of g.cells) for (let i = 0; i < 7; i++) bit(a + r(), c + r(), (r() - 0.5) * 7 + (e.dx ?? 0) * 0.2, -3 - r() * 7 + Math.max(0, -(e.dy ?? 0)) * -0.3, 0.07 + r() * 0.10, 0.5 + r() * 0.5, g.kind === 'i' ? (i % 3 ? C.ice : C.iceEdge) : i % 3 ? CRUST : C.white, 30); break; }
       case 'crumble': { const g = room!.groups[Number(e.id)]; for (const [a, c] of g.cells) for (let i = 0; i < 5; i++) bit(a + r(), c + r(), (r() - 0.5) * 2.4, r() * 2, 0.06 + r() * 0.09, 0.6 + r() * 0.6, i % 2 ? C.white : C.snow, 13); break; }
       case 'grow': grown.set(e.id!, 0); break;
       case 'caught': swoop = 0; swoopAt = [e.x, e.y - 0.8]; break;
-      case 'hit': for (let i = 0; i < 40; i++) { const a = r() * 6.28, v = 3 + 9 * r(); bit(e.x + (room?.boss === 'plough' ? 0 : (r() - 0.5)), e.y - (room?.boss === 'plough' ? 5.2 : 0.4), Math.cos(a) * v, Math.sin(a) * v - 2, 0.06 + r() * 0.06, 0.6 + r() * 0.5, room?.boss === 'plough' ? (i % 2 ? C.box : C.boxEdge) : i % 2 ? C.stoneEdge : C.paper, 9, i % 3 ? 0 : 0.6); } break;
-      case 'strike': spray(e.x, e.y - 0.1, 0, -1, e.power ? 44 : 16, e.power ? 11 : 6, 2.4, 0.15); break;
+      case 'hit': case 'boss': case 'won': case 'strike': case 'horn': case 'screech': if (room?.boss && BOSSES[room.boss].event?.(e, hand)) break; if (e.type === 'hit') for (let i = 0; i < 40; i++) { const a = r() * 6.28, v = 3 + 9 * r(); bit(e.x + r() - 0.5, e.y - 0.4, Math.cos(a) * v, Math.sin(a) * v - 2, 0.06 + r() * 0.06, 0.6 + r() * 0.5, i % 2 ? C.stoneEdge : C.paper, 9, i % 3 ? 0 : 0.6); } else if (e.type === 'strike') spray(e.x, e.y - 0.1, 0, -1, e.power ? 44 : 16, e.power ? 11 : 6, 2.4, 0.15); break;
+      case 'splash': { const p = Math.min(1, (e.power ?? 8) / 16); for (let i = 0; i < 10 + 26 * p; i++) { const a = -1.57 + (r() - 0.5) * 1.7, v = (3 + 8 * p) * (0.4 + r()); bit(e.x + (r() - 0.5) * 0.7, e.y - 0.4, Math.cos(a) * v, Math.sin(a) * v, 0.05 + 0.06 * r(), 0.4 + 0.5 * r(), i % 3 ? C.iceEdge : C.ice, 30); } break; }
+      case 'melt': for (let i = 0; i < 6; i++) bit(e.x + r() - 0.5, e.y + r() - 0.5, (r() - 0.5) * 1.4, r() * 2, 0.05 + 0.05 * r(), 0.5 + 0.4 * r(), i % 2 ? C.iceEdge : C.snow, 20); break;
+      case 'spring': case 'crow': case 'lamp': case 'air': for (let i = 0; i < 14; i++) { const a = r() * 6.28, v = 2 + 5 * r(); bit(e.x + (r() - 0.5) * 0.5, e.y - (e.type === 'lamp' ? 1.7 : 0.5), Math.cos(a) * v, Math.sin(a) * v, 0.05, 0.4 + 0.3 * r(), e.type === 'spring' ? (i % 2 ? C.greenEdge : C.white) : e.type === 'lamp' ? C.lampEdge : e.type === 'air' ? C.iceEdge : i % 2 ? C.stone : C.white, e.type === 'air' ? -6 : 7, i % 3 ? 0 : 0.35); } break;
       case 'flake': for (let i = 0; i < 18; i++) { const a = i * 0.349; bit(e.x, e.y, Math.cos(a) * 6.5, Math.sin(a) * 6.5, 0.05, 0.36, i % 2 ? C.ice : C.iceEdge, 0, 0.4); } break;
     }
   }
@@ -90,11 +96,12 @@ export function createShow(chalk: Chalk) {
       if (line) { chalk.draw(line); behind.clear(); const X = w.train; if (w.room.train || cast.train) { train(behind, X, deck(w.room) - 0.1, t, cam.x - half, cam.x + half, cast.train === 2); chalk.now(behind, 1, b, 0.012); chalk.glow(X - 0.4, deck(w.room) - 1.9, 3.4, [1, 0.72, 0.35], 0.5); for (let i = 0; i < 6; i++) chalk.glow(X - 10.3 - i * 6.3, deck(w.room) - 1.7, 3.2, [1, 0.62, 0.25], 0.18); } } if (play) chalk.draw(play); pen.clear(); beat = b;
       // where he swam, the finger has wiped the chalk away; it comes back slowly
       for (const k of [0, 1]) for (let i = 1; i < tracks.length; i++) { const a = tracks[i - 1], q = tracks[i]; if (Math.hypot(a.x - q.x, a.y - q.y) > 1 || w.cell(Math.floor(q.x), Math.floor(q.y)) !== 's') continue; const f = Math.max(0, 1 - q.t / 2.6), h = (0.70 * f ** 0.6 + 0.06 * noise(i * 0.7, 3)) * (k ? 1 : 1.32); if (h < 0.08) continue; pen.seg(a.x, a.y, q.x, q.y, h, k ? PAPER : C.snowDeep, (k ? 0.97 : 0.8) * Math.min(1, f * 3), i); } pen.lift();
-      winds(w, t, cam, half); for (let i = 0; i < w.room.groups.length; i++) group(w, i, w.room.groups[i], t, cam, half);
+      winds(w, t, cam, half); for (let i = 0; i < w.room.groups.length; i++) if (w.room.groups[i].kind === 'c' || w.room.groups[i].kind === 'o') group(w, i, w.room.groups[i], t, cam, half);
       if (cast.lamps < 1) for (const d of w.room.decor) if (d.kind === 'H') { const y = 11, W = 2.45, h = W * 0.95; for (const [X, Y, a, c] of [[d.x + W * 0.47, y - h * 0.55, W * 0.18, W * 0.17], [d.x, y - h - W * 0.342, W * 0.125, W * 0.14]]) pen.shape([[X - a, Y - c], [X + a, Y - c], [X + a, Y + c], [X - a, Y + c]], { fill: ink('#0c0e16'), much: 0, rub: 1 - cast.lamps, edge: C.wallEdge, edgeWidth: 0.05, edgeLight: 1 - cast.lamps }); }
       for (const [x, y] of cast.bags) suitcase(pen, x, y);
       if (w.room.watch && !cast.list.length) { const e = w.seen, ex = cam.x + 1.2 * Math.sin(t * 0.23), ey = cam.y - 5.35 + 0.12 * Math.sin(t * 0.9), dx = hare.b.x - ex, dy = hare.b.y - ey, l = Math.hypot(dx, dy) || 1; eyes(pen, ex, ey, 0.10 + 0.9 * Math.min(1, e * 1.5), [dx / l, dy / l], t, e); }
-      if (w.boss?.kind === 'plough') plough(pen, w.boss, w.room.floor, t, b);
+      hand.t = t; hand.boil = b; hand.cam = cam; hand.half = half; hand.talk = w.boss !== null && cast.speaks === BOSSES[w.boss.kind].who; if (w.boss) BOSSES[w.boss.kind].behind?.(pen, w, w.boss, hand);
+      drawLife(pen, w, t, b, cam, half);
       for (const a of cast.list) PEOPLE[a.who]?.(pen, { x: a.x, y: a.y, face: a.face, does: a.does, t: t + a.x, boil: b, talk: cast.speaks === a.who });
       for (const d of w.room.things) {
         if (Math.abs(d.x - cam.x) > half + 2) continue;
@@ -104,16 +111,17 @@ export function createShow(chalk: Chalk) {
           // it follows him, then slips into the bag
           if (w.taken.has(d.id)) { const k = 1 - Math.exp(-13 * tick); g.x += (hare.b.x - g.x) * k; g.y += (hare.b.y - 0.5 - g.y) * k; const s = Math.hypot(g.x - hare.b.x, g.y - hare.b.y + 0.5); if (s < 0.2) { got.delete(d.id); for (let i = 0; i < 10; i++) { const a = i * 0.63; bit(g.x, g.y, Math.cos(a) * 4, Math.sin(a) * 4, 0.05, 0.35, C.paper, 0, 0.3); } continue; } } else { const k = 1 - Math.exp(-6.5 * tick); g.x += (hare.b.x - hare.b.face * 1.0 - g.x) * k; g.y += (hare.b.y - 1.6 + 0.1 * Math.sin(t * 4) - g.y) * k; } letter(pen, g.x, g.y, 0.2 * Math.sin(t * 5), 0.72); }
       }
-      if (w.boss?.kind === 'owl') hortense(w, t, b); hare.draw(pen, b);
+      if (w.boss) BOSSES[w.boss.kind].draw(pen, w, w.boss, hand); hare.draw(pen, b);
       if (w.me.alive) { const s = w.me; if (s.swim) { /* a little snow passes in front of him */ for (let i = 0; i < 5; i++) { const a = noise(i * 7.1, b * 0.5) * 3, d = 0.25 + 0.3 * Math.abs(noise(i, b)); pen.stroke(s.x + Math.cos(a) * d, s.y - 0.33 + Math.sin(a) * d, Math.atan2(s.vy, s.vx), 0.12, 0.07, i % 2 ? C.white : C.snowBlue, 0.8); } pen.lift(); } }
       for (const q of bits) { const f = 1 - q.age / q.life, s = q.r * (q.home ? 1 : Math.min(1, f * 1.6)); if (q.long) pen.stroke(q.x, q.y, Math.atan2(q.vy, q.vx), q.long * f * 0.5, s * 1.5, q.c, 0.9 * f); else pen.stroke(q.x, q.y, q.a, s * 0.7, s * 2, q.c, 0.95); } pen.lift();
       if (w.room.slide) avalanche(w, t, cam, half);
       if (swoop < 0.75) { const k = swoop / 0.75, a = (k - 0.42) * 2.4; owl(pen, { x: swoopAt[0] + a * 11, y: swoopAt[1] - 0.5 - a * a * 6.5, t, boil: b, wing: 1, beat: -0.4 + 0.9 * Math.sin(k * 6), look: [0.7, 0.7], eye: 1, angry: true, turn: 0.45, size: 1.7 }); }
       // it snows, slowly, everywhere
       const H = 9; for (let i = 0; i < 120 * T.snowfall; i++) { const v = 0.55 + (i % 7) * 0.16, near = 0.55 + (i % 5) * 0.14, X = ((((i * 7.31 - t * 0.55 * v + 0.5 * Math.sin(t * 0.7 + i) - cam.x * near) % (half * 2 + 2)) + (half * 2 + 2) * 2) % (half * 2 + 2)) - half - 1, Y = ((((i * 3.77 + t * v - cam.y * near) % (H * 2)) + H * 4) % (H * 2)) - H; pen.stroke(cam.x + X, cam.y + Y, i, 0.01, 0.05 + 0.05 * near * (i % 3 === 0 ? 1 : 0.6), C.white, 0.5 + 0.3 * near); }
+      if (w.boss) BOSSES[w.boss.kind].front?.(pen, w, w.boss, hand); gauges(pen, w, hare.b.x, hare.b.y, t);
       chalk.now(pen, 1, b, 0.014);
       for (const [x, y, rr, c, p] of glows) chalk.glow(x, y, rr, c, p * cast.lamps * (0.94 + 0.06 * noise(t * 5, x)));
-      if (w.boss?.kind === 'plough' && !w.boss.won) { const q = w.boss, F = w.room.floor; if (q.state === 'wait') chalk.glow(q.dir < 0 ? w.room.cols + 0.5 : -0.5, F - 1.2, 3 + 3.5 * Math.max(0, Math.min(1, q.t)), [1, 0.75, 0.35], 0.75); else { chalk.glow(q.x + q.dir * 2.2, F - 1.2, 2, [1, 0.8, 0.4], 0.8); chalk.glow(q.x + q.dir * 5.8, F - 0.9, 4.6, [1, 0.72, 0.32], 0.42); chalk.glow(q.x - q.dir * 0.2, F - 2.6, 1.8, [1, 0.6, 0.2], 0.4); } chalk.glow(q.x - q.dir * 2.4, F - 5.2, 1.9, [1, 0.8, 0.25], 0.5 + 0.12 * Math.sin(t * 6)); }
+      if (w.boss) BOSSES[w.boss.kind].glow?.(chalk, w, w.boss, hand); for (const d of w.room.things) if (d.kind === 'lamp' && w.flakes.has(d.id)) chalk.glow(d.x, d.y - 1.7, 4.2, [1, 0.68, 0.28], 0.6 + 0.05 * noise(t * 6, d.x));
       if (w.room.watch && w.seen > 0.05) for (const s of [-1, 1]) chalk.glow(cam.x + 1.2 * Math.sin(t * 0.23) + s * 0.95, cam.y - 5.35, 2.2, w.seen > 0.6 ? [1, 0.4, 0.15] : [1, 0.75, 0.2], 0.7 * w.seen);
       if (!calm && w.me.alive) chalk.glow(hare.b.x, hare.b.y - 0.7, 2.4, [1, 0.8, 0.55], 0.10);
     },
@@ -123,7 +131,7 @@ export function createShow(chalk: Chalk) {
       pen.shape([P(-1, -0.62), P(1, -0.62), P(1, 0.62), P(-1, 0.62)], { fill: C.paper, much: 1.3 * grow, rub: 0.62 * grow, step: 0.13, edge: C.white, edgeWidth: 0.09, edgeLight: grow, seed, light: (x, y) => 0.75 + 0.12 * noise(x, y) }); pen.line(curve([P(-0.98, -0.6), P(-0.45, -0.18), P(0, 0.12), P(0.45, -0.18), P(0.98, -0.6)], false, 6), 0.07, C.wood, 0.55 * grow, 4); pen.lift();
       for (let i = 0; i < 2; i++) pen.line(Array.from({ length: 24 }, (_, j): Pt => P(-0.78 + j * 0.027 * (i ? 0.7 : 1), 0.30 + i * 0.14 + 0.025 * noise(j * 0.9, i + 3))), 0.055, C.rock, 0.8 * grow, i); pen.lift(); pen.shape(curve(oval(...P(0, 0.13), 0.5, 0.46, 0, 11).map(([x, y], i): Pt => [x + 0.05 * noise(i * 2, 1), y + 0.05 * noise(i * 2, 5)]), true, 4), { fill: C.red, much: 2 * grow, rub: 0.85 * grow, step: 0.08, edge: C.redEdge, edgeWidth: 0.05 });
       // one stamp a chapter; the new one lands
-      for (let i = 0; i < n; i++) { const now = i === n - 1, f = now ? Math.max(0, Math.min(1, (k - 0.75) / 0.16)) : 1; if (f <= 0) continue; const [cx, cy] = P([0.72, 0.36, -0.62, -0.28][i], [-0.34, -0.40, -0.30, -0.42][i]), q = 0.62 * (now ? 2.2 - 1.2 * f : 1), th = THEMES[i], tilt = [0.2, -0.3, 0.12, -0.15][i]; for (const o of [q, q * 0.76]) { const c = oval(cx, cy, o, o, 0, 30); pen.line([...c, c[0]], 0.055, th.cold, 0.95 * f, i + o); } pen.lift(); const S = (u: number, v: number): Pt => [cx + (u * Math.cos(tilt) - v * Math.sin(tilt)) * q, cy + (u * Math.sin(tilt) + v * Math.cos(tilt)) * q];
+      for (let i = 0; i < n; i++) { const now = i === n - 1, f = now ? Math.max(0, Math.min(1, (k - 0.75) / 0.16)) : 1; if (f <= 0) continue; const [cx, cy] = P([0.72, 0.36, -0.62, -0.28, 0.70, 0.40, -0.66, -0.36][i], [-0.34, -0.40, -0.30, -0.42, 0.36, 0.42, 0.34, 0.44][i]), q = 0.62 * (now ? 2.2 - 1.2 * f : 1), th = THEMES[i], tilt = [0.2, -0.3, 0.12, -0.15, 0.1, -0.2, 0.25, -0.1][i]; for (const o of [q, q * 0.76]) { const c = oval(cx, cy, o, o, 0, 30); pen.line([...c, c[0]], 0.055, th.cold, 0.95 * f, i + o); } pen.lift(); const S = (u: number, v: number): Pt => [cx + (u * Math.cos(tilt) - v * Math.sin(tilt)) * q, cy + (u * Math.sin(tilt) + v * Math.cos(tilt)) * q];
         if (i === 0) for (const d of [-0.18, 0.02, 0.22]) pen.line([S(-0.45, d + 0.1), S(-0.15, d - 0.12), S(0.15, d + 0.1), S(0.45, d - 0.12)], 0.06, th.cold, 0.95 * f, d * 9); else if (i === 1) { pen.line([S(-0.4, 0.3), S(-0.12, -0.1), S(0.1, 0.05), S(0.35, -0.35)], 0.08, th.cold, 0.95 * f, 3); } else if (i === 2) { pen.line([S(0, -0.5), S(-0.32, 0.25), S(0.32, 0.25), S(0, -0.5)], 0.06, th.cold, 0.95 * f, 3); pen.line([S(0, 0.25), S(0, 0.48)], 0.08, th.cold, 0.95 * f, 4); } else for (const d of [-0.36, -0.12, 0.12, 0.36]) pen.line([S(d, -0.1), S(d, 0.25)], 0.09, th.cold, 0.95 * f, d * 9); pen.lift(); }
       chalk.now(pen, 1, b, 0.014); chalk.glow(0, -1.5, 9, [1, 0.8, 0.55], 0.10);
     },
@@ -144,15 +152,6 @@ export function createShow(chalk: Chalk) {
     const R = w.room, p = w.blow(); if (!R.air.some((l) => /[<>~]/.test(l))) return; const run = (windRun += (0.12 + p) * tick * 11);
     for (let y = 0; y < R.rows; y++) for (let x = Math.max(0, Math.floor(cam.x - half - 1)); x < Math.min(R.cols, cam.x + half + 1); x++) { const c = R.air[y][x]; if (c === '.') continue; for (let k = 0; k < 2; k++) { const s = (x * 7.13 + y * 3.71 + k * 0.53) % 1, u = (run * (0.8 + 0.4 * s) * 0.35 + s * 9 + x * 0.21 + y * 0.77) % 1, f = Math.sin(u * 3.14) * (0.28 + 0.62 * p); if (s > 0.62 && k) continue;
       if (c === '~') { const Y = y + 1 - u * 1.4, X = x + s + 0.12 * Math.sin(Y * 2 + t * 3); pen.line([[X, Y + 0.38 + 0.5 * p], [X + 0.07 * Math.sin(Y * 3 + t * 4), Y], [X + 0.12 * Math.sin(Y * 3 + t * 4 + 1), Y - 0.4 - 0.4 * p]], 0.045, C.white, f, x); } else { const d = c === '>' ? 1 : -1, X = d > 0 ? x + u * 1.4 : x + 1 - u * 1.4, Y = y + s + 0.10 * Math.sin(X * 1.3 + t * 2); pen.line([[X - d * (0.35 + 0.75 * p), Y + 0.05], [X, Y], [X + d * (0.35 + 0.5 * p), Y - 0.06 + (s > 0.4 ? 0 : 0.10)]], 0.045, C.white, f, y); } } } pen.lift();
-  }
-  function hortense(w: World, t: number, boil: number): void {
-    const q = w.boss!, dx = hare.b.x - q.x, dy = hare.b.y - 0.6 - q.y, l = Math.hypot(dx, dy) || 1, F = w.room.floor, talk = cast.speaks === 'hortense', base = { x: q.x, y: q.y, t, boil, look: [dx / l, dy / l] as Pt, talk };
-    if (q.won) { const land = Math.abs(q.y - (F - 1.36)) < 0.25; owl(pen, { ...base, wing: land ? 0 : 0.9, beat: Math.sin(t * 13), eye: 0.75 + (Math.sin(t * 0.8) > 0.93 ? -0.7 : 0), angry: false, turn: 0 }); return; }
-    const mark = q.state === 'mark', true_ = w.me.swim && q.feint <= 0;
-    if (mark && q.t > 0.05) { const n = 9, k = Math.min(1, q.t / 0.3); for (let i = 1; i < n; i++) { const u = i / n; if (u > k) break; pen.stroke(q.x + (q.tx - q.x) * u, q.y + (q.ty - q.y) * u, Math.atan2(q.ty - q.y, q.tx - q.x), 0.16, 0.07, C.thorn, 0.9); } const o = oval(q.tx, Math.min(q.ty, F), 0.85 - 0.25 * k, 0.24, 0, 18); pen.line([...o, o[0]], 0.07, C.thorn, 0.95, 2); pen.lift(); }
-    if (q.state === 'dive') { const a = Math.atan2(q.ty - q.fy, q.tx - q.fx); for (const o of [-0.45, 0, 0.45]) pen.seg(q.x - Math.cos(a) * 1.2 - Math.sin(a) * o, q.y - Math.sin(a) * 1.2 + Math.cos(a) * o, q.x - Math.cos(a) * 3.4 - Math.sin(a) * o, q.y - Math.sin(a) * 3.4 + Math.cos(a) * o, 0.07, C.white, 0.7); pen.lift(); owl(pen, { ...base, wing: 0.45, beat: 1, eye: 1, angry: true, turn: Math.max(-1.2, Math.min(1.2, (a - 1.5708) * -1 + (q.tx > q.fx ? 0.6 : -0.6))) }); return; }
-    if (q.state === 'stuck') { owl(pen, { ...base, y: q.y - 0.75 + 0.05 * Math.sin(t * 30), wing: 0.55, beat: 0.8 * Math.sin(t * 27), eye: 0.15, angry: false, turn: 3.05 + 0.10 * Math.sin(t * 21) }); for (let i = 0; i < 9; i++) pen.stroke(q.x + (i - 4) * 0.24, F - 0.05 - 0.12 * Math.sin(i * 0.8), 0.1, 0.18, 0.2, C.white, 1); pen.lift(); return; }
-    owl(pen, { ...base, x: q.x + (mark ? 0.04 * Math.sin(t * 60) : 0), wing: 1, beat: mark ? 1 : q.state === 'skim' ? 0.1 : Math.sin(t * (q.state === 'rise' ? 15 : 8)), eye: mark ? (true_ ? 0.55 : 0.9) : 1, angry: mark || q.hits > 0, turn: q.state === 'skim' ? q.dir * 0.35 : 0 });
   }
   /** The slope comes down: a white wall that rolls over itself. */
   function avalanche(w: World, t: number, cam: View, half: number): void {
