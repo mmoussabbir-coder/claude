@@ -11,7 +11,8 @@ import { TILE_SIZE, TileType, ZONES, type RenderPipelineFlags, type ZoneTheme } 
 import { MAX_PARTICLES } from '../../simulation';
 import { getPortalSeams } from '../../portalSeams';
 import { windStreamCells } from '../precisionFx';
-import { BLACK, BLUE, CHAPTERS, RED, UNDER, WHITE, chapterNumber, clamp01, easeOut, inks, inksOf, letterOf, noticeFont, typeFont, useInks, T, type Ctx } from './ink';
+import { redrawn, still } from '../pen';
+import { BLACK, BLUE, canvas, CHAPTERS, RED, UNDER, WHITE, chapterNumber, clamp01, easeOut, inks, inksOf, letterOf, noticeFont, typeFont, useInks, T, type Ctx } from './ink';
 import { drawMovers } from './moving';
 import { drawNova, drawTag, poseOf, robeOf, STAND, type Pose } from './nova';
 import { drawGravChargeCue, windStrips } from './things';
@@ -149,6 +150,7 @@ export function renderPoster(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, 
   if (sim.celesteRespawn) drawNewCopy(ctx, sim, viewW, viewH);
   stepChapterCard(sim);
   drawChapterCard(ctx, sim, viewW, viewH);
+  glass?.ink();
   r.last?.(ctx);
   glass?.end();
   // Everything that keeps a copy of the set has read it by now.
@@ -416,18 +418,37 @@ function drawNewCopy(c: Ctx, sim: GameSimulation, w: number, h: number): void {
   // With several, it is the number of the one who fell, in her ink: nobody else would know what a copy is.
   const mark = markOf(fallenOf(sim.players, cr.phase === 'burst' ? cr.deathX : cr.targetX, cr.phase === 'burst' ? cr.deathY : cr.targetY));
   const text = mark?.n ?? String(copyNumber(sim));
-  c.font = typeFont(100, 0);
-  const natural = c.measureText(text).width;
-  const size = Math.min(((h - 48) * 0.78) / 75, ((w - 48) * 0.86) / natural) * 100;
-  c.font = typeFont(size, 0);
-  c.textAlign = 'center';
-  c.textBaseline = 'alphabetic';
-  const y = h / 2 + size * 0.375;
-  c.fillStyle = k.a;
-  c.fillText(text, w / 2 + size * 0.028, y - size * 0.022);
-  c.fillStyle = mark?.ink ?? BLUE;
-  c.fillText(text, w / 2, y);
+  const p = bigNumber(text, w - 48, h - 48, k.a, mark?.ink ?? BLUE, c.getTransform().a);
+  c.drawImage(p, 24, 24, w - 48, h - 48);
   c.restore();
+}
+
+/** Her number as large as the sheet: painted once, then it slides with it. */
+let number: { cv: HTMLCanvasElement; g: Ctx; key: string } | null = null;
+function bigNumber(text: string, w: number, h: number, under: string, ink: string, s: number): HTMLCanvasElement {
+  const key = `${text}|${w}x${h}|${under}|${ink}|${s}`;
+  if (number?.key === key) return number.cv;
+  if (!number) {
+    const [cv, g] = canvas(2, 2);
+    number = { cv: still(cv), g, key };
+  }
+  const { cv, g } = number;
+  number.key = key;
+  cv.width = Math.round(w * s);
+  cv.height = Math.round(h * s);
+  g.scale(s, s);
+  g.font = typeFont(100, 0);
+  const size = Math.min((h * 0.78) / 75, (w * 0.86) / g.measureText(text).width) * 100;
+  g.font = typeFont(size, 0);
+  g.textAlign = 'center';
+  g.textBaseline = 'alphabetic';
+  const y = h / 2 + size * 0.375;
+  g.fillStyle = under;
+  g.fillText(text, w / 2 + size * 0.028, y - size * 0.022);
+  g.fillStyle = ink;
+  g.fillText(text, w / 2, y);
+  redrawn(cv);
+  return cv;
 }
 
 /* ----------------------------------------------------------- between two chapters */

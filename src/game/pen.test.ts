@@ -18,7 +18,7 @@ class Fake {
 const drawn: string[] = [];
 for (const n of NAMES) (Fake.prototype as unknown as Record<string, unknown>)[n] = () => void drawn.push(n);
 Object.assign(globalThis, { CanvasRenderingContext2D: Fake, document: { createElement: () => ({ getContext: () => new Fake() }) } });
-const { Inked, SQUARE, reaches, still } = await import('./renderer/pen');
+const { Inked, plainColour, SQUARE, reaches, still } = await import('./renderer/pen');
 
 const pen = (): InstanceType<typeof Inked> => {
   const p = new Inked(true);
@@ -115,4 +115,54 @@ test('pen: a ready-made path that says how far it goes is followed there, and ho
   p.ctx.restore();
   const kept = p.take();
   assert.ok(kept.every((b) => b[0] >= 640 && b[1] >= 256 && b[3] <= 320), JSON.stringify(kept));
+});
+
+test('pen: a large circle is sent along its line, not with all that is inside it', () => {
+  const p = pen();
+  p.ctx.lineWidth = 6;
+  p.ctx.beginPath();
+  p.ctx.arc(640, 320, 300, 0, Math.PI * 2);
+  p.ctx.stroke();
+  const boxes = p.take();
+  const area = boxes.reduce((n, b) => n + (b[2] - b[0]) * (b[3] - b[1]), 0);
+  assert.ok(area < 640 * 640 * 0.75, `${area} pixels`);
+  for (let i = 0; i < 720; i++) for (const r of [297, 303]) {
+    const x = 640 + Math.cos((i * Math.PI) / 360) * r;
+    const y = 320 + Math.sin((i * Math.PI) / 360) * r;
+    assert.ok(boxes.some((b) => x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3]), `${i}: ${x}, ${y}`);
+  }
+});
+
+test('pen: a circle with a line joined to it is no circle any more', () => {
+  const p = pen();
+  p.ctx.beginPath();
+  p.ctx.moveTo(100, 100);
+  p.ctx.arc(640, 320, 300, 0, Math.PI * 2);
+  p.ctx.stroke();
+  assert.ok(covers(p, 100, 100, 640, 320));
+});
+
+test('pen: a large box of one colour is laid by the card, after what is under it; not inside a cut the card does not know', () => {
+  const p = pen();
+  const laid: unknown[] = [];
+  p.before = () => void laid.push(p.take().length);
+  p.flat = (corners, colour) => void laid.push([corners[2], colour]);
+  const c = p.ctx as unknown as { fillStyle: string; globalAlpha: number };
+  c.fillStyle = 'rgba(255, 0, 0, 0.5)';
+  p.ctx.fillRect(10, 10, 20, 20);
+  assert.equal(laid.length, 0);
+  p.ctx.fillRect(0, 0, 1280, 640);
+  assert.deepEqual(laid, [1, [[1280, 640], [1, 0, 0, 0.5]]]);
+  p.ctx.beginPath();
+  p.ctx.rect(0, 0, 900, 600);
+  p.ctx.clip();
+  p.ctx.fillRect(0, 0, 1280, 640);
+  assert.equal(laid.length, 2);
+});
+
+test('pen: the colours it can tell', () => {
+  assert.deepEqual(plainColour('#ff0000'), [1, 0, 0, 1]);
+  assert.deepEqual(plainColour('rgba(0, 0, 255, 0.25)'), [0, 0, 1, 0.25]);
+  assert.equal(plainColour({}), null);
+  assert.equal(plainColour('color(srgb 1 0 0)'), null);
 });

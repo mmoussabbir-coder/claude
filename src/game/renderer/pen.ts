@@ -33,7 +33,19 @@ export const editionOf = (cv: HTMLCanvasElement): number => editions.get(cv) ?? 
 export const redrawn = (cv: HTMLCanvasElement): void => void editions.set(cv, editionOf(cv) + 1);
 type Corners = [[number, number], [number, number], [number, number], [number, number]];
 /** Shows a picture that is kept, its corners at so many pixels: top left, top right, bottom right, bottom left. */
-export type Show = (cv: HTMLCanvasElement, corners: Corners, alpha: number) => void;
+export type Show = (cv: HTMLCanvasElement, corners: Corners, alpha: number, from: readonly number[] | null) => void;
+/** Red, green, blue and alpha, from 0 to 1. */
+type Colour = [number, number, number, number];
+/** From so many pixels on, one colour is laid by the card: drawn here, all of it would be sent. */
+const LARGE = 90000;
+
+/** The colour the pen holds, if it is only one: the browser always says it in one of two ways. */
+export function plainColour(style: unknown): Colour | null {
+  if (typeof style !== 'string') return null;
+  if (/^#[0-9a-f]{6}$/i.test(style)) return [1, 3, 5].map((i) => parseInt(style.slice(i, i + 2), 16) / 255).concat(1) as Colour;
+  const n = /^rgba?\(([^)]*)\)$/.exec(style)?.[1].split(',').map(Number);
+  return n && n.length > 2 && n.every((v) => v >= 0) ? [n[0] / 255, n[1] / 255, n[2] / 255, n[3] ?? 1] : null;
+}
 
 interface Held { m: number[]; clip: Patch; cuts: number }
 
@@ -75,6 +87,13 @@ export class Inked {
   private edges: Patch[] = [];
   /** What shows the kept pictures, when it is not the pen. */
   show: Show | null = null;
+  /** What lays a large plain shape: four corners, or a disc. */
+  flat: ((corners: Corners, colour: Colour) => void) | null = null;
+  round: ((x: number, y: number, r: number, colour: Colour) => void) | null = null;
+  /** The path, when it is a whole circle and nothing else: its middle and its radius, in pixels. */
+  private ring: [number, number, number] | null = null;
+  /** Lines and curves in the path so far. */
+  private steps = 0;
   // Bounds of the path being drawn, in pixels.
   private px0 = Infinity;
   private py0 = Infinity;
@@ -170,8 +189,50 @@ export class Inked {
     for (let r = r0; r <= r1; r++) this.marks.fill(1, r * this.cols + c0, r * this.cols + c1 + 1);
   }
 
+  /** Along a circle: what is inside it has no ink. */
+  private markRing([x, y, r]: [number, number, number], grow: number): void {
+    const k = this.clip;
+    const [far, near] = [r + grow + 2, r - grow - 2];
+    const r0 = Math.max(0, Math.floor(Math.max(y - far, k[1]) / SQUARE));
+    const r1 = Math.min(this.rows - 1, Math.floor(Math.min(y + far, k[3]) / SQUARE));
+    for (let q = r0; q <= r1; q++) {
+      const top = q * SQUARE - y;
+      const end = top + SQUARE;
+      // The nearest and the furthest this row of squares is from the middle.
+      const low = top > 0 ? top : end < 0 ? -end : 0;
+      const high = Math.max(Math.abs(top), Math.abs(end));
+      const out = Math.sqrt(Math.max(0, far * far - low * low));
+      const hole = near > high ? Math.sqrt(near * near - high * high) : 0;
+      if (hole < SQUARE) this.mark(x - out, q * SQUARE + 3, x + out, (q + 1) * SQUARE - 3);
+      else {
+        this.mark(x - out, q * SQUARE + 3, x - hole, (q + 1) * SQUARE - 3);
+        this.mark(x + hole, q * SQUARE + 3, x + out, (q + 1) * SQUARE - 3);
+      }
+    }
+  }
+
+  /** The colour of a large shape the card may lay in the place of the pen, once what is under it is laid; or null. */
+  private large(box: Patch): Colour | null {
+    const c = this.ctx;
+    if (this.cuts !== this.known || c.globalCompositeOperation !== 'source-over' || c.shadowBlur) return null;
+    const seen: Patch = [Math.max(0, box[0]), Math.max(0, box[1]), Math.min(c.canvas.width, box[2]), Math.min(c.canvas.height, box[3])];
+    if (seen[2] <= seen[0] || seen[3] <= seen[1] || area(seen) < LARGE) return null;
+    const k = plainColour(c.fillStyle);
+    if (!k) return null;
+    if (this.any && this.inkIn(seen)) this.before?.();
+    k[3] *= c.globalAlpha;
+    return k;
+  }
+
+  private corners(x: number, y: number, w: number, h: number): Corners {
+    const m = this.m;
+    const at = (X: number, Y: number): [number, number] => [m[0] * X + m[2] * Y + m[4], m[1] * X + m[3] * Y + m[5]];
+    return [at(x, y), at(x + w, y), at(x + w, y + h), at(x, y + h)];
+  }
+
   private at(x: number, y: number): void {
     const m = this.m;
+    this.steps++;
     const X = m[0] * x + m[2] * y + m[4];
     const Y = m[1] * x + m[3] * y + m[5];
     if (X < this.px0) this.px0 = X;
@@ -205,13 +266,12 @@ export class Inked {
   }
 
   /** Has the card show this picture, if it can: nothing the pen has drawn since may be under it. */
-  private given(cv: HTMLCanvasElement, [x, y, w, h]: number[]): boolean {
+  private given(cv: HTMLCanvasElement, [x, y, w, h]: number[], from: readonly number[] | null = null): boolean {
     const { m, ctx: c } = this;
-    const k = Math.min(Math.hypot(m[0], m[1]) * w / cv.width, Math.hypot(m[2], m[3]) * h / cv.height);
+    const k = Math.min(Math.hypot(m[0], m[1]) * w / (from?.[2] ?? cv.width), Math.hypot(m[2], m[3]) * h / (from?.[3] ?? cv.height));
     // Hardly anything is left of it: quicker drawn than sent.
     if (k < 0.12 || this.cuts !== this.known || c.globalCompositeOperation !== 'source-over' || c.shadowBlur) return false;
-    const at = (X: number, Y: number): [number, number] => [m[0] * X + m[2] * Y + m[4], m[1] * X + m[3] * Y + m[5]];
-    const corners: Corners = [at(x, y), at(x + w, y), at(x + w, y + h), at(x, y + h)];
+    const corners = this.corners(x, y, w, h);
     const xs = corners.map((q) => q[0]);
     const ys = corners.map((q) => q[1]);
     const box: Patch = [Math.max(0, Math.min(...xs)), Math.max(0, Math.min(...ys)), Math.min(c.canvas.width, Math.max(...xs)), Math.min(c.canvas.height, Math.max(...ys))];
@@ -221,11 +281,16 @@ export class Inked {
       if (area(box) < 60000) return false;
       this.before?.();
     }
-    this.show!(cv, corners, c.globalAlpha);
+    this.show!(cv, corners, c.globalAlpha, from);
     return true;
   }
   /** Has what the pen has drawn so far laid at once. */
   before: (() => void) | null = null;
+
+  /** The path, if it is a circle and nothing was added to it. */
+  private wholeRing(): [number, number, number] | null {
+    return this.steps === 4 ? this.ring : null;
+  }
 
   private inkIn([x0, y0, x1, y1]: Patch): boolean {
     const c1 = Math.min(this.cols - 1, Math.floor(x1 / SQUARE));
@@ -299,6 +364,8 @@ export class Inked {
         P.beginPath.call(c);
         on.px0 = on.py0 = Infinity;
         on.px1 = on.py1 = -Infinity;
+        on.ring = null;
+        on.steps = 0;
       },
       moveTo(x: number, y: number): void {
         P.moveTo.call(c, x, y);
@@ -326,7 +393,11 @@ export class Inked {
       },
       arc(x: number, y: number, r: number, from: number, to: number, back?: boolean): void {
         P.arc.call(c, x, y, r, from, to, back);
+        const m = on.m;
+        const k = Math.hypot(m[0], m[1]);
+        const alone = on.steps === 0 && Math.abs(to - from) >= Math.PI * 2 - 1e-6 && Math.abs(Math.hypot(m[2], m[3]) - k) < k * 1e-3 && Math.abs(m[0] * m[2] + m[1] * m[3]) < k * k * 1e-3;
         around(x, y, r, r);
+        on.ring = alone ? [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5], r * k] : null;
       },
       ellipse(x: number, y: number, rx: number, ry: number, turn: number, from: number, to: number, back?: boolean): void {
         P.ellipse.call(c, x, y, rx, ry, turn, from, to, back);
@@ -360,7 +431,12 @@ export class Inked {
         on.clip = [Math.max(k[0], to[0]), Math.max(k[1], to[1]), Math.min(k[2], to[2]), Math.min(k[3], to[3])];
       },
       fill(a?: Path2D | CanvasFillRule, b?: CanvasFillRule): void {
-        if (a === undefined) P.fill.call(c);
+        if (a === undefined) {
+          const q = on.wholeRing();
+          const k = q && on.round && on.large([q[0] - q[2], q[1] - q[2], q[0] + q[2], q[1] + q[2]]);
+          if (k) return on.round!(...q!, k);
+          P.fill.call(c);
+        }
         else if (typeof a === 'string') P.fill.call(c, a);
         else {
           P.fill.call(c, a, b);
@@ -374,9 +450,16 @@ export class Inked {
           return figure(a, c.lineWidth);
         }
         P.stroke.call(c);
+        const q = on.wholeRing();
+        if (q && !c.shadowBlur) {
+          const m = on.m;
+          return on.markRing(q, c.lineWidth * Math.max(Math.hypot(m[0], m[1]), Math.hypot(m[2], m[3])));
+        }
         inked(on.line());
       },
       fillRect(x: number, y: number, w: number, h: number): void {
+        const k = on.flat && on.large(on.bounds(x, y, w, h, 0));
+        if (k) return on.flat!(on.corners(x, y, w, h), k);
         P.fillRect.call(c, x, y, w, h);
         on.box(x, y, w, h, c.shadowBlur && c.shadowBlur * 2);
       },
@@ -386,6 +469,7 @@ export class Inked {
       },
       drawImage(cv: CanvasImageSource & { width: number; height: number }, ...a: number[]): void {
         if (a.length === 4 && on.show && kept.has(cv as unknown as HTMLCanvasElement) && on.given(cv as unknown as HTMLCanvasElement, a)) return;
+        if (a.length === 8 && on.show && kept.has(cv as unknown as HTMLCanvasElement) && on.given(cv as unknown as HTMLCanvasElement, a.slice(4), a.slice(0, 4))) return;
         P.drawImage.call(c, cv, ...a);
         if (a.length === 2) on.box(a[0], a[1], cv.width, cv.height);
         else if (a.length === 4) on.box(a[0], a[1], a[2], a[3]);

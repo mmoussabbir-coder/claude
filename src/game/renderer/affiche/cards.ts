@@ -6,11 +6,13 @@ import { pick, sectorLabel } from '../../i18n';
 import { campaignStyle } from '../../style';
 import { WHITE, chapterNumber, clamp01, inksOf, chapterOf, noticeFont, typeFont, canvas, T, type Ctx } from './ink';
 import { CAP_HEIGHT, Press } from './press';
+import { still } from '../pen';
 import { bearing, fan, fins, flange, gear, shackle, stamp, strip, washer } from './parts';
 
 const card = { letter: '', t0: 0, leaving: -1, last: 0, enabled: true, held: false, covering: false, img: null as HTMLCanvasElement | null, key: '' };
 /** Seconds: the poster only hides the change of room. */
 const HOLD = 0.35;
+const LATEST = 1.2;
 const SLIP = 2.6;
 
 /** The title screen runs the game behind it: no chapter card there. */
@@ -45,7 +47,9 @@ export function stepChapterCard(sim: GameSimulation): void {
   }
   const age = now - card.t0;
   if (card.held) return;
-  if (card.leaving < 0 && age > HOLD && !sim.portalJump) card.leaving = now;
+  // Nor does it go up blank: when nothing told of this chapter before (a game opened there), it is still being printed.
+  const printed = card.img !== null && card.key.split('|')[0] === card.letter;
+  if (card.leaving < 0 && age > (printed ? HOLD : LATEST) && !sim.portalJump) card.leaving = now;
 }
 
 const NAMES: Record<string, (p: Press) => void> = {
@@ -119,16 +123,21 @@ function drawSlip(c: Ctx, sim: GameSimulation, w: number, age: number): void {
 }
 
 /** Paints the chapter's poster for a screen of this size, in device px. */
-function build(sim: GameSimulation, letter: string, w: number, h: number, a: number): HTMLCanvasElement {
+/** Null while the press is still at work: a few milliseconds of it per image. */
+function build(sim: GameSimulation, letter: string, w: number, h: number, a: number): HTMLCanvasElement | null {
   const k = inksOf(letter);
   const u = h / (16 * T);
   const cols = w / (T * u);
   const s = a * u;
   const printed = sheetFor(letter, w, h, a);
-  while (!printed.img && !printed.work.next().done);
+  for (const t = performance.now(); !printed.img; ) {
+    if (printed.work.next().done) break;
+    if (performance.now() - t > 8) return null;
+  }
+  if (!printed.img) return null;
   const name = nameOf(sim, letter);
   const [cv, g] = canvas(w * a, h * a);
-  g.drawImage(printed.img!, 0, 0);
+  g.drawImage(printed.img, 0, 0);
   g.setTransform(s, 0, 0, s, 0, 0);
   // Number, as tall as the sheet allows; name along the bottom.
   g.textBaseline = 'alphabetic';
@@ -171,14 +180,21 @@ export function drawChapterCard(c: Ctx, sim: GameSimulation, w: number, h: numbe
   const a = c.getTransform().a;
   const key = `${card.letter}|${w}x${h}|${a}|${sim.deaths}|${document.fonts?.status}`;
   if (card.key !== key || !card.img) {
-    card.img = build(sim, card.letter, w, h, a);
-    card.key = key;
+    const img = build(sim, card.letter, w, h, a);
+    // The one shown until now stays, if it is the same chapter: only a number has changed on it.
+    if (img || card.key.split('|')[0] !== card.letter) card.img = img && still(img);
+    if (img) card.key = key;
   }
   const e = out * out;
   c.save();
   c.translate(0, -e * (h + 30));
   c.fillStyle = WHITE;
   c.fillRect(0, h - 2, w, 18);
-  c.drawImage(card.img, 0, 0, w, h);
+  if (card.img) c.drawImage(card.img, 0, 0, w, h);
+  else {
+    // The bare paper first, for a few images.
+    c.fillStyle = inksOf(card.letter).stock;
+    c.fillRect(0, 0, w, h);
+  }
   c.restore();
 }

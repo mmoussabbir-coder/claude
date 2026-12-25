@@ -215,8 +215,12 @@ export function drawRespawnWipe(c: Ctx, sim: GameSimulation, W: number, H: numbe
     const r = new Rng(i * 13 + 5);
     const L = (W + 340) * cov;
     const X = (d: number) => (right ? d : W - d);
+    // Up to there it is plain; only its end is drawn hair by hair.
+    const plain = Math.max(0, L - 470);
+    if (plain > 0) c.fillRect(Math.min(X(0), X(plain)), y, plain, h + 9);
+    const back = Math.max(0, plain - 1);
     c.beginPath();
-    c.moveTo(X(0), y);
+    c.moveTo(X(back), y);
     for (let q = 0; q < h + 6; ) {
       const t = 2 + r.next() * 7;
       const e = L - r.next() ** 2 * 230;
@@ -224,7 +228,7 @@ export function drawRespawnWipe(c: Ctx, sim: GameSimulation, W: number, H: numbe
       c.lineTo(X(e - 40 - r.next() * 190), y + q + t);
       q += t;
     }
-    c.lineTo(X(0), y + h + 6);
+    c.lineTo(X(back), y + h + 6);
     c.fill();
   }
 }

@@ -466,6 +466,7 @@ export function renderNotebook(rd: GravityRenderer, ctx: Ctx, sim: GameSimulatio
   screenPowers(rd, ctx, sim, screenW, screenH);
   drawBanner(ctx, sim, screenW, screenH);
   drawRespawnWipe(ctx, sim, screenW, screenH);
+  glass?.ink();
   rd.last?.(ctx);
   glass?.end();
 }
