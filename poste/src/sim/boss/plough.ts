@@ -99,7 +99,7 @@ function step(b: Boss, h: Hands): void {
 }
 
 function play(b: Boss, h: Hands, phase: number, mid: number): void {
-  const m = b.m, a = actOf(b), past = (b.x - mid) * b.dir, say = (id: string, power = 1) => h.say('boss', { id: `plough-${id}`, x: b.x, y: b.y, power, dx: b.dir }), deep = phase === 1 && b.hits === 1 ? 0.85 : 0.1;
+  const m = b.m, a = actOf(b), past = (b.x - mid) * b.dir, say = (id: string, power = 1) => h.say('boss', { id: `plough-${id}`, x: b.x, y: b.y, power, dx: b.dir }), deep = phase === 1 && b.hits === 1 ? 1.35 : 0.1;
   if (a !== 'push') m.rolled = 0;
   if (a === 'push') {
     const e = b.x + b.dir * HEAP, wall = b.dir < 0 ? e - PIT.from : PIT.to - e; m.depth = to(m.depth, clamp(m.level + 0.12 - (m.yf + (m.yr - m.yf) * -0.3), 0.1, 2.2), 9 * h.step); drive(b, h, m.lurch ? 11.5 : b.hits === 2 ? 5.8 : 6.8, m.lurch ? 34 : 9); heap(b, h);
@@ -137,7 +137,7 @@ function third(b: Boss, h: Hands, a: Act, say: (id: string, power?: number) => v
 }
 /** Nobody steers any more: it glides from one end to the other, turning, and throws what it has in the blade. In the middle of the wheel nothing moves. */
 function top(b: Boss, h: Hands, say: (id: string, power?: number) => void): void {
-  const m = b.m; m.depth = to(m.depth, 0.05, h.step * 2); if (!m.once) { drive(b, h, 11, 24); if ((b.dir < 0 ? b.x < h.cols - 5.4 : b.x > 5.4) && once(b, 1)) { say('skid'); nod(b, 2); m.k = 0; m.tick = 0.9; } return; }
+  const m = b.m; m.depth = to(m.depth, 0.95, h.step * 2); if (!m.once) { drive(b, h, 11, 24); if ((b.dir < 0 ? b.x < h.cols - 5.4 : b.x > 5.4) && once(b, 1)) { say('skid'); nod(b, 2); m.k = 0; m.tick = 0.9; } return; }
   const goal = m.tx * 5; b.vx = to(b.vx, goal, 16 * h.step); b.x += b.vx * h.step; m.spin += b.vx * h.step; m.tip += (0.03 * Math.sin(m.k * 9) - m.tip) * h.step * 10; m.turn += h.step * Math.min(1.3, 0.3 + m.k * 1.2);
   if ((m.tx < 0 && b.x < 5.2) || (m.tx > 0 && b.x > h.cols - 5.2)) { m.tx = -m.tx; h.say('strike', { x: b.x + b.vx * 0.5, y: PIT.top, power: 0 }); }
   m.tick -= h.step; if (m.tick <= 0) { m.tick = 0.6; const f = Math.sign(facing(b)) || 1, [x, y] = on(b, 3.6, -1.8), n = m.left++; b.sparks.push(x, y, f * (3.5 + (n % 4) * 2.6), -11.5 - (n % 3) * 2); say('blow', 0.7); if (n % 4 === 3) { nod(b, 1); h.say('horn', { x: b.x, y: b.y }); } if (n % 3 === 1) say('skid', 0.5); }
