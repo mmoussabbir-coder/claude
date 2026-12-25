@@ -12,15 +12,6 @@ export function canvas(w: number, h: number): [HTMLCanvasElement, Ctx] {
   return [cv, cv.getContext('2d')!];
 }
 
-/** The same picture with fewer pixels. */
-export function smaller(cv: HTMLCanvasElement, by: number): HTMLCanvasElement {
-  // Rounded before `canvas` goes up to the next pixel: 511.99999 and 512.00001 are the same size.
-  const [out, g] = canvas(Math.round(cv.width * by * 100) / 100, Math.round(cv.height * by * 100) / 100);
-  g.imageSmoothingQuality = 'medium';
-  g.drawImage(cv, 0, 0, out.width, out.height);
-  return out;
-}
-
 /** Stable pseudo-random number in [0, 1) for a cell. */
 export function hash(a: number, b: number, s = 0): number {
   let h = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263) + Math.imul(s | 0, 1442695040)) | 0;

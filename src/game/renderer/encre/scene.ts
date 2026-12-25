@@ -15,7 +15,16 @@ export interface Mover {
   y: number;
   ox: number;
   oy: number;
-  angle: (sim: GameSimulation) => number;
+  turn: Turn;
+}
+
+/** How it moves; kept as plain words, because a worker may be the one who draws it. */
+export type Turn = readonly ['lift' | 'wheel' | 'still'] | readonly ['pendulum', number];
+export function angleOf(t: Turn, s: GameSimulation): number {
+  if (t[0] === 'lift') return 0.016 * Math.sin(s.worldTime * 0.7) + 0.009 * Math.sin(s.worldTime * 0.43);
+  if (t[0] === 'wheel') return s.worldTime * 0.05;
+  if (t[0] === 'pendulum') return (s.beatPhaseOn ? 1 : -1) * t[1] * Math.cos((Math.PI * Math.min(s.beatTimer, s.beatPeriod)) / Math.max(0.01, s.beatPeriod));
+  return 0;
 }
 
 interface Room {
@@ -56,7 +65,7 @@ export function* bakeScene(c: Ctx, g: Grid, a: Area, p: Page, M: number, k: numb
 }
 
 /** Draws a moving piece on its own canvas. `f` receives a room whose origin is the pivot. */
-function mover(o: Room, x: number, y: number, x0: number, y0: number, w: number, h: number, angle: Mover['angle'], f: (q: Room) => void): void {
+function mover(o: Room, x: number, y: number, x0: number, y0: number, w: number, h: number, turn: Turn, f: (q: Room) => void): void {
   const cv = document.createElement('canvas');
   cv.width = Math.ceil(w * o.k);
   cv.height = Math.ceil(h * o.k);
@@ -64,7 +73,7 @@ function mover(o: Room, x: number, y: number, x0: number, y0: number, w: number,
   c.scale(o.k, o.k);
   c.translate(-x0, -y0);
   f({ ...o, c });
-  o.movers.push({ cv, x, y, ox: -x0, oy: -y0, angle });
+  o.movers.push({ cv, x, y, ox: -x0, oy: -y0, turn });
 }
 
 const flat = (c: Ctx, pts: readonly Pt[], col: string) => {
@@ -199,7 +208,7 @@ function lift(o: Room, x: number, y: number): void {
   // Three cables. Only one still holds.
   stroke(c, curvePts([[x - 34, -10], [x - 40, y * 0.3], [x - 58, y * 0.5], [x - 38, y * 0.62]]), 2.6, p.far, r, { taper: 0.1 });
   stroke(c, curvePts([[x + 40, -10], [x + 38, y * 0.2], [x + 60, y * 0.32]]), 2.6, p.far, r, { taper: 0.1 });
-  mover(o, x, 0, -130, -10, 260, y + 170, (s) => 0.016 * Math.sin(s.worldTime * 0.7) + 0.009 * Math.sin(s.worldTime * 0.43), (q) => cage(q, y));
+  mover(o, x, 0, -130, -10, 260, y + 170, ['lift'], (q) => cage(q, y));
 }
 
 function cage(o: Room, y: number): void {
@@ -277,7 +286,7 @@ function* lab(o: Room): Generator<void> {
   }
   yield;
   // It keeps the time of the blocks: at one end when the single stroke turns black, at the other for the double.
-  mover(o, px, py, -R - 24, -4, R * 2 + 48, len + R + 40, (s) => (s.beatPhaseOn ? 1 : -1) * a * Math.cos((Math.PI * Math.min(s.beatTimer, s.beatPeriod)) / Math.max(0.01, s.beatPeriod)), (q) => {
+  mover(o, px, py, -R - 24, -4, R * 2 + 48, len + R + 40, ['pendulum', a], (q) => {
     stroke(q.c, [[0, 0], [0, len - R]], 6, p.far, r, { taper: 0, wob: 0.6 });
     q.c.fillStyle = p.paper;
     q.c.beginPath();
@@ -363,9 +372,9 @@ function* core(o: Room): Generator<void> {
   const cx = x;
   const cy = y;
   // It turns, one tooth a second; its light does not turn with it.
-  mover(o, cx, cy, -R - 46, -R - 46, 2 * R + 92, 2 * R + 92, (s) => s.worldTime * 0.05, (q) => wheel(q, R));
+  mover(o, cx, cy, -R - 46, -R - 46, 2 * R + 92, 2 * R + 92, ['wheel'], (q) => wheel(q, R));
   yield;
-  mover(o, cx, cy, -112, -112, 224, 224, () => 0, (q) => hub(q));
+  mover(o, cx, cy, -112, -112, 224, 224, ['still'], (q) => hub(q));
   yield;
   void H;
 }

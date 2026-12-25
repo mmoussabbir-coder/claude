@@ -9,7 +9,7 @@ import { handsReady } from './index';
 import { drawNotes } from './notes';
 import { drawObjects } from './objects';
 import { drawPeople } from './people';
-import { bakeScene, type Mover } from './scene';
+import { angleOf, bakeScene, type Mover } from './scene';
 import { holdScale } from './sprites';
 import { bakeShade, bakeWalls, drawSpike, isMass, type Area, type Grid } from './walls';
 
@@ -41,7 +41,7 @@ export const INK_STUDIO: StudioLook = {
     for (const mv of movers) {
       c.save();
       c.translate(mv.x, mv.y);
-      c.rotate(mv.angle(room.sim));
+      c.rotate(angleOf(mv.turn, room.sim));
       c.drawImage(mv.cv, -mv.ox, -mv.oy, mv.cv.width / d, mv.cv.height / d);
       c.restore();
     }

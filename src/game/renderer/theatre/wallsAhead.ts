@@ -1,6 +1,7 @@
 // The walls just out of view, painted by the worker (painter.ts) before they are seen.
 
 import type { GameSimulation } from '../../simulation';
+import type { Glass } from '../glass';
 import { letGo } from '../memory';
 import { canvas } from './bake';
 import { onPainterLost, wallPainter } from './painter';
@@ -12,7 +13,7 @@ export const forgetWalls = (): void => ordered.clear();
 onPainterLost(forgetWalls);
 
 /** Asks for a piece of wall that will soon be in view. False if there is no painter: the page has to do it. */
-export function askChunk(sim: GameSimulation, cc: number, cr: number, behind: boolean): boolean {
+export function askChunk(sim: GameSimulation, cc: number, cr: number, behind: boolean, glass: Glass | null): boolean {
   if (!wallPainter.here) return false;
   const sum = wanted(sim, cc, cr, behind);
   const id = `${cc}_${cr}${behind ? 'b' : ''}`;
@@ -34,13 +35,18 @@ export function askChunk(sim: GameSimulation, cc: number, cr: number, behind: bo
     .filter((g) => g.localCol0 < c1 + 8 && g.localCol0 + g.cols > c0 - 8)
     .map((g) => ({ id: g.id, zone: g.zone, localCol0: g.localCol0, localRow0: g.localRow0, cols: g.cols, rows: g.rows }));
   wallPainter.order({ wall: { c0, r0, c1, r1, behind, zone: sim.getZoneAtCell(c0, r0), level: { id: level.id, zone: level.zone }, regions, tiles } }, (d) => {
-    if (ordered.get(id) === sum) ordered.delete(id);
-    const [cv, g] = canvas(d.face!.width, d.face!.height);
-    g.drawImage(d.face!, 0, 0);
-    d.face!.close();
-    // Unless the map changed meanwhile, or the piece came into view and was painted on the spot.
-    if (sim.level === level && wanted(sim, cc, cr, behind) === sum) getChunk(sim, cc, cr, behind, cv);
-    else letGo(cv);
+    const keep = (cv: HTMLCanvasElement): void => {
+      if (ordered.get(id) === sum) ordered.delete(id);
+      // Unless the map changed meanwhile, or the piece came into view and was painted on the spot.
+      if (sim.level === level && wanted(sim, cc, cr, behind) === sum) getChunk(sim, cc, cr, behind, cv);
+      else letGo(cv);
+    };
+    const bits = d.face!;
+    if (glass?.holds(bits.width, bits.height)) return glass.receive('theatre', bits.width, bits.height, [{ bits, x: 0 }], false, keep);
+    const [cv, g] = canvas(bits.width, bits.height);
+    g.drawImage(bits, 0, 0);
+    bits.close();
+    keep(cv);
   });
   return true;
 }

@@ -19,7 +19,8 @@ const noise = (n: number) => {
 };
 
 export class Passage {
-  private old = document.createElement('canvas');
+  /** In main memory: it is drawn with the pen, over what the card lays, and the card must not be read at each image. */
+  private old = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
   private kind: Kind = 'dissolve';
   private t0 = -1;
   /** She is in the airlock to the next part: the picture is kept as it was, the usual wipe is not shown. */
@@ -40,22 +41,23 @@ export class Passage {
     return this.t0 >= 0 && this.kind !== 'dissolve' ? this.kind : null;
   }
 
-  arm(screen: HTMLCanvasElement): void {
+  arm(screen: HTMLCanvasElement, w: number, h: number): void {
     if (this.armed) return;
-    this.keep(screen);
+    this.keep(screen, w, h);
     this.armed = true;
   }
 
-  private keep(screen: HTMLCanvasElement): void {
-    this.old.width = screen.width;
-    this.old.height = screen.height;
-    this.old.getContext('2d')?.drawImage(screen, 0, 0);
+  /** At the size of the picture, that the card may show with fewer pixels. */
+  private keep(screen: HTMLCanvasElement, w: number, h: number): void {
+    this.old.canvas.width = w;
+    this.old.canvas.height = h;
+    this.old.drawImage(screen, 0, 0, w, h);
   }
 
   /** `screen` still shows the last frame of the old style. `story`: this is the campaign going from one part to the next. */
-  start(from: GameStyle, to: GameStyle, story: boolean, screen: HTMLCanvasElement, calm: boolean): void {
+  start(from: GameStyle, to: GameStyle, story: boolean, screen: HTMLCanvasElement, w: number, h: number, calm: boolean): void {
     this.kind = calm || !story ? 'dissolve' : from === 'theatre' && to === 'affiche' ? 'fall' : from === 'affiche' && to === 'encre' ? 'tear' : 'dissolve';
-    if (!this.armed) this.keep(screen);
+    if (!this.armed) this.keep(screen, w, h);
     this.armed = false;
     this.t0 = performance.now();
   }
@@ -70,7 +72,7 @@ export class Passage {
     if (this.armed) {
       ctx.save();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.drawImage(this.old, 0, 0, ctx.canvas.width, ctx.canvas.height);
+      ctx.drawImage(this.old.canvas, 0, 0, ctx.canvas.width, ctx.canvas.height);
       ctx.restore();
       return;
     }
@@ -89,7 +91,7 @@ export class Passage {
     else if (this.kind === 'tear') this.tear(ctx, w, h, t);
     else {
       ctx.globalAlpha = 1 - t / LENGTH.dissolve;
-      ctx.drawImage(this.old, 0, 0, w, h);
+      ctx.drawImage(this.old.canvas, 0, 0, w, h);
     }
     ctx.restore();
   }
@@ -118,7 +120,7 @@ export class Passage {
         if (s > 0) ctx.fillRect(-(b - a) / 2 + 12 * u, -h + 14 * u, b - a, h);
         ctx.fillStyle = '#b98f5c';
         if (s > 0) ctx.fillRect(-(b - a) / 2 - 5 * u, -h, b - a + 10 * u, h);
-        ctx.drawImage(this.old, a, 0, b - a, h, -(b - a) / 2, -h, b - a + 1, h);
+        ctx.drawImage(this.old.canvas, a, 0, b - a, h, -(b - a) / 2, -h, b - a + 1, h);
         ctx.restore();
       }
       // Its two strings: taut, then cut from above, then gone with it.
@@ -193,7 +195,7 @@ export class Passage {
       }
       path(-w * 0.008);
       ctx.clip();
-      ctx.drawImage(this.old, 0, 0, w, h);
+      ctx.drawImage(this.old.canvas, 0, 0, w, h);
       ctx.restore();
     }
   }

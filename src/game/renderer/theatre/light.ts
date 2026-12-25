@@ -8,6 +8,7 @@ import type { Blend, Glass, Rgba } from '../glass';
 import { canvas, type Ctx } from './bake';
 import { GELS, mix, rgba, type Gel } from './gels';
 import { rgbOf } from '../helpers';
+import { redrawn } from '../pen';
 import { isCard, isGlass } from './walls';
 
 const T = TILE_SIZE;
@@ -28,6 +29,18 @@ export function clearLight(): void {
   win = null;
 }
 
+/** Its three pictures, drawn again every few steps: always the same sheets, or the old ones would pile up. */
+const sheets: Record<string, Ctx> = {};
+function blank(name: 'mask' | 'small' | 'deep', w: number, h: number): Ctx {
+  const g = (sheets[name] ??= document.createElement('canvas').getContext('2d', { willReadFrequently: true })!);
+  if (g.canvas.width !== w || g.canvas.height !== h) {
+    g.canvas.width = w;
+    g.canvas.height = h;
+  } else g.clearRect(0, 0, w, h);
+  redrawn(g.canvas);
+  return g;
+}
+
 function getWindow(sim: GameSimulation, camX: number, camY: number, viewW: number, viewH: number): Win {
   const step = 8;
   const c0 = Math.floor(camX / T / step) * step - step;
@@ -37,7 +50,7 @@ function getWindow(sim: GameSimulation, camX: number, camY: number, viewW: numbe
   const key = `${sim.level.id}|${c0}|${r0}|${cols}|${rows}`;
   if (win && win.key === key) return win;
   const at = (c: number, r: number) => sim.tiles[r]?.[c];
-  const [mask, m] = canvas(cols * MASK, rows * MASK);
+  const m = blank('mask', cols * MASK, rows * MASK);
   const dist = new Float32Array(cols * rows).fill(12);
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
@@ -76,7 +89,7 @@ function getWindow(sim: GameSimulation, camX: number, camY: number, viewW: numbe
       if (c < cols - 1 && r < rows - 1) relax(i, i + cols + 1, 1.4);
       if (c > 0 && r < rows - 1) relax(i, i + cols - 1, 1.4);
     }
-  const [small, s] = canvas(cols, rows);
+  const s = blank('small', cols, rows);
   const img = s.createImageData(cols, rows);
   for (let i = 0; i < dist.length; i++) {
     const d = dist[i];
@@ -85,10 +98,10 @@ function getWindow(sim: GameSimulation, camX: number, camY: number, viewW: numbe
     img.data[i * 4 + 3] = (1 - v) * 255;
   }
   s.putImageData(img, 0, 0);
-  const [deep, d] = canvas(cols * 4, rows * 4);
+  const d = blank('deep', cols * 4, rows * 4);
   d.imageSmoothingQuality = 'high';
-  d.drawImage(small, 0, 0, deep.width, deep.height);
-  win = { key, c0, r0, cols, rows, mask, deep };
+  d.drawImage(s.canvas, 0, 0, cols * 4, rows * 4);
+  win = { key, c0, r0, cols, rows, mask: m.canvas, deep: d.canvas };
   return win;
 }
 
@@ -363,7 +376,7 @@ function clothOn(
   if (spotted) glass.light('spot', all, 'add');
   if (bulb) glass.light('bulb', all, 'add');
   glass.onto(null);
-  glass.light('cloth', [0, 0, glass.canvas.width, glass.canvas.height], 'multiply');
+  glass.light('cloth', [0, 0, glass.w, glass.h], 'multiply');
 }
 
 function poolOn(glass: Glass, w: Win, cw: number, ch: number, k: number, gel: Gel, st: LightState, camX: number, camY: number, lamps: Lamp[]): void {
@@ -398,5 +411,5 @@ function poolOn(glass: Glass, w: Win, cw: number, ch: number, k: number, gel: Ge
   }
   if (spotted) glass.light('front', all, 'add');
   glass.onto(null);
-  glass.light('pool', [0, 0, glass.canvas.width, glass.canvas.height], 'multiply');
+  glass.light('pool', [0, 0, glass.w, glass.h], 'multiply');
 }

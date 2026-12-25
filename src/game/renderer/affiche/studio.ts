@@ -8,7 +8,8 @@ import { BLACK, inksOf, letterOf, useInks, wearOf } from './ink';
 import { drawFields } from './frame';
 import { compose } from './posters';
 import { Press } from './press';
-import { numberOnTable, printWalls, roomOf, typeReady, widestWall } from './sheets';
+import { printWalls, widestWall } from './print';
+import { numberOnTable, roomOf, typeReady } from './sheets';
 import { drawGlue } from './tiles';
 
 const inksFor = (room: StudioRoom) => inksOf(letterOf(room.level.id, room.level.zone));

@@ -9,7 +9,8 @@ import { TitleScreen } from './components/TitleScreen';
 import { drawLiveMinimap, WorldMapModal, type MapPlayers } from './components/WorldMapModal';
 import { audioEngine } from './game/audio';
 import { musicCueFor } from './game/audio/musicCues';
-import { densityFor, Fluidity, rememberedLevel, rememberLevel } from './game/fluidity';
+import { folkAway } from './game/renderer/folk';
+import { densityFor, FINENESS, Fluidity, rememberedLevel, rememberLevel } from './game/fluidity';
 import { Glass } from './game/renderer/glass';
 import { doing, noteFrame } from './game/hitches';
 import { drawsWithoutCard, findCard, machine, screenPace } from './game/machine';
@@ -556,7 +557,7 @@ export default function App() {
     let dpr = 1;
     const fluidity = new Fluidity(rememberedLevel());
     let quality = userSettingsRef.current.imageQuality;
-    /** A change of the picture's fineness has every room painted again: it waits until something hides the stage, but in the theatre. */
+    /** Where the page itself lays the pictures, another fineness has every room painted again: it waits until something hides the stage. */
     let toLevel: number | null = null;
     /** Time the last image took to draw, and whether the game was running then. */
     let spent = 0;
@@ -568,16 +569,26 @@ export default function App() {
     /** Time spent drawing the images of that second, in ms. */
     let drawing = 0;
 
+    let onCard = false;
+    /** It is the processor that cannot keep up: only smaller pictures relieve it. */
+    let heavy = false;
     const resize = () => {
-      dpr = densityFor(quality, fluidity.level, window.innerHeight, window.devicePixelRatio);
+      onCard = rendererRef.current?.glass?.works === true;
+      // The card shows the same pictures with fewer pixels, and nothing is painted again.
+      const byCard = onCard && !heavy;
+      dpr = densityFor(quality, byCard ? 0 : fluidity.level, window.innerHeight, window.devicePixelRatio);
+      if (onCard) rendererRef.current!.glass!.fineness = byCard && quality === 'auto' ? FINENESS[fluidity.level] : 1;
       const cssW = window.innerWidth;
       const cssH = window.innerHeight;
       const scale = viewScaleFor(cssH);
       setViewScale(scale);
       viewW = cssW / scale;
       viewH = cssH / scale;
-      canvas.width = Math.floor(cssW * dpr);
-      canvas.height = Math.floor(cssH * dpr);
+      const [w, h] = [Math.floor(cssW * dpr), Math.floor(cssH * dpr)];
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
       ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
       if (simRef.current) {
         simRef.current.camera.w = viewW;
@@ -601,6 +612,7 @@ export default function App() {
 
     // The style worn follows the room: see game/style.ts. The title wears the one of the saved room.
     const passage = new Passage();
+    const drawPassage = (c: CanvasRenderingContext2D): void => passage.draw(c);
     let wornIn: GameSimulation | null = null;
     let wornRoom = '';
     let titleStyle: GameStyle = 'theatre';
@@ -652,6 +664,8 @@ export default function App() {
         toLevel = null;
         resize();
       }
+      // The card has been taken away: the page does everything again.
+      if (onCard && !rendererRef.current!.glass!.works) resize();
       const live = curMode === 'playing' && !activeCutsceneRef.current && !worldMapOpenRef.current && !passage.holds;
       // The first images after an arrival, a pause or a scene paint what was not ready: written down as such.
       if (!live) sinceLive = 0;
@@ -668,7 +682,7 @@ export default function App() {
           machine.size = `${canvas.width} × ${canvas.height}`;
           machine.ms = drawing / counted;
           const glass = rendererRef.current?.glass;
-          machine.draws = glass?.used ? `GL+${glass.by ?? '?'}` : '2D';
+          machine.draws = glass?.used ? 'GL' : '2D';
           counted = counting = drawing = 0;
           if (paceRef.current) paceRef.current.textContent = `${machine.fps} / ${screenPace.hz} · ${machine.ms.toFixed(1)} ms${glass?.used ? ' ◆' : ''}`;
         }
@@ -677,10 +691,9 @@ export default function App() {
         if (live && toLevel === null) toLevel = fluidity.note(interval, screenPace.period);
         const pj = sim.portalJump;
         const hidden = curMode === 'paused' || curMode === 'title' || worldMapOpenRef.current || (pj !== null && Math.abs(pj.t - pj.half) < 0.05);
-        const pen = rendererRef.current!;
-        // The theatre can give up pixels in the middle of a room; the rest waits for a moment out of sight.
-        if (toLevel !== null && (hidden || (pen.look === 'theatre' && toLevel > fluidity.level))) {
-          pen.shrink = !hidden;
+        const slow = onCard && (heavy || rendererRef.current!.glass!.cost > 9);
+        if (toLevel !== null && (hidden || (onCard && !slow))) {
+          heavy = slow;
           fluidity.moved(toLevel);
           rememberLevel(toLevel);
           toLevel = null;
@@ -1322,14 +1335,14 @@ export default function App() {
         if (next !== rd.look) {
           if (curMode === 'playing' && wornIn === sim) {
             const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-            passage.start(rd.look, next, campaignStyle(wornRoom) === rd.look && campaignStyle(sim.currentRegionId ?? '') === next, shown(), calm);
+            passage.start(rd.look, next, campaignStyle(wornRoom) === rd.look && campaignStyle(sim.currentRegionId ?? '') === next, shown(), canvas.width, canvas.height, calm);
             sim.snapCamera();
           } else passage.stop();
           rd.wear(next);
         }
         // Through the airlock from one part of the story to the next.
         const beyond = curMode === 'playing' && sim.portalJump && !sim.portalJump.swapped ? campaignStyle(sim.portalJump.to.regionId) : null;
-        if (beyond && beyond !== rd.look && campaignStyle(sim.currentRegionId ?? '') === rd.look) passage.arm(shown());
+        if (beyond && beyond !== rd.look && campaignStyle(sim.currentRegionId ?? '') === rd.look) passage.arm(shown(), canvas.width, canvas.height);
         wornIn = curMode === 'title' ? null : sim;
         wornRoom = sim.currentRegionId ?? '';
         wearStyle(next);
@@ -1338,14 +1351,17 @@ export default function App() {
         // A poster is laid over each chapter it opens, once the way is clear.
         setCards(curMode !== 'title' && !passage.holds);
         // The title of each style is a picture of its own; only the notebook's is drawn here.
-        rd.glassOn = curMode !== 'title' && passage.still;
+        rd.glassOn = curMode !== 'title';
+        rd.last = passage.still ? null : drawPassage;
         if (rd.glass && !rd.glassOn) rd.glass.used = false;
+        folkAway(true);
         if (curMode !== 'title') rd.renderSimulation(ctx, sim, viewW, viewH, pipelineRef.current);
         else if (next === 'encre') {
           setPageColours(PAGES[3].paper, PAGES[3].ink);
           renderTitle(ctx, viewW, viewH, now / 1000);
         }
-        passage.draw(ctx);
+        folkAway(false);
+        if (curMode === 'title') passage.draw(ctx);
         uncover();
         spent = performance.now() - began;
         if (curMode === 'playing' && rd.nextLook) audioEngine.expectStyle(rd.nextLook);

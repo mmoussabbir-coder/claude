@@ -6,7 +6,7 @@ import { rgbOf } from '../helpers';
 import type { Glass } from '../glass';
 import type { GameSimulation } from '../../simulation';
 import { TILE_SIZE, TileType, type ZoneId } from '../../types';
-import { canvas, fibreOver, getDensity, hash, type Ctx, smaller } from './bake';
+import { canvas, fibreOver, getDensity, hash, type Ctx } from './bake';
 import { mix, rgba, type Gel } from './gels';
 import { finishAt, gelAt, paintFinish, roomAt } from './finish';
 import type { Finish } from './scenes1';
@@ -47,15 +47,6 @@ const KEPT = 40;
 export function clearWalls(): void {
   for (const c of chunks.values()) letGo(c.face);
   chunks.clear();
-}
-/** The pieces painted keep their picture, with fewer pixels. */
-export function shrinkWalls(by: number): void {
-  for (const c of chunks.values()) {
-    if (!c.face) continue;
-    const small = smaller(c.face, by);
-    letGo(c.face);
-    c.face = small;
-  }
 }
 let rev = 0;
 /** Something changed on the map: each piece of wall is looked at again, and painted again only if it is one that changed. */
@@ -312,8 +303,9 @@ export function paintGlass(g: Ctx, sim: GameSimulation, c0: number, r0: number, 
   g.restore();
 }
 
-/** `behind`: the same boards from the other side (see ../faces). */
-export function getChunk(sim: GameSimulation, cc: number, cr: number, behind = false, made: HTMLCanvasElement | null = null): Chunk {
+/** `behind`: the same boards from the other side (see ../faces). `later`: a wall that has just changed may stay as it was
+ *  for the few images it takes a worker to paint it again. */
+export function getChunk(sim: GameSimulation, cc: number, cr: number, behind = false, made: HTMLCanvasElement | null = null, later = false): Chunk {
   const id = `${cc}_${cr}${behind ? 'b' : ''}`;
   const key = `${sim.level.id}_${sim.level.updatedAt ?? 0}`;
   const had = chunks.get(id);
@@ -329,6 +321,7 @@ export function getChunk(sim: GameSimulation, cc: number, cr: number, behind = f
     had.rev = rev;
     return had;
   }
+  if (had && had.key === key && later) return had;
   let any = false;
   for (let r = r0; r < r1 && !any; r++) for (let c = c0; c < c1; c++) if (isCard(sim.tiles[r]?.[c]) || isGlass(sim.tiles[r]?.[c])) { any = true; break; }
   let face: HTMLCanvasElement | null = any ? made : null;
