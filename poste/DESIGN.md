@@ -1,5 +1,7 @@
 # Poste restante (proposal, waiting for the user's yes)
 
+**Status:** the felt/3D look was turned down (too realistic, reads as generated). Four flat 2D styles are proposed on the same scene in `src/styles/` (open `styles.html?style=lino|bande|craie|pixel`); the user picks one. The "Picture" section below describes the look that was turned down.
+
 A precision platformer that looks like a stop-motion film shot on a hand-made miniature. No glass anywhere. Nothing religious (watch window bars, fences, poles, masts).
 
 ## Picture
