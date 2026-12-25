@@ -1,13 +1,17 @@
 // The people of the theatre: the stage manager, the prompter, the dresser, the fireman, the bill poster, and the lady
 // with the umbrella. Who they are and how they are drawn is in cast.ts; here they are put on the stage. They move on
-// twos, twelve drawings a second, like figures under a rostrum camera; each drawing is kept until the next one.
+// twos, twelve drawings a second, like figures under a rostrum camera; each drawing is kept until the next one
+// (folkPaint.ts).
 //
 // Origin at the feet; about 120 units tall; facing right.
 
 import type { GameStyle } from '../style';
-import { Brush, type Inks } from './brush';
+import type { Inks } from './brush';
 import { CAST, type Act, type Mood } from './cast';
-import { still } from './pen';
+import { paintFolk, SHEET, sizeOf, type FolkDrawing } from './folkPaint';
+import { letGo } from './memory';
+import { redrawn, still } from './pen';
+import { folkPainter, onPainterLost } from './theatre/painter';
 
 type C = CanvasRenderingContext2D;
 export type Folk = keyof typeof CAST;
@@ -29,8 +33,6 @@ export interface FolkPose {
 
 /** Bodies are drawn twice as large as they stand in the rooms. */
 const K = 0.5;
-/** Room of the sheet around the feet: left, up, right, down, in units of the drawing. */
-const SHEET = [130, 372, 170, 24] as const;
 const FPS = 12;
 const LOOP = 16;
 
@@ -43,7 +45,7 @@ function actOf(who: Folk, t: number, pose: FolkPose): Act {
   const own = who.length * 1.7 + who.charCodeAt(1);
   // Each on their own beat: they are never all drawn again in the same image of the game.
   const count = Math.floor(t * FPS + own * 0.37);
-  // Sixteen drawings, there and back: each is made once, and kept. Whoever talks never makes the same face twice.
+  // Sixteen drawings, there and back. Whoever talks never makes the same face twice.
   const back = count % (LOOP * 2 - 2);
   const i = pose.talk ? count : back < LOOP ? back : LOOP * 2 - 2 - back;
   // Glances last a second or two; then something else is more interesting.
@@ -53,89 +55,98 @@ function actOf(who: Folk, t: number, pose: FolkPose): Act {
   return { t: i / FPS, talk: pose.talk ? (syllable < 0.28 ? 0 : 0.25 + syllable * 0.75) : 0, shut: (t + own * 0.7) % 3.7 < 0.13, mood: pose.mood ?? 'plain', gaze, facing: pose.facing, indoors: pose.indoors };
 }
 
-interface Sheet { cv: HTMLCanvasElement; frame: string; used: number }
-const sheets = new Map<string, Sheet>();
+/** Somebody as last drawn. There is one sheet for each of them, drawn over and over: a new one for each drawing would
+ *  leave hundreds behind, and the game would stop while the browser puts them away. */
+interface Figure { g: C; px: number; frame: string; asked: string; seen: number; used: number }
+const figures = new Map<string, Figure>();
 let clock = 0;
-/** About three people at rest, seen from where she may stand. */
-const KEPT = 150;
-let spare: HTMLCanvasElement | null = null;
+const KEPT = 12;
 
-/** Lines hold at any distance: the smaller somebody is drawn, the thicker the pen. */
-const penAt = (px: number): number => Math.max(0.85, Math.min(2.1, 1.05 / Math.max(0.3, px)));
+let away = false;
+let image = 0;
+/** Around each image of the game: they are drawn by a worker then, a moment before they are seen. */
+export function folkAway(on: boolean): void {
+  away = on;
+  if (on) image++;
+}
+onPainterLost(() => figures.clear());
 
-function sheetOf(key: string, frame: string, w: number, h: number, draw: (g: C) => void, edge: 'card' | 'glued' | null, px: number): HTMLCanvasElement {
-  let s = sheets.get(key);
-  // Drawings that will come back get a sheet each.
-  if (!s) {
-    s = { cv: document.createElement('canvas'), frame: '', used: 0 };
-    s.cv.width = w;
-    s.cv.height = h;
-    sheets.set(key, s);
-    if (sheets.size > KEPT) {
-      const old = [...sheets.entries()].reduce((a, b) => (b[1].used < a[1].used ? b : a));
-      sheets.delete(old[0]);
+/** The sheet of somebody. The same person may stand twice in one picture, doing two things: two sheets then. */
+function figureOf(key: string, frame: string, now: number): Figure {
+  let f: Figure | undefined;
+  for (let i = 0; i < 3; i++) {
+    f = figures.get(key + i);
+    if (!f) {
+      f = { g: document.createElement('canvas').getContext('2d', { willReadFrequently: true })!, px: 0, frame: '', asked: '', seen: NaN, used: 0 };
+      figures.set(key + i, f);
+      if (figures.size > KEPT) {
+        const [old, gone] = [...figures.entries()].reduce((a, b) => (b[1].used < a[1].used && b[1] !== f ? b : a));
+        figures.delete(old);
+        letGo(gone.g.canvas);
+      }
     }
+    if (f.seen !== now || f.asked === frame) break;
   }
-  s.used = ++clock;
-  if (s.frame === frame) return s.cv;
-  s.frame = frame;
-  const g = s.cv.getContext('2d')!;
-  g.setTransform(1, 0, 0, 1, 0, 0);
-  g.clearRect(0, 0, w, h);
-  if (!edge) {
-    draw(g);
-    return s.cv;
+  f!.seen = now;
+  f!.used = ++clock;
+  return f!;
+}
+
+function resize({ g }: Figure, px: number): void {
+  const [w, h] = sizeOf(px);
+  if (g.canvas.width === w && g.canvas.height === h) return;
+  g.canvas.width = w;
+  g.canvas.height = h;
+}
+
+/** Has it drawn as wanted: at once, or as soon as the worker sends it. */
+function redraw(f: Figure, frame: string, d: FolkDrawing): void {
+  if (f.asked === frame) return;
+  const cv = f.g.canvas;
+  if (away && folkPainter.here) {
+    // One at a time: what comes in between is skipped.
+    if (f.asked !== f.frame) return;
+    f.asked = frame;
+    folkPainter.order({ folk: d }, ({ face: bits }) => {
+      if (f.asked === frame) {
+        resize(f, d.px);
+        f.g.setTransform(1, 0, 0, 1, 0, 0);
+        f.g.globalCompositeOperation = 'copy';
+        f.g.drawImage(bits!, 0, 0);
+        f.frame = frame;
+        f.px = d.px;
+        redrawn(cv);
+      }
+      bits!.close();
+    });
+    return;
   }
-  spare ??= document.createElement('canvas');
-  if (spare.width < w || spare.height < h) {
-    spare.width = Math.max(w, spare.width);
-    spare.height = Math.max(h, spare.height);
-  }
-  const p = spare.getContext('2d')!;
-  p.setTransform(1, 0, 0, 1, 0, 0);
-  p.clearRect(0, 0, spare.width, spare.height);
-  draw(p);
-  // Cut out of card (its shadow falls on what is behind), or glued on (paper left round it).
-  if (edge === 'card') g.drawImage(spare, 0, 0, w, h, 7 * px, 9 * px, w, h);
-  else for (let i = 0; i < 14; i++) g.drawImage(spare, 0, 0, w, h, Math.cos(i * 0.449) * 7 * px, Math.sin(i * 0.449) * 7 * px, w, h);
-  g.globalCompositeOperation = 'source-in';
-  g.fillStyle = edge === 'card' ? 'rgba(8,5,14,0.5)' : '#ffffff';
-  g.fillRect(0, 0, w, h);
-  g.globalCompositeOperation = 'source-over';
-  g.drawImage(spare, 0, 0, w, h, 0, 0, w, h);
-  return s.cv;
+  f.asked = f.frame = frame;
+  f.px = d.px;
+  resize(f, d.px);
+  paintFolk(f.g, d);
+  redrawn(cv);
 }
 
 /** Draws one of them, feet at (x, y). `t` in seconds. */
 export function drawFolk(c: C, who: Folk, look: GameStyle, x: number, y: number, t: number, pose: FolkPose = {}): void {
   const m = c.getTransform();
-  // Pixels for one unit of the drawing, by steps, so that a slow zoom does not start a new sheet every frame.
-  const want = Math.hypot(m.a, m.b) * K;
+  // Pixels for one unit of the drawing, by steps, so that a slow zoom does not start a new sheet every frame. Upright:
+  // somebody who turns round is a card seen from the side, and only gets narrower.
+  const want = Math.hypot(m.c, m.d) * K;
   const px = Math.min(4, Math.pow(1.25, Math.ceil(Math.log(Math.max(0.12, want)) / Math.log(1.25))));
-  const a = actOf(who, t, pose);
+  const act = actOf(who, t, pose);
   const face = pose.facing ?? 1;
-  const [l, u, r, d] = SHEET;
-  const w = Math.ceil((l + r) * px);
-  const h = Math.ceil((u + d) * px);
   const inks = pose.inks;
-  const cv = sheetOf(
-    `${who}|${look}|${px.toFixed(3)}|${pose.talk ? 1 : 0}${face}${a.mood}${pose.indoors ? 'i' : ''}|${inks ? inks.ink + inks.paper : ''}${pose.talk ? '' : `|${Math.round(a.t * FPS)}${a.shut}${a.gaze[0]},${a.gaze[1]}`}`,
-    `${Math.round(a.t * FPS)}|${a.shut}|${a.gaze[0]},${a.gaze[1]}`,
-    w, h,
-    (g) => {
-      g.setTransform(px, 0, 0, px, l * px, u * px);
-      const breath = 1 + Math.sin(a.t * 1.9 + who.length) * 0.006;
-      g.scale(1, breath);
-      CAST[who].body(new Brush(g, look, inks, penAt(px)), a);
-    },
-    look === 'encre' ? null : look === 'affiche' ? 'glued' : 'card',
-    px
-  );
-  // At rest, each drawing has a sheet of its own.
-  if (!pose.talk) still(cv);
+  const frame = `${px.toFixed(3)}|${face}${act.mood}${act.talk.toFixed(2)}|${Math.round(act.t * FPS)}${act.shut}|${act.gaze[0]},${act.gaze[1]}`;
+  const f = figureOf(`${who}|${look}|${pose.indoors ? 'i' : ''}|${inks ? inks.ink + inks.paper : ''}|${away ? 'a' : ''}`, frame, away ? image : t);
+  redraw(f, frame, { who, look, inks: inks && { ...inks }, px, act });
+  // Not drawn yet: a moment from now.
+  if (!f.frame) return;
+  const cv = still(f.g.canvas);
   c.save();
   c.translate(x, y);
   c.scale(face * K, K);
-  c.drawImage(cv, -l, -u, w / px, h / px);
+  c.drawImage(cv, -SHEET[0], -SHEET[1], cv.width / f.px, cv.height / f.px);
   c.restore();
 }

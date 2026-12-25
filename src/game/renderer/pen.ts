@@ -25,6 +25,12 @@ export function still(cv: HTMLCanvasElement): HTMLCanvasElement {
   kept.add(cv);
   return cv;
 }
+
+/** How many times a picture has been drawn again since the card may have taken it. */
+const editions = new WeakMap<HTMLCanvasElement, number>();
+export const editionOf = (cv: HTMLCanvasElement): number => editions.get(cv) ?? 0;
+/** The picture is not the same any more: the card takes it again, in the same place. */
+export const redrawn = (cv: HTMLCanvasElement): void => void editions.set(cv, editionOf(cv) + 1);
 type Corners = [[number, number], [number, number], [number, number], [number, number]];
 /** Shows a picture that is kept, its corners at so many pixels: top left, top right, bottom right, bottom left. */
 export type Show = (cv: HTMLCanvasElement, corners: Corners, alpha: number) => void;
@@ -202,8 +208,8 @@ export class Inked {
   private given(cv: HTMLCanvasElement, [x, y, w, h]: number[]): boolean {
     const { m, ctx: c } = this;
     const k = Math.min(Math.hypot(m[0], m[1]) * w / cv.width, Math.hypot(m[2], m[3]) * h / cv.height);
-    // Much smaller than it was painted, it would sparkle.
-    if (k < 0.45 || this.cuts !== this.known || c.globalCompositeOperation !== 'source-over' || c.shadowBlur) return false;
+    // Hardly anything is left of it: quicker drawn than sent.
+    if (k < 0.12 || this.cuts !== this.known || c.globalCompositeOperation !== 'source-over' || c.shadowBlur) return false;
     const at = (X: number, Y: number): [number, number] => [m[0] * X + m[2] * Y + m[4], m[1] * X + m[3] * Y + m[5]];
     const corners: Corners = [at(x, y), at(x + w, y), at(x + w, y + h), at(x, y + h)];
     const xs = corners.map((q) => q[0]);

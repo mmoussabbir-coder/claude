@@ -4,7 +4,7 @@
 // the card once, and it lays them where they go. What is drawn by hand (her, the props, the creatures) is still drawn
 // with a pen on a sheet of glass, that is laid over what is already there and wiped, as many times as there are layers.
 
-import { Inked } from './pen';
+import { editionOf, Inked } from './pen';
 
 type Ctx = CanvasRenderingContext2D;
 /** over: as usual; multiply: light; add: more light; most: the brighter of the two; cut: takes away; keep: only there. */
@@ -36,9 +36,8 @@ const REST = 900;
 /** Colours of a ramp, and ramps in one image. */
 const RAMP = 256;
 const RAMPS = 32;
-/** Images in a turn of the trial of the two sheets, and turns. */
-const TURN = 30;
-const TURNS = 8;
+/** Images whose cost is known. */
+const TRACE = 120;
 const NONE: Triple = [0, 0, 0];
 
 /** Pixels of a large picture that are given in one image, when it is given ahead. */
@@ -48,7 +47,16 @@ const SPOON = 900_000;
 export interface Fan { x: number; y: number; around: readonly number[] }
 
 /** `rows`: how much of the picture the card has. */
-interface Texture { tex: WebGLTexture; w: number; h: number; used: number; rows: number }
+interface Texture { tex: WebGLTexture; w: number; h: number; used: number; rows: number; edition?: number; /** The edition its smaller copies were made from. */ small?: number }
+
+/** Pictures that only the card has: here there is but a sheet of the same size, without a single pixel, that takes no
+ *  memory and stands for it. */
+const blanks = new WeakSet<HTMLCanvasElement>();
+/** Whether this picture is of any use where the card does not draw. */
+export const onlyOnCard = (cv: HTMLCanvasElement | null | undefined): boolean => !!cv && blanks.has(cv);
+/** A band of a picture painted by a worker, and where it goes. */
+export interface Band { bits: ImageBitmap; x: number }
+interface Arrival { by: string; cv: HTMLCanvasElement; bands: Band[]; wanted: boolean; done: (cv: HTMLCanvasElement) => void }
 /** A picture made by the card itself, for one image. */
 interface Light extends Texture { frame: WebGLFramebuffer }
 interface State { tex: WebGLTexture; blend: Blend; boxes: readonly Box[] | null; ring: Triple; disc: Triple; tint: boolean; on: Light | null; mask: number; stamp: number }
@@ -56,13 +64,12 @@ interface State { tex: WebGLTexture; blend: Blend; boxes: readonly Box[] | null;
 interface Batch extends State { from: number; to: number; clear: boolean }
 
 export class Glass {
-  /** Two sheets, one drawn by the card and one by the processor: which is quicker depends on the computer, so both are
-   *  tried at first, in turns, and the quicker stays. */
-  private readonly hands = [new Inked(false), new Inked(true)] as const;
-  private hand: Inked = this.hands[0];
-  private readonly trial: [number[], number[]] = [[], []];
-  private settled = false;
+  /** The sheet of the pen is drawn by the processor: it is given to the card many times in an image, and one the card had
+   *  drawn itself would make the game wait for it now and then. */
+  private readonly hand = new Inked(true);
   private t0 = 0;
+  /** When the image before was begun. */
+  private t1 = 0;
   private readonly gl: WebGL2RenderingContext;
   private readonly at: Record<'size' | 'ring' | 'disc' | 'tint', WebGLUniformLocation>;
   private readonly white: WebGLTexture;
@@ -74,6 +81,15 @@ export class Glass {
   private laid = 0;
   private readonly known = new Map<HTMLCanvasElement, Texture>();
   private readonly soon = new Set<HTMLCanvasElement>();
+  private arrivals: Arrival[] = [];
+  /** What must be painted again when the card is taken away. */
+  private readonly losses = new Set<() => void>();
+  /** Pixels laid for one of the picture, along one side: a card that cannot keep up lays fewer, and nothing has to be
+   *  painted again for it. */
+  fineness = 1;
+  /** Size of the picture being laid, whatever the fineness. */
+  w = 1;
+  h = 1;
   private readonly lights = new Map<string, Light>();
   private data = new Float32Array(ROOM * SIZE);
   private n = 0;
@@ -89,8 +105,6 @@ export class Glass {
   private readonly widest: number;
   /** False once the card has been taken away: the 2D canvas does everything again. */
   works = true;
-  /** What draws by hand, once settled. For the options. */
-  by: 'card' | 'processor' | null = null;
   /** How much larger than asked everything is laid (the camera comes nearer): 1 again after use. */
   zoom = 1;
   /** Whether the last image was laid here. */
@@ -138,24 +152,25 @@ export class Glass {
     this.ramps = this.make();
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, RAMP, RAMPS, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     this.now = this.plainly();
-    for (const hand of this.hands) {
-      hand.before = () => {
-        this.lay();
-        this.inked = true;
-      };
-      hand.show = (cv, corners, alpha) => {
-        // Without laying what the pen has drawn: it is somewhere else.
-        const { inked, zoom } = this;
-        this.inked = false;
-        this.zoom = 1;
-        this.slant(cv, corners, alpha);
-        this.inked = inked;
-        this.zoom = zoom;
-      };
-    }
+    this.hand.before = () => {
+      this.lay();
+      this.inked = true;
+    };
+    this.hand.show = (cv, corners, alpha) => {
+      // Without laying what the pen has drawn: it is somewhere else.
+      const { inked, zoom } = this;
+      this.inked = false;
+      this.zoom = 1;
+      this.slant(cv, corners, alpha);
+      this.inked = inked;
+      this.zoom = zoom;
+    };
     canvas.addEventListener('webglcontextlost', () => {
       this.works = false;
       this.known.clear();
+      for (const a of this.arrivals) for (const b of a.bands) b.bits.close();
+      this.arrivals = [];
+      this.losses.forEach((f) => f());
     });
   }
 
@@ -178,10 +193,13 @@ export class Glass {
   begin(w: number, h: number): void {
     const { gl, canvas } = this;
     this.t0 = performance.now();
-    if (!this.settled) this.hand = this.hands[Math.floor(this.frame / TURN) % 2];
-    if (canvas.width !== w || canvas.height !== h) {
-      canvas.width = w;
-      canvas.height = h;
+    this.w = w;
+    this.h = h;
+    const W = Math.round(w * this.fineness);
+    const H = Math.round(h * this.fineness);
+    if (canvas.width !== W || canvas.height !== H) {
+      canvas.width = W;
+      canvas.height = H;
     }
     this.hand.size(w, h);
     this.hand.wipe();
@@ -192,14 +210,87 @@ export class Glass {
     this.zoom = 1;
     this.now = this.plainly();
     // One picture at a time is given ahead of its use, and a large one by the spoonful.
-    for (const cv of this.soon) {
+    // Where images are few, each takes more: nothing in view must wait for long.
+    const gap = Math.min(200, this.t0 - this.t1);
+    this.t1 = this.t0;
+    let took = false;
+    for (let left = SPOON * Math.max(1, gap / 16); left > 0; ) {
+      const px = this.takeIn(left);
+      if (!px) break;
+      took = true;
+      left -= px;
+    }
+    if (!took) for (const cv of this.soon) {
       if (cv.width < 2 || !this.fits(cv) || this.give(cv, SPOON)) this.soon.delete(cv);
       break;
     }
-    if (this.frame % 120 === 0) for (const [cv, t] of this.known) if (this.frame - t.used > REST || cv.width !== t.w) {
+    // One at a time too: many at once would be felt.
+    for (const [cv, t] of this.known) if (cv.width !== t.w || (this.frame - t.used > REST && !blanks.has(cv))) {
       gl.deleteTexture(t.tex);
       this.known.delete(cv);
+      break;
     }
+  }
+
+  /** What a worker has painted goes straight to the card, a band per image. `done`: once it has all of it.
+   *  `wanted`: it is in view already, and goes before the others. */
+  receive(by: string, w: number, h: number, bands: Band[], wanted: boolean, done: (cv: HTMLCanvasElement) => void): void {
+    const cv = document.createElement('canvas');
+    cv.width = w;
+    cv.height = h;
+    blanks.add(cv);
+    // Not before the one that has been begun.
+    const at = wanted ? this.arrivals.findIndex((a) => !a.wanted && !this.known.has(a.cv)) : -1;
+    this.arrivals.splice(at < 0 ? this.arrivals.length : at, 0, { by, cv, bands, wanted, done });
+  }
+  /** Whether a picture of this size can live on the card alone. */
+  holds(w: number, h: number): boolean {
+    return this.works && w <= this.widest && h <= this.widest;
+  }
+  /** What is on its way for them will not be used. */
+  refuse(by: string): void {
+    for (const a of this.arrivals) if (a.by === by) {
+      for (const b of a.bands) b.bits.close();
+      // Put away with the next ones (see `begin`).
+      a.cv.width = a.cv.height = 1;
+    }
+    this.arrivals = this.arrivals.filter((a) => a.by !== by);
+  }
+  /** `f` is called if the card is taken away: the pictures only it had are gone. */
+  onLost(f: () => void): void {
+    this.losses.add(f);
+  }
+
+  /** Takes one band, or as much of it as `most` pixels, and says how many it took. */
+  private takeIn(most: number): number {
+    const a = this.arrivals[0];
+    if (!a) return 0;
+    const { gl } = this;
+    const { cv } = a;
+    let t = this.known.get(cv);
+    if (!t) {
+      this.known.set(cv, (t = { tex: this.make(), w: cv.width, h: cv.height, used: this.frame, rows: 0 }));
+      gl.bindTexture(gl.TEXTURE_2D, t.tex);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, cv.width, cv.height);
+    }
+    const b = a.bands[0];
+    const rows = Math.min(b.bits.height - t.rows, Math.max(64, Math.floor(Math.min(SPOON, most) / b.bits.width)));
+    const px = rows * b.bits.width;
+    gl.bindTexture(gl.TEXTURE_2D, t.tex);
+    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, t.rows);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, b.x, t.rows, b.bits.width, rows, gl.RGBA, gl.UNSIGNED_BYTE, b.bits);
+    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
+    t.rows += rows;
+    if (t.rows < b.bits.height) return px;
+    b.bits.close();
+    a.bands.shift();
+    if (a.bands.length) t.rows = 0;
+    else {
+      t.rows = cv.height;
+      this.arrivals.shift();
+      a.done(cv);
+    }
+    return px;
   }
 
   /** This picture will be laid before long. */
@@ -214,11 +305,17 @@ export class Glass {
   /** Gives the card this picture, or some more of it. True once it has it all. */
   private give(cv: HTMLCanvasElement, most = Infinity): boolean {
     const { gl } = this;
+    if (blanks.has(cv)) return true;
     let t = this.known.get(cv);
     if (!t) this.known.set(cv, (t = { tex: this.make(), w: 0, h: 0, used: 0, rows: 0 }));
     t.used = this.frame;
     const { width: w, height: h } = cv;
-    if (t.w === w && t.h === h && t.rows === h) return true;
+    const edition = editionOf(cv);
+    if (t.w === w && t.h === h && t.rows === h) {
+      if ((t.edition ?? 0) === edition) return true;
+      t.rows = 0;
+    }
+    t.edition = edition;
     gl.bindTexture(gl.TEXTURE_2D, t.tex);
     if (t.w !== w || t.h !== h) {
       t.w = w;
@@ -239,9 +336,19 @@ export class Glass {
     return t.rows === h;
   }
 
-  private textureOf(cv: HTMLCanvasElement): Texture {
+  private textureOf(cv: HTMLCanvasElement): WebGLTexture | null {
     this.give(cv);
-    return this.known.get(cv)!;
+    return this.known.get(cv)?.tex ?? null;
+  }
+
+  private smaller(cv: HTMLCanvasElement): void {
+    const { gl } = this;
+    const t = this.known.get(cv)!;
+    if (t.small === (t.edition ?? 0)) return;
+    gl.bindTexture(gl.TEXTURE_2D, t.tex);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    if (t.small === undefined) gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    t.small = t.edition ?? 0;
   }
 
   // ── By hand ──
@@ -268,7 +375,11 @@ export class Glass {
       sheet.w = cv.width;
       sheet.h = cv.height;
     }
-    for (const [x0, y0, x1, y1] of patches) {
+    // With fewer pixels than the pen has, the edge of a patch takes some of what lies next to it: it must not be what an
+    // older image left there.
+    const m = this.fineness < 1 ? 1 : 0;
+    for (const [a, b, c, d] of patches) {
+      const [x0, y0, x1, y1] = [Math.max(0, a - m), Math.max(0, b - m), Math.min(cv.width, c + m), Math.min(cv.height, d + m)];
       gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, x0);
       gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y0);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, x0, y0, x1 - x0, y1 - y0, gl.RGBA, gl.UNSIGNED_BYTE, cv);
@@ -346,7 +457,9 @@ export class Glass {
     if (cv.width < 2 && cv.height < 2) return;
     if (!this.fits(cv)) return this.byHand(cv, to, o);
     this.lay();
-    this.set({ tex: this.textureOf(cv).tex, blend: o.blend ?? 'over', disc: NONE, tint: !!o.tint });
+    const tex = this.textureOf(cv);
+    if (!tex) return;
+    this.set({ tex, blend: o.blend ?? 'over', disc: NONE, tint: !!o.tint });
     const f = o.from ?? [0, 0, cv.width, cv.height];
     const a = o.alpha ?? 1;
     const c = o.tint ?? [1, 1, 1];
@@ -368,7 +481,11 @@ export class Glass {
   slant(cv: HTMLCanvasElement, corners: Four, alpha = 1): void {
     if (!this.fits(cv)) return;
     this.lay();
-    this.set({ tex: this.textureOf(cv).tex, blend: 'over', disc: NONE, tint: false });
+    const tex = this.textureOf(cv);
+    if (!tex) return;
+    // Much smaller than it was painted, it would sparkle: the card makes smaller copies of it, once.
+    if (Math.hypot(corners[1][0] - corners[0][0], corners[1][1] - corners[0][1]) < cv.width * 0.6 && !blanks.has(cv)) this.smaller(cv);
+    this.set({ tex, blend: 'over', disc: NONE, tint: false });
     const one: Rgba = [alpha, alpha, alpha, alpha];
     this.corners(corners, [[0, 0], [1, 0], [1, 1], [0, 1]], [one, one, one, one]);
   }
@@ -511,7 +628,8 @@ export class Glass {
   end(): void {
     this.lay();
     this.flush();
-    const { gl, canvas, at } = this;
+    const { gl, at } = this;
+    const [W, H, fine] = [this.canvas.width, this.canvas.height, this.fineness];
     if (this.rampsUsed) {
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
       gl.bindTexture(gl.TEXTURE_2D, this.ramps);
@@ -529,12 +647,10 @@ export class Glass {
     let last: Batch | null = null;
     for (const b of this.batches) {
       if (!last || b.on !== last.on) {
-        const w = b.on?.w ?? canvas.width;
-        const h = b.on?.h ?? canvas.height;
         gl.bindFramebuffer(gl.FRAMEBUFFER, b.on?.frame ?? null);
-        gl.viewport(0, 0, w, h);
+        gl.viewport(0, 0, b.on?.w ?? W, b.on?.h ?? H);
         // The card counts from the bottom; a light is a picture like the others, that starts by its top.
-        gl.uniform3f(at.size, w, h, b.on ? 1 : -1);
+        gl.uniform3f(at.size, b.on?.w ?? this.w, b.on?.h ?? this.h, b.on ? 1 : -1);
       }
       const hold = b.stamp ? Infinity : b.on ? 0 : b.mask;
       if (hold !== held || b.stamp) {
@@ -574,12 +690,14 @@ export class Glass {
       }
       if (!b.boxes) gl.drawArrays(gl.TRIANGLES, b.from, b.to - b.from);
       else for (const [x0, y0, x1, y1] of b.boxes) {
-        const l = Math.max(0, Math.round(x0));
-        const t = Math.max(0, Math.round(y0));
-        const w = Math.min(canvas.width, Math.round(x1)) - l;
-        const h = Math.min(canvas.height, Math.round(y1)) - t;
+        // A light has its own size, and is never laid within boxes smaller than itself but at the full one.
+        const k = b.on ? 1 : fine;
+        const l = Math.max(0, Math.round(x0 * k));
+        const t = Math.max(0, Math.round(y0 * k));
+        const w = Math.min(W, Math.round(x1 * k)) - l;
+        const h = Math.min(H, Math.round(y1 * k)) - t;
         if (w <= 0 || h <= 0) continue;
-        gl.scissor(l, canvas.height - t - h, w, h);
+        gl.scissor(l, H - t - h, w, h);
         gl.drawArrays(gl.TRIANGLES, b.from, b.to - b.from);
       }
     }
@@ -587,19 +705,13 @@ export class Glass {
     gl.stencilMask(255);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     this.batches = [];
-    if (!this.settled) this.judge(performance.now() - this.t0);
+    this.costs[this.frame % TRACE] = performance.now() - this.t0;
   }
 
-  private judge(ms: number): void {
-    // The first images of a turn pay for the change.
-    if (this.frame % TURN > 5) this.trial[this.hand === this.hands[0] ? 0 : 1].push(ms);
-    if (this.frame < TURN * TURNS) return;
-    const [card, processor] = this.trial.map((l) => l.sort((a, b) => a - b).slice(0, Math.ceil(l.length * 0.8)).reduce((a, b) => a + b, 0) / Math.max(1, Math.ceil(l.length * 0.8)));
-    const won = processor < card ? 1 : 0;
-    this.hand = this.hands[won];
-    this.by = won ? 'processor' : 'card';
-    this.settled = true;
-    // The other one gives its memory back.
-    this.hands[1 - won].size(1, 1);
+  /** What the last images cost the processor, begin to end (ms). */
+  private readonly costs = new Float32Array(TRACE);
+  /** The usual cost of an image to the processor (ms): past a few, fewer pixels on the screen would not help. */
+  get cost(): number {
+    return this.costs.slice().sort()[TRACE >> 1];
   }
 }

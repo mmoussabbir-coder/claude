@@ -16,7 +16,7 @@ import { clamp, rgbOf } from '../helpers';
 import { drawPortalGuides } from '../portalGuides';
 import { playerPowers, screenPowers, shotPowers } from '../powers';
 import { THEATRE_POWERS } from './powers';
-import { getDensity, hash, smaller, setDensity, type Ctx } from './bake';
+import { getDensity, hash, setDensity, type Ctx } from './bake';
 import { GELS, INK, mix, rgba, type Gel } from './gels';
 import { clearLight, lightCloth, lightPool, throwOf, type Lamp } from './light';
 import { now } from './props';
@@ -24,15 +24,15 @@ import { BACK_S, NEAR_S, bakeSet, type SetPicture } from './set';
 import { Stagehand } from './actor';
 import { drawLegs } from './legs';
 import { askChunk, forgetWalls } from './wallsAhead';
-import { CHUNK, clearWalls, shrinkWalls, drawDepth, getChunk, recheckWalls, isCard, isGlass, type Chunk } from './walls';
+import { CHUNK, clearWalls, drawDepth, getChunk, recheckWalls, isCard, isGlass, type Chunk } from './walls';
 import { doing } from '../../hitches';
-import type { Glass } from '../glass';
+import { onlyOnCard, type Glass } from '../glass';
 import { letGo } from '../memory';
 import { drawNameCard } from './card';
 import { facesNow, frontOf, goneOf, topSide, twoFaces, type Faces, type Side } from '../faces';
 import { HOUSE, MARGIN, RIGGING, backGel, bakeBackstage, gelBetween } from './backstage';
 import { gelOfRoom } from './finish';
-import { dropHanging, hangOne, onPainterLost, receive, setPainter } from './painter';
+import { dropHanging, hangOne, onPainterLost, receive, setPainter, wallPainter } from './painter';
 import { sceneOf } from './scenes1';
 
 const T = TILE_SIZE;
@@ -54,6 +54,8 @@ let turn = false;
 /** The graphics card, when it lays the large pictures itself, and pixels of the canvas for one unit of the drawing. */
 let glass: Glass | null = null;
 let scale = 1;
+/** The card that says when it is taken away. */
+let heard: Glass | null = null;
 let lastTiles: unknown = null;
 let lastKey = '';
 
@@ -79,21 +81,7 @@ function clearSets(): void {
   jobs.clear();
   ordered.clear();
   late.clear();
-  dropHanging();
-}
-/** The canvas has been given fewer pixels in the middle of a room. What is in view is made smaller, once, and goes on
- *  being copied as it is: nothing on the stage goes out or changes. The rest is painted again, ahead of her. */
-function shrinkSets(from: number, to: number): void {
-  shrinkWalls(to / from);
-  const kept = [...sets.entries()].filter(([key], i) => key === 'back' || i >= sets.size - 3);
-  const small: Array<[string, SetPicture]> = kept.map(([key, s]) => [key, { ...s, back: smaller(s.back, to / from), near: smaller(s.near, to / from) }]);
-  forgetWalls();
-  for (const s of sets.values()) letGo(s.back, s.near);
-  sets.clear();
-  jobs.clear();
-  ordered.clear();
-  dropHanging();
-  for (const [key, s] of small) sets.set(key, s);
+  dropHanging(glass);
 }
 const keyOf = (reg: Region, viewW: number, viewH: number, side: Side = 0) =>
   // Behind the set there is one house, whatever the room.
@@ -131,7 +119,7 @@ function order(key: string, reg: Region, viewW: number, viewH: number, side: Sid
   if (setPainter.busy >= 2 && !now) return true;
   ordered.add(key);
   setPainter.order({ set: { id: reg.id, zone: reg.zone, w: reg.cols * T, h: reg.rows * T, viewW, viewH, side } }, (d) =>
-    receive(d, (s) => {
+    receive(d, glass, late.has(key), (s) => {
       ordered.delete(key);
       if (sets.has(key)) letGo(s.back, s.near);
       else keep(key, s);
@@ -143,7 +131,8 @@ function order(key: string, reg: Region, viewW: number, viewH: number, side: Sid
 function setFor(reg: Region, viewW: number, viewH: number, side: Side = 0): SetPicture | null {
   const key = keyOf(reg, viewW, viewH, side);
   const had = sets.get(key);
-  if (had) return keep(key, had);
+  if (had && (glass || !onlyOnCard(had.back))) return keep(key, had);
+  if (had) sets.delete(key);
   if (order(key, reg, viewW, viewH, side, true)) {
     if (!late.has(key)) late.set(key, 0);
     return null;
@@ -189,12 +178,7 @@ const boxOf = (x: number, y: number, w: number, h: number): [number, number, num
 
 export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, viewW: number, viewH: number, flags: RenderPipelineFlags): void {
   const m = ctx.getTransform();
-  const before = getDensity();
-  if (setDensity(m.a)) {
-    if (r.shrink && m.a < before) shrinkSets(before, m.a);
-    else clearSets();
-  }
-  r.shrink = false;
+  if (setDensity(m.a)) clearSets();
   const levelKey = `${sim.level.id}|${sim.level.updatedAt ?? 0}`;
   if (sim.autoTileDirty || lastTiles !== sim.tiles || lastKey !== levelKey) {
     if (lastTiles !== sim.tiles || lastKey !== levelKey) {
@@ -210,6 +194,10 @@ export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, v
   // With the card, `ctx` is the pen: glass.ink() before each thing drawn with it, and pictures go between.
   glass = r.glass && r.glass.works && r.glassOn ? r.glass : null;
   if (r.glass) r.glass.used = !!glass;
+  if (glass && glass !== heard) {
+    heard = glass;
+    glass.onLost(clearSets);
+  }
   if (glass) {
     glass.begin(ctx.canvas.width, ctx.canvas.height);
     ctx = glass.pen;
@@ -426,13 +414,14 @@ export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, v
   const cr0 = Math.max(0, Math.floor(camY / (CHUNK * T)));
   const cr1 = Math.min(Math.ceil(sim.level.rows / CHUNK) - 1, Math.floor((camY + vh) / (CHUNK * T)));
   const list: Chunk[] = [];
-  for (let a = cr0; a <= cr1; a++) for (let b = cc0; b <= cc1; b++) list.push(getChunk(sim, b, a));
+  const later = glass !== null && wallPainter.here;
+  for (let a = cr0; a <= cr1; a++) for (let b = cc0; b <= cc1; b++) list.push(getChunk(sim, b, a, false, null, later));
   drawDepth(ctx, list, gel, vpx, vpy, hand.up * gel.key, [camX, camY, camX + vw, camY + vh], glass && { glass, scale });
   let i = 0;
   for (let a = cr0; a <= cr1; a++) {
     for (let b = cc0; b <= cc1; b++) {
       const f = list[i++].face;
-      if (f && !faces?.waves.length) layerWorld(ctx, faces?.base ? getChunk(sim, b, a, true).face! : f, b * CHUNK * T, a * CHUNK * T, camX, camY, z);
+      if (f && !faces?.waves.length) layerWorld(ctx, faces?.base ? getChunk(sim, b, a, true, null, later).face! : f, b * CHUNK * T, a * CHUNK * T, camX, camY, z);
     }
   }
   if (faces?.waves.length) turnBoards(ctx, sim, faces, camX, camY, vw, vh, gel);
@@ -443,8 +432,8 @@ export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, v
       const before = performance.now();
       // Both sides of what is in view: she may turn round. Around it, the side she is on.
       const seen = a >= cr0 && a <= cr1 && b >= cc0 && b <= cc1;
-      if ((seen || !shown) && !askChunk(sim, b, a, false)) getChunk(sim, b, a);
-      if (faces && (seen || shown) && !askChunk(sim, b, a, true)) getChunk(sim, b, a, true);
+      if ((seen || !shown) && !askChunk(sim, b, a, false, glass)) getChunk(sim, b, a);
+      if (faces && (seen || shown) && !askChunk(sim, b, a, true, glass)) getChunk(sim, b, a, true);
       if (performance.now() - before > 0.6) break ahead;
     }
   }
@@ -507,6 +496,8 @@ export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, v
   screenPowers(r, ctx, sim, viewW, viewH);
   if (sim.sectorBanner) drawNameCard(ctx, sim, viewW, viewH);
   if (sim.portalJump) drawCurtainJump(ctx, sim, viewW, viewH);
+  glass?.ink();
+  r.last?.(ctx);
   glass?.end();
 }
 
@@ -563,7 +554,7 @@ function turnBoards(c: Ctx, sim: GameSimulation, f: Faces, camX: number, camY: n
       }
       const cc = Math.floor(col / CHUNK);
       const cr = Math.floor(r / CHUNK);
-      const face = getChunk(sim, cc, cr, side === 1).face;
+      const face = getChunk(sim, cc, cr, side === 1, null, glass !== null && wallPainter.here).face;
       if (!face) continue;
       const sx = (col - cc * CHUNK) * T * k;
       const sy = (r - cr * CHUNK) * T * k;

@@ -60,8 +60,10 @@ function pathOf(points: number[]): Path2D {
   return p;
 }
 
-export function layFaces(c: Ctx, sheets: Sheet[], f: Faces, now: number, v: View, glass: Glass | null): void {
+/** `outside`: lays what is around the rooms, on one face. */
+export function layFaces(c: Ctx, sheets: Sheet[], f: Faces, now: number, v: View, glass: Glass | null, outside: (side: Side) => void): void {
   const lay = (side: Side): void => {
+    outside(side);
     for (const s of sheets) layPart(c, s, side, v);
   };
   lay(f.base);
@@ -159,8 +161,16 @@ function piece(sheets: Sheet[], w: Wave, i: number, x: number, y: number, size: 
     if (from) {
       cut(-1.5);
       g.clip();
-      const img = from.prints[w.side ? 0 : 1];
-      g.drawImage(img, (x - side / 2 - from.region.c0 * T) * s, (y - side / 2 - from.region.r0 * T) * s, side * s, side * s, -side / 2, -side / 2, side, side);
+      // What was printed there, near enough for a shred: the print itself is on the graphics card.
+      const k = w.side ? from.inks : from.under;
+      const r2 = random(w.seed * 57 + i * 13 + 3);
+      const inks = [k.stock, k.stock, k.a, k.b, k.key];
+      const pick = (): string => inks[Math.floor(r2() * inks.length)];
+      g.fillStyle = pick();
+      g.fillRect(-side / 2, -side / 2, side, side);
+      g.rotate(r2() * 3);
+      g.fillStyle = pick();
+      g.fillRect((r2() - 0.6) * size * 0.5, -side, side * 2, side * 2);
     }
   }
   if (pieces.size > 90) pieces.clear();

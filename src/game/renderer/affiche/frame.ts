@@ -80,12 +80,12 @@ export function renderPoster(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, 
     ctx.fillStyle = k.key;
     ctx.fillRect(0, 0, w * a + 2, h * a + 2);
   }
-  layOutside(ctx, sim, v);
+  if (!faces) layOutside(ctx, sim, v);
   const printed = visibleSheets(sim, v);
   // What is drawn on the sheets later on wears the inks of the one on top.
   const sheets = faces && topSide(faces) ? printed.map((s) => ({ ...s, inks: s.under })) : printed;
   const pull = clamp01((now - press.t0) / PULL);
-  if (faces) layFaces(ctx, printed, faces, now, v, glass);
+  if (faces) layFaces(ctx, printed, faces, now, v, glass, (side) => layOutside(ctx, sim, v, side));
   else if (pull >= 1) for (const s of sheets) layPart(ctx, s, press.up, v);
   else {
     // Gravity is reversed: the squeegee is pulled toward the new floor, and the sheet behind it is printed anew.
@@ -149,6 +149,7 @@ export function renderPoster(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, 
   if (sim.celesteRespawn) drawNewCopy(ctx, sim, viewW, viewH);
   stepChapterCard(sim);
   drawChapterCard(ctx, sim, viewW, viewH);
+  r.last?.(ctx);
   glass?.end();
   // Everything that keeps a copy of the set has read it by now.
   sim.autoTileDirty = false;

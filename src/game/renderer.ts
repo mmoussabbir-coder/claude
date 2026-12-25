@@ -210,8 +210,8 @@ export class GravityRenderer {
   /** The graphics card, for the looks that let it lay their large pictures (glass.ts), and whether it may now. */
   glass: Glass | null = null;
   glassOn = false;
-  /** The canvas has just been given fewer pixels while one plays: what is painted is made smaller, not painted again. */
-  shrink = false;
+  /** Drawn over everything else, at the very end of the frame. */
+  last: ((ctx: CanvasRenderingContext2D) => void) | null = null;
   /** Interpolated remote online multiplayer peers drawn seamlessly inside the playfield. */
   remotePeers: RenderableOnlinePeer[] = [];
 
@@ -294,6 +294,7 @@ export class GravityRenderer {
     ctx.translate(-x, -y);
     this.drawActors(ctx, sim, x, y, w, h);
     ctx.restore();
+    this.last?.(ctx);
   }
 
   /** Rooms on the other side of the airlocks of the room she is in: she is carried there at once. */

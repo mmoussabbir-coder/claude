@@ -7,9 +7,11 @@ import { TileType, type ContinuousRoomRegion } from '../../types';
 import type { Glass } from '../glass';
 import { rgbOf } from '../helpers';
 import { twoFaces } from '../faces';
-import { compose, composeUnder, type Room } from './posters';
-import { Press } from './press';
-import { canvas, inksOf, letterOf, typeFont, wearOf, underOf, whenType, T, type Ctx, type Inks } from './ink';
+import { onlyOnCard } from '../glass';
+import { onPainterLost, pagePainter, sparse, takeAll } from '../theatre/painter';
+import type { Room } from './posters';
+import { groundPath, groundRuns, isGround, pressRoom, printWalls, type PrintJob } from './print';
+import { canvas, inksOf, letterOf, wearOf, underOf, whenType, T, type Ctx, type Inks } from './ink';
 
 /** The rooms to print: those of the world, or the one room played alone (a room tried from the editor, a single level). */
 export function regionsOf(sim: GameSimulation): ContinuousRoomRegion[] {
@@ -47,21 +49,33 @@ export interface Sheet {
   /** Inks of the second print: the same plates pulled again, or another poster (see ../faces). */
   under: Inks;
   region: { c0: number; r0: number; cols: number; rows: number };
-  /** Index 0: gravity down; 1: gravity up. */
-  prints: [HTMLCanvasElement, HTMLCanvasElement];
+  /** Index 0: gravity down; 1: gravity up. Null while a worker prints them: the bare paper and the ground are laid. */
+  prints: [HTMLCanvasElement, HTMLCanvasElement] | null;
   /** Everything that is not solid ground, in world px: moving ink is clipped to it. */
   air: Path2D;
+  /** Its ground, as runs of squares: column, row, length. For the bare sheet. */
+  ground?: Array<readonly [number, number, number]>;
   key: string;
   used: number;
 }
 
 /** The graphics card, when it lays the sheets. */
 let glass: Glass | null = null;
+const heard = new WeakSet<Glass>();
 export function useGlass(g: Glass | null): void {
   glass = g;
+  if (!g || heard.has(g)) return;
+  heard.add(g);
+  g.onLost(() => {
+    sheets.clear();
+    asked.clear();
+  });
 }
 
 const sheets = new Map<string, Sheet>();
+/** Being printed by the worker: the bare sheets, laid if the room comes into view before they are ready. */
+const asked = new Map<string, Sheet>();
+onPainterLost(() => asked.clear());
 const MAX_SHEETS = 6;
 let clock = 0;
 let typeEpoch = 0;
@@ -86,8 +100,6 @@ export function spoil(roomId: string, copy: Spoiled): void {
 /** "LA CHUTE — L’Examen" → "L’EXAMEN" */
 export const titleOf = (name: string): string => (name.split(' — ').pop() ?? name).toUpperCase().replace(/’/g, "'");
 
-const isGround = (t: number | undefined): boolean => t === undefined || t === TileType.SOLID || t === TileType.STICKY;
-
 /** What the press must know of a room; `sheet` is its place in the world. */
 export function roomOf(sim: GameSimulation, g: Pick<ContinuousRoomRegion, 'id' | 'name' | 'zone' | 'localCol0' | 'localRow0' | 'cols' | 'rows'>, sheet: number): Room {
   let c0 = g.cols;
@@ -107,136 +119,24 @@ export function roomOf(sim: GameSimulation, g: Pick<ContinuousRoomRegion, 'id' |
   return { id: g.id, title: titleOf(g.name), under: titleOf(g.name) === "L'ENDROIT" ? "L'ENVERS" : undefined, letter: letterOf(g.id, g.zone), cols: g.cols, rows: g.rows, sheet, free: { c0, r0, c1, r1 } };
 }
 
-/** Largest rectangle of plain wall, at least 3 tiles by 2: room for a painted number. */
-export function widestWall(sim: GameSimulation, g: { c0: number; r0: number; cols: number; rows: number }): { c: number; r: number; w: number; h: number } | null {
-  const heights = new Array<number>(g.cols).fill(0);
-  let best: { c: number; r: number; w: number; h: number; score: number } | null = null;
-  for (let r = 0; r < g.rows; r++) {
-    for (let c = 0; c < g.cols; c++) heights[c] = sim.tiles[g.r0 + r]?.[g.c0 + c] === TileType.SOLID ? heights[c] + 1 : 0;
-    for (let c = 0; c < g.cols; c++) {
-      let h = Infinity;
-      for (let e = c; e < g.cols; e++) {
-        h = Math.min(h, heights[e]);
-        if (h < 2) break;
-        const w = e - c + 1;
-        const score = Math.min(w / 1.8, h);
-        if (w >= 3 && (!best || score > best.score + 0.01)) best = { c, r: r - h + 1, w, h, score };
-      }
-    }
-  }
-  return best;
-}
-
-function groundPath(sim: GameSimulation, g: { c0: number; r0: number; cols: number; rows: number }, ground: boolean): Path2D {
-  const p = new Path2D();
-  for (let r = 0; r < g.rows; r++) {
-    let from = -1;
-    for (let c = 0; c <= g.cols; c++) {
-      const hit = c < g.cols && isGround(sim.tiles[g.r0 + r]?.[g.c0 + c]) === ground;
-      if (hit && from < 0) from = c;
-      if (!hit && from >= 0) {
-        p.rect(from * T, r * T, (c - from) * T, T);
-        from = -1;
-      }
-    }
-  }
-  return p;
-}
-
-/** Ice: a bare block of paper with a few long cuts. Its outline is the key ink, its cuts run along the slope. */
-function printIce(g: Ctx, sim: GameSimulation, box: { c0: number; r0: number; cols: number; rows: number }, inks: Inks): void {
-  const ice = (c: number, r: number) => sim.tiles[box.r0 + r]?.[box.c0 + c] === TileType.ICE;
-  const block = new Path2D();
-  let any = false;
-  for (let r = 0; r < box.rows; r++) for (let c = 0; c < box.cols; c++) if (ice(c, r)) { block.rect(c * T, r * T, T, T); any = true; }
-  if (!any) return;
-  g.save();
-  g.fillStyle = inks.w;
-  g.fill(block);
-  g.save();
-  g.clip(block);
-  g.lineWidth = T * 0.16;
-  g.strokeStyle = inks.b;
-  g.beginPath();
-  for (let k = -box.rows; k < box.cols + box.rows; k += 1) {
-    // Pairs of cuts, then a wide quiet band.
-    if (((k % 5) + 5) % 5 > 1) continue;
-    g.moveTo((k + box.rows * 0.6) * T, 0);
-    g.lineTo(k * T, box.rows * T);
-  }
-  g.stroke();
-  g.restore();
-  g.fillStyle = inks.key;
-  const e = 5;
-  for (let r = 0; r < box.rows; r++) {
-    for (let c = 0; c < box.cols; c++) {
-      if (!ice(c, r)) continue;
-      const x = c * T;
-      const y = r * T;
-      if (!ice(c, r - 1)) g.fillRect(x, y, T, e);
-      if (!ice(c, r + 1)) g.fillRect(x, y + T - e, T, e);
-      if (!ice(c - 1, r)) g.fillRect(x, y, e, T);
-      if (!ice(c + 1, r)) g.fillRect(x + T - e, y, e, T);
-    }
-  }
-  g.restore();
-}
-
-export function printWalls(g: Ctx, sim: GameSimulation, box: { c0: number; r0: number; cols: number; rows: number }, room: Room | null, inks: Inks, wear: number): void {
-  const ground = groundPath(sim, box, true);
-  g.fillStyle = inks.key;
-  g.fill(ground);
-  if (room) {
-    const wall = widestWall(sim, box);
-    if (wall) {
-      const text = String(room.sheet);
-      g.font = typeFont(100, wear);
-      const natural = g.measureText(text).width / 100;
-      const cap = Math.min(wall.h - 0.9, (wall.w - 0.9) / (natural / 0.75), 5);
-      g.font = typeFont((cap * T) / 0.75, wear);
-      g.textBaseline = 'alphabetic';
-      g.fillStyle = inks.a;
-      g.fillText(text, (wall.c + 0.45) * T, (wall.r + wall.h - 0.45) * T);
-    }
-  }
-  printIce(g, sim, box, inks);
-}
-
-function* printSheet(sim: GameSimulation, g: ContinuousRoomRegion, scale: number, key: string): Generator<void, Sheet> {
-  const room = roomOf(sim, g, sim.continuousRegions.length ? regionsOf(sim).indexOf(g) + 1 : numberOnTable.get(g.id) ?? 1);
-  const inks = inksOf(room.letter);
-  const wear = wearOf(room.letter, spoiledOf(g.id).length);
-  const press = new Press(g.cols * T, g.rows * T, scale, wear);
-  yield;
-  compose(press, room);
-  yield;
-  const box = { c0: g.localCol0, r0: g.localRow0, cols: g.cols, rows: g.rows };
-  const prints: HTMLCanvasElement[] = [];
-  const two = twoFaces();
-  const under = two ? underOf(room.letter) : inks;
-  for (const flipped of [false, true]) {
-    const other = two && flipped;
-    let from = press;
-    if (other) {
-      from = new Press(g.cols * T, g.rows * T, scale, Math.min(4, wear + 2));
-      composeUnder(from, room);
-      yield;
-    }
-    const [cv, out] = canvas(g.cols * T * scale, g.rows * T * scale);
-    yield* from.run(out, other ? under : inks, flipped && !two);
-    yield;
-    out.setTransform(scale, 0, 0, scale, 0, 0);
-    printWalls(out, sim, box, room, other ? under : inks, wear);
-    prints.push(cv);
-    if (other) from.clear();
-    yield;
-  }
-  press.clear();
-  return { room, inks, under, region: box, prints: [prints[0], prints[1]], air: groundPath(sim, box, false), key, used: ++clock };
-}
-
 /** Sheets being printed ahead, a few strips per frame. */
 const jobs = new Map<string, { key: string; work: Generator<void, Sheet> }>();
+
+function* printSheet(sim: GameSimulation, g: ContinuousRoomRegion, scale: number, key: string): Generator<void, Sheet> {
+  const s = blankSheet(sim, g, key);
+  const prints = yield* pressRoom(jobOf(sim, s, scale));
+  return { ...s, prints };
+}
+
+/** The sheet of a room, before anything is printed on it. */
+function blankSheet(sim: GameSimulation, g: ContinuousRoomRegion, key: string): Sheet {
+  const room = roomOf(sim, g, sim.continuousRegions.length ? regionsOf(sim).indexOf(g) + 1 : numberOnTable.get(g.id) ?? 1);
+  const inks = inksOf(room.letter);
+  const region = { c0: g.localCol0, r0: g.localRow0, cols: g.cols, rows: g.rows };
+  return { room, inks, under: twoFaces() ? underOf(room.letter) : inks, region, prints: null, air: groundPath(sim, region, false), key, used: ++clock };
+}
+
+const jobOf = (sim: GameSimulation, { room, inks, under, region }: Sheet, scale: number): PrintJob => ({ tiles: sim.tiles, box: region, room, inks, under, two: twoFaces(), scale, wear: wearOf(room.letter, spoiledOf(room.id).length) });
 
 const keyOf = (sim: GameSimulation, g: ContinuousRoomRegion, scale: number): string =>
   `${sim.level.id}|${groundsOf(sim)}|${scale}|${typeEpoch}${twoFaces() ? 'f' : ''}|${g.name}|${letterOf(g.id, g.zone)}|${wearOf(letterOf(g.id, g.zone), spoiledOf(g.id).length)}`;
@@ -248,12 +148,12 @@ const sameSheet = (a: string | undefined, b: string): boolean => a !== undefined
 function file(g: ContinuousRoomRegion, s: Sheet): Sheet {
   letGo(...(sheets.get(g.id)?.prints ?? []));
   sheets.set(g.id, s);
-  glass?.expect(...s.prints);
+  glass?.expect(...s.prints!);
   if (sheets.size > MAX_SHEETS) {
     let oldest: string | null = null;
     for (const [id, o] of sheets) if (oldest === null || o.used < sheets.get(oldest)!.used) oldest = id;
     if (oldest) {
-      letGo(...sheets.get(oldest)!.prints);
+      letGo(...sheets.get(oldest)!.prints!);
       sheets.delete(oldest);
     }
   }
@@ -262,7 +162,19 @@ function file(g: ContinuousRoomRegion, s: Sheet): Sheet {
 
 function order(sim: GameSimulation, g: ContinuousRoomRegion, scale: number): void {
   const key = keyOf(sim, g, scale);
-  if (sameSheet(sheets.get(g.id)?.key, key) || sameSheet(jobs.get(g.id)?.key, key)) return;
+  if (sameSheet(sheets.get(g.id)?.key, key) || sameSheet(jobs.get(g.id)?.key, key) || sameSheet(asked.get(g.id)?.key, key)) return;
+  if (glass?.holds(g.cols * T * scale, g.rows * T * scale) && pagePainter.here) {
+    const s: Sheet = { ...blankSheet(sim, g, key), ground: groundRuns(sim, { c0: g.localCol0, r0: g.localRow0, cols: g.cols, rows: g.rows }, true) };
+    asked.set(g.id, s);
+    const job = jobOf(sim, s, scale);
+    pagePainter.order({ print: { ...job, tiles: sparse(sim.tiles, g.localCol0, g.localRow0, g.cols, g.rows, 1) } }, (d) =>
+      takeAll('affiche', d, glass, inView.has(g.id), (cvs) => {
+        if (asked.get(g.id) !== s) return letGo(...cvs);
+        asked.delete(g.id);
+        file(g, { ...s, prints: [cvs[0], cvs[1]] });
+      }));
+    return;
+  }
   jobs.set(g.id, { key, work: printSheet(sim, g, scale, key) });
 }
 
@@ -286,9 +198,14 @@ function workAhead(sim: GameSimulation): void {
 export function sheetOf(sim: GameSimulation, g: ContinuousRoomRegion, scale: number): Sheet {
   const key = keyOf(sim, g, scale);
   let s = sheets.get(g.id);
-  if (s && !sameSheet(s.key, key)) s = undefined;
+  if (s && (!sameSheet(s.key, key) || (!glass && onlyOnCard(s.prints![0])))) {
+    if (!glass) sheets.delete(g.id);
+    s = undefined;
+  }
   if (!s) {
     order(sim, g, scale);
+    const bare = asked.get(g.id);
+    if (bare && !jobs.has(g.id)) return bare;
     const work = jobs.get(g.id)!.work;
     doing('affiche');
     let step = work.next();
@@ -307,8 +224,8 @@ interface Block { key: string; img: HTMLCanvasElement | null; /** Nothing but gr
 const outside = new Map<string, Block>();
 
 /** Ground outside every room (between chapters, above and below): plain key ink, printed by blocks of 12 tiles. */
-function outsideBlock(sim: GameSimulation, bc: number, br: number, scale: number): Block {
-  const id = `${bc}_${br}`;
+function outsideBlock(sim: GameSimulation, bc: number, br: number, scale: number, side: 0 | 1): Block {
+  const id = `${bc}_${br}${side ? 'b' : ''}`;
   const zone = sim.getZoneAtCell(bc * OUT + 6, br * OUT + 6);
   const key = `${sim.level.id}|${groundsOf(sim)}|${zone}|${scale}`;
   const had = outside.get(id);
@@ -319,7 +236,7 @@ function outsideBlock(sim: GameSimulation, bc: number, br: number, scale: number
   }
   letGo(had?.img);
   const near = nearestRegion(sim, bc * OUT + 6, br * OUT + 6);
-  const inks = inksOf(near ? letterOf(near.id, near.zone) : letterOf('', zone));
+  const inks = (side ? underOf : inksOf)(near ? letterOf(near.id, near.zone) : letterOf('', zone));
   const block: Block = { key, img: null, plain: inks.key, used: now };
   search: for (let r = br * OUT; r < (br + 1) * OUT; r++)
     for (let c = bc * OUT; c < (bc + 1) * OUT; c++)
@@ -365,25 +282,30 @@ export interface View {
   scale: number;
 }
 
+const inView = new Set<string>();
 /** Regions on screen; the ones next door are printed ahead. */
 export function visibleSheets(sim: GameSimulation, v: View): Sheet[] {
   const out: Sheet[] = [];
   let ahead: ContinuousRoomRegion | null = null;
   const near = 20 * T;
   let bd = near;
+  inView.clear();
   for (const g of regionsOf(sim)) {
     const x = g.localCol0 * T;
     const y = g.localRow0 * T;
     const dx = Math.max(x - v.camX - v.w, v.camX - x - g.cols * T);
     const dy = Math.max(y - v.camY - v.h, v.camY - y - g.rows * T);
     const d = Math.max(dx, dy);
-    if (d < 0) out.push(sheetOf(sim, g, v.scale));
+    if (d < 0) {
+      inView.add(g.id);
+      out.push(sheetOf(sim, g, v.scale));
+    }
     else if (d < bd && !sameSheet(sheets.get(g.id)?.key, keyOf(sim, g, v.scale))) {
       bd = d;
       ahead = g;
     }
   }
-  if (ahead && !jobs.size) order(sim, ahead, v.scale);
+  if (ahead && !jobs.size && !asked.size) order(sim, ahead, v.scale);
   workAhead(sim);
   return out;
 }
@@ -395,19 +317,19 @@ export function printAhead(sim: GameSimulation, g: ContinuousRoomRegion, scale: 
     had.used = clock;
     return true;
   }
-  if (!jobs.size) order(sim, g, scale);
+  if (!jobs.size && !asked.size) order(sim, g, scale);
   workAhead(sim);
   return false;
 }
 
-/** Copies the ground outside the rooms, then the posters. `ctx` must be in device px. */
-export function layOutside(ctx: Ctx, sim: GameSimulation, v: View): void {
+/** Copies the ground outside the rooms, on one of its faces. `ctx` must be in device px. */
+export function layOutside(ctx: Ctx, sim: GameSimulation, v: View, face: 0 | 1 = 0): void {
   const s = v.scale;
   const size = OUT * T;
   for (let br = Math.max(0, Math.floor(v.camY / size)); br * size < v.camY + v.h; br++) {
     for (let bc = Math.max(0, Math.floor(v.camX / size)); bc * size < v.camX + v.w; bc++) {
       if (covered(sim, bc * OUT, br * OUT)) continue;
-      const { img, plain } = outsideBlock(sim, bc, br, s);
+      const { img, plain } = outsideBlock(sim, bc, br, s, face);
       const x = Math.round((bc * size - v.camX) * s);
       const y = Math.round((br * size - v.camY) * s);
       const side = Math.ceil(size * s);
@@ -429,14 +351,27 @@ function covered(sim: GameSimulation, c: number, r: number): boolean {
 
 export function layPart(ctx: Ctx, sheet: Sheet, which: 0 | 1, v: View, y0 = 0, y1 = Infinity): void {
   const s = v.scale;
-  const img = sheet.prints[which];
+  const img = sheet.prints?.[which];
   const x = Math.round((sheet.region.c0 * T - v.camX) * s);
   const y = Math.round((sheet.region.r0 * T - v.camY) * s);
   const top = Math.max(y, 0, Math.round(y0));
-  const bottom = Math.min(y + img.height, Math.ceil(v.h * s), Math.round(y1));
+  const bottom = Math.min(y + (img?.height ?? Math.ceil(sheet.region.rows * T * s)), Math.ceil(v.h * s), Math.round(y1));
   const left = Math.max(x, 0);
-  const right = Math.min(x + img.width, Math.ceil(v.w * s));
+  const right = Math.min(x + (img?.width ?? Math.ceil(sheet.region.cols * T * s)), Math.ceil(v.w * s));
   if (bottom <= top || right <= left) return;
+  if (!img) return layBare(sheet, which, x, y, s, [left, top, right, bottom]);
   if (glass) return glass.image(img, [left, top, right, bottom], { from: [left - x, top - y, right - x, bottom - y] });
   ctx.drawImage(img, left - x, top - y, right - left, bottom - top, left, top, right - left, bottom - top);
+}
+
+/** The worker has not printed it yet: paper, and what she can stand on. */
+function layBare(sheet: Sheet, which: 0 | 1, x: number, y: number, s: number, [left, top, right, bottom]: [number, number, number, number]): void {
+  if (!glass) return;
+  const k = which ? sheet.under : sheet.inks;
+  glass.plain([left, top, right, bottom], ...rgbOf(k.stock));
+  const key = rgbOf(k.key);
+  for (const [c, r, n] of sheet.ground ??= []) {
+    const box = [Math.max(left, x + c * T * s), Math.max(top, y + r * T * s), Math.min(right, x + (c + n) * T * s), Math.min(bottom, y + (r + 1) * T * s)] as const;
+    if (box[2] > box[0] && box[3] > box[1]) glass.plain(box, ...key);
+  }
 }

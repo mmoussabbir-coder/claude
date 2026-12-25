@@ -42,7 +42,8 @@ export function setLang(lang: Lang): void {
   } catch {
     /* storage unavailable */
   }
-  if (typeof document !== 'undefined') document.documentElement.lang = lang;
+  // (A painters' worker has no page.)
+  if (typeof window !== 'undefined') document.documentElement.lang = lang;
   listeners.forEach((fn) => fn());
 }
 
@@ -83,4 +84,4 @@ export function sectorLabel(roomName: string, zone: number): string {
   return chapter || zoneLabel(zone);
 }
 
-if (typeof document !== 'undefined') document.documentElement.lang = current;
+if (typeof window !== 'undefined') document.documentElement.lang = current;

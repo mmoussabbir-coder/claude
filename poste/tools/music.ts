@@ -1,0 +1,94 @@
+// Plays the score into files: node tools, not part of the game. `tsx tools/music.ts <out dir>`
+import { writeFileSync } from 'node:fs';
+import { add, bell, Biquad, convolve, fades, rng, tame, toPeak, TAU } from '../src/sound/dsp/core.ts';
+import { bow, pluck } from '../src/sound/dsp/string.ts';
+import { impulse } from '../src/sound/dsp/room.ts';
+import { tongue } from '../src/sound/bank.ts';
+const sr = 44100, dir = process.argv[2], r = rng(12); type St = [Float32Array, Float32Array];
+const pan = (o: St, a: Float32Array, t: number, g: number, p: number) => { const at = Math.round(t * sr), x = (p + 1) * Math.PI / 4; add(o[0], a, at, g * Math.cos(x) * 1.41); add(o[1], a, at, g * Math.sin(x) * 1.41); };
+const [hl, hr] = impulse(sr, 'ballroom', 3);
+function finish(name: string, dry: St, wet: number, peak: number): void { const n = dry[0].length, o = dry.map((d, i) => { const w = convolve(d, i ? hr : hl), q = new Float32Array(n), hp = Biquad.high(38, 0.7, sr); for (let k = 0; k < n; k++) q[k] = hp.next(d[k] + wet * w[k]); return q; }) as St; let m = 0; for (const c of o) for (const v of c) m = Math.max(m, Math.abs(v)); const g = peak / m, b = Buffer.alloc(44 + n * 4); b.write('RIFF', 0); b.writeUInt32LE(36 + n * 4, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(2, 22); b.writeUInt32LE(sr, 24); b.writeUInt32LE(sr * 4, 28); b.writeUInt16LE(4, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 4, 40); for (let c = 0; c < 2; c++) { for (let k = 0; k < n; k++) o[c][k] *= g; tame(o[c], 0.97); fades(o[c], sr, 0.001, 0.8); } for (let k = 0; k < n; k++) for (let c = 0; c < 2; c++) b.writeInt16LE(Math.max(-1, Math.min(1, o[c][k])) * 32767, 44 + k * 4 + c * 2); writeFileSync(`${dir}/${name}.wav`, b); console.log(name, (n / sr).toFixed(1)); }
+const stage = (s: number): St => [new Float32Array(Math.round(s * sr)), new Float32Array(Math.round(s * sr))];
+const loose = (d = 0.012) => (r() - 0.5) * 2 * d;
+
+/* The round, a slow waltz: 32 bars, D minor, 96 to the minute */
+const CH: Record<string, [number, number[]]> = { Dm: [38, [62, 65, 69]], Gm: [43, [62, 67, 70]], C: [36, [60, 64, 67]], F: [41, [60, 65, 69]], A: [33, [61, 64, 69]], Bb: [34, [62, 65, 70]], Am: [45, [60, 64, 69]], CE: [40, [60, 67, 72]], FA: [45, [60, 65, 72]], DC: [36, [62, 65, 69]] };
+const bars = 'Dm Dm Gm Gm C C F A Dm Bb Gm C F Bb A A F CE Dm Am Bb FA Gm A Dm C Bb F Gm A Dm Dm'.split(' ');
+const TUNE: [number, number][][] = [[[69, 2], [67, 1]], [[65, 2], [64, 1]], [[67, 2], [65, 1]], [[62, 3]], [[64, 1], [67, 1], [72, 1]], [[70, 2], [67, 1]], [[69, 3]], [[67, 1], [64, 1], [61, 1]], [[62, 1], [65, 1], [69, 1]], [[74, 2], [72, 1]], [[70, 2], [67, 1]], [[72, 1.5], [70, 0.5], [67, 1]], [[69, 2], [65, 1]], [[62, 1], [65, 1], [70, 1]], [[69, 3]], [],
+  [[72, 2], [69, 1]], [[67, 2], [64, 1]], [[69, 1], [74, 1], [77, 1]], [[76, 3]], [[74, 2], [70, 1]], [[72, 2], [69, 1]], [[70, 1], [69, 1], [67, 1]], [[69, 3]], [[74, 1.5], [76, 0.5], [77, 1]], [[76, 1], [72, 1], [67, 1]], [[74, 2], [70, 1]], [[69, 3]], [[67, 1], [70, 1], [74, 1]], [[73, 2], [69, 1]], [[74, 3]], []];
+if (!process.argv[3] || process.argv[3] === 'waltz') {
+  const beat = 60 / 96, low = stage(63), song = stage(63); let seed = 1;
+  bars.forEach((b, i) => { const [root, ch] = CH[b], t = i * 3 * beat, hush = i > 29 ? 0.7 : 1; pan(low, pluck({ sr, midi: root, force: 0.7 * hush, ring: 1.25, dark: 0.45, seed: seed++ }), t + loose(), 0.95, -0.15);
+    for (const k of [1, 2]) ch.forEach((m, j) => pan(low, pluck({ sr, midi: m, force: 0.36 * hush, ring: 0.8, dark: 0.12, seed: seed++ }), t + k * beat + j * 0.016 + loose(), (k === 1 ? 0.62 : 0.5) * (0.85 + 0.3 * r()), 0.15 + j * 0.16));
+    if (i % 4 === 3 || i > 15) { const up = [ch[0], ch[1], ch[2], ch[1] + 12, ch[2], ch[1]]; up.forEach((m, j) => pan(low, tongue(sr, r, m + 12, 1.5), t + j * beat / 2 + loose(0.008), 0.055 + 0.02 * r(), 0.45 - j * 0.12)); }
+    if (i > 7) pan(low, bow({ sr, midi: root + 12, dur: 3 * beat * 0.98, level: 0.34, attack: 0.5, vibrato: 0.2, dark: 0.8, seed: seed++, shape: (u) => 0.55 + 0.45 * Math.sin(u * 3.14) }), t, 0.20, -0.35);
+    let at = 0; for (const [m, d] of TUNE[i]) { const first = at === 0; pan(song, bow({ sr, midi: m, dur: d * beat * (d >= 3 ? 0.95 : 1.02), level: 0.55, attack: first ? 0.16 : 0.09, vibrato: 0.55, dark: 0.35, box: 'song', seed: seed++, bend: (x) => (first ? -0.5 * Math.exp(-x / 0.05) : 0), shape: (u) => 0.62 + 0.38 * Math.sin(Math.min(1, u * 1.15) * 3.14) }), t + at * beat + loose(0.02), 0.5, -0.05); if (i > 15) pan(song, tongue(sr, r, m + 12, 1.6), t + at * beat + loose(0.012), 0.085, 0.4); at += d; }
+  }); finish('waltz-low', low, 0.30, 0.8); finish('waltz-song', song, 0.42, 0.62);
+}
+/* What comes down: 24 bars, fast, everything plucked and struck */
+if (!process.argv[3] || process.argv[3] === 'slide') {
+  const beat = 60 / 184, o = stage(24 * 3 * beat + 2.5), CB = 'Dm Dm Bb Bb Gm Gm A A Dm Dm F F Gm Gm A A Bb Bb C C Dm Dm A A'.split(' '); let seed = 900;
+  const drum = (f: number, s: number) => { const a = new Float32Array(Math.round(s * sr)); let p = 0; const b = Biquad.low(900, 0.7, sr); for (let i = 0; i < a.length; i++) { const u = i / sr; p += TAU * (f + f * 1.4 * Math.exp(-u * 45)) / sr; a[i] = Math.sin(p) * Math.exp(-u * 11) + b.next(bell(r)) * Math.exp(-u * 60) * 0.5; } return fades(a, sr, 0.0008, 0.03); };
+  CB.forEach((b, i) => { const [root, ch] = CH[b], t = i * 3 * beat; [0, 0, 7, 0, 12, 7].forEach((k, j) => pan(o, pluck({ sr, midi: root + k + (root < 36 ? 12 : 0), force: j ? 0.55 : 0.95, ring: 0.45, dark: 0.3, seed: seed++ }), t + j * beat / 2 + loose(0.005), j ? 0.62 : 0.95, -0.2)); pan(o, drum(58, 0.4), t, 0.75, 0); if (i % 2) { pan(o, drum(96, 0.25), t + 2 * beat, 0.4, 0.25); pan(o, drum(110, 0.2), t + 2.5 * beat, 0.35, 0.35); }
+    pan(o, bow({ sr, midi: root + 12, dur: 3 * beat, level: 0.5, attack: 0.05, vibrato: 0.1, dark: 0.55, seed: seed++, shape: (u) => 0.6 + 0.4 * (1 - u) }), t, 0.30, -0.4); if (i >= 8) ch.concat(ch[1]).slice(0, 3).forEach((m, j) => pan(o, bow({ sr, midi: m + (i >= 16 ? 12 : 0) + (j === 2 && i % 2 ? 1 : 0), dur: beat * 0.55, level: 0.6, attack: 0.03, vibrato: 0, dark: 0.3, box: 'song', seed: seed++ }), t + j * beat + loose(0.006), 0.34, 0.3)); }); finish('slide', o, 0.2, 0.85);
+}
+void toPeak;
+const only = process.argv[3], asks = (n: string) => !only || only === n; type N = [number, number];
+/** A drum of wood and skin; a brush on snow; a piece of rail. */
+const skin = (f: number, s: number, k = 11) => { const a = new Float32Array(Math.round(s * sr)); let p = 0; const b = Biquad.low(1100, 0.7, sr); for (let i = 0; i < a.length; i++) { const u = i / sr; p += TAU * (f + f * 1.3 * Math.exp(-u * 45)) / sr; a[i] = Math.sin(p) * Math.exp(-u * k) + b.next(bell(r)) * Math.exp(-u * 70) * 0.5; } return fades(a, sr, 0.0008, 0.03); };
+const brush = (s: number, f = 4200) => { const a = new Float32Array(Math.round(s * sr)), b = Biquad.band(f, 0.7, sr); for (let i = 0; i < a.length; i++) { const u = i / a.length; a[i] = b.next(bell(r)) * Math.sin(Math.min(1, u * 5) * 1.57) * (1 - u) ** 2; } return fades(a, sr, 0.002, 0.02); };
+const rail = (f: number, s = 0.5) => { const a = new Float32Array(Math.round(s * sr)); for (let i = 0; i < a.length; i++) { const u = i / sr; a[i] = [[1, 9, 1], [2.76, 14, 0.6], [5.4, 24, 0.4], [8.9, 40, 0.25]].reduce((x, [k, d, g]) => x + Math.sin(TAU * f * k * u) * Math.exp(-u * d) * g, 0); } return fades(a, sr, 0.0006, 0.04); };
+const sung = (o: St, t: number, beat: number, line: N[], v: { dark?: number; force?: number; vib?: number; side?: number; up?: number; seed: number; legato?: number }) => { let at = 0; for (const [m, d] of line) { if (m) pan(o, bow({ sr, midi: m + (v.up ?? 0), dur: d * beat * (v.legato ?? 1), level: 0.55, attack: at ? 0.07 : 0.12, vibrato: v.vib ?? 0.45, dark: v.dark ?? 0.35, box: 'song', seed: v.seed + Math.round(at * 7), shape: (u) => 0.62 + 0.38 * Math.sin(Math.min(1, u * 1.15) * 3.14) }), t + at * beat + loose(0.015), v.force ?? 0.45, v.side ?? -0.05); at += d; } };
+const picked = (o: St, t: number, m: number, g: number, side: number, seed: number, ring = 0.8, dark = 0.2, force = 0.55) => pan(o, pluck({ sr, midi: m, force, ring, dark, seed }), t + loose(0.007), g, side);
+
+/* The road: a walk in G minor, 108. The bass puts one foot before the other. */
+if (asks('road')) {
+  const beat = 60 / 108, low = stage(24 * 4 * beat + 3), song = stage(24 * 4 * beat + 3); let s = 3000;
+  const H: Record<string, [number, number, number[]]> = { Gm: [43, 38, [58, 62, 67]], Cm: [36, 43, [60, 63, 67]], D: [38, 45, [57, 60, 66]], Eb: [39, 46, [58, 63, 67]], F: [41, 36, [57, 60, 65]], Bb: [46, 41, [58, 62, 65]] };
+  const B = 'Gm Gm Cm Gm Eb Bb Cm D Gm F Eb D Gm Cm D Gm Bb F Gm Eb Cm Gm D Gm'.split(' ');
+  const M: N[][] = [[], [], [], [], [[67, 1.5], [70, 0.5], [74, 2]], [[72, 1.5], [70, 0.5], [65, 2]], [[67, 1], [63, 1], [60, 1], [63, 1]], [[62, 3], [0, 1]], [[67, 1.5], [70, 0.5], [74, 1], [79, 1]], [[77, 1.5], [75, 0.5], [72, 2]], [[74, 1], [70, 1], [67, 1], [70, 1]], [[69, 3], [0, 1]], [[70, 1], [69, 0.5], [67, 0.5], [62, 2]], [[72, 1], [70, 0.5], [69, 0.5], [63, 2]], [[66, 1], [69, 1], [72, 1], [69, 1]], [[67, 3], [0, 1]],
+    [[74, 2], [77, 1], [74, 1]], [[72, 2], [69, 2]], [[70, 1], [74, 1], [79, 2]], [[79, 1], [77, 1], [75, 2]], [[75, 1], [74, 1], [72, 1], [67, 1]], [[70, 2], [67, 2]], [[69, 1], [72, 1], [66, 1], [69, 1]], [[67, 4]]];
+  B.forEach((b, i) => { const [a, f, ch] = H[b], t = i * 4 * beat; [a, f, a, f].forEach((m, k) => { picked(low, t + k * beat, m, k % 2 ? 0.62 : 0.9, -0.2, s++, 0.6, 0.4, 0.75); pan(low, brush(0.09, 3600), t + (k + 0.5) * beat + loose(0.006), k % 2 ? 0.05 : 0.035, 0.5); });
+    for (const k of [0.5, 1.5, 2.5, 3.5]) ch.forEach((m, j) => picked(low, t + k * beat + j * 0.012, m, 0.30 + 0.06 * r(), 0.2 + j * 0.15, s++, 0.35, 0.15, 0.4)); if (i % 4 === 3) pan(low, tongue(sr, r, ch[2] + 12, 1.4), t + 3 * beat, 0.07, 0.5); if (i > 7) pan(low, skin(74, 0.3), t, 0.26, 0);
+    if (i > 15) ch.forEach((m, j) => pan(low, bow({ sr, midi: m, dur: 4 * beat, level: 0.3, attack: 0.5, vibrato: 0.2, dark: 0.8, seed: s++ }), t, 0.12, -0.6 + j * 0.5));
+    sung(song, t, beat, M[i], { seed: s += 9, dark: 0.45, up: i < 16 ? -12 : 0, force: 0.5 }); if (i > 15) { let at = 0; for (const [m, d] of M[i]) { pan(song, tongue(sr, r, m + 12, 1.3), t + at * beat, 0.07, 0.4); at += d; } } });
+  finish('road-low', low, 0.24, 0.8); finish('road-song', song, 0.4, 0.6);
+}
+/* The plough: 164, an engine that limps, iron on iron */
+if (asks('plough')) {
+  const beat = 60 / 164, o = stage(24 * 4 * beat + 2.5); let s = 5000; const RT = [38, 38, 41, 38, 38, 38, 44, 43, 38, 38, 41, 38, 46, 45, 44, 43, 38, 38, 41, 41, 44, 44, 43, 45], TOP: Record<number, number[]> = { 38: [62, 65, 69], 41: [60, 65, 68], 44: [63, 68, 72], 43: [62, 67, 71], 46: [62, 65, 70], 45: [61, 64, 69] };
+  RT.forEach((q, i) => { const t = i * 4 * beat; [0, 0, 12, 0, 1, 0, 12, 7].forEach((k, j) => picked(o, t + j * beat / 2, q + k, j ? 0.55 : 0.95, -0.25, s++, 0.32, 0.25, j % 3 ? 0.6 : 1)); pan(o, skin(56, 0.35), t, 0.8, 0); pan(o, skin(56, 0.35), t + 1.5 * beat, 0.5, 0); pan(o, skin(62, 0.3), t + 2.5 * beat, 0.45, 0); for (const k of [1, 3]) pan(o, rail(between_(780, 830)), t + k * beat, 0.10, 0.4); if (i % 4 === 3) for (const k of [3, 3.25, 3.5, 3.75]) pan(o, skin(120, 0.16, 20), t + k * beat, 0.3, 0.3);
+    pan(o, bow({ sr, midi: q, dur: 3.9 * beat, level: 0.55, attack: 0.04, vibrato: 0, dark: 0.5, seed: s++, shape: (u) => 1 - 0.5 * u }), t, 0.34, -0.45); const ch = TOP[q]; if (i > 3) for (const k of [0, 0.75, 1.5, 2.5, 3]) ch.forEach((m, j) => pan(o, bow({ sr, midi: m, dur: beat * 0.34, level: 0.7, attack: 0.012, vibrato: 0, dark: 0.35, box: 'song', seed: s++ }), t + k * beat, 0.15, 0.1 + j * 0.25));
+    if (i >= 8) sung(o, t, beat, ([[[74, 3], [73, 1]], [[74, 1], [77, 1], [81, 2]], [[80, 3], [77, 1]], [[74, 4]], [[77, 2], [74, 2]], [[76, 2], [73, 2]], [[75, 2], [72, 2]], [[74, 3], [71, 1]]] as N[][])[i % 8], { seed: s += 9, up: i >= 16 ? 0 : -12, dark: 0.25, force: 0.36, vib: 0.2, side: 0.05, legato: 0.92 }); }); finish('plough', o, 0.16, 0.86);
+}
+function between_(a: number, b: number): number { return a + (b - a) * r(); }
+/* The forest: five to the bar, E minor, 100. The fifth beat is where one listens. */
+if (asks('forest')) {
+  const beat = 60 / 100, low = stage(20 * 5 * beat + 4), song = stage(20 * 5 * beat + 4); let s = 7000; const H: Record<string, [number, number[]]> = { Em: [40, [64, 67, 71]], C: [36, [64, 67, 72]], Am: [45, [64, 69, 72]], Bm: [47, [62, 66, 71]], F: [41, [65, 69, 72]], Es: [40, [66, 69, 71]] };
+  const B = 'Em Es Em C Am Em F Bm Em C Am Bm Em F Em Es C Am Bm Em'.split(' '), M: N[][] = [[], [], [], [], [[76, 3], [74, 1], [71, 1]], [[71, 4], [0, 1]], [[72, 3], [69, 1], [65, 1]], [[66, 4], [0, 1]], [[71, 1], [76, 2], [78, 2]], [[79, 3], [76, 2]], [[76, 1], [74, 1], [72, 1], [69, 2]], [[71, 4], [0, 1]], [[79, 3], [78, 1], [76, 1]], [[77, 3], [72, 2]], [[76, 1], [71, 1], [67, 1], [71, 2]], [[69, 4], [0, 1]], [[72, 2], [71, 1], [67, 2]], [[69, 2], [64, 1], [60, 2]], [[62, 1], [66, 1], [71, 1], [66, 2]], [[64, 4], [0, 1]]];
+  B.forEach((b, i) => { const [a, ch] = H[b], t = i * 5 * beat; picked(low, t, a, 0.85, -0.15, s++, 1.5, 0.5, 0.6); picked(low, t + 3 * beat, a + 7, 0.5, -0.25, s++, 1.2, 0.5, 0.5); const arp = [ch[0], ch[1], ch[2], ch[1] + 12, ch[2], ch[0] + 12, ch[1]]; arp.forEach((m, j) => { if (j < 7) picked(low, t + (j + 1) * beat / 2, m, 0.26 + 0.08 * r(), -0.5 + j * 0.17, s++, 1.1, 0.12, 0.33); }); if (i % 2) { pan(low, tongue(sr, r, ch[2] + 12, 2), t + 4 * beat, 0.075, 0.6); pan(low, tongue(sr, r, ch[1] + 24, 2), t + 4.5 * beat, 0.035, -0.6); }
+    for (const [j, m] of [a + 12, ch[1] - 12].entries()) pan(low, bow({ sr, midi: m, dur: 5 * beat, level: 0.26, attack: 1.1, vibrato: 0.1, dark: 0.95, seed: s++, shape: (u) => Math.sin(u * 3.14) }), t, 0.2, j ? 0.5 : -0.5); pan(low, brush(0.5, 2400), t + 4 * beat, 0.028, 0.2);
+    let at = 0; for (const [m, d] of M[i]) { if (m) { pan(song, tongue(sr, r, m, 1.9), t + at * beat + loose(0.01), 0.24, 0.12); if (i > 11) pan(song, bow({ sr, midi: m - 12, dur: d * beat, level: 0.4, attack: 0.25, vibrato: 0.4, dark: 0.6, box: 'song', seed: s++ }), t + at * beat, 0.35, -0.2); } at += d; } });
+  finish('forest-low', low, 0.42, 0.78); finish('forest-song', song, 0.6, 0.5);
+}
+/* The owl: the same five, much faster, 3 + 2, wings */
+if (asks('owl')) {
+  const beat = 60 / 252, o = stage(32 * 5 * beat + 2.5); let s = 9000; const RT = [40, 40, 41, 40, 40, 40, 45, 47, 40, 40, 41, 40, 48, 47, 45, 47, 40, 41, 40, 41, 45, 43, 41, 47, 40, 40, 41, 40, 48, 47, 41, 47], CHD: Record<number, number[]> = { 40: [64, 67, 71], 41: [65, 69, 72], 45: [64, 69, 72], 47: [63, 66, 71], 48: [64, 67, 72], 43: [62, 67, 71] };
+  RT.forEach((q, i) => { const t = i * 5 * beat, ch = CHD[q]; [0, 7, 12, 0, 7].forEach((k, j) => { picked(o, t + j * beat, q + k, j % 3 ? 0.5 : 0.92, -0.2, s++, 0.4, 0.3, j % 3 ? 0.55 : 0.95); picked(o, t + (j + 0.5) * beat, ch[j % 3] + (i >= 16 ? 12 : 0), 0.26, 0.4, s++, 0.25, 0.1, 0.5); }); pan(o, skin(54, 0.4), t, 0.75, 0); pan(o, skin(70, 0.3), t + 3 * beat, 0.5, 0); if (i % 2) for (const k of [3.5, 4, 4.5]) pan(o, skin(130, 0.14, 22), t + k * beat, 0.2, 0.35); pan(o, brush(0.14, 1500), t + 2 * beat, 0.16, -0.5); pan(o, brush(0.14, 1500), t + 4 * beat, 0.12, 0.5);
+    pan(o, bow({ sr, midi: q, dur: 5 * beat, level: 0.5, attack: 0.04, vibrato: 0, dark: 0.55, seed: s++, shape: (u) => 1 - 0.4 * u }), t, 0.32, -0.4); if (i >= 4) ch.forEach((m, j) => { for (const k of [0, 3]) pan(o, bow({ sr, midi: m, dur: beat * (k ? 1.6 : 2.4), level: 0.6, attack: 0.03, vibrato: 0, dark: 0.35, box: 'song', seed: s++, shape: (u) => 1 - 0.7 * u }), t + k * beat, 0.12, 0.05 + j * 0.25); });
+    if (i >= 8) sung(o, t, beat, ([[[76, 5]], [[79, 3], [78, 2]], [[77, 5]], [[76, 3], [71, 2]], [[79, 3], [76, 2]], [[78, 3], [75, 2]], [[76, 3], [72, 2]], [[75, 5]]] as N[][])[i % 8], { seed: s += 9, up: i >= 24 ? 12 : 0, dark: 0.3, force: 0.33, vib: 0.35 }); }); finish('owl', o, 0.2, 0.86);
+}
+/* The morning: the tune of the first evening, note for note, but the ground under it has turned to major */
+const DAY: Record<string, [number, number[]]> = { F: [41, [60, 65, 69]], C: [36, [60, 64, 67]], CE: [40, [60, 64, 67]], Bb: [34, [62, 65, 70]], Dm: [38, [62, 65, 69]], Gm: [43, [62, 67, 70]], A7: [45, [61, 64, 67]], FA: [45, [60, 65, 72]] };
+const HB = 'F CE Gm Bb C C F C Dm Bb Gm C F Bb F C FA CE Dm C Bb F C F Bb C Bb F Gm C F F'.split(' '), HT = TUNE.map((l) => l.map((n): N => [n[0] === 61 ? 60 : n[0] === 73 ? 72 : n[0], n[1]])); HT[28] = [[70, 1], [74, 1], [77, 1]]; HT[29] = [[76, 2], [72, 1]]; HT[30] = [[77, 3]];
+if (asks('dawn')) {
+  const beat = 60 / 126, low = stage(32 * 3 * beat + 3), song = stage(32 * 3 * beat + 3); let s = 11000;
+  HB.forEach((b, i) => { const [a, ch] = DAY[b], t = i * 3 * beat; picked(low, t, a, 0.95, -0.15, s++, 0.9, 0.35, 0.8); for (const k of [1, 2]) ch.forEach((m, j) => picked(low, t + k * beat + j * 0.012, m, 0.42, 0.1 + j * 0.17, s++, 0.5, 0.1, 0.45)); [ch[0], ch[2], ch[1] + 12, ch[2], ch[1] + 12, ch[2]].forEach((m, j) => { if (i > 7) pan(low, tongue(sr, r, m + 12, 1.1), t + j * beat / 2, 0.05, 0.5 - j * 0.2); }); pan(low, skin(66, 0.3), t, 0.22, 0); if (i > 7) { pan(low, brush(0.08), t + beat, 0.04, 0.4); pan(low, brush(0.08), t + 2 * beat, 0.04, 0.4); }
+    if (i > 15) for (const [j, m] of ch.entries()) pan(low, bow({ sr, midi: m, dur: 3 * beat, level: 0.3, attack: 0.25, vibrato: 0.3, dark: 0.6, seed: s++ }), t, 0.15, -0.6 + j * 0.55); sung(song, t, beat, HT[i], { seed: s += 9, dark: 0.25, force: 0.5, vib: 0.55 }); if (i > 15) sung(song, t, beat, HT[i].map(([m, d]): N => [m - 12, d]), { seed: s += 5, dark: 0.6, force: 0.26, side: 0.35 }); }); finish('dawn-low', low, 0.28, 0.8); finish('dawn-song', song, 0.4, 0.62);
+}
+/* Home: two bows that had played alone for twenty years */
+if (asks('home')) {
+  const beat = 60 / 84, o = stage(24 * 3 * beat + 4); let s = 13000; const B = HB.slice(0, 16).concat(HB.slice(24)), T = HT.slice(0, 16).concat(HT.slice(24)), FIRST = 4;
+  B.forEach((b, i) => { const [a, ch] = DAY[b], t = i * 3 * beat; picked(o, t, a, 0.75, -0.15, s++, 1.6, 0.5, 0.5); ch.forEach((m, j) => { picked(o, t + beat * (1 + j * 0.5), m, 0.34, 0.1 + j * 0.2, s++, 1.4, 0.15, 0.3); }); if (i % 2) pan(o, tongue(sr, r, ch[2] + 12, 2), t + 2.5 * beat, 0.06, 0.5);
+    if (i >= FIRST) sung(o, t, beat, T[i], { seed: s += 9, dark: 0.4, force: 0.34, vib: 0.6, side: -0.35 }); if (i >= 12) sung(o, t, beat, T[i].map(([m, d]): N => { const under = ch.map((c) => c - 12).concat(ch).filter((c) => c < m - 2); return [under[under.length - 1] ?? m - 12, d]; }), { seed: s += 5, dark: 0.7, force: 0.34, vib: 0.5, side: 0.4 }); }); finish('home', o, 0.5, 0.72);
+}

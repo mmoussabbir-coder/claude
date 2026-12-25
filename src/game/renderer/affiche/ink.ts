@@ -112,7 +112,7 @@ export function whenType(fn: () => void): void {
 }
 // Climate Crisis is one alphabet cast five times, each time more worn. B612 was drawn for aircraft screens:
 // here it is the voice of the station's notices. Both are under the Open Font License (src/assets/fonts).
-if (typeof document !== 'undefined' && typeof FontFace !== 'undefined') {
+if (typeof window !== 'undefined' && typeof FontFace !== 'undefined') {
   const cast: Array<[string, URL, string]> = [
     ['Tirage 0', new URL('../../../assets/fonts/climate-crisis-wear0.woff2', import.meta.url), '400'],
     ['Tirage 1', new URL('../../../assets/fonts/climate-crisis-wear1.woff2', import.meta.url), '400'],
