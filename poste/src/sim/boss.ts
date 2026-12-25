@@ -5,12 +5,10 @@ import type { Event, Me } from './world.ts';
 export type BossKind = 'plough' | 'owl';
 /** state: wait → come → (dazed) → wait … for the plough; perch → mark → dive → stuck/skim → rise for the owl. */
 export interface Boss { kind: BossKind; hits: number; need: number; state: string; t: number; x: number; y: number; dir: 1 | -1; tx: number; ty: number; fx: number; fy: number; n: number; /** Blows she only pretends before the true one. */ feint: number; won: boolean; sparks: number[] }
-/** Before the first blow of a stranger: time to look, and to read a line. */
-export const CALM = 2.8;
-export const newBoss = (kind: BossKind, cols: number, floor: number): Boss => ({ kind, hits: 0, need: 3, state: kind === 'plough' ? 'wait' : 'perch', t: -CALM, x: kind === 'plough' ? cols + 8 : cols * 0.5, y: kind === 'plough' ? floor : 3.6, dir: -1, tx: 0, ty: 0, fx: 0, fy: 0, n: 0, feint: 0, won: false, sparks: [] });
+export const newBoss = (kind: BossKind, cols: number, floor: number): Boss => ({ kind, hits: 0, need: 3, state: kind === 'plough' ? 'wait' : 'perch', t: 0, x: kind === 'plough' ? cols + 8 : cols * 0.5, y: kind === 'plough' ? floor : 3.6, dir: -1, tx: 0, ty: 0, fx: 0, fy: 0, n: 0, feint: 0, won: false, sparks: [] });
 export const copyBoss = (b: Boss | null): Boss | null => (b ? { ...b, sparks: [...b.sparks] } : null);
 /** After a fall the blows already given still count. */
-export function calmBoss(b: Boss, cols: number, floor: number): void { if (b.won) return; Object.assign(b, newBoss(b.kind, cols, floor), { hits: b.hits, dir: b.dir, t: b.hits ? 0 : -CALM }); if (b.kind === 'plough') b.x = b.dir < 0 ? cols + 8 : -8; }
+export function calmBoss(b: Boss, cols: number, floor: number): void { if (b.won) return; Object.assign(b, newBoss(b.kind, cols, floor), { hits: b.hits, dir: b.dir }); if (b.kind === 'plough') b.x = b.dir < 0 ? cols + 8 : -8; }
 
 /** Where the bell hangs, and what the blade covers. */
 export const BELL = { back: 2.4, up: 5.2 }, BLADE = { from: 2.3, to: 3.9, up: 2.3 };
