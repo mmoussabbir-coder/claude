@@ -7,7 +7,7 @@ import { PAPER, Pen, WORDS, type Colour, type Op } from './pen.ts';
 export interface View { x: number; y: number }
 export interface Sheet { x0: number; y0: number; x1: number; y1: number; /** 1 moves with the play, 0 is as far as the sky. */ near: number; dim: number; tiles: Tile[]; pen: Pen | null; left: number; free(): void }
 interface Tile { x: number; y: number; tex: Target | null; done: boolean }
-export interface Post { /** 0 black, 1 full. */ fade: number; /** Cold wash when he is under the snow. */ under: number; flash: number }
+export interface Post { /** 0 black, 1 full. */ fade: number; /** Cold wash when he is under the snow. */ under: number; flash: number; /** The night closes around a place of the room. */ close?: number; at?: View; /** During talk the picture comes nearer to a place. */ zoom?: number; to?: View }
 
 const TILE = 1024, PAINT_VS = `layout(location=0) in vec2 p; uniform vec4 V; void main(){ gl_Position=vec4((p-V.xy)*V.zw,0.,1.); }`;
 const PAINT_FS = `uniform vec4 C; layout(location=0) out vec4 a; layout(location=1) out vec4 b; void main(){ a=vec4(C.rgb*C.a,C.a); b=vec4(1.); }`;
@@ -28,10 +28,10 @@ const SHEET_FS = `in vec2 uv; uniform sampler2D S; uniform float a; out vec4 o; 
 const GLOW_FS = `in vec2 uv; in vec2 w; uniform sampler2D G; uniform vec4 C; out vec4 o; void main(){ float d=length(uv-.5)*2.; float v=max(0.,1.-d); v*=v; float t=texture(G,w*.0725).r*.6+texture(G,w*.0246).g*.4; o=vec4(C.rgb*C.a*v*mix(1.,1.7*smoothstep(.15,.85,1.-t),.7),0.); }`;
 const BLUR_FS = `in vec2 uv; uniform sampler2D S; uniform vec2 d; out vec4 o; void main(){ vec3 c=texture(S,uv).rgb*.227; c+=(texture(S,uv+d*1.385).rgb+texture(S,uv-d*1.385).rgb)*.316; c+=(texture(S,uv+d*3.231).rgb+texture(S,uv-d*3.231).rgb)*.0703; o=vec4(c,1.); }`;
 const SCREEN = `out vec2 uv; void main(){ vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2)); uv=p; gl_Position=vec4(p*2.-1.,0.,1.); }`;
-const LAST_FS = `in vec2 uv; uniform sampler2D S,B,G; uniform vec4 V; uniform vec4 F; uniform vec2 cam; out vec4 o;
-void main(){ vec3 c=texture(S,uv).rgb; vec3 b=texture(B,uv).rgb; vec2 w=vec2((uv.x-.5)*V.x,(.5-uv.y)*V.y)+cam; float g=texture(G,w*.0725).r, l=texture(G,w*.0060).g, n=texture(G,w*.19).r;
+const LAST_FS = `in vec2 uv; uniform sampler2D S,B,G; uniform vec4 V; uniform vec4 F; uniform vec2 cam; uniform vec3 Z; out vec4 o;
+void main(){ vec2 z=Z.xy+(uv-Z.xy)*Z.z; vec3 c=texture(S,z).rgb; vec3 b=texture(B,z).rgb; vec2 w=vec2((uv.x-.5)*V.x,(.5-uv.y)*V.y)+cam; float g=texture(G,w*.0725).r, l=texture(G,w*.0060).g, n=texture(G,w*.19).r;
  // dust of chalk around what is bright; the paper is never quite even
- c+=b*.24+vec3(.018,.020,.030)*(g*.55+n*.45)*1.1+vec3(.010,.012,.020)*l; c=mix(c,c*vec3(.62,.82,1.12)+vec3(.0,.012,.035),F.y*.55); vec2 q=(uv-.5)*vec2(1.,.82); c*=1.-dot(q,q)*.62; c+=F.z*vec3(.9,.95,1.);
+ c+=b*.24+vec3(.018,.020,.030)*(g*.55+n*.45)*1.1+vec3(.010,.012,.020)*l; c=mix(c,c*vec3(.62,.82,1.12)+vec3(.0,.012,.035),F.y*.55); vec2 q=(uv-.5)*vec2(1.,.82); c*=1.-dot(q,q)*.62; c+=F.z*vec3(.9,.95,1.); { vec2 k=(uv-V.zw)*vec2(V.x/V.y,1.); c*=1.-F.w*.86*smoothstep(.10,.52-.22*F.w,length(k)); }
  float f=F.x; float e=l*.55+g*.45; c*=smoothstep(e*.75,e*.75+.25,f*1.02); o=vec4(c,1.); }`;
 
 export const VIEW_H = 14.4;
@@ -105,7 +105,7 @@ export function createChalk(canvas: HTMLCanvasElement) {
     end(p: Post): void {
       gl.bindVertexArray(none); blur.use(); onto(gl, b1); bind(gl, 0, scene.tex[0], blur.u('S')); gl.uniform2f(blur.u('d'), 1.2 / W, 1.2 / H); gl.drawArrays(gl.TRIANGLES, 0, 3);
       for (const k of [1, 2.4]) { onto(gl, b2); bind(gl, 0, b1.tex[0], blur.u('S')); gl.uniform2f(blur.u('d'), k / b1.w, 0); gl.drawArrays(gl.TRIANGLES, 0, 3); onto(gl, b1); bind(gl, 0, b2.tex[0], blur.u('S')); gl.uniform2f(blur.u('d'), 0, k / b1.h); gl.drawArrays(gl.TRIANGLES, 0, 3); }
-      onto(gl, null, canvas.width, canvas.height); last.use(); bind(gl, 0, scene.tex[0], last.u('S')); bind(gl, 1, b1.tex[0], last.u('B')); bind(gl, 2, grain, last.u('G')); gl.uniform4f(last.u('V'), W / U, VIEW_H, 0, 0); gl.uniform4f(last.u('F'), p.fade, p.under, p.flash, 0); gl.uniform2f(last.u('cam'), cam.x, cam.y); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      onto(gl, null, canvas.width, canvas.height); last.use(); bind(gl, 0, scene.tex[0], last.u('S')); bind(gl, 1, b1.tex[0], last.u('B')); bind(gl, 2, grain, last.u('G')); gl.uniform4f(last.u('V'), W / U, VIEW_H, 0.5 + ((p.at?.x ?? cam.x) - cam.x) * U / W, 0.5 - ((p.at?.y ?? cam.y) - cam.y) / VIEW_H); gl.uniform4f(last.u('F'), p.fade, p.under, p.flash, p.close ?? 0); gl.uniform2f(last.u('cam'), cam.x, cam.y); { const z = 1 / (p.zoom ?? 1), t = p.to ?? cam; gl.uniform3f(last.u('Z'), ((t.x - cam.x) * U / W) / (1 - z || 1) + 0.5, 0.5 - ((t.y - cam.y) / VIEW_H) / (1 - z || 1), z); } gl.drawArrays(gl.TRIANGLES, 0, 3);
     },
   };
 }

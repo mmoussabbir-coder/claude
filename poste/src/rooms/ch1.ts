@@ -195,8 +195,8 @@ export const ROOMS: Room[] = [
 ......................
 ......................
 ......................
-...................l..
-......*......#########
+......................
+......*............l..
 .............#########
 .............#########
 .............#########
@@ -207,12 +207,10 @@ export const ROOMS: Room[] = [
 ];
 /** Where his thoughts come, once, when he has stopped. */
 export const WORDS: { room: string; x: number; to: number; fr: string; en: string }[] = [
-  { room: '1-1', x: 0, to: 12, fr: 'Ce soir, la poste ferme pour toujours.', en: 'Tonight the post office closes for good.' },
-  { room: '1-1', x: 12.1, to: 24, fr: 'Il reste une lettre dans mon sac. Vingt ans qu’elle attend.', en: 'One letter left in my bag. It has waited twenty years.' },
   { room: '1-1', x: 32, to: 47, fr: '[dive] : garde appuyé pour plonger dans la neige. Vise le haut pour ressortir.', en: 'Hold [dive] to dive into the snow. Aim up to burst out.' },
   { room: '1-2', x: 0, to: 10, fr: 'La neige passe sous les murs. Moi aussi.', en: 'Snow goes under walls. So do I.' },
   { room: '1-3', x: 0, to: 11, fr: 'En l’air, [dive] me jette droit devant, une fois.', en: 'In the air, [dive] throws me forward, once.' },
   { room: '1-4', x: 0, to: 16, fr: 'Entre deux murs, un lièvre saute de l’un à l’autre.', en: 'Between two walls, a hare kicks from one to the other.' },
-  { room: '1-5', x: 0, to: 8, fr: 'De l’autre côté de la montagne, quelqu’un ne sait pas encore.', en: 'Across the mountain, someone does not know yet.' },
+  { room: '1-5', x: 0, to: 8, fr: 'De l’autre côté de la montagne, Margot ne sait pas encore.', en: 'Across the mountain, Margot does not know yet.' },
   { room: '1-6', x: 0, to: 18, fr: 'La montagne gronde…', en: 'The mountain is grumbling…' },
 ];
