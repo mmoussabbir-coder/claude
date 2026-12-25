@@ -1,19 +1,30 @@
-# Poste restante (proposal, waiting for the user's yes)
+# Poste restante
 
-**Status:** the felt/3D look was turned down (too realistic, reads as generated). Four flat 2D styles are proposed on the same scene in `src/styles/` (open `styles.html?style=lino|bande|craie|pixel`); the user picks one. The "Picture" section below describes the look that was turned down.
+**Status:** the user picked the chalk style ("Style 3 craie") on 25 December. First playable trial: six rooms, "Le dernier soir" to the avalanche. Two looks were turned down before: glass, and 3D felt (too realistic, reads as generated). The game is flat, drawn, 2D.
 
-A precision platformer that looks like a stop-motion film shot on a hand-made miniature. No glass anywhere. Nothing religious (watch window bars, fences, poles, masts).
+A precision platformer drawn in chalk and pastel on black paper. Nothing religious (watch window bars, fences, poles, masts, signs).
 
-## Picture
-- Everything is a real craft material: felt with visible stitches, knitting, small planks, stacked card for the ground and the mountains, salt for snow, cotton for clouds and smoke.
-- Filmed like a miniature: one soft key light with its shadow, a lens close to its subject (near and far go soft).
-- Colours are rationed: blue-green, cream, mustard. Red belongs to the hero's scarf, the letters' seals and the sun.
+## Picture (`src/chalk`, `src/hare`, `src/play/show.ts`)
+- Everything is made of strokes. A `Pen` collects shapes and strokes; the graphics card lays them, then the tooth of the paper eats into them. The black of the paper is a colour: leave it bare.
+- A room is drawn once into tiles when it opens. Only what moves is redrawn every picture. The sky turns around the sun, about ten times a second.
+- Colours mean something. White and pale blue: snow, he can dive. Hot orange-red: brambles, they kill. Red: his scarf and the letters' seals. Yellow: people are there (windows, lanterns, mailboxes). No purple.
+- Under the snow the picture turns cold and the music goes far away.
 
 ## Story
 Léon, a hare, is the last postman of a valley. Tonight the post office closes for good. One letter is left in the "poste restante" box: it has waited twenty years. He decides to deliver it before the first train takes the mail away. On the way, each person he meets knows a piece of who wrote it and to whom. It was written by the old postmaster who taught him the job, and who never dared deliver it himself.
 
-## Play
-Run, jump, and one button of its own: dive. He goes into deep snow, swims under it, and bursts out with speed. Snow, powder, crust, drifts and wind change what a dive gives.
+His thoughts show only when he stands still (`WORDS` in `src/rooms/ch1.ts`): nobody reads while jumping.
+
+## Play (`src/sim`, 120 steps a second, no picture in it)
+Run, jump, and one button of its own: dive. While it is held, snow is water. He goes in, steers, and bursts out with speed; a jump at the moment he comes out gives more. In the air the same button is a lunge, given back by the ground, by snow or by a snowflake. Mailboxes are checkpoints. Letters are optional and count once he has landed with them.
+
+`src/sim/solve.ts` plays each room with real button presses. `test/rooms.test.ts` proves that every room can be crossed, every letter reached, and every mailbox left again.
+
+## Sound (`src/sound`, `tools/music.ts`)
+Noises are built in the browser from snow, chalk, tin and paper. Music is a plucked and bowed waltz, rendered to `public/music` by `npx tsx tools/music.ts <dir>` then encoded with ffmpeg. The song part is heard when he goes, only the strings wait when he stops.
+
+## Checks
+`/?script&room=1-3` gives `window.quick([[seconds, {x, y, jump, dive}], ...])`. `#fps` shows the speed.
 
 ## Adversaries (ideas)
-The avalanche (outrun and ridden), the snowplough, the great owl, the night train.
+The avalanche (outrun, 1-6), the snowplough, the great owl, the night train.
