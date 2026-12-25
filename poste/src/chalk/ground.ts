@@ -2,6 +2,7 @@
 import type { Cell, Room } from '../sim/world.ts';
 import { noise, rng, type Pt } from './hand.ts';
 import type { Pen } from './pen.ts';
+import { ink, type Colour } from './pen.ts';
 import { C } from './things.ts';
 
 /** Goes round every group of tiles, outside one way and holes the other. */
@@ -14,7 +15,7 @@ export function trace(within: (x: number, y: number) => boolean, x0: number, y0:
   return out;
 }
 /** The straight tile outline, as a hand would follow it: corners go round, lines waver. What the feet touch stays where the rules say. */
-function soften(loop: [number, number][], round: number, wave: number, seed: number, lift: (x: number, y: number, nx: number, ny: number) => number): Pt[] {
+export function soften(loop: [number, number][], round: number, wave: number, seed: number, lift: (x: number, y: number, nx: number, ny: number) => number): Pt[] {
   const n = loop.length, c: [number, number][] = []; for (let i = 0; i < n; i++) { const a = loop[(i + n - 1) % n], b = loop[i], d = loop[(i + 1) % n]; if ((b[0] - a[0]) * (d[1] - b[1]) - (b[1] - a[1]) * (d[0] - b[0]) !== 0) c.push(b); }
   const o: Pt[] = [], m = c.length;
   for (let i = 0; i < m; i++) {
@@ -23,6 +24,21 @@ function soften(loop: [number, number][], round: number, wave: number, seed: num
     const k = Math.max(1, Math.round((e - 2 * r) / 0.34)); for (let j = 0; j <= k; j++) { const t = r + ((e - 2 * r) * j) / k, x = a[0] + ux * t, y = a[1] + uy * t, w = wave * noise(x * 1.7 + seed, y * 1.7 - seed) * (ny < -0.5 ? 0.45 : 1) + lift(x, y, nx, ny); o.push([x + nx * w, y + ny * w]); }
   }
   return o;
+}
+const WET = { black: ink('#0a1a2c'), deep: ink('#17456a'), mid: ink('#2a6f98'), light: ink('#4fa3c4'), skin: ink('#9ad8e6'), weed: ink('#2c7a68'), weedEdge: ink('#57b394') };
+/** The body of the water: deep, level, almost black below, with the day falling into it aslant. It hides the valley. Laid with the room, before the earth that holds it;
+ *  what moves on it (the skin, the currents, the lights) is drawn with what moves. Under thin ice there is water too. */
+export function drawWater(pen: Pen, R: Room, light: Colour = WET.light): void {
+  const X = R.cols, Y = R.rows, pad = 14, at = (x: number, y: number): string => (y < 0 ? '.' : R.map[Math.min(Y - 1, y)][Math.max(0, Math.min(X - 1, x))]), W = (x: number, y: number): boolean => { const c = at(x, y); return c === 'w' || (c === 'i' && at(x, y + 1) === 'w' && y + 1 < Y); };
+  const loops = trace((x, y) => W(x, y), -pad, 0, X + pad, Y + 6).map((l) => soften(l, 0.25, 0.05, 21, (x, y, _nx, ny) => (ny < -0.5 ? (at(Math.floor(x), Math.floor(y - 0.5)) === '.' ? -0.17 : 0.02) : 0.16))); if (!loops.length) return;
+  const up = (x: number, y: number) => { let k = y; const c = Math.floor(x); for (let j = Math.floor(y); j >= 0 && W(c, j); j--) k = j; return y - k; };
+  pen.shape(loops, { fill: WET.black, rub: 0.97 }, (_o, put) => { const r = rng(43); let k = 0; for (let y = -1; y < Y + 5; y += 0.105, k++) for (let x = -pad + (k % 2) * 0.17; x < X + pad; x += 0.36) {
+    const a = x + (r() - 0.5) * 0.3, b = y + (r() - 0.5) * 0.07, q = r(), z = r(); if (!W(Math.floor(a), Math.floor(b))) continue; const u = up(a, b), v = Math.exp(-u * 0.36), bed = Math.max(0, Math.sin((b + 0.25 * noise(a * 0.22, b * 0.6)) * 3.6)), l = 0.72 * v + 0.42 * bed * (0.35 + 0.65 * v) + 0.25 * noise(a * 0.35, b * 1.3); if (l < 0.26 + 0.2 * q) continue;
+    put(a, b, 0.05 * noise(a, b), 0.14 + 0.26 * z, 0.05 + 0.05 * q, u < 0.35 + 0.3 * q ? WET.skin : u < 1.2 + q ? light : u < 3 + 2 * q ? WET.mid : WET.deep, Math.min(0.92, 0.2 + l * 0.72)); } });
+  // the day goes down into it in slanting blades, and grass stands on the bottom
+  const r = rng(71); for (let y = 0; y < Y; y++) for (let x = -8; x < X + 8; x++) { if (!W(x, y)) continue;
+    if (!W(x, y - 1) && r() < 0.34) { const l = 1.6 + r() * 2.6, o = x + r(); for (let k = 0; k < l * 3.4; k++) { const d = 0.35 + k * 0.29, a = o - d * 0.42; if (!W(Math.floor(a), Math.floor(y + d)) || !W(Math.floor(a - 0.3), Math.floor(y + d + 0.3))) break; for (const w of [0, 0.16]) if (r() < 0.8) pen.stroke(a + w, y + d, 1.97, 0.14, 0.055, light, 0.55 * (1 - d / (l + 0.6)), k + o); } pen.lift(); }
+    if (!W(x, y + 1) && '#%s'.includes(at(x, y + 1)) && r() < 0.4) for (let k = 0; k < 3; k++) { const X0 = x + 0.2 + r() * 0.6, h = Math.min(up(x + 0.5, y + 0.9) - 0.5, 0.45 + r() * 0.95); if (h < 0.3) continue; pen.line([0, 0.25, 0.5, 0.75, 1].map((t): Pt => [X0 + 0.13 * Math.sin(t * 5 + X0 * 3) * t, y + 1.05 - h * t]), 0.06, k % 2 ? WET.weed : WET.weedEdge, 0.8, x + k); pen.lift(); } }
 }
 export interface Skin { seed: number }
 export function drawGround(pen: Pen, R: Room): void {

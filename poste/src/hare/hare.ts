@@ -3,15 +3,17 @@ import { curve, limb, noise, oval, type Pt } from '../chalk/hand.ts';
 import { ink, type Colour, type Look, type Pen } from '../chalk/pen.ts';
 import { C } from '../chalk/things.ts';
 
-const FUR = ink('#d9a06a'), FURE = ink('#ffd9a8'), BACK = ink('#8f5f40'), BACKE = ink('#bd8a60'), PALE = ink('#fff0da'), PINK = ink('#ff9a8c'), PINKE = ink('#ffc2b8'), CAP = ink('#3f6bd0'), CAPE = ink('#9cc0ff'), BAG = ink('#b8682f'), BAGE = ink('#f0a868'), NIGHT = ink('#0c0e16'), GOLD = ink('#ffd95a');
+const DRY = [ink('#d9a06a'), ink('#ffd9a8'), ink('#8f5f40'), ink('#bd8a60')]; let [FUR, FURE, BACK, BACKE] = DRY;
+const PALE = ink('#fff0da'), PINK = ink('#ff9a8c'), PINKE = ink('#ffc2b8'), CAP = ink('#3f6bd0'), CAPE = ink('#9cc0ff'), BAG = ink('#b8682f'), BAGE = ink('#f0a868'), NIGHT = ink('#0c0e16'), GOLD = ink('#ffd95a');
 export type Act = 'stand' | 'run' | 'rise' | 'fall' | 'wall' | 'swim' | 'lunge' | 'sit' | 'read' | 'wave';
-export interface Body { x: number; y: number; vx: number; vy: number; face: 1 | -1; act: Act; walked: number; still: number }
+export interface Body { x: number; y: number; vx: number; vy: number; face: 1 | -1; act: Act; walked: number; still: number; /** In water: 1 under it, 2 with his head out. */ water?: 0 | 1 | 2; /** How wet his fur still is, how cold he is: 0 to 1. */ wet?: number; cold?: number }
 /** Everything a pose is made of. Angles in radians, 0 upright, forward positive. */
 interface Pose { lean: number; hipX: number; hipY: number; nod: number; f0x: number; f0y: number; f0a: number; f1x: number; f1y: number; f1a: number; h0x: number; h0y: number; h1x: number; h1y: number; turn: number; ear: number; round: number }
 const REST: Pose = { lean: 0.04, hipX: -0.03, hipY: -0.47, nod: 0, f0x: -0.10, f0y: 0, f0a: 0, f1x: 0.11, f1y: 0, f1a: 0, h0x: -0.10, h0y: 0.33, h1x: 0.12, h1y: 0.33, turn: 0, ear: 0, round: 0 };
 const KEYS = Object.keys(REST) as (keyof Pose)[];
 
 export class Hare {
+  private damp = 0;
   private p: Pose = { ...REST }; private t = 0; private sq = 0; private sv = 0; private ear = [0, 0, 0, 0]; private ev = [0, 0, 0, 0]; private rope: [number, number, number, number][][] = [[], []];
   private blink = 2; private look = 0; private lookGoal = 0; private lastVx = 0; private lastVy = 0; private flip = 1; b: Body = { x: 0, y: 0, vx: 0, vy: 0, face: 1, act: 'stand', walked: 0, still: 0 };
   /** 1 whole, 0 only dust: how much of him the chalk has drawn. */ whole = 1; /** A letter held in his paw. */ letter = false; mood: 'calm' | 'worry' | 'glad' | 'sad' = 'calm';
@@ -30,9 +32,15 @@ export class Hare {
     } else if (b.act === 'rise') { const k = Math.min(1, v / 9); Object.assign(q, { lean: 0.18 + 0.5 * k, hipY: -0.56, hipX: -0.10 * k, f0x: -0.36 - 0.22 * k, f0y: -0.05 - 0.16 * k, f0a: 1.15, f1x: 0.02 - 0.30 * k, f1y: -0.02 - 0.05 * k, f1a: 0.95, h0x: 0.34, h0y: -0.02, h1x: 0.42, h1y: 0.06, nod: -0.22 - 0.25 * k, ear: -0.85 - 0.25 * k }); }
     else if (b.act === 'fall') { const k = Math.min(1, v / 9); Object.assign(q, { lean: 0.05 + 0.18 * k, hipY: -0.54, f0x: -0.24, f0y: -0.17, f0a: 0.3, f1x: 0.24, f1y: -0.14, f1a: -0.25, h0x: -0.30, h0y: -0.12, h1x: 0.36, h1y: -0.14, nod: 0.14, ear: 0.55 }); }
     else if (b.act === 'wall') Object.assign(q, { lean: -0.10, hipX: 0.02, hipY: -0.50, f0x: 0.22, f0y: -0.10, f0a: -1.2, f1x: 0.24, f1y: -0.34, f1a: -1.2, h0x: 0.26, h0y: -0.12, h1x: 0.27, h1y: 0.10, nod: -0.2, ear: 0.3 });
+    else if (b.act === 'swim' && b.water === 2) { const a = t * 7.5, s = Math.sin(a), c = Math.cos(a), k = Math.min(1, v / 6); Object.assign(q, { lean: 0.30 + 0.5 * k, hipX: -0.10 - 0.12 * k, hipY: -0.44, f0x: -0.20 - 0.2 * k + 0.16 * s, f0y: 0.02 + 0.06 * c, f0a: 0.9, f1x: -0.12 - 0.2 * k - 0.16 * s, f1y: 0.02 - 0.06 * c, f1a: 0.9, h0x: 0.27 + 0.10 * c, h0y: 0.06 + 0.07 * s, h1x: 0.27 - 0.10 * c, h1y: 0.06 - 0.07 * s, nod: -0.28 - 0.42 * k + 0.04 * Math.sin(t * 2.1), ear: -0.75 + 0.05 * s }); }
+    // under water he pulls himself along like a frog: arms and legs gather, then one long stroke and he glides
+    else if (b.act === 'swim' && b.water) { const a = (t * (1.1 + 0.05 * Math.min(16, Math.hypot(b.vx, b.vy)))) % 1, g = a < 0.42 ? 0.5 - 0.5 * Math.cos((a / 0.42) * 3.14159) : 0.5 + 0.5 * Math.cos(((a - 0.42) / 0.58) * 3.14159), l = Math.atan2(b.vy, Math.abs(b.vx) < 0.01 ? 0.01 : Math.abs(b.vx)); Object.assign(q, { lean: 1.30 - 0.10 * g, hipX: -0.24, hipY: -0.60, f0x: -0.86 + 0.44 * g, f0y: -0.62 + 0.30 * g, f0a: 1.5 - 0.7 * g, f1x: -0.84 + 0.40 * g, f1y: -0.54 - 0.12 * g, f1a: 1.5 + 0.4 * g, h0x: 0.44 - 0.56 * g, h0y: -0.12 + 0.36 * g, h1x: 0.48 - 0.50 * g, h1y: -0.10 - 0.20 * g, nod: -1.12, turn: l, ear: -1.5 + 0.16 * Math.sin(t * 5) }); }
     else if (b.act === 'swim' || b.act === 'lunge') { const k = b.act === 'swim' ? Math.sin(t * 21) : 0, l = Math.atan2(b.vy, Math.abs(b.vx) < 0.01 ? 0.01 : Math.abs(b.vx)); Object.assign(q, { lean: 1.35, hipX: -0.24, hipY: -0.60, f0x: -0.80, f0y: -0.60 + 0.15 * k, f0a: 1.5, f1x: -0.76, f1y: -0.54 - 0.15 * k, f1a: 1.5, h0x: 0.42, h0y: -0.22, h1x: 0.46, h1y: -0.10, nod: -1.22, turn: l, ear: -1.35 }); }
     else if (b.act === 'sit') Object.assign(q, { lean: 0.16, hipY: -0.17, hipX: -0.12, f0x: 0.30, f0y: 0, f1x: 0.40, f1y: 0, f0a: -0.5, f1a: -0.5, h0x: 0.16, h0y: 0.28, h1x: 0.22, h1y: 0.30, nod: 0.10, ear: -0.25 });
     else { const s = Math.sin(t * 2.1); q.hipY += 0.010 * s; q.nod = 0.03 * s + 0.10 * this.look; q.ear = -0.05 + 0.03 * s; q.h0y += 0.008 * s; if (b.act === 'read') Object.assign(q, { h0x: 0.24, h0y: 0.10, h1x: 0.29, h1y: 0.12, nod: 0.26 }); if (b.act === 'wave') Object.assign(q, { h1x: 0.26 + 0.09 * Math.sin(t * 13), h1y: -0.40, nod: -0.1 }); }
+    // wet ears hang; cold makes him small
+    const wet = b.water ? 0 : b.wet ?? 0, cold = b.act === 'stand' || b.act === 'run' ? Math.max(0, ((b.cold ?? 0) - 0.3) / 0.7) : 0; if (wet && (b.act === 'stand' || b.act === 'run' || b.act === 'fall')) q.ear += (-1.75 - q.ear) * 0.75 * wet;
+    if (cold) { const j = 0.022 * cold * Math.sin(t * 62); q.lean += 0.16 * cold + j; q.hipX += j; q.hipY += 0.05 * cold; q.nod += 0.10 * cold - j * 2; q.ear -= 0.55 * cold; if (b.act === 'stand') { q.h0x += (0.17 - q.h0x) * cold; q.h0y += (0.13 - q.h0y) * cold; q.h1x += (0.10 - q.h1x) * cold; q.h1y += (0.19 - q.h1y) * cold; } }
     return q;
   }
 
@@ -65,7 +73,7 @@ export class Hare {
   }
 
   draw(pen: Pen, boil: number): void {
-    if (this.whole <= 0.01) return;
+    if (this.whole <= 0.01) return; const damp = this.b.water ? 1 : this.b.wet ?? 0; if (Math.abs(damp - this.damp) > 0.08 || (damp === 0) !== (this.damp === 0)) { this.damp = damp; const d = (c: Colour, k: number): Colour => [c[0] * (1 - 0.30 * k * damp), c[1] * (1 - 0.22 * k * damp), c[2] * (1 - 0.05 * k * damp)]; [FUR, FURE, BACK, BACKE] = DRY.map((c, i) => d(c, i % 2 ? 0.45 : 1)) as Colour[]; }
     const P = this.place(), p = this.p, b = this.b, { hip, chest, head, tilt } = this.joints(), W = this.whole, M = (q: readonly Pt[]): Pt[] => q.map(([u, v]) => P(u, v)), seed = 1 + (boil % 4), dirOf = (a: Pt, c: Pt) => { const m = P(...a), n = P(...c), d = Math.atan2(n[1] - m[1], n[0] - m[0]); return () => d; };
     const put = (q: Pt[], fill: Colour, edge: Colour, o: Partial<Look> = {}) => pen.shape(q, { fill, edge, much: 1.45 * W, rub: 0.5 * W, step: 0.05, edgeWidth: 0.034, edgeLight: 0.95 * W, light: () => 0.72, seed, halo: 0.045, ...o });
     const leg = (fx: number, fy: number, fa: number, near: boolean) => {
@@ -101,6 +109,7 @@ export class Hare {
     put(HM(curve([[0.10, 0.055], [0.22, 0.015], [0.315, 0.05], [0.285, 0.13], [0.14, 0.182], [0.0, 0.17], [0.02, 0.10]], true, 5)), PALE, PALE, { step: 0.04, edgeWidth: 0.018, halo: 0, light: () => 0.9 });
     pen.line(HM([[0.285, 0.085], [0.235, 0.12], [0.17, this.mood === 'sad' ? 0.13 : 0.112]]), 0.016, BACK, 0.9 * W, 3); for (const k of [0.0, 0.035]) pen.line(HM([[0.20, 0.075 + k], [0.41, 0.075 + k * 3.4 + 0.02 * Math.sin(this.t * 3)]]), 0.010, PALE, 0.65 * W, 8); pen.lift();
     put(HM(oval(0.313, 0.035, 0.032, 0.025)), PINK, PINKE, { step: 0.03, edgeWidth: 0.012, halo: 0, rub: W });
+    if (b.water === 1) put(HM(oval(0.175, 0.095, 0.085, 0.07, 0.1, 12)), PALE, PALE, { step: 0.04, edgeWidth: 0.018, halo: 0, light: () => 0.95 });
     const lx = 0.018 * this.look, shut = this.blink < 0 ? 0.12 : 1, big = this.mood === 'worry' ? 1.12 : 1; put(HM(oval(0.115 + lx, -0.035, 0.062, 0.078 * shut * big + 0.004, 0.1, 14)), PALE, PALE, { step: 0.03, edgeWidth: 0.010, halo: 0, rub: W }); put(HM(oval(0.130 + lx * 1.8, -0.030, 0.045, 0.062 * shut * big + 0.003, 0.1, 14)), NIGHT, NIGHT, { much: 0, rub: W, edgeWidth: 0.006, halo: 0 }); if (shut === 1) put(HM(oval(0.146 + lx * 1.8, -0.058, 0.017, 0.017, 0, 8)), C.white, C.white, { much: 0, rub: W, edgeWidth: 0.004, halo: 0 });
     if (this.mood !== 'calm') { const u = this.mood === 'glad' ? 0.015 : -0.03; pen.line(HM([[0.05, -0.135 + u], [0.17, -0.145 - u]]), 0.022, BACK, 0.95 * W, 5); pen.lift(); }
     ear(0, true);
