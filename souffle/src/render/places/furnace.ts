@@ -6,7 +6,8 @@ import { arc, set, voussoirs } from './kit';
 
 /** A fire seen through a mouth: white-yellow low in the middle, red at the rim. Around (0, 0), half width w, from -h (top) to foot. */
 export function embers(m: Mesh, w: number, h: number, foot: number, z: number, power: number): void {
-  const rim = (k: number): P2[] => [...arc(0, 0, w * k, h * k, Math.PI, 0, 16), [w * k, foot * k + (1 - k) * foot * 0.75], [-w * k, foot * k + (1 - k) * foot * 0.75]];
+  const heart = foot * 0.5, edge: P2[] = [...arc(0, 0, w, h, Math.PI, 0, 16), [w, foot], [w * 0.5, foot], [0, foot], [-w * 0.5, foot], [-w, foot]];
+  const rim = (k: number): P2[] => edge.map(([a, b]) => [a * k, heart + (b - heart) * k]);
   // many thin rings: the colour itself can't blend inside a face
   const stops = [[0, 255, 214, 140, 1], [0.35, 255, 176, 82, 0.95], [0.62, 255, 130, 38, 0.78], [0.85, 250, 86, 16, 0.55], [1, 200, 44, 8, 0.36]];
   const ring: [number, number, number][] = [];

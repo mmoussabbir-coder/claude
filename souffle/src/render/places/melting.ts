@@ -76,7 +76,7 @@ export function meltingHall(cols: number, rows: number, seed = 3, later = false)
 
   // ---- the cold side: what was swept there
   const heap = [TINTS.bottle, TINTS.sea, TINTS.amber, TINTS.green, TINTS.blue, TINTS.red];
-  cullet(m, g, 24.2, F, 3.4, 5.6, 1.9, heap, r, 1.3);
+  cullet(m, g, 24.0, F, 0.55, 4.9, 1.7, heap, r, 1.5);
   broom(m, 22.0, F, 3.0, 6.6, 0.16);
   tarp(m, 41.6, 9 + 0.02, 1.5, 3.6, 1.3, 0x4c5048, 2);
   coil(m, 38.8, 11, 1.8, 0.62, 3, true);
@@ -90,7 +90,7 @@ export function meltingHall(cols: number, rows: number, seed = 3, later = false)
   const o = m.n; m.mat('iron', 0x434b53).lathe(0, 0, 0, [[0.12, -0.2], [0.62, -0.18], [0.5, -0.05], [0.5, 0.05], [0.62, 0.18], [0.12, 0.2]], 22); set(m, o, 17.6, 2.6, 4.7, 0, 0); for (let i = o; i < m.n; i++) { const q = i * 5, y = m.f[q + 1] - 2.6, z = m.f[q + 2] - 4.7; m.f[q + 1] = 2.6 + z; m.f[q + 2] = 4.7 + y; }
   rope(m, [17.0, 2.6, 4.7], [23.2, 3.0, 5.0], 3.0, 0.07); chain(m, [18.2, 2.6, 4.7], [18.25, 5.4, 4.7], 0); bigHook(m, 18.25, 5.3, 4.7, 1.0);
   m.mat('copper', 0x9a6440); pipe(m, [[8.6, -2, 6.6], [8.6, 3.0, 6.6], [9.1, 3.5, 6.6], [13.0, 3.5, 7.0], [13.4, 3.0, 7.0], [13.4, -2, 7.0]], 0.22);
-  drips(g, 25.5, 32.5, 1.0, 1.3, 3.2, [TINTS.amber, TINTS.bottle, TINTS.bottle, 0x7a4a24], r, 1.15);
+  drips(g, 26.5, 34.5, 1.0, 1.0, 3.4, [TINTS.amber, TINTS.bottle, TINTS.sea, TINTS.honey], r, 1.5, 1.3);
   drips(g, 9.4, 12.6, 1.9, 1.5, 1.7, [TINTS.amber, 0x7a4a24], r, 0.9);
   drips(g, 38, 44.6, 2.6, 1.6, 1.5, [TINTS.sea, TINTS.bottle], r, 0.8);
   // near the eye: a rope end and its hook, dark
@@ -105,7 +105,7 @@ export function meltingHall(cols: number, rows: number, seed = 3, later = false)
 
   // ---- light: warm from the left, the storm in the middle, a cold draught of it where one goes out
   lamps.push({ x: W.x + 0.3, y: W.y + 0.2, z: wz - 1.2, colour: [0.40, 0.62, 1.0], power: later ? 6.5 : 5.5, reach: 15, haze: 0 });
-  lamps.push({ x: 29.5, y: 4.5, z: 3.4, colour: [0.34, 0.54, 0.95], power: 2.6, reach: 13, haze: 0.5 });
+  lamps.push({ x: 26.2, y: 5.2, z: 1.5, colour: [0.50, 0.70, 1.0], power: 4.6, reach: 14, haze: 0.45 });
   lamps.push({ x: cols + 1.2, y: later ? 10 : 5.4, z: 0.3, colour: later ? [1.0, 0.30, 0.16] : [0.42, 0.66, 1.0], power: later ? 5 : 9, reach: 17, haze: 1.5 });
   lamps.push({ x: door.x, y: F - 0.7, z: 7.4, colour: [0.4, 0.6, 1.0], power: 2.2, reach: 6, haze: 0 });
   return {
