@@ -48,7 +48,7 @@ const to = (v: number, goal: number, by: number) => (v < goal ? Math.min(goal, v
 export function createWorld(R: Room, at = R.start, taken: Iterable<string> = []): World {
   const me: Me = { x: at.x, y: at.y, vx: 0, vy: 0, face: 1, ground: true, on: '#', wall: 0, swim: false, lunge: 0, ready: true, alive: true, deadFor: 0, since: 9, walked: 0, sat: 0 };
   // what the hand asked a moment ago, and what the body still remembers
-  let h = { jump: false, dive: false, askJump: 9, askDive: 9, coyote: 9, lock: 0, lockDir: 0, cutting: false, light: 0, wallFor: 9, wallSide: 0, burstFor: 9, burstUp: false, /** 0 on the way in, then below. */ sunk: false, going: 0, /** Just out: his heels may still pass through snow. */ heels: 0, /** Kicks in a row off the same wall: each one gives less. */ kicks: 0, kickSide: 0 };
+  let h = { jump: false, dive: false, askJump: 9, askDive: 9, coyote: 9, lock: 0, lockDir: 0, cutting: false, light: 0, wallFor: 9, wallSide: 0, burstFor: 9, burstUp: false, /** 0 on the way in, then below. */ sunk: false, going: 0, /** Just out: his heels may still pass through snow. */ heels: 0, push: 0, /** Kicks in a row off the same wall: each one gives less. */ kicks: 0, kickSide: 0 };
   const flakes = new Map<string, number>();
   const gone = new Map<number, number>(), shaky = new Map<number, number>();
   const cell = (cx: number, cy: number): Cell => { if (cx < 0 || cx >= R.cols) return cx < 0 || (w.boss && !w.boss.won) ? '#' : '.'; if (cy < 0 || cy >= R.rows) return '.'; const c = R.map[cy][cx]; if (c === 'c' || c === 'o') return gone.has(R.group[cy * R.cols + cx]) ? '.' : c === 'o' ? 's' : 'c'; return c as Cell; };
@@ -129,6 +129,8 @@ export function createWorld(R: Room, at = R.start, taken: Iterable<string> = [])
     dx = Math.cos(a); dy = Math.sin(a); const goal = i.dive ? T.swim : T.slow, v = to(s, goal, (s < goal ? 60 : 34) * STEP); me.vx = dx * v; me.vy = dy * v; if (!i.dive && Math.hypot(i.x, i.y) < 0.3) me.vy = Math.max(-T.rise, me.vy - 60 * STEP);
     if (Math.abs(me.vx) > 1) me.face = me.vx > 0 ? 1 : -1;
     if (i.dive && Math.hypot(me.vx, me.vy) > 9) crack(Math.min(me.x, me.x + me.vx * STEP) - T.curl - 0.05, Math.min(me.y, me.y + me.vy * STEP) - T.curl * 2 - 0.05, Math.max(me.x, me.x + me.vx * STEP) + T.curl + 0.05, Math.max(me.y, me.y + me.vy * STEP) + 0.05);
+    // pushed against a crust from the inside: the dive breaks it at once, patience does too. He is never kept under it.
+    { const [px, py] = dir(i, 0, -1), near = (x: number, y: number) => { for (const u of [-T.curl + 0.02, T.curl - 0.02]) for (const v of [-T.curl * 2 + 0.02, -0.02]) if (cell(Math.floor(x + u), Math.floor(y + v)) === 'c') return true; return false; }, tx = me.x + px * 0.12, ty = me.y + py * 0.12; if (near(tx, ty)) { h.push += STEP; if (i.dive || h.push > 0.22) { crack(tx - T.curl, ty - T.curl * 2, tx + T.curl, ty); h.push = 0; } } else h.push = 0; }
     const bx = go(me.vx * STEP, 0, T.curl, T.curl * 2, 0, false), by = go(0, me.vy * STEP, T.curl, T.curl * 2, 0, false);
     if (bx) { if (Math.abs(me.vx) > 6) say('bump', { power: Math.abs(me.vx) }); me.vx = 0; if (Math.abs(me.vy) < 3) me.vy = (i.y || dy || -1) > 0 ? 5 : -5; } if (by) { me.vy = 0; if (Math.abs(me.vx) < 3) me.vx = (i.x || me.face) > 0 ? 5 : -5; }
     const c = me.y - T.curl; if (inSnow(me.x, c)) { h.sunk = true; return; }

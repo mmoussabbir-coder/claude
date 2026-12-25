@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, room, STEP, STILL, type Input } from '../src/sim/world.ts';
+import { Hare } from '../src/hare/hare.ts';
 
 const run = (w: ReturnType<typeof createWorld>, i: Partial<Input>, s: number, each?: () => void) => { for (let k = 0; k < Math.round(s / STEP); k++) { w.step({ ...STILL, ...i }); each?.(); } };
 const flat = (g: string, n = 40) => room('t', ['', ''], [...Array(16).fill('.'.repeat(n)), '..@' + '.'.repeat(n - 3), ...Array(4).fill(g.repeat(n))].join('\n'));
@@ -33,3 +34,5 @@ test('brambles hurt, and he comes back at the last box', () => { const w = creat
 @...M....^...
 #############`)); run(w, {}, 0.05); run(w, { x: 1 }, 1.2); assert.ok(w.events.some((e) => e.type === 'box') && w.events.some((e) => e.type === 'die')); run(w, {}, 0.9); assert.ok(w.me.alive); assert.equal(w.me.x, 4.5); });
 test('same keys, same journey; a copy goes on exactly like its model', () => { const R = flat('s'), a = createWorld(R); const keys = (k: number): Input => ({ x: k % 50 < 35 ? 1 : -1, y: k % 40 < 20 ? 1 : -1, jump: k % 60 < 20, dive: k % 70 < 40 }); for (let k = 0; k < 300; k++) a.step(keys(k)); const b = a.copy(); for (let k = 300; k < 700; k++) { a.step(keys(k)); b.step(keys(k)); } assert.deepEqual(a.me, b.me); });
+test('no crust keeps him under: dive pressed late breaks it, so does patience', () => { const g = ['.............', '.............', '#...ccccc...#', ...Array(5).fill('#...sssss...#'), '@############'].join('\n'); for (const x of [4.4, 6.5, 8.6]) for (const f of [(t: number) => ({ y: -1 as const, dive: t > 0.8 && t < 0.9 }), () => ({}), () => ({ y: -1 as const })]) { const w = createWorld(room('t', ['', ''], g), { x, y: 6 }); w.me.swim = true; w.me.ground = false; w.me.vy = -7; for (let t = 0; t < 2 && !w.gone.size; t += STEP) w.step({ ...STILL, ...f(t) }); assert.equal(w.gone.size, 1); } });
+test('running, the foot on the ground never slides forward', () => { const h = new Hare(); let x = 0, was: number[] = []; for (let i = 0; i < 600; i++) { x += 9.2 / 120; Object.assign(h.b, { x, vx: 9.2, act: 'run', walked: x }); h.step(1 / 120); const p = (h as unknown as { p: Record<string, number> }).p, f = [p.f0x, p.f1x], y = [p.f0y, p.f1y]; if (i > 200) for (const k of [0, 1]) if (y[k] > -0.03) assert.ok(f[k] <= was[k] + 1e-6); was = f; } });
