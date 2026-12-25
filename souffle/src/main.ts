@@ -98,6 +98,7 @@ const stage = createStage(shop, {
   line: (id) => speak(line(id)),
   end() {
     const s = current!; current = null; panel.skip(0); if (!save.seen.includes(s.id)) save.seen.push(s.id);
+    if (!rooms.has(s.next.room)) { save.room = null; save.at = null; keep(save); standing = ''; title(); titled = 0; veil = 1; panel.say(panel.t('tobe'), 6); return; }
     open(rooms.has(s.next.room) ? s.next.room : ROOMS[0].id, s.next.at, true);
     world.me.heat = s.next.heat; world.me.warmth = s.next.heat === 'hot' ? 1 : 0; world.soft = s.next.heat === 'hot';
     if (s.next.seamless) { eye.cam.x = stage.cam.x; eye.cam.y = stage.cam.y; } else veil = 1;

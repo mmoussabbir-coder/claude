@@ -7,7 +7,14 @@ import { arc, set, voussoirs } from './kit';
 /** A fire seen through a mouth: white-yellow low in the middle, red at the rim. Around (0, 0), half width w, from -h (top) to foot. */
 export function embers(m: Mesh, w: number, h: number, foot: number, z: number, power: number): void {
   const rim = (k: number): P2[] => [...arc(0, 0, w * k, h * k, Math.PI, 0, 16), [w * k, foot * k + (1 - k) * foot * 0.75], [-w * k, foot * k + (1 - k) * foot * 0.75]];
-  const ring: [number, number, number][] = [[1, 0xd83808, 0.42], [0.82, 0xff6414, 0.62], [0.6, 0xff8c2c, 0.8], [0.34, 0xffc06a, 0.98], [0, 0xffd890, 1]];
+  // many thin rings: the colour itself can't blend inside a face
+  const stops = [[0, 255, 214, 140, 1], [0.35, 255, 176, 82, 0.95], [0.62, 255, 130, 38, 0.78], [0.85, 250, 86, 16, 0.55], [1, 200, 44, 8, 0.36]];
+  const ring: [number, number, number][] = [];
+  for (let k = 14; k >= 0; k--) {
+    const t = k / 14; let i = 0; while (i < 3 && t > stops[i + 1][0]) i++;
+    const u = (t - stops[i][0]) / (stops[i + 1][0] - stops[i][0]), c = (j: number) => stops[i][j] + (stops[i + 1][j] - stops[i][j]) * u;
+    ring.push([t, (Math.round(c(1)) << 16) | (Math.round(c(2)) << 8) | Math.round(c(3)), c(4)]);
+  }
   for (let i = 0; i + 1 < ring.length; i++) {
     const [k0, c0, g0] = ring[i], [k1, , g1] = ring[i + 1], a = rim(k0), b = rim(k1);
     for (let j = 0; j < a.length; j++) {

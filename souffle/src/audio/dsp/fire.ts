@@ -1,6 +1,6 @@
 // The furnace: a big slow animal. Its roar is turbulent air in a brick throat, its crackle is wood and glass letting go, its heart is the
 // door that shakes when the flame pulls.
-import { Biquad, Mode, Soft, TAU, Wander, bell, between, ease, fades, rng, seamless, toLevel } from './core.ts';
+import { Biquad, Mode, Soft, TAU, Wander, bell, between, ease, fades, rng, seamless, tame, toLevel } from './core.ts';
 
 /** Breathing roar, as a loop. `power` 0 (dying) to 1 (full). */
 export function roar(sr: number, seconds: number, power: number, seed: number): Float32Array {
@@ -33,7 +33,7 @@ export function crackle(sr: number, seconds: number, rate: number, seed: number,
     for (let i = 0; i < dur && at + i < a.length; i++) { const x = i < puff ? (0.6 + 0.8 * r()) * Math.sin(Math.PI * i / puff + 0.2) : 0; a[at + i]! += m1.next(x) + m2.next(x) + m3.next(x); }
   }
   for (let i = 0; i < a.length; i++) a[i] = soft2.next(soft.next(a[i]!));
-  return toLevel(seamless(a, n), 0.03, sr, 2);
+  return tame(toLevel(seamless(a, n), 0.03, sr, 2), 0.3);
 }
 
 /** The heart: two soft blows. */

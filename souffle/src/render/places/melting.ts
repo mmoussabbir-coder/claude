@@ -4,8 +4,8 @@ import { Mesh, type V3 } from '../mesh';
 import { Tubes } from '../tubes';
 import type { Place } from '../index';
 import { BENCH } from '../../levels/bench.ts';
-import { arc, bend, bendGlass, canes, chain, cone, pipe, set, sheet, wall, rng } from './kit';
-import { TINTS, bench, bigHook, boots, broom, bucket, cap, coat, coil, cullet, drips, hooks, marver, mug, pipeRack, rope, shelf, stool, tally, tarp, tool } from './props';
+import { arc, bend, bendGlass, canes, chain, cone, pipe, set, wall, rng } from './kit';
+import { TINTS, bench, bigHook, boots, broom, bucket, cap, coat, coil, cullet, drips, hooks, marver, mug, pipeTub, rope, shelf, stool, tally, tarp, tool } from './props';
 import { flames, furnace } from './furnace';
 import { dress, horizon, lighthouse, rainIn, sky, beyond } from './outside';
 
@@ -27,7 +27,7 @@ export function meltingHall(cols: number, rows: number, seed = 3, later = false)
   // ---- the cone, built flat and then bent
   const cut = m.n, cutg = g.n;
   const slot = { x: hall.at(41, 4), sill: 4.7, top: 4.0, half: 1.7, rise: 0.25 };
-  m.mat('limewash', 0x76827f); wall(m, cx - (cols / 2 + 6) * 1.35, -8, cx + (cols / 2 + 6) * 1.35, F + 3, 0, [win, { x: dx, sill: F + 0.02, top: 4.6, half: 2.7, rise: 0.9 }, slot], 1.5, 2);
+  m.mat('limewash', 0x76827f); wall(m, cx - (cols / 2 + 6) * 1.5, -8, cx + (cols / 2 + 6) * 1.5, F + 9, 0, [win, { x: dx, sill: F + 0.02, top: 4.6, half: 2.7, rise: 0.9 }, slot], 1.5, 2);
   dress(m, g, win, 0, 'slats', r); dress(m, g, slot, 0, 'louvre', r, false);
   // straps that hold the cone together, one of them mended
   m.mat('iron', 0x3e464e);
@@ -52,7 +52,7 @@ export function meltingHall(cols: number, rows: number, seed = 3, later = false)
   m.quad([33, F + 0.02, 4.2], [37, F + 0.02, 4.2], [37, F + 0.02, 14], [33, F + 0.02, 14], [0, -1, 0]).quad([37, F + 0.02, 2.5], [cols + 20, F + 0.02, 2.5], [cols + 20, F + 0.02, 14], [37, F + 0.02, 14], [0, -1, 0]);
 
   // ---- the furnace
-  const fx = later ? 3.4 : 0.2;
+  const fx = later ? 3.6 : 1.0;
   furnace(m, lamps, fx, F, 8.6, 6.7, 8.8, [{ turn: 44, y: BENCH.mouth.y, w: 1.55, h: 1.6, power: 1, lamp: 17 }, { turn: 88, y: F - 6.7, w: 0.42, h: 0.42, power: 0.7 }, { turn: 70, y: F - 1.6, w: 0.5, h: 0.4, power: 0.75 }]);
   const mx = fx + Math.cos(0.77) * 6.7, mz = 8.6 - Math.sin(0.77) * 6.7;
   const fire = flames([[mx - 0.5, 10.1, mz - 0.4, 1.2], [mx + 0.1, 10.2, mz - 0.1, 1.5], [mx + 0.5, 10.15, mz + 0.3, 1.1], [mx - 0.1, 10.2, mz - 0.6, 0.9]]);
@@ -66,7 +66,7 @@ export function meltingHall(cols: number, rows: number, seed = 3, later = false)
   tool(m, 'paddle', 16.1, F - 3.02, 3.9, 2.6, 1.45, 0.7); cap(m, 18.0, F - 3.0, 3.7, 0x51545a, 0.06, 0.95);
   bucket(m, 14.4, F, 2.2, 1.5, 0x59616a); tool(m, 'ladle', 14.7, F - 3.2, 2.5, 3.0, 0.14, 0.4);
   stool(m, 12.9, F, 4.4, 2.3); boots(m, 5.9, F, 2.2, 1.7);
-  pipeRack(m, 20.6, F, 5.2, 9, 7.4, r);
+  pipeTub(m, 24.6, F, 6.6, 9, 7.2, r);
   if (later) {
     // still there: black, with a crumb at the end that is just her size
     const { pipeFrom: a, pipeEnd: b } = BENCH;
@@ -95,7 +95,6 @@ export function meltingHall(cols: number, rows: number, seed = 3, later = false)
   drips(g, 38, 44.6, 2.6, 1.6, 1.5, [TINTS.sea, TINTS.bottle], r, 0.8);
   // near the eye: a rope end and its hook, dark
   m.mat('soot', 0x030304); rope(m, [27.4, -4, -5], [27.0, 2.4, -5], 0, 0.13, 0x070606); bigHook(m, 27.0, 2.2, -5, 1.5);
-  sheet(m, 14, 8, (u, v): V3 => [3 + u * 8, -3 + v * (3.6 + Math.sin(u * 3.1) * 2.3) , -5.4 + 0.3 * Math.sin(u * 17)]);
 
   // ---- outside
   const eye = 8.6, sea = horizon(W.y + W.h * 0.30, 9.6, eye), storm = { rain: 0.9, wind: 0.7 }, wz = hall.on(win.x, W.y, 0)[2], bent = { ...win, x: W.x };

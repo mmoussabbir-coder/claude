@@ -52,16 +52,16 @@ export function steam(sr: number, seconds: number, seed: number): Float32Array {
 /** Hot glass pulled long: it holds, gives a little, holds. The game raises its speed and its filter with the pull. A loop. */
 export function strain(sr: number, seconds: number, seed: number): Float32Array {
   const r = rng(seed), n = Math.round(seconds * sr), a = new Float32Array(n + Math.round(0.5 * sr)), hand = new Wander(3.2, sr, r), size = new Wander(1.7, sr, r);
-  const modes = [[92, 0.16, 0.9], [167, 0.13, 0.7], [246, 0.1, 0.5], [371, 0.07, 0.24], [560, 0.05, 0.09]].map(([f, t, g]) => new Mode(f!, t!, g!, sr)); let p = 0, x = 0;
-  const lp = Biquad.low(760, 0.7, sr), round = new Soft(330, sr);
+  const modes = [[118, 0.12, 0.3], [187, 0.12, 0.7], [276, 0.1, 0.8], [421, 0.07, 0.6], [655, 0.05, 0.36], [980, 0.03, 0.14]].map(([f, t, g]) => new Mode(f!, t!, g!, sr)); let p = 0, x = 0;
+  const lp = Biquad.low(1300, 0.7, sr), round = new Soft(700, sr);
   for (let i = 0; i < a.length; i++) { p += 21 * (1 + 0.55 * hand.next()) / sr; const s = size.next(); if (p >= 1) { p -= 1; x = between(r, 0.5, 1) * (0.7 + 0.5 * s); } const e = round.next(x); x *= 0.985; let y = 0; for (const m of modes) y += m.next(e); a[i] = lp.next(y); }
   return toLevel(seamless(a, n), 0.08, sr, 0.6);
 }
 /** Glass sliding on brick: a grain under a hand, kept low; the singing part is added by the engine, in tune. A loop. */
 export function gliding(sr: number, seconds: number, seed: number): Float32Array {
-  const r = rng(seed), n = Math.round(seconds * sr), a = new Float32Array(n + Math.round(0.6 * sr)), b1 = Biquad.band(330, 0.9, sr), b2 = Biquad.band(820, 1.1, sr), top = Biquad.low(1500, 0.6, sr), w = new Wander(9, sr, r), v = new Wander(2, sr, r);
+  const r = rng(seed), n = Math.round(seconds * sr), a = new Float32Array(n + Math.round(0.6 * sr)), b1 = Biquad.band(420, 0.9, sr), b2 = Biquad.band(980, 1.0, sr), top = Biquad.low(1500, 0.6, sr), w = new Wander(9, sr, r), v = new Wander(2, sr, r);
   let bump = 0; const brick = new Mode(240, 0.03, 0.5, sr);
-  for (let i = 0; i < a.length; i++) { const x = bell(r); if (r() < 34 / sr) bump = between(r, 0.2, 1) * 1.6; a[i] = top.next(b1.next(x) * (1 + 0.5 * w.next()) + b2.next(x) * 0.34 * (1 + 0.6 * v.next()) + brick.next(bump) * 1.2); bump *= 0.9; }
+  for (let i = 0; i < a.length; i++) { const x = bell(r); if (r() < 34 / sr) bump = between(r, 0.2, 1) * 1.6; a[i] = top.next(b1.next(x) * (1 + 0.5 * w.next()) + b2.next(x) * 0.5 * (1 + 0.6 * v.next()) + brick.next(bump) * 0.4); bump *= 0.9; }
   return toLevel(seamless(a, n), 0.07, sr, 0.5);
 }
 /** Wind through a door or a duct: moving bands, no whistle. A loop. */

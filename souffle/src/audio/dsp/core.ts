@@ -180,3 +180,5 @@ export function convolve(x: Float32Array, h: Float32Array): Float32Array {
   for (let i = 0; i < out.length; i++) out[i] = br[i]!;
   return out;
 }
+/** Rounds the rare very high peaks, leaves the rest alone. */
+export function tame(a: Float32Array, limit: number): Float32Array { for (let i = 0; i < a.length; i++) { const x = a[i]!, v = Math.abs(x); if (v > limit * 0.6) a[i] = Math.sign(x) * (limit * 0.6 + limit * 0.4 * Math.tanh((v - limit * 0.6) / (limit * 0.4))); } return a; }

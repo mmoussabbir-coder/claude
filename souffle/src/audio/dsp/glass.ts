@@ -19,14 +19,14 @@ interface Shape {
 }
 const SHAPES: Record<Vessel, Shape> = {
   // Rim modes of a thin goblet, as measured on wine glasses: 1, 2.32, 4.25, 6.63, 9.38. The second one is ground a little lower, as makers do.
-  bowl: { r: [1, 2.32, 4.25, 6.63, 9.38], w: [1, 0.55, 0.42, 0.27, 0.15], t60: 4.2, fall: 0.5, air: [0.5, 0.1, 0.12] },
+  bowl: { r: [1, 2.32, 4.25, 6.63, 9.38], w: [1, 0.8, 0.7, 0.5, 0.3], t60: 4.2, fall: 0.5, air: [0.5, 0.1, 0.12] },
   // A bar free at both ends.
-  tube: { r: [1, 2.756, 5.404, 8.933], w: [1, 0.5, 0.36, 0.2], t60: 3.0, fall: 0.55, air: [0.62, 0.05, 0.08] },
+  tube: { r: [1, 2.756, 5.404, 8.933], w: [1, 0.8, 0.62, 0.36], t60: 3.0, fall: 0.55, air: [0.62, 0.05, 0.08] },
   bottle: { r: [1, 1.52, 2.44, 3.1, 4.6, 6.2], w: [1, 0.35, 0.22, 0.12, 0.06, 0.02], t60: 0.55, fall: 0.7, air: [0.27, 0.55, 0.22] },
   // Goutte herself: a solid drop, almost harmonic, rounder than any vessel.
-  drop: { r: [1, 2.004, 3.02, 4.19, 5.42], w: [1, 0.46, 0.32, 0.22, 0.12], t60: 2.1, fall: 0.6, air: [0.5, 0.16, 0.07] },
+  drop: { r: [1, 2.004, 3.02, 4.19, 5.42], w: [1, 0.85, 0.62, 0.45, 0.28], t60: 2.1, fall: 0.6, air: [0.5, 0.16, 0.07] },
   prism: { r: [1, 1.47, 2.09, 2.56, 3.86, 5.1], w: [1, 0.42, 0.26, 0.16, 0.08, 0.03], t60: 1.5, fall: 0.6, air: [0.5, 0.0, 0.05] },
-  flask: { r: [1, 2.12, 3.71, 5.5], w: [1, 0.42, 0.26, 0.12], t60: 1.6, fall: 0.6, air: [0.33, 0.4, 0.3] },
+  flask: { r: [1, 2.12, 3.71, 5.5], w: [1, 0.7, 0.5, 0.26], t60: 1.6, fall: 0.6, air: [0.33, 0.4, 0.3] },
   plate: { r: [1, 1.73, 2.33, 3.91, 4.11, 6.3, 6.71], w: [1, 0.5, 0.4, 0.3, 0.24, 0.12, 0.1], t60: 0.35, fall: 0.35, air: [0.4, 0.05, 0.04] },
 };
 
@@ -53,7 +53,7 @@ export function strike(o: Strike): Float32Array {
   const { sr, midi, vessel = 'bowl', force = 0.6, hard = 0.35, damp = 0, ring = 1, seed } = o;
   const r = rng(seed), s = SHAPES[vessel], f0 = hz(midi);
   // Hertz contact: a harder blow is also a shorter one.
-  const contact = 0.0019 * Math.pow(0.045, hard) * Math.pow(0.35 + force, -0.35) * Math.pow(440 / f0, 0.5);
+  const contact = 0.0019 * Math.pow(0.045, hard) * Math.pow(0.35 + force, -0.35) * Math.pow(440 / f0, 0.35);
   const base = s.t60 * ring * Math.pow(440 / f0, 0.55);
   const where = r() * TAU, n0 = Math.max(2, Math.round(contact * sr));
   const life = 1 / (1 / base + damp * 7);

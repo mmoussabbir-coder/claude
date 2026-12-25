@@ -89,8 +89,9 @@ export function bendGlass(g: Tubes, from: number, f: (x: number, y: number, z: n
 
 /** The inside of a brick cone, as in the old glasshouses. Build its wall flat (x along the bricks, z = 0 on the face, z > 0 outside), then `bend` it with `on`.
  *  `at` goes the other way: where along the bricks a thing must be to end at X. */
-export function cone(cx: number, foot: number, half: number, deep: number, edge = 2.5, tall = 46) {
-  const k = (y: number) => Math.max(0.12, 1 - Math.max(-4, foot - y) / tall);
+export function cone(cx: number, foot: number, half: number, deep: number, edge = 2.5, straight = 8, tall = 34) {
+  // upright as high as a man reaches, then it closes over the fire
+  const k = (y: number) => { const h = Math.max(0, foot - y - straight); return Math.max(0.12, 1 - (h * h) / (h + 5) / tall); };
   return {
     on: (x: number, y: number, z: number): V3 => { const a = (x - cx) / half, q = k(y); return [cx + (half * q + z) * Math.sin(a), y, edge + (deep * q + z) * Math.cos(a)]; },
     at: (X: number, y: number) => cx + Math.asin(Math.max(-0.98, Math.min(0.98, (X - cx) / (half * k(y))))) * half,

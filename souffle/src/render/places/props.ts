@@ -73,20 +73,21 @@ export function nail(m: Mesh, x: number, y: number, z: number): void {
 /** A coat, an apron or an oilskin on its hook at (x, y). `long` about 5 for a coat. */
 export function coat(m: Mesh, x: number, y: number, z: number, long: number, colour: number, k = 1, sleeves = true): void {
   m.mat('leather', colour);
-  const half = 0.23 * long;
-  sheet(m, 26, 18, (u, v) => {
-    // from the hanging loop it falls, opens at the shoulders, then in folds that get deeper toward the hem
-    const a = (u - 0.5) * Math.PI * 1.15, sh = Math.min(1, 0.12 + 1.25 * Math.pow(v, 0.42)), w = half * sh * (1 + 0.14 * v + 0.05 * wander(v * 4, k));
-    const fold = Math.sin(u * 23 + k * 3 + v * 1.4) * 0.10 * v + Math.sin(u * 9 + k) * 0.10 * v;
-    return [x + Math.sin(a) * w + 0.08 * wander(v * 2.2, k + 2), y + long * v * (1 - 0.03 * Math.cos(u * 14 + k)) + 0.12 * Math.abs(u - 0.5) * (1 - v), z - Math.cos(a) * (0.12 + 0.42 * sh) * (1 + fold) - fold * 0.35];
+  const half = 0.17 * long, w = (v: number) => half * (v < 0.10 ? 0.30 + 0.62 * Math.pow(v / 0.10, 0.6) : 0.92 + 0.22 * (v - 0.1));
+  // the cloth hangs from one point: straight, heavy, with a few long folds that all start from the hook
+  sheet(m, 34, 22, (u, v) => {
+    const a = (u - 0.5) * 2, fold = (Math.sin(a * 7.5 + k) + 0.6 * Math.sin(a * 13 + k * 2.3)) * 0.10 * Math.min(1, v * 1.6) * (1 - 0.5 * Math.abs(a));
+    const front = a > -0.06 && a < 0.02 ? 0.12 * Math.min(1, v * 6) : 0;
+    return [x + a * w(v) + 0.05 * Math.sin(v * 5 + k) * v, y + long * v + (1 - v) * 0.42 * Math.abs(a) + 0.07 * Math.sin(a * 9 + k) * v, z - 0.5 * Math.sqrt(Math.max(0, 1 - a * a * 0.9)) * Math.min(1, 0.3 + v * 3) - fold + front];
   });
   if (sleeves) for (const e of [-1, 1]) {
     const pts: V3[] = [];
-    for (let i = 0; i <= 9; i++) { const t = i / 9; pts.push([x + e * (half * 0.78 + 0.28 * Math.sin(t * 2.6) + 0.05 * wander(t * 5, k + e)), y + long * (0.12 + 0.56 * t), z - 0.2 - 0.2 * Math.sin(t * 2)]); }
-    m.tube(pts, (t) => 0.20 * (0.55 + 0.6 * Math.min(1, t * 3)) * (1 + 0.10 * Math.sin(t * 21 + k)) * (long / 5), 12);
+    for (let i = 0; i <= 12; i++) { const t = i / 12; pts.push([x + e * (half * 0.80 + 0.17 * Math.sin(t * 2.4) + 0.04 * Math.sin(t * 9 + k * e)), y + long * (0.075 + 0.52 * t), z - 0.34 - 0.22 * Math.sin(t * 2.7)]); }
+    m.tube(pts, (t) => long * (0.030 + 0.020 * Math.min(1, t * 4) + 0.004 * Math.sin(t * 26 + k) + 0.004 * t), 12);
+    m.mat('soot', 0x0c0a08).tube([pts[11], pts[12]], long * 0.046, 10); m.mat('leather', colour);
   }
-  // the hood, or the collar, fallen forward
-  m.tube([[x - half * 0.32, y + long * 0.10, z - 0.35], [x - half * 0.12, y + long * 0.17, z - 0.55], [x + half * 0.14, y + long * 0.165, z - 0.55], [x + half * 0.33, y + long * 0.09, z - 0.35]], (t) => 0.08 + 0.09 * Math.sin(t * Math.PI), 9);
+  // the hood, fallen in front, empty
+  m.lathe(x, y + long * 0.10, z - 0.42, [[0.02, -long * 0.075], [long * 0.05, -long * 0.06], [long * 0.085, -long * 0.01], [long * 0.08, long * 0.035], [long * 0.03, long * 0.055]], 14, 0.12);
 }
 
 export function cap(m: Mesh, x: number, y: number, z: number, colour = 0x4a4c50, tilt = 0.2, s = 1): void {
@@ -261,10 +262,10 @@ export function marver(m: Mesh, x: number, y: number, z: number, w: number): voi
   m.tube([[x - w * 0.42, y - 0.9, z + 0.2], [x, y - 0.62, z + 0.7], [x + w * 0.42, y - 0.9, z + 0.2]], 0.06, 7);
 }
 
-/** Blowpipes standing in their rack, mouthpieces up. */
-export function pipeRack(m: Mesh, x: number, y: number, z: number, n: number, l: number, r: R, gap = 0.42): void {
-  m.mat('wood', 0x5e4432).box(x - 0.4, y - l * 0.62, z + 0.18, x + n * gap + 0.1, y - l * 0.62 + 0.24, z + 0.5);
-  for (let i = 0; i < n; i++) { if (i === Math.floor(n * 0.6)) continue; const from = m.n; tool(m, 'pipe', 0, 0, 0, l * (0.92 + r() * 0.1), 0, r()); set(m, from, x + i * gap + r() * 0.05, y - l * 0.98 + r() * 0.2, z + 0.05, (r() - 0.5) * 0.05); }
+/** Blowpipes standing in a tub, mouthpieces up, each leaning its own way. */
+export function pipeTub(m: Mesh, x: number, y: number, z: number, n: number, l: number, r: R, wide = 1.1): void {
+  barrel(m, x, y, z, 2.3, wide * 0.42, 0.02, 0x6a4c36);
+  for (let i = 0; i < n; i++) { const t = (i + 0.5) / n - 0.5, from = m.n, s = l * (0.9 + r() * 0.14), a = t * 0.5 + (r() - 0.5) * 0.10; tool(m, 'pipe', 0, 0, 0, 1, 0, r()); set(m, from, x + t * wide * 0.7 + Math.sin(a) * s, y - 0.3 - Math.cos(a) * s, z - 0.3 + r() * 0.6, a, 0, s); }
 }
 
 // ---------------------------------------------------------------- glass that was not kept
