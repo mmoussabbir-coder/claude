@@ -48,7 +48,7 @@ Full pull = 20.3 tiles/s. From the middle of where she held (the pull itself is 
 - Turning cold *while* pulled also slings her, already cold.
 - The top of the "up" sling is thrown 1 tile away from the wall, so she can take the same wall again.
 - Something in the way shortens the pull and so the speed: she needs **3.5 free tiles** for a full one.
-- The aim helps by up to 9 degrees towards a lamp or a drop of colour.
+- The aim helps by up to 11 degrees towards a lamp or a drop of colour.
 
 ## Cold and speed
 - Pane breaks at **11 tiles/s** or more, across or down. A cold run (8.6) is not enough: it takes a slope, a sling, or a fall. **A cold fall of 1.5 breaks a lying pane, so does her own cold jump.** She keeps 93 % of her speed.

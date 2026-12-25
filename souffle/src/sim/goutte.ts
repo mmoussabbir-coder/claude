@@ -577,27 +577,32 @@ function sling(w: World): void {
 /** If a hair more or less would reach a lamp or a drop of colour, she gives that hair. */
 function help(w: World, speed: number): void {
   const p = w.p, a = Math.atan2(p.aimY, p.aimX);
-  for (let k = 0; k < 7; k++) {
-    const off = (k & 1 ? 1 : -1) * Math.ceil(k / 2) * (T.assist / 3);
-    if (reaches(w, Math.cos(a + off) * speed, Math.sin(a + off) * speed)) { p.aimX = Math.cos(a + off); p.aimY = Math.sin(a + off); return; }
+  if (misses(w, p.aimX * speed, p.aimY * speed) < 0.85) return;
+  for (let k = 2; k <= 9; k++) {
+    const off = (k & 1 ? 1 : -1) * (k >> 1) * (T.assist / 4);
+    if (misses(w, Math.cos(a + off) * speed, Math.sin(a + off) * speed) < 0.7) { p.aimX = Math.cos(a + off); p.aimY = Math.sin(a + off); return; }
   }
 }
-function reaches(w: World, vx: number, vy: number): boolean {
-  let x = w.me.x, y = w.me.y;
-  const h = 1 / 60;
-  for (let n = 0; n < 42; n++) {
-    if (n * h > T.slingFree) { vy += T.slingG * h; if (w.me.heat === 'hot' && Math.abs(vx) > T.hotRun) vx -= Math.sign(vx) * T.hotAirOver * h; }
-    x += vx * h; y += vy * h;
-    const k = w.solidAt(x, y);
-    if (k !== Cell.Air) return false;
+/** Flies the sling in thought: by how much does it miss the nearest thing worth reaching? */
+function misses(w: World, vx: number, vy: number): number {
+  let x = w.me.x, y = w.me.y, best = 99;
+  const h = 1 / 60, hot = w.me.heat === 'hot';
+  for (let n = 0; n < 45; n++) {
+    const v0 = vy;
+    if (n * h >= T.slingFree) {
+      vy += (vy > -T.hang && vy < 0 ? T.gHang : vy < 0 ? T.slingG : T.gFall) * h;
+      if (hot && Math.abs(vx) > T.hotRun) vx -= Math.sign(vx) * T.hotAirOver * h;
+    }
+    x += vx * h; y += (vy + v0) * 0.5 * h;
+    if (w.solidAt(x, y) !== Cell.Air) break;
     for (let j = 0; j < w.things.length; j++) {
-      const r = w.actors[j].wanted;
-      if (r === undefined || !w.actors[j].wants!(w)) continue;
-      const dx = w.things[j].x - x, dy = w.things[j].y - y;
-      if (dx * dx + dy * dy < r * r) return true;
+      const q = w.actors[j];
+      if (q.wanted === undefined || !q.wants!(w)) continue;
+      const d = Math.hypot(w.things[j].x - x, w.things[j].y - y) - q.wanted + 0.75;
+      if (d < best) best = d;
     }
   }
-  return false;
+  return best;
 }
 
 // ------------------------------------------------------------------ hanging from a lamp (the lamp itself does the swinging)

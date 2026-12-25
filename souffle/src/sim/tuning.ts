@@ -75,7 +75,7 @@ export const T = {
   slingMax: 20.5,
   slingFree: 0.13,
   slingG: 48,
-  assist: 0.16,
+  assist: 0.2,
 
   // Glass and water.
   breakSpeed: 11,

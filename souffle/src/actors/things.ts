@@ -1,33 +1,38 @@
-// What stands in the rooms besides her. (First, plain version: one look per kind.)
+// What stands in the rooms besides her: each kind the rules know, as an object of the glassworks.
+// Iron, clay, copper, wood are models made once (render/fx: `part`), glass is blown again at each picture, fire is a shader.
 import type { Frame } from '../render/index.ts';
+import { fxOf } from '../render/fx/index.ts';
 import type { World } from '../sim/index.ts';
+import type { GameEvent } from '../core/types.ts';
+import { smooth, Spring } from './forge.ts';
+import { brazier, breath, gather, lamp, type LampMind } from './things-fire.ts';
 
-export interface ThingsLook { room(w: World): void; draw(w: World, f: Frame, time: number, dt: number): void }
+export interface ThingsLook {
+  room(w: World): void;
+  /** Optional: what happened, so that things may answer (a brazier flares when she is reborn, a cart feels her land). */
+  event(e: GameEvent, w: World): void;
+  /** `alpha`: how far between two steps of the rules, 0 to 1. */
+  draw(w: World, f: Frame, time: number, dt: number, alpha?: number): void;
+}
 
 export function createThings(): ThingsLook {
+  let lamps: (LampMind | null)[] = [], reborn = 99;
   return {
-    room() {},
-    draw(w, f, time) {
-      for (const t of w.things) {
-        const d = t.data as Record<string, number>;
-        if (t.kind === 'brazier') {
-          f.mesh.mat('iron', 0x50565c).lathe(t.x, t.y + 0.5, 0.5, [[0.1, -0.7], [0.42, -0.62], [0.36, -0.36], [0.1, -0.24], [0.07, 0], [0.3, 0.02]], 14);
-          if (t.on) f.lamp({ x: t.x, y: t.y - 0.5, colour: [1, 0.45, 0.13], power: 4.5, reach: 11, flicker: 1 });
-          for (let i = 0; i < (t.on ? 3 : 0); i++) { const s = Math.sin(time * (6 + i) + i * 2) * 0.08; f.glass.tube([[t.x + (i - 1) * 0.16, t.y - 0.1, 0.4], [t.x + (i - 1) * 0.12 + s * 0.6, t.y - 0.45, 0.4], [t.x + (i - 1) * 0.05 + s, t.y - 0.85 - Math.abs(s) * 2, 0.4]], (k) => 0.13 * (1 - k) + 0.004, { tint: 0xffd0a0, heat: 0.75 }); }
-        } else if (t.kind === 'gather' && !t.on) {
-          const y = t.y + Math.sin(time * 1.7) * 0.08;
-          f.glass.tube([[t.x, y - 0.42, 0], [t.x, y - 0.2, 0], [t.x, y, 0], [t.x, y + 0.18, 0], [t.x, y + 0.24, 0]], (k) => [0.01, 0.07, 0.2, 0.17, 0][Math.round(k * 4)], { tint: d.color, heat: 0.1 });
-          f.lamp({ x: t.x, y, colour: [((d.color >> 16) & 255) / 255, ((d.color >> 8) & 255) / 255, (d.color & 255) / 255], power: 1.4, reach: 6 });
-        } else if (t.kind === 'lamp') {
-          f.mesh.mat('iron', 0x444a50).tube([[d.topX, d.topY, 0], [t.x, t.y, 0]], 0.04, 6);
-          f.glass.tube([[t.x, t.y - 0.4, 0], [t.x, t.y - 0.2, 0], [t.x, t.y, 0], [t.x, t.y + 0.3, 0], [t.x, t.y + 0.45, 0]], (k) => [0.08, 0.3, 0.44, 0.3, 0][Math.round(k * 4)], { tint: 0xf2c890, wall: 0.12 });
-          f.lamp({ x: t.x, y: t.y, colour: [1, 0.7, 0.35], power: 3, reach: 10 });
-        } else if (t.kind === 'beam') {
-          const segs = t.data.segs as number[];
-          for (let i = 0; i < d.n; i++) { const o = i * 5; f.glass.tube([[segs[o], segs[o + 1], 0], [segs[o + 2], segs[o + 3], 0]], () => 0.05, { tint: 0xffffff, heat: 0.7 }); }
-        }
+    room(w) {
+      lamps = w.things.map((t) => (t.kind === 'lamp' ? { bend: new Spring(0, 90, 5), flame: new Spring(0, 60, 6), was: 0, first: true } : null));
+      reborn = 99;
+    },
+    event(e) { if (e.type === 'reborn') reborn = 0; },
+    draw(w, f, time, dt, alpha = 1) {
+      const fx = fxOf(f), me = w.me; reborn += dt;
+      const kick = Math.exp(-reborn * 2.6) * smooth(0, 0.05, reborn);
+      for (let i = 0; i < w.things.length; i++) {
+        const t = w.things[i];
+        if (t.kind === 'brazier') brazier(f, fx, t, time, w.p.brazier === i ? kick : 0);
+        else if (t.kind === 'lamp') lamp(f, fx, t, time, dt, lamps[i]!, alpha, me.hangsOn === i);
+        else if (t.kind === 'gather') gather(f, fx, t, time, w);
+        else if (t.kind === 'breath') breath(f, fx, t, time, me.alive ? 1 - smooth(1, 4.5, Math.hypot(me.x - t.x, me.y - t.y)) : 0);
       }
-      for (const b of w.boxes) if (b.on) f.mesh.mat(b.cell === 3 ? 'iron' : 'wood', b.cell === 3 ? 0x5a6068 : 0x7a5a40).box(b.x, b.y, -0.6, b.x + b.w, b.y + b.h, 1.4);
     },
   };
 }

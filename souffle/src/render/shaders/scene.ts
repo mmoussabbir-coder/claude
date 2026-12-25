@@ -31,7 +31,7 @@ in vec3 P; in vec3 L; in vec3 N; in float glow; flat in vec3 C; flat in int M;
 layout(location=0) out vec4 albedo;   // colour, shine
 layout(location=1) out vec4 shape;    // normal, depth
 layout(location=2) out vec4 light;    // own light, metal
-uniform sampler2D noise; uniform sampler2D field; uniform vec4 fieldBox; uniform float time; uniform vec2 uSky; uniform float uFlash;
+uniform sampler2D noise; uniform sampler2D field; uniform vec4 fieldBox; uniform float time; uniform vec2 uSky; uniform float uFlash, uFire;
 vec3 lin(vec3 c){ return c*c; }
 void main(){
   vec3 n=normalize(N), q=L; vec3 a=abs(n);
@@ -78,7 +78,7 @@ void main(){
     c*=0.6+0.7*big.r; c=mix(c,c*0.35,smoothstep(0.55,0.78,mid.r*0.55+big.a*0.5)); c*=0.85+0.3*fine.g;
     gloss=0.08; tilt=(mid.gb-0.5)*0.24+(fine.gb-0.5)*0.12;
   } else if(M==5){
-    own=c*glow*glow*24.0; c*=0.1; 
+    own=c*glow*glow*24.0*uFire*uFire; own.gb*=0.55+0.45*uFire; c*=0.1; 
   } else if(M==6){
     own=c*(glow*4.0); c=vec3(0);
     float hz=1.0/max(uSky.x,0.001); float dy=P.y-uSky.y; // above the sea line: storm clouds; below: the sea
@@ -146,6 +146,7 @@ export const SHADE_FS = `
 in vec2 uv; out vec4 o;
 uniform sampler2D albedo, shape, own, field, noise; uniform vec4 fieldBox; uniform vec3 sky, ground; uniform float time;
 uniform vec3 mist; // colour of the far air
+uniform sampler2D thrown; uniform vec4 castAt; uniform vec2 castIs; // a shadow thrown on the far wall
 ${CAMERA}
 ${LAMPS}
 float D(float nh,float r){ float a=r*r, a2=a*a, d=nh*nh*(a2-1.0)+1.0; return a2/(3.14159*d*d); }
@@ -164,6 +165,7 @@ void main(){
     // corners and walls near a mass keep less of the light that comes from everywhere
     float ao= front? 0.55 : z<2.7 ? clamp(0.35+z*0.0+sd*0.5+0.35,0.35,1.0) : mix(1.0,smoothstep(-1.2,1.6,sd),0.75);
     float up=0.5-0.5*n.y; col+=(dif+f0*0.35)*mix(ground,sky,up)*ao;
+    float shade=1.0; if(castIs.x>0.0&&z>6.0&&z<12.0){ vec2 q=(xy-castAt.xy)/castAt.zw; if(abs(q.x-0.5)<0.5&&abs(q.y-0.5)<0.5) shade-=castIs.x*textureLod(thrown,q,castIs.y*5.0).a; col*=mix(1.0,shade,0.8); }
     for(int i=0;i<count;i++){
       vec3 l=vec3(lampAt[i].xy,lampAt[i].z)-p; if(front) l.z=min(l.z,-1.1);
       float d=length(l); if(d>lampAt[i].w) continue; l/=d;
@@ -172,7 +174,7 @@ void main(){
       vec3 fr=f0+(1.0-f0)*pow(1.0-vh,5.0);
       // deeper things see more around the masses: their shadow is wider and weaker
       vec3 t=left(i,ask,0.25+max(z,0.0)*0.12);
-      col+=lampIs[i].rgb*fall(d,lampAt[i].w)*t*nl*(dif*0.9+fr*min(D(nh,rough),6.0)*0.35);
+      col+=lampIs[i].rgb*shade*fall(d,lampAt[i].w)*t*nl*(dif*0.9+fr*min(D(nh,rough),6.0)*0.35);
     }
     // the air between the eye and the far wall
     float far=1.0-exp(-max(z-1.0,0.0)*0.035); col=mix(col,mist,far);

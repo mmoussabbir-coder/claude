@@ -13,6 +13,8 @@ export interface Lamp {
   haze?: number;
   /** 0 steady to 1 a flame in the wind. */
   flicker?: number;
+  /** Follows the furnace (Place.fire). */
+  fire?: boolean;
 }
 
 export class Lamps {
@@ -23,7 +25,7 @@ export class Lamps {
 
   begin(): void { this.count = 0; }
 
-  add(l: Lamp, time: number, cx: number, cy: number): void {
+  add(l: Lamp, time: number, cx: number, cy: number, gain = 1): void {
     const reach = l.reach ?? 14;
     const far = Math.max(0, Math.hypot(Math.max(0, Math.abs(l.x - cx) - 14), Math.max(0, Math.abs(l.y - cy) - 8)));
     if (far > reach) return;
@@ -31,7 +33,7 @@ export class Lamps {
     // a flame: slow lean, quick tremble, and now and then a gasp
     const s = l.x * 3.1 + l.y * 1.7;
     const live = f ? 1 - f * (0.10 + 0.10 * Math.sin(time * 7.3 + s) * Math.sin(time * 3.1 + s * 2) + 0.07 * Math.sin(time * 17 + s * 5) + 0.12 * Math.max(0, Math.sin(time * 1.3 + s) - 0.7)) : 1;
-    const p = l.power * live, score = (p * reach) / (1 + far);
+    const p = l.power * live * gain, score = (p * reach) / (1 + far);
     let i = this.count;
     if (i < MAX_LIGHTS) this.count++;
     else {

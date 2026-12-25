@@ -37,7 +37,7 @@ export function perform(s: Section, seed: number): Played[] {
         i = j - 1; const next = notes[j]; if (next?.tie) dur += 0.12;
         const rise = Math.min((set.rise ?? 0.2) * between(r, 0.85, 1.2) * (1.25 - 0.4 * vel), dur * 0.6), top = between(r, 0.35, 0.6), end01 = between(r, 0.55, 0.8);
         // Every held note swells and gives way: nothing stands still.
-        const shape = dur < 0.9 ? (u: number) => 0.8 + 0.2 * Math.sin(Math.PI * u) : (u: number) => (u < top ? 0.62 + 0.38 * Math.sin(Math.PI / 2 * u / top) : 1 - (1 - end01) * ((u - top) / (1 - top)) ** 1.6);
+        const shape = dur < 0.9 ? (u: number) => 0.8 + 0.2 * Math.sin(Math.PI * u) : (u: number) => (u < top ? 0.45 + 0.55 * Math.sin(Math.PI / 2 * u / top) : 1 - (1 - end01) * ((u - top) / (1 - top)) ** 1.6);
         const high = clamp((72 - n.midi) / 24, -0.6, 0.5), g = trim * 10 ** (high * 0.22);
         put(t - rise * 0.5, sr => scale(rub({ sr, midi: n.midi, dur: Math.max(0.12, dur + rise * 0.3), level: 0.25 + 0.75 * vel, rise, shape, vibrato: set.vibrato, finger: set.finger, colour: (set.colour ?? 0.4) * (0.6 + 0.8 * vel), leave: set.leave, seed: sd }), 0.35 + 1.3 * vel ** 1.3), part.pan, g);
       } else if (kind === 'bass' || kind === 'cello' || kind === 'tremolo') {

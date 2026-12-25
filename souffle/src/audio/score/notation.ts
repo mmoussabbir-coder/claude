@@ -23,6 +23,8 @@ export interface Part {
   gain: number;
   /** Extra settings for the instrument (rise, vibrato, dark, hard, damp...). */
   set?: Record<string, number>;
+  /** Written by a rule, not by hand: its notes may be moved to stay clear of the held ones (see `tidy`). */
+  free?: boolean;
 }
 
 /** What may sound with the music at a moment. `pcs` runs from the steadiest note to the most coloured. */
@@ -96,6 +98,21 @@ export function turning(s: { bars: number[]; chords: Chord[] }, figure: number[]
     at += len;
   });
   return out;
+}
+/** The free players listen: where they would strike a semitone beside a note that somebody holds, they take the next note of the chord, or rest. */
+export function tidy(s: Section): Section {
+  const held = s.parts.filter(p => !p.free && /^(rub|cello|bass)/.test(p.player)).flatMap(p => p.notes);
+  for (const p of s.parts) {
+    if (!p.free) continue;
+    p.notes = p.notes.filter(n => {
+      const near = held.filter(h => h.at < n.at + 1.2 && h.at + h.dur > n.at + 0.1), rubs = (m: number): boolean => near.some(h => { const d = (((m - h.midi) % 12) + 12) % 12; return d === 1 || d === 11; });
+      if (!rubs(n.midi)) return true;
+      const c = chordAt(s.chords, n.at);
+      for (const d of [2, -2, 3, -3, 1, -1, 4, -4, 5, -5]) if (c.pcs.includes((((n.midi + d) % 12) + 12) % 12) && !rubs(n.midi + d)) { n.midi += d; return true; }
+      return false;
+    });
+  }
+  return s;
 }
 /** Blows without a pitch: "x.x..o" one sign a unit: X hard, x plain, o soft, . nothing. */
 export function beats(text: string, vel: number, start = 0): Note[] {

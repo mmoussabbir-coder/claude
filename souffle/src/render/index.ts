@@ -6,6 +6,7 @@ import { DOWN_FS, FILM_FS, UP_FS } from './shaders/post';
 import { bind, noiseTexture, onto, program, SCREEN_VS, target, type GL, type Prog, type Target } from './gl';
 import { LiveMesh, MESH_ATTRIBS, Mesh, upload, type Drawn } from './mesh';
 import { fieldTexture, FINE, masses, measure, PAD } from './solids';
+import { Glows, glowPass } from './glows';
 import { Lamps, type Lamp } from './light';
 import { TUBE_ATTRIBS, TubeBuffer, Tubes } from './tubes';
 import { VIEW_H, VIEW_W } from '../core/types.ts';
@@ -22,6 +23,10 @@ export interface Place {
   exposure?: number;
   /** Where the sea meets the sky, for places with windows. */
   sea?: number;
+  /** How hard it rains and blows outside, 0 to 1; the place's `live` reads it. Scenes change it. */
+  storm?: { rain: number; wind: number };
+  /** The furnace, 1 on a working day (tonight about 0.6): every lamp marked `fire`, and every glowing surface, follows it. */
+  fire?: number;
   /** Called at each picture: what moves. */
   live?(time: number, frame: Frame): void;
 }
@@ -45,10 +50,15 @@ export interface Frame {
   mesh: Mesh;
   /** Glass that moves. */
   glass: Tubes;
+  /** Light without a body: halos, beams, rain. */
+  glow: Glows;
   lamp(l: Lamp): void;
 }
 
 export interface Camera { x: number; y: number; /** 1 is the usual distance; more is closer. */ zoom: number }
+
+/** A shape thrown on the far wall by the furnace: a picture whose alpha is the shadow. */
+export interface Shadow { image: TexImageSource | null; version: number; x: number; y: number; w: number; h: number; /** 0 sharp to 1. */ blur: number; dark: number }
 
 export interface Film { /** Lightning, 0 to 1. */ flash?: number; fade: number; veil: [number, number, number]; exposure: number }
 
@@ -77,6 +87,9 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     film: program(gl, SCREEN_VS, FILM_FS),
   };
   const noise = noiseTexture(gl);
+  const glowing = glowPass(gl), glows = new Glows();
+  const cast = gl.createTexture()!; let castSeen = -1;
+  gl.bindTexture(gl.TEXTURE_2D, cast); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
   const lamps = new Lamps();
   const live = new LiveMesh(gl), moving = new Tubes(), movingBuf = new TubeBuffer(gl), stillBuf = new TubeBuffer(gl);
   const BLOCK_W = 640, BLOCK_H = 448, blockBox = new Float32Array(4);
@@ -145,24 +158,27 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       fieldBox.set([-PAD, -PAD, f.w / FINE, f.h / FINE]);
       drop(bulk); bulk = upload(gl, masses(f, cells, cols, rows));
     },
-    draw(time: number, camera: Camera, who: GoutteLook | null, film: Film, extra?: (f: Frame) => void): void {
+    draw(time: number, camera: Camera, who: GoutteLook | null, film: Film, extra?: (f: Frame) => void, shadow?: Shadow | null, troupe?: { look(): GoutteLook | null; shadow(): Shadow | null }): void {
       if (!place || !field) return;
       now = time;
+      const fire = place.fire ?? 1;
       const aspect = W / H, hw = (VIEW_W / 2) / camera.zoom;
       cam[0] = camera.x; cam[1] = camera.y; cam[2] = hw; cam[3] = hw / aspect;
       lamps.begin();
-      const frame: Frame = { mesh: live.begin(), glass: moving, lamp: (l) => lamps.add(l, time, camera.x, camera.y) };
-      moving.n = 0;
+      const frame: Frame = { mesh: live.begin(), glass: moving, glow: glows, lamp: (l) => lamps.add(l, time, camera.x, camera.y, l.fire ? fire : 1) };
+      moving.n = 0; glows.n = 0;
       for (const l of place.lamps) frame.lamp(l);
       place.live?.(time, frame);
       extra?.(frame);
+      // in a scene, she and the shadow are props: known only once the props have been placed
+      if (troupe) { who = troupe.look(); shadow = troupe.shadow(); }
       movingBuf.fill(moving);
 
       // 1. matte shapes
       onto(gl, matte);
       gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LESS);
       gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      common(P.scene); gl.uniform2f(P.scene.u('uSky'), 1, place.sea ?? 0); gl.uniform1f(P.scene.u('uFlash'), film.flash ?? 0);
+      common(P.scene); gl.uniform2f(P.scene.u('uSky'), 1, place.sea ?? 0); gl.uniform1f(P.scene.u('uFlash'), film.flash ?? 0); gl.uniform1f(P.scene.u('uFire'), fire);
       drawMesh(P.scene, bulk); drawMesh(P.scene, still);
       gl.uniform3f(P.scene.u('shift'), 0, 0, 0); gl.uniform2f(P.scene.u('turn'), 1, 0);
       live.draw();
@@ -183,11 +199,20 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       onto(gl, lit);
       common(P.shade);
       bind(gl, 4, matte.tex[0], P.shade.u('albedo')); bind(gl, 5, matte.tex[1], P.shade.u('shape')); bind(gl, 6, matte.tex[2], P.shade.u('own'));
+      if (shadow?.image && shadow.version !== castSeen) {
+        castSeen = shadow.version;
+        gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, cast);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, shadow.image); gl.generateMipmap(gl.TEXTURE_2D);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      }
+      bind(gl, 7, cast, P.shade.u('thrown'));
+      gl.uniform4f(P.shade.u('castAt'), shadow?.x ?? 0, shadow?.y ?? 0, shadow?.w ?? 1, shadow?.h ?? 1); gl.uniform2f(P.shade.u('castIs'), shadow?.image ? shadow.dark : 0, shadow?.blur ?? 0);
       gl.uniform3fv(P.shade.u('sky'), place.sky as number[]); gl.uniform3fv(P.shade.u('ground'), place.ground as number[]); gl.uniform3fv(P.shade.u('mist'), place.mist as number[]);
       full();
       onto(gl, air); common(P.air); full();
       onto(gl, lit); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
       P.up.use(); bind(gl, 4, air.tex[0], P.up.u('src')); gl.uniform2f(P.up.u('px'), 1 / air.w, 1 / air.h); gl.uniform1f(P.up.u('gain'), 1); full();
+      if (glows.n) { gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); common(glowing.prog); glowing.draw(glows); gl.disable(gl.DEPTH_TEST); }
       gl.disable(gl.BLEND);
 
       // 4. a small soft copy, for what the glass mirrors

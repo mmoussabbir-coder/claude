@@ -5,7 +5,7 @@ import { END, HUSH, OPENING, TITLE } from './scenes.ts';
 import { PINCES } from './pinces.ts';
 import { hash } from '../dsp/core.ts';
 
-export type PieceName = 'title' | 'opening' | 'opening-gone' | 'opening-wake' | 'hall' | 'hush' | 'pinces-1' | 'pinces-2' | 'pinces-3' | 'pinces-gap' | 'pinces-won' | 'end' | 'after';
+export type PieceName = 'title' | 'opening' | 'hall' | 'hush' | 'pinces-1' | 'pinces-2' | 'pinces-3' | 'pinces-gap' | 'pinces-dark' | 'chapter1-end' | 'after';
 export interface Piece {
   /** Lists of sections: the first list, then the next... then again from `again`. */
   orders: string[][];
@@ -20,17 +20,15 @@ export interface Piece {
 const BOOK: Record<string, (v: Vary) => Section> = { ...TITLE, ...OPENING, ...HALL, ...HUSH, ...PINCES, ...END };
 export const PIECES: Record<PieceName, Piece> = {
   title: { orders: [['title-1', 'title-2', 'title-3'], ['title-2', 'title-1', 'title-3']], again: 0, mix: 'all', trim: 0 },
-  opening: { orders: [['blow']], again: 0, mix: 'all', trim: 0 },
-  'opening-gone': { orders: [['gone']], again: 0, then: 'opening-wake', mix: 'all', trim: 0 },
-  'opening-wake': { orders: [['wake']], again: 0, then: 'hall', mix: 'all', trim: 0 },
+  opening: { orders: [['blow', 'gone', 'wake']], again: 0, then: 'hall', mix: 'all', trim: 0 },
   hall: { orders: HALL_ORDERS, again: 0, mix: 'play', trim: 0 },
   hush: { orders: [['hush']], again: 0, mix: 'play', trim: 0 },
   'pinces-1': { orders: [['pinces-1']], again: 0, mix: 'play', trim: 0 },
   'pinces-2': { orders: [['pinces-2']], again: 0, mix: 'play', trim: 0 },
   'pinces-3': { orders: [['pinces-3']], again: 0, mix: 'play', trim: 0 },
   'pinces-gap': { orders: [['pinces-gap']], again: 0, mix: 'all', trim: 0 },
-  'pinces-won': { orders: [['pinces-won']], again: 0, then: 'after', mix: 'all', trim: 0 },
-  end: { orders: [['release', 'door']], again: 0, then: 'after', mix: 'all', trim: 0 },
+  'pinces-dark': { orders: [['pinces-dark']], again: 0, mix: 'all', trim: 0 },
+  'chapter1-end': { orders: [['won', 'rise', 'sea', 'heard', 'down']], again: 0, then: 'after', mix: 'all', trim: 0 },
   after: { orders: [['still', 'title-3']], again: 0, mix: 'all', trim: 0 },
 };
 export const sectionNames = Object.keys(BOOK);

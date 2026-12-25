@@ -80,8 +80,8 @@ test('turned cold while pulled, she flies cold and keeps the speed', () => {
   const v = s.me.vx; go(s, press(1), 0.5); assert.ok(s.me.vx > v - 0.5);
 });
 test('the sling bends a little towards a lamp', () => {
-  const s = onWall([{ kind: 'lamp', x: 9.9, y: 9, len: 3 }]); go(s, press(1, -1), 0.45); s.step(press());
-  const a = Math.atan2(-s.me.vy, s.me.vx); assert.ok(a > Math.PI / 4 + 0.03 && a < Math.PI / 4 + 0.17, String(a));
+  const s = onWall([{ kind: 'lamp', x: 9.9, y: 10.5, len: 3 }]); go(s, press(1, -1), 0.45); s.step(press());
+  const a = Math.atan2(-s.me.vy, s.me.vx); assert.ok(a > Math.PI / 4 + 0.03 && a < Math.PI / 4 + 0.21, String(a));
   assert.ok(until(s, press(), (q) => q.me.hangsOn >= 0, 1.5));
 });
 test('wall jump goes away from the wall and up', () => { const s = onWall(); s.step(press(0, 0, true)); assert.ok(s.me.vx > 7 && s.me.vy < -15); });

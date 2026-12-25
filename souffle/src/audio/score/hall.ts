@@ -2,8 +2,8 @@
 //
 // "The breath" is A, D, E: a short note, a longer one, the longest, going up like a chest that fills. The fourth note, F sharp, is the third of
 // the chord: it alone would say whether this story is a sad one or a happy one. So it is never played, and where it should come there is a
-// rest. The key of the hall is D with its third left out; F natural is only ever heard inside other chords.
-import { type Note, type Part, type Section, Vary, beats, chords, line, turning } from './notation.ts';
+// rest. Home, in this hall, is D without its third. F natural goes by inside other harmonies, but never as the answer to the breath.
+import { type Note, type Part, type Section, Vary, beats, chords, line, tidy, turning } from './notation.ts';
 
 const BAR = 6, EIGHT = [6, 6, 6, 6, 6, 6, 6, 6];
 /** Held glass chords, one group a bar: "D3 A3 E4 / C3 G3 E4 / ..." ; a dash holds the chord before for one more bar. */
@@ -29,6 +29,9 @@ const warm = (text: string, dyn: number | number[], gain = 1): Part[] => {
   // Three players around one table: low, middle, high.
   const all = held(text, dyn), lo: Note[] = [], mid: Note[] = [], hi: Note[] = [];
   for (const n of all) (n.midi < 56 ? lo : n.midi < 62 ? mid : hi).push(n);
+  // They do not come in together: the chord opens like a hand, and differently from bar to bar. A wash of sound is what this must never be.
+  const enter = (notes: Note[], by: number[]): void => { for (const n of notes) { const d = by[Math.floor(n.at / BAR) % by.length]!; if (n.dur - d > 1.4) { n.at += d; n.dur -= d; } } };
+  enter(mid, [1, 2, 1, 0]); enter(hi, [2, 1, 3, 2, 3]);
   return [[lo, -0.35, 0.3, 0.95], [mid, 0.3, 0.24, 0.9], [hi, -0.05, 0.2, 0.8]].map(([notes, pan, rise, g]) => ({ layer: 'warm', player: 'rub', notes: notes as Note[], pan: pan as number, gain: gain * (g as number), set: { rise: rise as number, vibrato: 0.35, finger: 0.3, colour: 0.45, leave: 1.3 } }));
 };
 const bass = (text: string, dyn: number | number[], dark = 0.6): Part => ({ layer: 'base', player: 'bass', notes: line(text, dyn, EIGHT), pan: 0.12, gain: 1, set: { attack: 0.2, dark, vibrato: 0.25 } });
@@ -43,7 +46,7 @@ function clear(s: { bars: number[]; chords: Section['chords'] }, v: Vary, dyn: n
   let f = v.pick(figures);
   const a = turning(s, b => { if (b % 2 === 0) f = v.pick(figures); return b % 4 === 3 ? last : f; }, 69, 89, dyn).filter(() => v.chance(full + 0.25));
   const low = turning(s, b => (b % 2 === 0 ? [0, -1, -1, -1, -1, -1] : [-1, -1, -1, v.chance(0.6) ? 1 : -1, -1, -1]), 57, 70, dyn);
-  return [{ layer: 'cold', player: 'glass:drop', notes: a, pan: -0.45, gain: 1.1, set: { hard: 0.5, ring: 1.25 } }, { layer: 'cold', player: 'glass:bowl', notes: low, pan: 0.35, gain: 1.1, set: { hard: 0.32 } }];
+  return [{ layer: 'cold', player: 'glass:drop', free: true, notes: a, pan: -0.45, gain: 1.1, set: { hard: 0.5, ring: 1.25 } }, { layer: 'cold', player: 'glass:bowl', free: true, notes: low, pan: 0.35, gain: 1.1, set: { hard: 0.32 } }];
 }
 /** Work: the pipe turning on its rail, a block of wet wood, feet in the sand, plucked bass. */
 function work(s: { bars: number[]; chords: Section['chords'] }, v: Vary, dyn: number, level: 1 | 2 | 3): Part[] {
@@ -56,8 +59,8 @@ function work(s: { bars: number[]; chords: Section['chords'] }, v: Vary, dyn: nu
   const steps = turning(s, b => b % 2 ? [0, -1, -1, -1, 1, -1] : [0, -1, -1, 1, -1, -1], 38, 50, dyn);
   const out: Part[] = [
     { layer: 'move', player: 'iron:block', notes: block, pan: 0.1, gain: 0.8 },
-    { layer: 'move', player: 'glass:flask', notes: spin, pan: -0.25, gain: 1, set: { hard: 0.5, ring: 0.7, damp: 0.25 } },
-    { layer: 'move', player: 'pizz', notes: steps, pan: 0.05, gain: 0.7 },
+    { layer: 'move', player: 'glass:flask', free: true, notes: spin, pan: -0.25, gain: 1, set: { hard: 0.5, ring: 0.7, damp: 0.25 } },
+    { layer: 'move', player: 'pizz', free: true, notes: steps, pan: 0.05, gain: 0.7 },
   ];
   if (level > 1) out.push({ layer: 'move', player: 'iron:pipe', notes: pipe, pan: 0.5, gain: 0.45, set: { damp: 0.55 } }, { layer: 'move', player: 'iron:paddle', notes: pad, pan: -0.55, gain: 0.45 });
   if (level > 2) out.push({ layer: 'move', player: 'iron:barrel', notes: beats(rep(b => fill(b) ? 'x..x.x' : 'x..o..'), dyn), pan: 0, gain: 0.5 });
@@ -73,10 +76,10 @@ function dread(s: { bars: number[] }, roots: string, dyn: number): Part[] {
 
 const T = 58 * 3;
 type Maker = (v: Vary) => Section;
-const make = (id: string, list: [string, number][], parts: (s: { bars: number[]; chords: Section['chords'] }, v: Vary) => Part[], tempo = T): Maker => v => {
-  const s = { bars: EIGHT, chords: chords(list) }; return { id, tempo, ...s, parts: parts(s, v) };
+const make = (id: string, list: [string, number][] | ((v: Vary) => [string, number][]), parts: (s: { bars: number[]; chords: Section['chords'] }, v: Vary) => Part[], tempo = T): Maker => v => {
+  const s = { bars: EIGHT, chords: chords(typeof list === 'function' ? list(v) : list) }; return tidy({ id, tempo, ...s, parts: parts(s, v) });
 };
-const HOME = 'Dsus2=D:D A E', C69 = 'C6/9=C:C G E A D', BBL = 'Bbmaj7=Bb:Bb F D A', FA = 'F/A=A:A F C', GM = 'Gm9=G:G D Bb A F', DF = 'Dm/F=F:D A F', EM = 'Em7b5=E:E G Bb D', AS = 'A7sus=A:A E D G';
+const HOME = 'Dsus2=D:D A E', C69 = 'C6/9=C:C G E A D', BBL = 'Bbmaj7=Bb:Bb F D A', FA = 'F/A=A:A F C', GM = 'Gm9=G:G D Bb A F', DM = 'Dm9=D:D A F E C', DF = 'Dm/F=F:D A F', EM = 'Em7b5=E:E G Bb D', AS = 'A7sus=A:A E D G', A7 = 'A7=A:A E C# G', AO = 'Asus=A:A E D';
 
 export const HALL: Record<string, Maker> = {
   // Embers. A pedal, and the first breath, which nobody answers but the bowls.
@@ -85,33 +88,33 @@ export const HALL: Record<string, Maker> = {
     voice('_:6 | A3:1 D4:2 E4:3 | ~E4:3 _:3 | _:6 | F4:1 Bb4:2 C5:3 | ~C5:4 _:2 | Bb4:2 A4:1 G4:3 | E4:5 _:1 |', [0.3, 0.42, 0.4, 0.55, 0.36]),
     bowls('_:6 | _:6 | _:3 A5:1 D6:2 | E6:6 | _:6 | _:4 F5:1 A5:1 | C6:6 | _:3 G5:3 |', 0.32),
     ...clear(s, v, [0.12, 0.2], 0.25),
-    ...warm('D3 A3 / - / D3 A3 E4 / - / D3 F3 A3 / - / D3 F3 Bb3 / D3 G3 A3', [0.22, 0.4, 0.34]),
+    ...warm('D3 A3 / - / D3 A3 E4 / - / D3 F3 C4 / - / D3 F3 Bb3 / D3 G3 A3', [0.22, 0.4, 0.34]),
     ...work(s, v, 0.34, 1), ...dread(s, 'D2:6 | D2:6 | D2:6 | D2:6 | Bb1:6 | Bb1:6 | G1:6 | A1:6 |', 0.45),
     sky('_:6 | _:6 | A5:6 | ~A5:6 | _:6 | F5:6 | ~F5:4 _:2 | E5:5 _:1 |', 0.3),
   ]),
   // The bass goes down step by step from D to F; the breath is heard on D, then on G.
-  pipe: make('pipe', [[HOME, 6], [C69, 6], [BBL, 6], [FA, 6], [GM, 6], [DF, 6], [EM, 6], [AS, 6]], (s, v) => [
-    bass('D2:5 _:1 | C2:5 _:1 | Bb1:5 _:1 | A1:4 Bb1:2, | G1:5 _:1 | F1:3 F2:3, | E1:5 _:1 | A1:3 ~A2:2 _:1 |', [0.5, 0.45, 0.55, 0.5]),
+  pipe: make('pipe', v => [[HOME, 6], [C69, 6], [BBL, 6], [FA, 6], [GM, 6], [DF, 6], [EM, 6], [AS, 3], [v.turn % 2 ? AS : A7, 3]], (s, v) => [
+    bass('D2:5 _:1 | C2:5 _:1 | Bb1:5 _:1 | A1:5 _:1 | G1:5 _:1 | F1:3 F2:3, | E1:5 _:1 | A1:3 ~A2:2 _:1 |', [0.5, 0.45, 0.55, 0.5]),
     voice(v.pick(['A3:1 D4:2 E4:3 | ~E4:3 _:3 | D4:1 F4:2 A4:3 | A4:3 G4:1 F4:2 | D4:1 G4:2 A4:3 | A4:2 F4:1 D4:3 | E4:3 G4:2 Bb4:1 | A4:4 _:2 |', 'A3:1 D4:2 E4:3 | ~E4:4 _:2 | F4:3 A4:3 | C5:2 A4:1 F4:3 | D4:1 G4:2 A4:3 | F4:1 A4:2 D5:3 | Bb4:3 G4:2 E4:1 | A4:4 _:2 |']), [0.45, 0.55, 0.62, 0.45]),
     bowls(v.pick(['_:6 | _:3 E5:1 G5:1 D6:1 | _:6 | _:3 C6:3 | _:6 | _:3 A5:1 D6:2 | _:6 | E6:3 D6:3 |', '_:6 | _:4 G5:1 A5:1 | E6:6 | _:6 | _:3 Bb5:1 D6:2 | _:6 | _:3 G5:1 Bb5:2 | A5:6 |']), 0.34),
     ...clear(s, v, [0.24, 0.34, 0.26]),
-    ...warm(`D3 A3 E4 / G3 D4 E4 / F3 A3 E4 / F3 A3 C4 / F3 Bb3 D4 / F3 A3 D4 / G3 Bb3 D4 / ${v.chance(0.5) ? 'G3 A3 D4 > G3 A3 C#4' : 'G3 A3 D4'}`, [0.36, 0.5, 0.42]),
+    ...warm(`D3 A3 E4 / G3 D4 E4 / F3 A3 E4 / F3 A3 C4 / F3 Bb3 D4 / F3 A3 D4 / G3 Bb3 D4 / ${v.turn % 2 ? 'G3 A3 D4' : 'G3 A3 D4 > G3 A3 C#4'}`, [0.36, 0.5, 0.42]),
     ...work(s, v, 0.45, 2), ...dread(s, 'D2:6 | C2:6 | Bb1:6 | A1:6 | G1:6 | F1:6 | E1:6 | A1:6 |', 0.5),
     sky('_:3 E5:3 | ~E5:3 D5:3 | A5:6 | _:3 C6:3 | D6:6 | ~D6:3 A5:3 | G5:6 | A5:4 _:2 |', [0.26, 0.36, 0.28]),
   ]),
   // The tune, low, sung by the bass high on its string. It begins with the breath, in F.
-  tune: make('tune', [['Fmaj9=F:F C A E G', 6], ['C/E=E:C G E D', 6], ['Dm9=D:D A F E', 6], [BBL, 6], [GM, 6], ['C9sus=C:C G F Bb D', 6], ['Fmaj7/A=A:F A C E', 6], ['A=A:A E D', 6]], (s, v) => [
+  tune: make('tune', [['Fmaj9=F:F C A E G', 6], ['C/E=E:C G E D', 6], [DM, 6], [BBL, 6], [GM, 6], ['C9sus=C:C G F Bb D', 6], ['Fmaj7/A=A:F A C E', 6], [AO, 3], [A7, 3]], (s, v) => [
     bass(`F1:5 _:1 | E1:4 G1:2, | D2:5 _:1 | Bb1:5 _:1 | G1:5 _:1 | C2:4 Bb1:2, | A1:5 _:1 | ${v.pick(['A1:3 E2:3,', 'A1:5 _:1'])} |`, [0.5, 0.55, 0.62, 0.55]),
     cello('C4:1 ~F4:2 ~G4:3 | _:1 G4:2 ~E4:3 | F4:3 ~E4:1 ~D4:2 | ~D4:5 ~C4:1 | Bb3:1 ~D4:2 ~A4:3! | G4:3 ~F4:1 ~D4:2 | E4:3 ~C4:2 ~D4:1 | ~E4:5 _:1 |', [0.5, 0.58, 0.55, 0.75, 0.55], 1.05),
-    voice(v.pick(['A4:6 | G4:3 C5:3 | A4:3 C5:3 | _:1 F5:2 E5:3 | D5:6 | _:2 D5:1 C5:3 | _:3 A4:3 | D5:3 C#5:3 |', '_:6 | _:3 G4:1 C5:2 | A4:6 | _:1 A4:2 F5:3 | D5:4 Bb4:2 | _:3 C5:3 | A4:3 C5:3 | B4:3 C#5:3 |']), [0.28, 0.36, 0.44, 0.34], { rise: 0.22 }),
+    voice(v.pick(['A4:6 | G4:3 C5:3 | A4:3 C5:3 | _:1 F5:2 E5:3 | D5:6 | _:2 D5:1 C5:3 | _:3 A4:3 | D5:3 C#5:3 |', '_:6 | _:3 G4:1 C5:2 | A4:6 | _:1 A4:2 F5:3 | D5:6 | _:3 C5:3 | A4:3 C5:3 | D5:3 C#5:3 |']), [0.28, 0.36, 0.44, 0.34], { rise: 0.22 }),
     bowls('_:3 C6:1 E6:2 | _:6 | _:3 E6:3 | _:6 | _:3 D6:1 F6:2 | _:6 | _:3 C6:3 | E6:6 |', 0.3, 0.45),
     ...clear(s, v, [0.24, 0.36, 0.26], 0.5),
     ...warm('F3 A3 E4 / G3 C4 D4 / F3 A3 E4 / F3 A3 D4 / F3 Bb3 D4 / G3 Bb3 D4 / A3 C4 E4 / A3 D4 E4 > A3 C#4 E4', [0.4, 0.52, 0.46]),
     ...work(s, v, 0.5, 2), ...dread(s, 'F1:6 | E1:6 | D2:6 | Bb1:6 | G1:6 | C2:6 | A1:6 | A1:6 |', 0.5),
-    sky('C6:6 | _:3 G5:3 | A5:6 | F5:6 | A5:4 _:2 | G5:6 | E5:3 C6:3 | ~C6:2 A5:3 _:1 |', 0.3),
+    sky('C6:6 | _:3 G5:3 | A5:6 | ~A5:6 | D6:4 _:2 | G5:6 | E5:3 C6:3 | A5:5 _:1 |', 0.3),
   ]),
   // The pipe again, an octave up, and the ground gives way under its second half.
-  again: make('again', [[HOME, 6], [C69, 6], [BBL, 6], [FA, 6], ['Ebmaj7=Eb:G Bb D Eb', 6], ['Bb/D=D:Bb D F', 6], ['A7/C#=C#:A E G', 6], [HOME, 6]], (s, v) => [
+  again: make('again', [[HOME, 6], [C69, 6], [BBL, 6], [FA, 6], ['Ebmaj7=Eb:G Bb D Eb', 6], ['Bb/D=D:Bb D F', 6], ['A7/C#=C#:A E G C#', 6], [HOME, 6]], (s, v) => [
     bass('D2:5 _:1 | C2:5 _:1 | Bb1:5 _:1 | A1:5 _:1 | Eb2:5 _:1 | D2:5 _:1 | C#2:5 _:1 | D2:3 A1:2 _:1 |', [0.5, 0.55, 0.65, 0.5]),
     voice('A4:1 D5:2 E5:3 | ~E5:4 D5:1 C5:1 | D5:1 A4:2 F4:3 | C5:3 A4:3 | G4:1 Bb4:2 D5:3 | D5:2 C5:1 Bb4:3 | A4:3 G4:2 E4:1 | ~E4:4 _:2 |', [0.45, 0.55, 0.5, 0.65, 0.4]),
     cello(v.pick(['_:6 | _:3 G3:1 ~A3:2 | ~D4:6 | _:3 C4:3 | Bb3:3 ~G3:3 | F3:3 ~Bb3:3 | ~A3:6 | _:6 |', '_:6 | E3:3 ~G3:3 | F3:3 ~A3:3 | ~C4:4 _:2 | Eb4:3 ~D4:3 | Bb3:4 ~C4:1 ~D4:1 | ~C#4:4 _:2 | _:1 A3:1 ~D4:4 |']), [0.36, 0.5, 0.42], 0.85),
@@ -122,13 +125,13 @@ export const HALL: Record<string, Maker> = {
     sky('_:6 | D6:6 | A5:6 | _:3 F5:3 | G5:6 | F5:6 | E5:6 | A5:5 _:1 |', 0.3),
   ]),
   // The breath climbs: on G, on A, on B flat, on B. Each time it asks a step higher.
-  climb: make('climb', [[GM, 6], ['Am9=A:A E C G B', 6], [BBL, 6], ['G/B=B:G D B F', 6], ['Cm9=C:C G Eb Bb D', 6], ['C#dim=C#:E G Bb C#', 6], ['Dm9=D:D A F E', 6], ['A7sus=A:A E D G', 6]], (s, v) => [
+  climb: make('climb', [[GM, 6], ['Am9=A:A E C G B', 6], [BBL, 6], ['G/B=B:G D B F', 6], ['Cm9=C:C G Eb Bb D', 6], ['C#dim=C#:E G Bb C#', 6], [DM, 6], ['A7sus=A:A E D G', 6]], (s, v) => [
     bass('G1:5 _:1 | A1:5 _:1 | Bb1:5 _:1 | B1:5 _:1 | C2:3 ~C2:3! | C#2:6! | D2:5 _:1 | A1:3 G1:3, |', [0.42, 0.55, 0.72, 0.78, 0.55]),
     voice('D4:1 G4:2 A4:3 | E4:1 A4:2 B4:3 | F4:1 Bb4:2 C5:3 | G4:1 B4:2 D5:3 | Eb5:3 D5:1 C5:2 | E5:3! Bb4:3 | D5:3 A4:3 | D5:2 A4:1 G4:2 _:1 |', [0.4, 0.5, 0.62, 0.78, 0.45]),
-    cello(v.pick(['Bb3:6 | C4:6 | D4:6 | ~F4:6 | Eb4:3 ~G4:3 | ~G4:3 ~E4:3 | ~F4:4 ~E4:2 | D4:5 _:1 |', '_:3 D3:1 ~G3:2 | _:3 E3:1 ~A3:2 | _:3 F3:1 ~Bb3:2 | _:3 G3:1 ~B3:2 | ~C4:3 ~D4:1 ~Eb4:2 | ~E4:6 | ~F4:3 ~D4:3 | ~E4:4 _:2 |']), [0.4, 0.55, 0.72, 0.5], 0.95),
+    cello(v.pick(['Bb3:6 | C4:6 | D4:6 | ~F4:6 | Eb4:3 ~G4:3 | ~G4:3 ~E4:3 | ~F4:6 | D4:5 _:1 |', '_:3 D3:1 ~G3:2 | _:3 E3:1 ~A3:2 | _:3 F3:1 ~Bb3:2 | _:3 G3:1 ~B3:2 | ~C4:3 ~D4:1 ~Eb4:2 | ~E4:6 | ~F4:3 ~D4:3 | ~E4:4 _:2 |']), [0.4, 0.55, 0.72, 0.5], 0.95),
     bowls('_:5 G5:1 | _:5 A5:1 | _:5 Bb5:1 | _:3 D6:3 | _:3 G5:1 Eb6:2 | _:3 E6:3 | _:6 | _:6 |', 0.38),
     ...clear(s, v, [0.24, 0.42, 0.28], 0.65),
-    ...warm('F3 Bb3 D4 / G3 C4 E4 / A3 D4 F4 / G3 D4 F4 / G3 Bb3 Eb4 / G3 Bb3 E4 / A3 D4 F4 / G3 A3 D4', [0.38, 0.62, 0.42]),
+    ...warm('F3 Bb3 D4 / G3 C4 E4 / Bb3 D4 F4 / G3 D4 F4 / G3 Bb3 Eb4 / G3 Bb3 E4 / A3 D4 F4 / G3 A3 D4', [0.38, 0.62, 0.42]),
     ...work(s, v, 0.55, 3), ...dread(s, 'G1:6 | A1:6 | Bb1:6 | B1:6 | C2:6 | C#2:6 | D2:6 | A1:6 |', 0.62),
     sky('_:6 | _:3 E5:3 | F5:6 | G5:6 | G5:6 | Bb5:6 | A5:6 | E5:4 _:2 |', [0.24, 0.4, 0.26]),
   ]),
@@ -136,7 +139,7 @@ export const HALL: Record<string, Maker> = {
   still: make('still', [[HOME, 18], [BBL, 12], [HOME, 18]], (s, v) => [
     { layer: 'base', player: 'exhale', notes: line('_:3 x:9 _:15 x:9 _:12', 0.32), pan: 0.1, gain: 0.7 },
     bass('_:6 | _:6 | _:6 | Bb1:6 | ~Bb1:4 _:2 | D2:6 | ~D2:6 | ~D2:3 _:3 |', [0.2, 0.3, 0.26], 0.9),
-    voice(v.pick(['_:6 | A4:1 D5:2 E5:3 | ~E5:5 _:1 | _:6 | _:6 | A3:2 D4:4 | E4:6 | ~E4:3 _:3 |', '_:6 | A3:1 D4:2 E4:3 | ~E4:5 _:1 | _:6 | _:3 F4:3 | ~F4:2 E4:4 | ~E4:6 | _:6 |']), [0.3, 0.4, 0.3], { rise: 0.3 }),
+    voice(v.pick(['_:6 | A4:1 D5:2 E5:3 | ~E5:5 _:1 | _:6 | _:6 | A3:2 D4:4 | E4:6 | ~E4:3 _:3 |', '_:6 | A3:1 D4:2 E4:3 | ~E4:5 _:1 | _:6 | _:3 F4:3 | E4:6 | ~E4:6 | _:6 |']), [0.3, 0.4, 0.3], { rise: 0.3 }),
     bowls('_:6 | _:6 | _:3 A5:3 | _:6 | _:2 F5:1 A5:3 | _:6 | _:4 D5:1 A5:1 | E6:6 |', 0.28),
     { layer: 'cold', player: 'glass:drop', notes: line('_:3 D6:3 | _:6 | _:6 | _:5 A5:1 | _:6 | _:3 E6:3 | _:6 | _:6 |', 0.18, EIGHT), pan: -0.5, gain: 0.8, set: { hard: 0.4, ring: 1.3 } },
     ...warm('_ / D3 A3 / - / F3 A3 / - / D3 A3 E4 / - / _', [0.2, 0.3, 0.2]),
@@ -144,7 +147,7 @@ export const HALL: Record<string, Maker> = {
     sky('_:6 | _:6 | A5:6 | ~A5:4 _:2 | _:6 | _:3 E5:3 | ~E5:6 | ~E5:3 _:3 |', 0.26),
   ]),
   // The tune in C, given back to the glass, high; the bass walks in the opposite direction.
-  glass: make('glass', [['Cmaj9=C:C G E D', 6], ['G/B=B:G D B', 6], ['Am9=A:A E C G', 6], ['Fmaj7=F:F C A E', 6], ['Dm9=D:D A F E', 6], ['G9sus=G:G D C F A', 6], ['C/E=E:C G E', 6], ['A=A:A E D', 6]], (s, v) => [
+  glass: make('glass', [['Cmaj9=C:C G E D', 6], ['G/B=B:G D B', 6], ['Am9=A:A E C G', 6], ['Fmaj7=F:F C A E', 6], [DM, 6], ['G9sus=G:G D C F A', 6], ['C/E=E:C G E', 6], [AO, 3], [A7, 3]], (s, v) => [
     bass('C2:5 _:1 | B1:5 _:1 | A1:3 G1:3, | F1:5 _:1 | D2:5 _:1 | G1:3 ~G2:2 _:1 | E1:3 E2:3, | A1:5 _:1 |', [0.5, 0.58, 0.55]),
     voice('G4:1 C5:2 D5:3 | _:1 D5:2 B4:3 | C5:3 B4:1 A4:2 | ~A4:5 G4:1 | F4:1 A4:2 E5:3! | D5:3 C5:1 A4:2 | G4:3 E4:2 A4:1 | D5:3 C#5:3 |', [0.48, 0.55, 0.52, 0.7, 0.5]),
     cello(v.pick(['E3:6 | ~D3:3 ~G3:3 | C4:3 ~A3:3 | _:1 C4:2 ~E4:3 | ~D4:3 ~F3:3 | ~A3:3 ~C4:3 | ~G3:6 | A3:3 ~E3:3 |', '_:3 G3:3 | ~G3:3 ~B3:3 | ~C4:6 | A3:3 ~C4:3 | F3:1 ~A3:2 ~D4:3 | ~C4:6 | ~E4:3 ~C4:3 | ~D4:3 ~E4:3 |']), [0.4, 0.5, 0.45], 0.85),
@@ -155,7 +158,7 @@ export const HALL: Record<string, Maker> = {
     sky('G5:6 | D6:6 | C6:6 | _:3 A5:3 | A5:6 | C6:6 | G5:6 | E5:5 _:1 |', 0.3),
   ]),
   // Everything at once, the breath twice as slow and in canon; then the place of the missing note, empty.
-  full: make('full', [['Dm9=D:D A F E', 6], [BBL, 6], [GM, 6], ['Am7=A:A E C G', 6], [BBL, 6], [C69, 6], [HOME, 12]], (s, v) => [
+  full: make('full', [[DM, 6], [BBL, 6], [GM, 6], ['Am7=A:A E C G', 6], [BBL, 6], [C69, 6], [HOME, 12]], (s, v) => [
     bass('D2:5 _:1 | Bb1:5 _:1 | G1:5 _:1 | A1:3 A2:3, | Bb1:5 _:1 | C2:3 ~C2:3! | D2:6! | ~D2:3 _:3 |', [0.6, 0.68, 0.8, 0.55]),
     voice('A4:2 D5:4 | E5:5 D5:1 | Bb4:2 D5:4 | E5:3 C5:3 | D5:1 F5:2 A5:3! | G5:3 E5:3 | A4:1 D5:2 E5:3 | ~E5:3 _:3 |', [0.55, 0.62, 0.78, 0.6]),
     cello('_:6 | A3:2 ~D4:4 | ~D4:3 ~Bb3:3 | C4:3 ~E4:3 | F4:2 ~D4:1 ~F4:3 | ~G4:3 ~E4:3 | ~D4:6 | ~A3:2 _:4 |', [0.5, 0.62, 0.74, 0.5], 1),
@@ -163,7 +166,7 @@ export const HALL: Record<string, Maker> = {
     ...clear(s, v, [0.32, 0.46, 0.2], 0.7),
     ...warm('D3 A3 F4 / F3 A3 D4 / F3 Bb3 D4 / G3 C4 E4 / A3 D4 F4 / G3 D4 E4 / A3 D4 E4 / -', [0.5, 0.66, 0.5]),
     ...work(s, v, 0.62, 3).map(p => ({ ...p, notes: p.notes.filter(n => n.at < 7 * BAR + 1) })), ...dread(s, 'D2:6 | Bb1:6 | G1:6 | A1:6 | Bb1:6 | C2:6 | D2:6 | D2:6 |', 0.6),
-    sky('A5:6 | F5:6 | D6:6 | C6:6 | F5:6 | G5:6 | A5:6 | ~A5:4 _:2 |', [0.32, 0.42, 0.3]),
+    sky('A5:6 | D6:6 | ~D6:6 | C6:6 | F5:6 | G5:6 | A5:6 | ~A5:4 _:2 |', [0.32, 0.42, 0.3]),
   ]),
 };
 /** Orders that make sense, one after the other: the second time round is another walk through the same rooms. */

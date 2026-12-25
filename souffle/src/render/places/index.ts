@@ -1,11 +1,17 @@
 // Which place each room is in.
 import type { RoomSpec } from '../../core/types.ts';
 import type { Place } from '../index';
+import { Ground } from './ground';
 import { meltingHall } from './melting';
 
+type Maker = (G: Ground) => Place;
+const melting: Maker = (G) => meltingHall(G.cols, G.rows, G.seed, G.room.id === 'c1-14');
+
+/** A room without a known place gets the melting hall. */
+const PLACES: Record<string, Maker> = {
+  'melting hall': melting,
+};
+
 export function placeFor(room: RoomSpec): Place {
-  const rows = room.map.length, cols = Math.max(...room.map.map((r) => r.length));
-  let seed = 7;
-  for (const c of room.id) seed = (seed * 31 + c.charCodeAt(0)) >>> 0;
-  return meltingHall(cols, rows, seed);
+  return (PLACES[room.place] ?? melting)(new Ground(room));
 }
