@@ -95,6 +95,7 @@ export function createShow(chalk: Chalk) {
       for (const [x, y] of cast.bags) suitcase(pen, x, y);
       if (w.room.watch && !cast.list.length) { const e = w.seen, ex = cam.x + 1.2 * Math.sin(t * 0.23), ey = cam.y - 5.35 + 0.12 * Math.sin(t * 0.9), dx = hare.b.x - ex, dy = hare.b.y - ey, l = Math.hypot(dx, dy) || 1; eyes(pen, ex, ey, 0.10 + 0.9 * Math.min(1, e * 1.5), [dx / l, dy / l], t, e); }
       if (w.boss?.kind === 'plough') plough(pen, w.boss, w.room.floor, t, b);
+      if (w.boss && !w.boss.hits) lesson(w, t);
       for (const a of cast.list) PEOPLE[a.who]?.(pen, { x: a.x, y: a.y, face: a.face, does: a.does, t: t + a.x, boil: b, talk: cast.speaks === a.who });
       for (const d of w.room.things) {
         if (Math.abs(d.x - cam.x) > half + 2) continue;
@@ -113,7 +114,7 @@ export function createShow(chalk: Chalk) {
       const H = 9; for (let i = 0; i < 120 * T.snowfall; i++) { const v = 0.55 + (i % 7) * 0.16, near = 0.55 + (i % 5) * 0.14, X = ((((i * 7.31 - t * 0.55 * v + 0.5 * Math.sin(t * 0.7 + i) - cam.x * near) % (half * 2 + 2)) + (half * 2 + 2) * 2) % (half * 2 + 2)) - half - 1, Y = ((((i * 3.77 + t * v - cam.y * near) % (H * 2)) + H * 4) % (H * 2)) - H; pen.stroke(cam.x + X, cam.y + Y, i, 0.01, 0.05 + 0.05 * near * (i % 3 === 0 ? 1 : 0.6), C.white, 0.5 + 0.3 * near); }
       chalk.now(pen, 1, b, 0.014);
       for (const [x, y, rr, c, p] of glows) chalk.glow(x, y, rr, c, p * cast.lamps * (0.94 + 0.06 * noise(t * 5, x)));
-      if (w.boss?.kind === 'plough' && !w.boss.won) { const q = w.boss, F = w.room.floor; if (q.state === 'wait') chalk.glow(q.dir < 0 ? w.room.cols + 0.5 : -0.5, F - 1.2, 3 + 3.5 * Math.min(1, q.t), [1, 0.75, 0.35], 0.75); else { chalk.glow(q.x + q.dir * 2.2, F - 1.2, 2, [1, 0.8, 0.4], 0.8); chalk.glow(q.x + q.dir * 5.8, F - 0.9, 4.6, [1, 0.72, 0.32], 0.42); chalk.glow(q.x - q.dir * 0.2, F - 2.6, 1.8, [1, 0.6, 0.2], 0.4); } chalk.glow(q.x - q.dir * 2.4, F - 5.2, 1.9, [1, 0.8, 0.25], 0.5 + 0.12 * Math.sin(t * 6)); }
+      if (w.boss?.kind === 'plough' && !w.boss.won) { const q = w.boss, F = w.room.floor; if (q.state === 'wait') chalk.glow(q.dir < 0 ? w.room.cols + 0.5 : -0.5, F - 1.2, 3 + 3.5 * Math.max(0, Math.min(1, q.t)), [1, 0.75, 0.35], 0.75); else { chalk.glow(q.x + q.dir * 2.2, F - 1.2, 2, [1, 0.8, 0.4], 0.8); chalk.glow(q.x + q.dir * 5.8, F - 0.9, 4.6, [1, 0.72, 0.32], 0.42); chalk.glow(q.x - q.dir * 0.2, F - 2.6, 1.8, [1, 0.6, 0.2], 0.4); } chalk.glow(q.x - q.dir * 2.4, F - 5.2, 1.9, [1, 0.8, 0.25], 0.5 + 0.12 * Math.sin(t * 6)); }
       if (w.room.watch && w.seen > 0.05) for (const s of [-1, 1]) chalk.glow(cam.x + 1.2 * Math.sin(t * 0.23) + s * 0.95, cam.y - 5.35, 2.2, w.seen > 0.6 ? [1, 0.4, 0.15] : [1, 0.75, 0.2], 0.7 * w.seen);
       if (!calm && w.me.alive) chalk.glow(hare.b.x, hare.b.y - 0.7, 2.4, [1, 0.8, 0.55], 0.10);
     },
@@ -144,6 +145,15 @@ export function createShow(chalk: Chalk) {
     const R = w.room, p = w.blow(); if (!R.air.some((l) => /[<>~]/.test(l))) return; const run = (windRun += (0.12 + p) * tick * 11);
     for (let y = 0; y < R.rows; y++) for (let x = Math.max(0, Math.floor(cam.x - half - 1)); x < Math.min(R.cols, cam.x + half + 1); x++) { const c = R.air[y][x]; if (c === '.') continue; for (let k = 0; k < 2; k++) { const s = (x * 7.13 + y * 3.71 + k * 0.53) % 1, u = (run * (0.8 + 0.4 * s) * 0.35 + s * 9 + x * 0.21 + y * 0.77) % 1, f = Math.sin(u * 3.14) * (0.28 + 0.62 * p); if (s > 0.62 && k) continue;
       if (c === '~') { const Y = y + 1 - u * 1.4, X = x + s + 0.12 * Math.sin(Y * 2 + t * 3); pen.line([[X, Y + 0.38 + 0.5 * p], [X + 0.07 * Math.sin(Y * 3 + t * 4), Y], [X + 0.12 * Math.sin(Y * 3 + t * 4 + 1), Y - 0.4 - 0.4 * p]], 0.045, C.white, f, x); } else { const d = c === '>' ? 1 : -1, X = d > 0 ? x + u * 1.4 : x + 1 - u * 1.4, Y = y + s + 0.10 * Math.sin(X * 1.3 + t * 2); pen.line([[X - d * (0.35 + 0.75 * p), Y + 0.05], [X, Y], [X + d * (0.35 + 0.5 * p), Y - 0.06 + (s > 0.4 ? 0 : 0.10)]], 0.045, C.white, f, y); } } } pen.lift();
+  }
+  /** As long as no blow has landed, the way is chalked: under the blade and up to the bell; or straight at her, once she is stuck. */
+  function lesson(w: World, t: number): void {
+    const q = w.boss!, F = w.room.floor, d = q.dir, on = 0.8 + 0.2 * Math.sin(t * 6), tip = (a: Pt, b: Pt, s: number) => { const g = Math.atan2(b[1] - a[1], b[0] - a[0]); for (const o of [2.55, -2.55]) pen.seg(b[0], b[1], b[0] + Math.cos(g + o) * s, b[1] + Math.sin(g + o) * s, 0.12, C.boxEdge, on); };
+    if (q.kind === 'plough') {
+      if (q.state === 'dazed') return; const bx = q.x - d * 2.4, by = F - 5.2, l: Pt[] = curve([[q.x + d * 6.2, F + 0.7], [q.x + d * 3.6, F + 1.7], [q.x + d * 0.4, F + 2.1], [q.x - d * 2.6, F + 1.5], [q.x - d * 3.7, F - 0.6], [q.x - d * 3.6, F - 2.6], [bx - d * 0.5, by + 1.5]], false, 6), m = Math.floor(t * 9) % 3;
+      for (let i = 0; i + 1 < l.length; i++) if ((i + 3 - m) % 3) pen.seg(l[i][0], l[i][1], l[i + 1][0], l[i + 1][1], 0.13, C.boxEdge, on, i); tip(l[l.length - 2], l[l.length - 1], 0.55);
+      const o = oval(bx, by - 0.1, 1.0 + 0.08 * Math.sin(t * 6), 1.0 + 0.08 * Math.sin(t * 6), 0, 22); pen.line([...o, o[0]], 0.09, C.boxEdge, on, 2); pen.lift();
+    } else if (q.state === 'stuck') { for (const s of [-1, 1]) { const a: Pt = [q.x + s * 3.0, F + 1.7], b: Pt = [q.x + s * 1.35, F + 0.75]; pen.seg(a[0], a[1], b[0], b[1], 0.13, C.boxEdge, on); tip(a, b, 0.5); } pen.lift(); }
   }
   function hortense(w: World, t: number, boil: number): void {
     const q = w.boss!, dx = hare.b.x - q.x, dy = hare.b.y - 0.6 - q.y, l = Math.hypot(dx, dy) || 1, F = w.room.floor, talk = cast.speaks === 'hortense', base = { x: q.x, y: q.y, t, boil, look: [dx / l, dy / l] as Pt, talk };

@@ -4,7 +4,7 @@ import { createCamera } from './play/camera.ts';
 import { createPace } from './play/pace.ts';
 import { createShow } from './play/show.ts';
 import { keep, loadSave, newGame } from './play/save.ts';
-import { CHAPTERS, chapterOf, ROOMS, WORDS } from './rooms/index.ts';
+import { BOSS_WORDS, CHAPTERS, chapterOf, ROOMS, WORDS } from './rooms/index.ts';
 import { EPILOGUE, sceneOf, settle, type Line } from './play/story.ts';
 import { HEIGHT, INKS } from './cast/people.ts';
 import { THEMES } from './chalk/sky.ts';
@@ -64,7 +64,11 @@ function lastStep(dt: number): void {
 }
 function over(): void { mode = 'over'; const all = ROOMS.reduce((n, r) => n + r.things.filter((t) => t.kind === 'letter').length, 0); save.room = null; save.at = null; keep(save); const mn = Math.floor(save.seconds / 60), sec = String(Math.floor(save.seconds % 60)).padStart(2, '0'); panel.over([panel.t('end'), panel.t('endMore'), `${panel.t('letters')} : ${save.taken.length} / ${all}   ·   ${panel.t('falls')} : ${save.falls}   ·   ${panel.t('time')} : ${mn}:${sec}`]); overFor = 0; }
 let overFor = 0;
-function listen(dt: number): void { still = world.me.ground && Math.abs(world.me.vx) < 0.5 ? still + dt : 0; if (still < 0.45) return; for (const w of WORDS) { const k = `${w.room}-${w.x}`; if (w.room !== world.room.id || world.me.x < w.x || world.me.x > w.to || save.heard.includes(k)) continue; save.heard.push(k); panel.say(w[save.settings.lang], 5.2); return; } }
+let briefed = false;
+function listen(dt: number): void {
+  // whoever has not landed a blow yet is told again at every try
+  const b = world.boss; if (b && !b.won && !b.hits && b.t < 0) { if (!briefed && world.me.alive && b.t > -2.75) { briefed = true; panel.say(BOSS_WORDS[b.kind][save.settings.lang], 5.6, true); } } else briefed = false;
+  still = world.me.ground && Math.abs(world.me.vx) < 0.5 ? still + dt : 0; if (still < 0.45) return; for (const w of WORDS) { const k = `${w.room}-${w.x}`; if (w.room !== world.room.id || world.me.x < w.x || world.me.x > w.to || save.heard.includes(k)) continue; save.heard.push(k); panel.say(w[save.settings.lang], 5.2); return; } }
 
 /* menus */
 let leave: (() => void) | null = null; const pct = (v: number) => `${Math.round(v * 100)} %`, turn = (v: number, d: number) => { const n = Math.round((v + d * 0.1) * 10) / 10; return n > 1.01 ? 0 : n < -0.01 ? 1 : n; };
@@ -100,7 +104,7 @@ function run(dt: number, i: Input): void {
   if (show.cast.train === 1) { const d = 15.5 - world.train; world.train += Math.min(d, Math.max(0.25, Math.min(11, d * 1.15)) * dt); if (d < 0.05) show.cast.train = 2; }
   if (freeze > 0) freeze -= dt; else owed += dt;
   while (owed >= STEP) { px = world.me.x; py = world.me.y; if (!leaving) world.step(mode === 'play' ? i : STILL); owed -= STEP; if (world.done) leaving = true; }
-  for (const e of world.events) { show.event(e); sound.event(e); if (e.type === 'die') { eye.hit(0.75); save.falls++; } else if (e.type === 'burst') eye.hit(0.22 * (e.power ?? 1)); else if (e.type === 'land' && (e.power ?? 0) > 17) eye.hit(0.25); else if (e.type === 'back') { px = world.me.x; py = world.me.y; if (world.room.slide) eye.cut(world, chalk.wide); } else if (e.type === 'box') { remember(); } else if (e.type === 'hit') { eye.hit(0.8); freeze = 0.09; } else if (e.type === 'strike') eye.hit(0.4); else if (e.type === 'crack') eye.hit(0.3); else if (e.type === 'caught') eye.hit(0.5); } world.events.length = 0;
+  for (const e of world.events) { show.event(e); sound.event(e); if (e.type === 'die') { eye.hit(0.75); save.falls++; } else if (e.type === 'burst') eye.hit(0.22 * (e.power ?? 1)); else if (e.type === 'land' && (e.power ?? 0) > 17) eye.hit(0.25); else if (e.type === 'back') { px = world.me.x; py = world.me.y; if (world.room.slide) eye.cut(world, chalk.wide); } else if (e.type === 'box') { remember(); } else if (e.type === 'hit') { eye.hit(0.8); freeze = 0.09; const b = world.boss; if (b && !b.won) panel.say(BOSS_WORDS.left[save.settings.lang][b.need - b.hits], 2.4, true); else panel.quiet(); } else if (e.type === 'strike') eye.hit(0.4); else if (e.type === 'crack') eye.hit(0.3); else if (e.type === 'caught') eye.hit(0.5); } world.events.length = 0;
   if (leaving && mode === 'play') { veil = Math.min(1, veil + dt * 4.2); if (veil >= 1) next(); } else veil = Math.max(0, veil - dt * 1.9);
   const a = Math.min(1, owed / STEP), x = Math.hypot(world.me.x - px, world.me.y - py) > 2 ? world.me.x : px + (world.me.x - px) * a, y = Math.hypot(world.me.x - px, world.me.y - py) > 2 ? world.me.y : py + (world.me.y - py) * a;
   show.step(world, x, y, i, dt, pose(), mode === 'last' ? 'glad' : undefined); show.hare.letter = (mode === 'title' && clock % 14 > 10.5) || handed; if (mode !== 'title') eye.step(world, x, y, chalk.wide, dt, save.settings.shake); if (world.room.slide && world.sliding && world.me.alive) eye.hit(dt * 1.5);

@@ -8,6 +8,12 @@ export const ROOMS: Room[] = [...CH1, ...CH2, ...CH3, ...CH4];
 export const CHAPTERS: { name: [string, string]; first: string }[] = [{ name: ['Le dernier soir', 'The last evening'], first: '1-1' }, { name: ['La route', 'The road'], first: '2-1' }, { name: ['La forêt', 'The forest'], first: '3-1' }, { name: ['Le premier train', 'The first train'], first: '4-1' }];
 export const chapterOf = (id: string): number => Number(id.split('-')[0]);
 /** Where his thoughts come, once, when he has stopped. */
+/** Said before the first blow, as long as none has landed; then how many are left. */
+export const BOSS_WORDS = {
+  plough: { fr: 'Il dort au volant ! [dive] sous la neige, laisse-le passer, puis jaillis derrière et sonne sa cloche.', en: 'He is asleep at the wheel! [dive] under the snow, let him pass, then burst out behind and ring his bell.' },
+  owl: { fr: 'Sous la neige, elle ne voit rien : elle fonce au bruit et reste coincée. Esquive, puis [dive] sur elle.', en: 'Under the snow she sees nothing: she strikes at the sound and gets stuck. Dodge, then [dive] into her.' },
+  left: { fr: ['', 'Encore une fois.', 'Encore deux fois.'], en: ['', 'Once more.', 'Twice more.'] },
+};
 export const WORDS: { room: string; x: number; to: number; fr: string; en: string }[] = [...W1,
   { room: '2-1', x: 0, to: 14, fr: 'La neige a gelé. Il faut tomber dessus : saute, puis [dive] vers le bas.', en: 'The snow has frozen. Fall on it: jump, then [dive] downward.' },
   { room: '2-4', x: 0, to: 6, fr: 'La route est coupée. Pas la tournée.', en: 'The road is cut. The round is not.' },
