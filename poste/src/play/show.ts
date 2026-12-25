@@ -39,6 +39,8 @@ export function createShow(chalk: Chalk) {
       else if (d.kind === 'H') { house(p, d.x, y, 2.45, { smoke: true, seed: d.n }); if (R.id === '1-1') postSign(p, d.x + 2.5, y - 2.0); glows.push([d.x + 1.15, y - 1.3, 2.2, [1, 0.6, 0.2], 0.3], [d.x, y - 3.2, 1.7, [1, 0.6, 0.2], 0.26]); } else if (d.kind === 'h') { house(p, d.x, y, 1.55, { smoke: d.n % 2 === 1, seed: d.n + 5, tint: C.brown, tintEdge: C.brownEdge, door: false }); glows.push([d.x, y - 0.8, 2, [1, 0.6, 0.2], 0.3]); }
       else if (d.kind === 'S') { station(p, d.x, y, 8); for (const u of [-3.4, -2.05, 2.05, 3.4]) glows.push([d.x + u, y - 1.5, 1.6, [1, 0.6, 0.2], 0.26]); glows.push([d.x, y - 3.95, 1.5, [1, 0.8, 0.5], 0.3]); }
     }
+    // the first snowflake: someone has chalked the way
+    if (R.id === '1-5') { const f = R.things.find((q) => q.kind === 'flake')!, w: Pt[] = curve([[f.x - 6.4, 10.0], [f.x - 4.6, 7.9], [f.x - 2.6, 7.35], [f.x - 0.9, f.y - 0.05]], false, 5), e: Pt[] = curve([[f.x + 0.9, f.y - 0.05], [f.x + 3.4, f.y + 0.05], [f.x + 5.6, 8.7], [f.x + 7.3, 10.2]], false, 5); for (const l of [w, e]) { for (let i = 0; i + 1 < l.length; i += 2) p.seg(l[i][0], l[i][1], l[i + 1][0], l[i + 1][1], 0.1, C.iceEdge, 0.95, i); const [a, b] = [l[l.length - 2], l[l.length - 1]], g = Math.atan2(b[1] - a[1], b[0] - a[0]); for (const o of [2.55, -2.55]) p.seg(b[0], b[1], b[0] + Math.cos(g + o) * 0.36, b[1] + Math.sin(g + o) * 0.42, 0.1, C.iceEdge, 0.95, o); } p.lift(); }
     drawGround(p, R); play = chalk.sheet(p, [-16, Math.min(-2, R.rows - 18), R.cols + 16, R.rows + 6], 1);
   }
   function event(e: Event): void {
@@ -160,7 +162,7 @@ export function createShow(chalk: Chalk) {
     // rollers, each one a curl of strokes that turns as it falls
     for (let i = 0; i < 22; i++) {
       const lane = i % 3, k = (i * 0.618 + t * (0.55 + lane * 0.22)) % 1, y = top + 1 + k * 17, s = (0.7 + 0.8 * Math.abs(Math.sin(i * 2.3))) * (lane === 2 ? 1.3 : 1), x = f(y) - 0.15 - lane * 1.25 + 0.3 * Math.sin(i + t * 6), a0 = t * (7 - lane) + i;
-      pen.shape(curve(oval(x, y, s, s * 0.94, a0, 8).map(([u, v], j): Pt => [u + 0.2 * noise(j * 3, i + roll), v + 0.16 * noise(j * 3 + 9, i + roll)]), true, 4), { fill: lane === 1 ? C.snow : C.white, much: 1.25, rub: 0.10, step: 0.15, seed: i + (roll % 3), dir: (a, b) => Math.atan2(b - y, a - x) + 1.95, light: (a, b) => { const d = Math.hypot(a - x, b - y) / s, g = Math.atan2(b - y, a - x) - a0; return 0.52 + 0.55 * Math.sin(g + d * 5.5) + 0.25 * (a - x) / s; }, edge: C.white, edgeWidth: 0.09, edgeLight: lane === 2 ? 0.7 : 1 });
+      pen.shape(curve(oval(x, y, s, s * 0.94, a0, 8).map(([u, v], j): Pt => [u + 0.2 * noise(j * 3, i + roll), v + 0.16 * noise(j * 3 + 9, i + roll)]), true, 4), { fill: lane === 1 ? C.snow : C.white, much: 1.25, rub: 0.10, step: 0.15, seed: i + (roll % 3), dir: (a, b) => Math.atan2(b - y, a - x) + 1.95, light: (a, b) => { const d = Math.hypot(a - x, b - y) / s, g = Math.atan2(b - y, a - x) - a0; return d < 0.34 ? -1 : 0.52 + 0.55 * Math.sin(g + d * 5.5) + 0.25 * (a - x) / s; }, edge: C.white, edgeWidth: 0.09, edgeLight: lane === 2 ? 0.7 : 1 });
     }
     for (let i = 0; i < 26; i++) { const k = (i * 0.37 + t * 1.9) % 1, y = cam.y + 7 * noise(i * 3.3, Math.floor(i * 0.37 + t * 1.9)); pen.stroke(f(y) + k * 2.6, y - k * 1.4, i, 0.03, 0.18 * (1 - k), C.white, 0.95); } pen.lift(); void limb;
   }
