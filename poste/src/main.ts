@@ -30,7 +30,7 @@ function hand(): Input {
   const p = navigator.getGamepads?.().find((g) => g?.connected);
   if (p) {
     const dead = (v: number) => (Math.abs(v) < 0.26 ? 0 : v), b = (i: number) => !!p.buttons[i]?.pressed; const px = dead(p.axes[0]) || Number(b(15)) - Number(b(14)), py = dead(p.axes[1]) || Number(b(13)) - Number(b(12)); held.x ||= px; held.y ||= py; held.jump ||= b(0) || b(1); held.dive ||= b(2) || b(7) || b(5) || b(6); if (px || py || p.buttons.some((g) => g.pressed)) { panel.pad = true; sound.wake(); }
-    [b(0), b(1), b(9), b(12), b(13), b(14), b(15)].forEach((v, i) => { if (v && !was[i] && (panel.open || i === 2)) pressed.add(['Enter', 'Escape', 'Pause', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'][i]); was[i] = v; }); const a = Math.abs(p.axes[1]) > 0.6 ? Math.sign(p.axes[1]) : 0; if (a && a !== axis && panel.open) pressed.add(a > 0 ? 'ArrowDown' : 'ArrowUp'); axis = a;
+    [b(0), b(1), b(9), b(12), b(13), b(14), b(15)].forEach((v, i) => { if (v && !was[i] && (panel.open || i === 2 || (i === 0 && mode !== 'play'))) pressed.add(['Enter', 'Escape', 'Pause', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'][i]); was[i] = v; }); const a = Math.abs(p.axes[1]) > 0.6 ? Math.sign(p.axes[1]) : 0; if (a && a !== axis && panel.open) pressed.add(a > 0 ? 'ArrowDown' : 'ArrowUp'); axis = a;
   }
   return held;
 }
