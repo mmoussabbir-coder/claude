@@ -324,12 +324,17 @@ export function renderStage(r: GravityRenderer, ctx: Ctx, sim: GameSimulation, v
       ctx.arc(w.x - camX, w.y - camY, R - 7, 0, Math.PI * 2);
       ctx.clip();
       paintSets(w.side);
-      glass?.ink();
-      ctx.beginPath();
-      ctx.arc(w.x - camX + 8, w.y - camY + 14, R + 6, 0, Math.PI * 2);
-      ctx.strokeStyle = 'rgba(5,4,12,0.5)';
-      ctx.lineWidth = 44;
-      ctx.stroke();
+      if (glass) {
+        const far = R + 28;
+        const [clear, dark] = [[5 / 255, 4 / 255, 12 / 255, 0], [5 / 255, 4 / 255, 12 / 255, 0.5]] as const;
+        glass.glow((w.x - camX + 8) * scale, (w.y - camY + 14) * scale, far * scale, [[0, clear], [Math.max(0, (R - 17) / far), clear], [Math.max(0.01, (R - 15) / far), dark], [1, dark]]);
+      } else {
+        ctx.beginPath();
+        ctx.arc(w.x - camX + 8, w.y - camY + 14, R + 6, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(5,4,12,0.5)';
+        ctx.lineWidth = 44;
+        ctx.stroke();
+      }
       ctx.restore();
       glass?.lay();
       glass?.circle(0, 0, 0);
@@ -687,13 +692,21 @@ function drawCurtains(c: Ctx, sim: GameSimulation, camX: number, camY: number, v
 }
 
 /** Heavy cloth: vertical folds, a hem that never hangs quite still. */
-function drape(c: Ctx, x: number, y: number, w: number, h: number, g: Gel, t: number, sway: number): void {
+function drape(c: Ctx, x: number, y: number, w: number, h: number, g: Gel, t: number, sway: number, onScreen: Glass | null = null): void {
   const n = Math.max(4, Math.round(w / 26));
   const a = mix(g.flats[1], g.skyGlow, 0.28);
+  const [dark, light, half] = [mix(a, g.shade, 0.75), mix(a, '#ffffff', 0.12), mix(a, g.shade, 0.6)].map((k) => [...rgbOf(k), 1] as const);
   for (let i = 0; i < n; i++) {
     const x0 = x + (i * w) / n;
     const x1 = x + ((i + 1) * w) / n;
     const d = Math.sin(t * 1.3 + i * 0.9) * 8 * sway;
+    if (onScreen) {
+      const q = scale;
+      const [m0, m1] = [x0 + (x1 - x0) * 0.45, x1 + 0.6];
+      onScreen.shape([[x0 * q, y * q], [m0 * q, y * q], [(m0 + d) * q, (y + h) * q], [(x0 + d) * q, (y + h) * q]], [dark, light, light, dark]);
+      onScreen.shape([[m0 * q, y * q], [m1 * q, y * q], [(m1 + d) * q, (y + h) * q], [(m0 + d) * q, (y + h) * q]], [light, half, half, light]);
+      continue;
+    }
     const f = c.createLinearGradient(x0, 0, x1, 0);
     f.addColorStop(0, mix(a, g.shade, 0.75));
     f.addColorStop(0.45, mix(a, '#ffffff', 0.12));
@@ -716,8 +729,9 @@ function drawCurtainJump(c: Ctx, sim: GameSimulation, viewW: number, viewH: numb
   if (shut <= 0.002) return;
   const g = GELS[(k < 1 ? pj.to : pj.to).zone as ZoneId];
   const w = (viewW / 2 + 30) * shut;
-  drape(c, -20, -10, w + 20, viewH + 20, g, sim.worldTime * 3, 2.5 * (1 - shut));
-  drape(c, viewW - w, -10, w + 20, viewH + 20, g, sim.worldTime * 3 + 2, 2.5 * (1 - shut));
+  // As large as the screen when it is shut: laid by the card.
+  drape(c, -20, -10, w + 20, viewH + 20, g, sim.worldTime * 3, 2.5 * (1 - shut), glass);
+  drape(c, viewW - w, -10, w + 20, viewH + 20, g, sim.worldTime * 3 + 2, 2.5 * (1 - shut), glass);
 }
 
 const beats = new Map<string, boolean>();

@@ -5,6 +5,8 @@
 // The game waits meanwhile (App does not step it). Any other change of style is a short dissolve that stops nothing.
 
 import type { GameStyle } from '../style';
+import type { Fan, Glass } from './glass';
+import { redrawn, still } from './pen';
 import { FLATS, flatGoes, RIP, stringsSnap } from './passageTimes';
 
 type Ctx = CanvasRenderingContext2D;
@@ -19,8 +21,11 @@ const noise = (n: number) => {
 };
 
 export class Passage {
-  /** In main memory: it is drawn with the pen, over what the card lays, and the card must not be read at each image. */
+  /** In main memory: the card is read once, when it is kept, then takes it back once and shows it. */
   private old = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+  constructor() {
+    still(this.old.canvas);
+  }
   private kind: Kind = 'dissolve';
   private t0 = -1;
   /** She is in the airlock to the next part: the picture is kept as it was, the usual wipe is not shown. */
@@ -52,6 +57,7 @@ export class Passage {
     this.old.canvas.width = w;
     this.old.canvas.height = h;
     this.old.drawImage(screen, 0, 0, w, h);
+    redrawn(this.old.canvas);
   }
 
   /** `screen` still shows the last frame of the old style. `story`: this is the campaign going from one part to the next. */
@@ -68,7 +74,7 @@ export class Passage {
   }
 
   /** Draws what is left of the old picture over the new one. */
-  draw(ctx: Ctx): void {
+  draw(ctx: Ctx, glass: Glass | null = null): void {
     if (this.armed) {
       ctx.save();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -88,7 +94,7 @@ export class Passage {
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
     if (this.kind === 'fall') this.fall(ctx, w, h, t);
-    else if (this.kind === 'tear') this.tear(ctx, w, h, t);
+    else if (this.kind === 'tear') this.tear(ctx, w, h, t, glass);
     else {
       ctx.globalAlpha = 1 - t / LENGTH.dissolve;
       ctx.drawImage(this.old.canvas, 0, 0, w, h);
@@ -123,6 +129,13 @@ export class Passage {
         ctx.drawImage(this.old.canvas, a, 0, b - a, h, -(b - a) / 2, -h, b - a + 1, h);
         ctx.restore();
       }
+    }
+    // The strings, once all the flats are there: between two of them, each would be sent to the card apart.
+    for (let i = 0; i < flats; i++) {
+      const a = edges[i];
+      const b = edges[i + 1];
+      const go = flatGoes(i);
+      const tremble = t < go ? Math.sin(t * 46 + i * 2) * 1.6 * u * clamp01((t - 0.15) * 3) : 0;
       // Its two strings: taut, then cut from above, then gone with it.
       const cut = stringsSnap(i);
       ctx.strokeStyle = '#fbf4e2';
@@ -156,13 +169,17 @@ export class Passage {
     return 0.52 + slow + (noise(i) - 0.5) * 0.008 + side * (0.004 + noise(i + 300) * 0.012);
   }
 
-  private tear(ctx: Ctx, w: number, h: number, t: number): void {
+  private tear(ctx: Ctx, w: number, h: number, t: number, glass: Glass | null): void {
     const run = clamp01((t - RIP.from) / RIP.sec);
     const reach = run * run * (3 - 2 * run);
     const away = Math.max(0, t - RIP.away);
     const pull = (0.02 * reach + 1.1 * away * away) * w;
     const steps = 90;
     for (const side of [-1, 1]) {
+      if (glass) {
+        this.half(glass, w, h, side, reach, away, pull);
+        continue;
+      }
       const path = (fringe: number) => {
         ctx.beginPath();
         ctx.moveTo(side < 0 ? -4 : w + 4, -4);
@@ -198,5 +215,47 @@ export class Passage {
       ctx.drawImage(this.old.canvas, 0, 0, w, h);
       ctx.restore();
     }
+  }
+
+  /** The same half of the sheet, cut and laid by the card: it is as large as the screen. */
+  private half(glass: Glass, w: number, h: number, side: number, reach: number, away: number, pull: number): void {
+    const turn = side * (0.012 * reach + 0.5 * away * away);
+    const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+    const pivot = side < 0 ? 0 : w;
+    const at = (x: number, y: number): [number, number] => {
+      const X = x - pivot + side * pull;
+      const Y = y - h;
+      return [pivot + X * cos - Y * sin, h + X * sin + Y * cos];
+    };
+    const edge = side < 0 ? -4 : w + 4;
+    const rows = 90;
+    /** The half, in bands seen each from the outer edge of the sheet. */
+    const bands = (fringe: number, dx = 0, dy = 0): Fan[] => {
+      const x = (i: number): number => {
+        const y = i / rows;
+        const open = clamp01((reach - y) * 9 + (reach >= 1 ? 1 : 0));
+        return (this.rip(y, 0) + (this.rip(y, side) - this.rip(y, 0)) * open) * w - side * fringe * open;
+      };
+      const out: Fan[] = [];
+      for (let i = 0; i < rows; i += 10) {
+        const [y0, y1] = [i ? (i / rows) * h : -4, i + 10 === rows ? h + 4 : ((i + 10) / rows) * h];
+        const around = [...at(edge + dx, y0 + dy)];
+        for (let q = i; q <= i + 10; q++) around.push(...at(x(q) + dx, (q === i ? y0 : q === i + 10 ? y1 : (q / rows) * h) + dy));
+        around.push(...at(edge + dx, y1 + dy));
+        const [X, Y] = at(edge + side * -1 + dx, (y0 + y1) / 2 + dy);
+        out.push({ x: X, y: Y, around });
+      }
+      return out;
+    };
+    const all = [0, 0, w, h] as const;
+    if (reach > 0) {
+      glass.inside(glass.cutOut(bands(0, -side * w * 0.006, h * 0.012)));
+      glass.plain(all, 15 / 255, 8 / 255, 5 / 255, 0.35);
+      glass.inside(glass.cutOut(bands(0)));
+      glass.plain(all, 1, 250 / 255, 240 / 255);
+    }
+    glass.inside(glass.cutOut(bands(-w * 0.008)));
+    glass.slant(this.old.canvas, [at(0, 0), at(w, 0), at(w, h), at(0, h)]);
+    glass.inside(0);
   }
 }

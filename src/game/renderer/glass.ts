@@ -43,6 +43,9 @@ const NONE: Triple = [0, 0, 0];
 /** Pixels of a large picture that are given in one image, when it is given ahead. */
 const SPOON = 900_000;
 
+/** The points of a circle of 1. */
+const CIRCLE = Array.from({ length: 256 }, (_, i) => (i % 2 ? Math.sin : Math.cos)(((i >> 1) / 128) * Math.PI * 2));
+
 /** A round-ish shape: its middle, and the points around it (x, y, x, y...), each in sight of the middle. */
 export interface Fan { x: number; y: number; around: readonly number[] }
 
@@ -78,7 +81,11 @@ export class Glass {
   private rampsUsed = 0;
   /** The sheets take turns: one the card is still reading cannot be written on without waiting. */
   private readonly sheets: Texture[][] = [[], [], []];
+  /** Where the next patch goes: the sheet, and the line begun on it. */
   private laid = 0;
+  private lineX = 0;
+  private lineY = 0;
+  private lineH = 0;
   private readonly known = new Map<HTMLCanvasElement, Texture>();
   private readonly soon = new Set<HTMLCanvasElement>();
   private arrivals: Arrival[] = [];
@@ -156,15 +163,18 @@ export class Glass {
       this.lay();
       this.inked = true;
     };
-    this.hand.show = (cv, corners, alpha) => {
-      // Without laying what the pen has drawn: it is somewhere else.
+    // Without laying what the pen has drawn: it is somewhere else.
+    const apart = (lay: () => void): void => {
       const { inked, zoom } = this;
       this.inked = false;
       this.zoom = 1;
-      this.slant(cv, corners, alpha);
+      lay();
       this.inked = inked;
       this.zoom = zoom;
     };
+    this.hand.show = (cv, corners, alpha, from) => apart(() => this.slant(cv, corners, alpha, from));
+    this.hand.flat = (corners, k) => apart(() => this.shape(corners, [k, k, k, k]));
+    this.hand.round = (x, y, r, k) => apart(() => this.plainFan({ x, y, around: CIRCLE.map((v, i) => (i % 2 ? y : x) + v * r) }, ...k));
     canvas.addEventListener('webglcontextlost', () => {
       this.works = false;
       this.known.clear();
@@ -204,7 +214,7 @@ export class Glass {
     this.hand.size(w, h);
     this.hand.wipe();
     this.frame++;
-    this.n = this.sent = this.laid = this.rampsUsed = this.stamps = 0;
+    this.n = this.sent = this.laid = this.lineX = this.lineY = this.lineH = this.rampsUsed = this.stamps = 0;
     this.batches = [];
     this.inked = this.clear = false;
     this.zoom = 1;
@@ -368,30 +378,45 @@ export class Glass {
     if (!patches.length) return;
     const { gl } = this;
     const cv = this.pen.canvas;
-    const sheet = (this.sheets[this.frame % 3][this.laid++] ??= { tex: this.make(), w: 0, h: 0, used: 0, rows: 0 });
-    gl.bindTexture(gl.TEXTURE_2D, sheet.tex);
-    if (sheet.w !== cv.width || sheet.h !== cv.height) {
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, cv.width, cv.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-      sheet.w = cv.width;
-      sheet.h = cv.height;
-    }
-    // With fewer pixels than the pen has, the edge of a patch takes some of what lies next to it: it must not be what an
-    // older image left there.
-    const m = this.fineness < 1 ? 1 : 0;
-    for (const [a, b, c, d] of patches) {
-      const [x0, y0, x1, y1] = [Math.max(0, a - m), Math.max(0, b - m), Math.min(cv.width, c + m), Math.min(cv.height, d + m)];
-      gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, x0);
-      gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y0);
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, x0, y0, x1 - x0, y1 - y0, gl.RGBA, gl.UNSIGNED_BYTE, cv);
-    }
-    gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0);
-    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
     // The pen was already held inside the boxes, the ring and the shape.
     const { boxes, ring, mask } = this.now;
     const { zoom } = this;
     this.zoom = 1;
-    this.set({ tex: sheet.tex, blend: 'over', boxes: null, ring: NONE, disc: NONE, tint: false, mask: 0 });
-    for (const p of patches) this.quad(p, [p[0] / cv.width, p[1] / cv.height, p[2] / cv.width, p[3] / cv.height], [1, 1, 1, 1]);
+    // The patches of an image stand side by side on one sheet, or on a few: a sheet for each time the pen is laid would
+    // take hundreds of megabytes on a large screen. Between them, a pixel of what lies next to each: with fewer pixels on
+    // the screen than the pen has, its edge takes some of it.
+    const [W, H] = [cv.width + 2, cv.height + 2];
+    for (const p of patches) {
+      const [x0, y0, x1, y1] = [Math.max(0, p[0] - 1), Math.max(0, p[1] - 1), Math.min(cv.width, p[2] + 1), Math.min(cv.height, p[3] + 1)];
+      const [w, h] = [x1 - x0, y1 - y0];
+      if (this.lineX + w > W) {
+        this.lineX = 0;
+        this.lineY += this.lineH;
+        this.lineH = 0;
+      }
+      if (this.lineY + h > H) {
+        this.laid++;
+        this.lineX = this.lineY = this.lineH = 0;
+      }
+      const sheet = (this.sheets[this.frame % 3][this.laid] ??= { tex: this.make(), w: 0, h: 0, used: 0, rows: 0 });
+      gl.bindTexture(gl.TEXTURE_2D, sheet.tex);
+      if (sheet.w !== W || sheet.h !== H) {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        sheet.w = W;
+        sheet.h = H;
+      }
+      const [X, Y] = [this.lineX, this.lineY];
+      gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, x0);
+      gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y0);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, X, Y, w, h, gl.RGBA, gl.UNSIGNED_BYTE, cv);
+      this.lineX += w;
+      this.lineH = Math.max(this.lineH, h);
+      const [dx, dy] = [X - x0, Y - y0];
+      this.set({ tex: sheet.tex, blend: 'over', boxes: null, ring: NONE, disc: NONE, tint: false, mask: 0 });
+      this.quad(p, [(p[0] + dx) / W, (p[1] + dy) / H, (p[2] + dx) / W, (p[3] + dy) / H], [1, 1, 1, 1]);
+    }
+    gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0);
+    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
     this.zoom = zoom;
     this.set({ boxes, ring, mask });
     this.hand.wipe(patches);
@@ -478,16 +503,18 @@ export class Glass {
   }
 
   /** Lays a whole picture on four corners: top left, top right, bottom right, bottom left. */
-  slant(cv: HTMLCanvasElement, corners: Four, alpha = 1): void {
+  slant(cv: HTMLCanvasElement, corners: Four, alpha = 1, from: readonly number[] | null = null): void {
     if (!this.fits(cv)) return;
     this.lay();
     const tex = this.textureOf(cv);
     if (!tex) return;
     // Much smaller than it was painted, it would sparkle: the card makes smaller copies of it, once.
-    if (Math.hypot(corners[1][0] - corners[0][0], corners[1][1] - corners[0][1]) < cv.width * 0.6 && !blanks.has(cv)) this.smaller(cv);
+    if (Math.hypot(corners[1][0] - corners[0][0], corners[1][1] - corners[0][1]) < (from?.[2] ?? cv.width) * 0.6 && !blanks.has(cv)) this.smaller(cv);
     this.set({ tex, blend: 'over', disc: NONE, tint: false });
     const one: Rgba = [alpha, alpha, alpha, alpha];
-    this.corners(corners, [[0, 0], [1, 0], [1, 1], [0, 1]], [one, one, one, one]);
+    const [x, y, w, h] = from ?? [0, 0, cv.width, cv.height];
+    const [u0, v0, u1, v1] = [x / cv.width, y / cv.height, (x + w) / cv.width, (y + h) / cv.height];
+    this.corners(corners, [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], [one, one, one, one]);
   }
 
   /** Lays a light made here. */
@@ -511,10 +538,10 @@ export class Glass {
   }
 
   /** A plain shape around its middle. Colour from 0 to 1. */
-  plainFan(f: Fan, r: number, g: number, b: number): void {
+  plainFan(f: Fan, r: number, g: number, b: number, a = 1): void {
     this.lay();
     this.set({ tex: this.white, blend: 'over', disc: NONE, tint: false });
-    this.fan(f, [r, g, b, 1]);
+    this.fan(f, [r * a, g * a, b * a, a]);
   }
 
   private fan({ x, y, around: a }: Fan, c: Rgba): void {

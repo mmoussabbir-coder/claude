@@ -612,7 +612,10 @@ export default function App() {
 
     // The style worn follows the room: see game/style.ts. The title wears the one of the saved room.
     const passage = new Passage();
-    const drawPassage = (c: CanvasRenderingContext2D): void => passage.draw(c);
+    const drawPassage = (c: CanvasRenderingContext2D): void => {
+      const glass = rendererRef.current?.glass;
+      passage.draw(c, glass?.used && c === glass.pen ? glass : null);
+    };
     let wornIn: GameSimulation | null = null;
     let wornRoom = '';
     let titleStyle: GameStyle = 'theatre';

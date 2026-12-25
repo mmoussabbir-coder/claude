@@ -98,6 +98,11 @@ export function layFaces(c: Ctx, sheets: Sheet[], f: Faces, now: number, v: View
     c.stroke(hole);
     c.restore();
   }
+  // The shreds of a tear that is over are of no use any more; an empty picture is given back by the card.
+  for (const [key, cv] of pieces) if (!f.thrown.some((w) => key.startsWith(`${w.seed}|`))) {
+    cv.width = cv.height = 1;
+    pieces.delete(key);
+  }
   if (f.thrown.length) glass?.ink();
   for (const w of f.thrown) shreds(c, sheets, w, now, v);
 }
@@ -173,7 +178,6 @@ function piece(sheets: Sheet[], w: Wave, i: number, x: number, y: number, size: 
       g.fillRect((r2() - 0.6) * size * 0.5, -side, side * 2, side * 2);
     }
   }
-  if (pieces.size > 90) pieces.clear();
   pieces.set(key, still(cv));
   return cv;
 }
