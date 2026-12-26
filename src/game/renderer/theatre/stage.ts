@@ -88,7 +88,7 @@ const keyOf = (reg: Region, viewW: number, viewH: number, side: Side = 0) =>
   side ? 'back' : `${reg.id}|${reg.zone}|${reg.cols}x${reg.rows}|${Math.round(viewW)}x${Math.round(viewH)}`;
 
 /** How many pictures are kept: a painter who works apart can be further ahead. */
-const room = (): number => (twoFaces() ? 8 : 5) + (setPainter.here ? 2 : 0);
+const room = (): number => (twoFaces() ? 6 : 5) + (setPainter.here ? 1 : 0);
 function keep(key: string, s: SetPicture): SetPicture {
   if (!sets.has(key)) glass?.expect(s.back, s.near);
   sets.delete(key);

@@ -4,6 +4,8 @@
 // the card once, and it lays them where they go. What is drawn by hand (her, the props, the creatures) is still drawn
 // with a pen on a sheet of glass, that is laid over what is already there and wiped, as many times as there are layers.
 
+import { doing } from '../hitches';
+import { across, discard, HELD, SQUARE, squareAt, type Picture } from './cut';
 import { editionOf, Inked } from './pen';
 
 type Ctx = CanvasRenderingContext2D;
@@ -41,7 +43,14 @@ const TRACE = 120;
 const NONE: Triple = [0, 0, 0];
 
 /** Pixels of a large picture that are given in one image, when it is given ahead. */
-const SPOON = 900_000;
+const SPOON = 700_000;
+/** So much more, at most, when images are few: a stop must not bring a longer one after it. */
+const HURRY = 3;
+/** Squares that wait for the next pictures (a quarter of a megabyte each): a room takes about 150 on a large screen. */
+const SPARE = 96;
+const TOO_MANY = 480;
+/** Sheets of the pen that are there from the start, for each image. */
+const SHEETS = 3;
 
 /** The points of a circle of 1. */
 const CIRCLE = Array.from({ length: 256 }, (_, i) => (i % 2 ? Math.sin : Math.cos)(((i >> 1) / 128) * Math.PI * 2));
@@ -57,9 +66,9 @@ interface Texture { tex: WebGLTexture; w: number; h: number; used: number; rows:
 const blanks = new WeakSet<HTMLCanvasElement>();
 /** Whether this picture is of any use where the card does not draw. */
 export const onlyOnCard = (cv: HTMLCanvasElement | null | undefined): boolean => !!cv && blanks.has(cv);
-/** A band of a picture painted by a worker, and where it goes. */
-export interface Band { bits: ImageBitmap; x: number }
-interface Arrival { by: string; cv: HTMLCanvasElement; bands: Band[]; wanted: boolean; done: (cv: HTMLCanvasElement) => void }
+interface Arrival { by: string; cv: HTMLCanvasElement; from: Picture; wanted: boolean; done: (cv: HTMLCanvasElement) => void }
+/** A picture that only the card has, in squares (cut.ts). */
+interface Pieces { w: number; h: number; squares: WebGLTexture[] }
 /** A picture made by the card itself, for one image. */
 interface Light extends Texture { frame: WebGLFramebuffer }
 interface State { tex: WebGLTexture; blend: Blend; boxes: readonly Box[] | null; ring: Triple; disc: Triple; tint: boolean; on: Light | null; mask: number; stamp: number }
@@ -87,6 +96,9 @@ export class Glass {
   private lineY = 0;
   private lineH = 0;
   private readonly known = new Map<HTMLCanvasElement, Texture>();
+  private readonly pieces = new Map<HTMLCanvasElement, Pieces>();
+  /** Squares that hold nothing of use, the one that has waited longest first. */
+  private free: WebGLTexture[] = [];
   private readonly soon = new Set<HTMLCanvasElement>();
   private arrivals: Arrival[] = [];
   /** What must be painted again when the card is taken away. */
@@ -178,7 +190,9 @@ export class Glass {
     canvas.addEventListener('webglcontextlost', () => {
       this.works = false;
       this.known.clear();
-      for (const a of this.arrivals) for (const b of a.bands) b.bits.close();
+      this.pieces.clear();
+      this.free = [];
+      for (const a of this.arrivals) discard(a.from);
       this.arrivals = [];
       this.losses.forEach((f) => f());
     });
@@ -219,39 +233,79 @@ export class Glass {
     this.inked = this.clear = false;
     this.zoom = 1;
     this.now = this.plainly();
-    // One picture at a time is given ahead of its use, and a large one by the spoonful.
+    // The squares of what will not be used again serve for the next pictures.
+    for (const [cv, p] of this.pieces) if (cv.width !== p.w && this.arrivals[0]?.cv !== cv) {
+      this.free.push(...p.squares);
+      this.pieces.delete(cv);
+    }
+    // A picture is given ahead of its use, and a large one by the spoonful.
     // Where images are few, each takes more: nothing in view must wait for long.
-    const gap = Math.min(200, this.t0 - this.t1);
+    const gap = this.t0 - this.t1;
     this.t1 = this.t0;
-    let took = false;
-    for (let left = SPOON * Math.max(1, gap / 16); left > 0; ) {
-      const px = this.takeIn(left);
+    let took = 0;
+    for (let left = SPOON * Math.min(HURRY, Math.max(1, gap / 16)); left > 0; took++) {
+      const px = this.takeIn();
       if (!px) break;
-      took = true;
       left -= px;
     }
-    if (!took) for (const cv of this.soon) {
+    if (took) doing(`pose ${took}`);
+    else for (const cv of this.soon) {
       if (cv.width < 2 || !this.fits(cv) || this.give(cv, SPOON)) this.soon.delete(cv);
       break;
     }
     // One at a time too: many at once would be felt.
-    for (const [cv, t] of this.known) if (cv.width !== t.w || (this.frame - t.used > REST && !blanks.has(cv))) {
+    for (const [cv, t] of this.known) if (cv.width !== t.w || this.frame - t.used > REST) {
       gl.deleteTexture(t.tex);
       this.known.delete(cv);
       break;
     }
+    this.provide();
   }
 
-  /** What a worker has painted goes straight to the card, a band per image. `done`: once it has all of it.
+  private square(): WebGLTexture {
+    const { gl } = this;
+    const tex = this.make();
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, HELD, HELD);
+    return tex;
+  }
+
+  /** Finds room on the card before it is needed, a little per image: never at the moment a room comes into view. */
+  private provide(): void {
+    if (this.free.length < SPARE) for (let n = 0; n < 4; n++) this.free.push(this.square());
+    else if (this.free.length > TOO_MANY) this.gl.deleteTexture(this.free.shift()!);
+    // Not with the squares: one or the other.
+    else for (let n = 0; n < SHEETS; n++) for (const set of this.sheets) if (!this.sized(set, n)) return void this.sheet(set, n);
+  }
+
+  private sized(set: Texture[], n: number): boolean {
+    const { canvas } = this.pen;
+    return set[n]?.w === canvas.width + 2 && set[n].h === canvas.height + 2;
+  }
+  /** A sheet for what the pen draws, of the size of the screen. */
+  private sheet(set: Texture[], n: number): Texture {
+    const { gl } = this;
+    const { canvas } = this.pen;
+    const s = (set[n] ??= { tex: this.make(), w: 0, h: 0, used: 0, rows: 0 });
+    gl.bindTexture(gl.TEXTURE_2D, s.tex);
+    if (!this.sized(set, n)) {
+      doing('feuille');
+      s.w = canvas.width + 2;
+      s.h = canvas.height + 2;
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, s.w, s.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    }
+    return s;
+  }
+
+  /** What a worker has painted goes straight to the card, a few squares per image. `done`: once it has all of it.
    *  `wanted`: it is in view already, and goes before the others. */
-  receive(by: string, w: number, h: number, bands: Band[], wanted: boolean, done: (cv: HTMLCanvasElement) => void): void {
+  receive(by: string, from: Picture, wanted: boolean, done: (cv: HTMLCanvasElement) => void): void {
     const cv = document.createElement('canvas');
-    cv.width = w;
-    cv.height = h;
+    cv.width = from.w;
+    cv.height = from.h;
     blanks.add(cv);
     // Not before the one that has been begun.
-    const at = wanted ? this.arrivals.findIndex((a) => !a.wanted && !this.known.has(a.cv)) : -1;
-    this.arrivals.splice(at < 0 ? this.arrivals.length : at, 0, { by, cv, bands, wanted, done });
+    const at = wanted ? this.arrivals.findIndex((a) => !a.wanted && !this.pieces.has(a.cv)) : -1;
+    this.arrivals.splice(at < 0 ? this.arrivals.length : at, 0, { by, cv, from, wanted, done });
   }
   /** Whether a picture of this size can live on the card alone. */
   holds(w: number, h: number): boolean {
@@ -260,7 +314,7 @@ export class Glass {
   /** What is on its way for them will not be used. */
   refuse(by: string): void {
     for (const a of this.arrivals) if (a.by === by) {
-      for (const b of a.bands) b.bits.close();
+      discard(a.from);
       // Put away with the next ones (see `begin`).
       a.cv.width = a.cv.height = 1;
     }
@@ -271,36 +325,48 @@ export class Glass {
     this.losses.add(f);
   }
 
-  /** Takes one band, or as much of it as `most` pixels, and says how many it took. */
-  private takeIn(most: number): number {
+  /** Takes one square, and says how many pixels it has. */
+  private takeIn(): number {
     const a = this.arrivals[0];
     if (!a) return 0;
     const { gl } = this;
-    const { cv } = a;
-    let t = this.known.get(cv);
-    if (!t) {
-      this.known.set(cv, (t = { tex: this.make(), w: cv.width, h: cv.height, used: this.frame, rows: 0 }));
-      gl.bindTexture(gl.TEXTURE_2D, t.tex);
-      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, cv.width, cv.height);
-    }
-    const b = a.bands[0];
-    const rows = Math.min(b.bits.height - t.rows, Math.max(64, Math.floor(Math.min(SPOON, most) / b.bits.width)));
-    const px = rows * b.bits.width;
-    gl.bindTexture(gl.TEXTURE_2D, t.tex);
-    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, t.rows);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, b.x, t.rows, b.bits.width, rows, gl.RGBA, gl.UNSIGNED_BYTE, b.bits);
-    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
-    t.rows += rows;
-    if (t.rows < b.bits.height) return px;
-    b.bits.close();
-    a.bands.shift();
-    if (a.bands.length) t.rows = 0;
-    else {
-      t.rows = cv.height;
+    const { cv, from } = a;
+    let p = this.pieces.get(cv);
+    if (!p) this.pieces.set(cv, (p = { w: from.w, h: from.h, squares: [] }));
+    const bits = from.squares.shift()!;
+    if (!this.free.length) doing('place');
+    const tex = this.free.shift() ?? this.square();
+    p.squares.push(tex);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, bits);
+    const px = bits.width * bits.height;
+    bits.close();
+    if (!from.squares.length) {
       this.arrivals.shift();
       a.done(cv);
     }
     return px;
+  }
+
+  /** Lays a part of a picture that is in squares: each piece of it where `put` wants it. `f` and what `put` is given:
+   *  pixels of the picture. */
+  private laySquares(cv: HTMLCanvasElement, f: Box, state: Partial<State>, put: (part: Box, uv: Box) => void): void {
+    const p = this.pieces.get(cv);
+    if (!p) return;
+    const n = across(p.w);
+    const last = Math.ceil(p.h / SQUARE) - 1;
+    for (let r = Math.max(0, Math.floor(f[1] / SQUARE)); r <= last && r * SQUARE < f[3]; r++) {
+      for (let c = Math.max(0, Math.floor(f[0] / SQUARE)); c < n && c * SQUARE < f[2]; c++) {
+        const tex = p.squares[r * n + c];
+        if (!tex) continue;
+        const [x, y, w, h] = squareAt(p.w, p.h, r * n + c);
+        // What is asked for beyond the picture is its last pixel, as on any other.
+        const part = [c ? Math.max(x, f[0]) : f[0], r ? Math.max(y, f[1]) : f[1], c < n - 1 ? Math.min(x + w, f[2]) : f[2], r < last ? Math.min(y + h, f[3]) : f[3]] as const;
+        const u = (v: number, from: number, size: number): number => Math.max(0.5, Math.min(size + 1.5, v - from + 1)) / HELD;
+        this.set({ ...state, tex });
+        put(part, [u(part[0], x, w), u(part[1], y, h), u(part[2], x, w), u(part[3], y, h)]);
+      }
+    }
   }
 
   /** This picture will be laid before long. */
@@ -398,13 +464,7 @@ export class Glass {
         this.laid++;
         this.lineX = this.lineY = this.lineH = 0;
       }
-      const sheet = (this.sheets[this.frame % 3][this.laid] ??= { tex: this.make(), w: 0, h: 0, used: 0, rows: 0 });
-      gl.bindTexture(gl.TEXTURE_2D, sheet.tex);
-      if (sheet.w !== W || sheet.h !== H) {
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-        sheet.w = W;
-        sheet.h = H;
-      }
+      const sheet = this.sheet(this.sheets[this.frame % 3], this.laid);
       const [X, Y] = [this.lineX, this.lineY];
       gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, x0);
       gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y0);
@@ -482,13 +542,27 @@ export class Glass {
     if (cv.width < 2 && cv.height < 2) return;
     if (!this.fits(cv)) return this.byHand(cv, to, o);
     this.lay();
-    const tex = this.textureOf(cv);
-    if (!tex) return;
-    this.set({ tex, blend: o.blend ?? 'over', disc: NONE, tint: !!o.tint });
     const f = o.from ?? [0, 0, cv.width, cv.height];
     const a = o.alpha ?? 1;
     const c = o.tint ?? [1, 1, 1];
-    this.quad(to, [f[0] / cv.width, f[1] / cv.height, f[2] / cv.width, f[3] / cv.height], [c[0] * a, c[1] * a, c[2] * a, a]);
+    const colour = [c[0] * a, c[1] * a, c[2] * a, a] as const;
+    const state = { blend: o.blend ?? 'over', disc: NONE, tint: !!o.tint } as const;
+    if (blanks.has(cv)) {
+      const kx = (to[2] - to[0]) / (f[2] - f[0]);
+      const ky = (to[3] - to[1]) / (f[3] - f[1]);
+      const X = (x: number): number => (x === f[2] ? to[2] : to[0] + (x - f[0]) * kx);
+      const Y = (y: number): number => (y === f[3] ? to[3] : to[1] + (y - f[1]) * ky);
+      this.laySquares(cv, f, state, (p, uv) => {
+        const box = [X(p[0]), Y(p[1]), X(p[2]), Y(p[3])] as const;
+        const seen = this.now.on || (box[2] * this.zoom > 0 && box[3] * this.zoom > 0 && box[0] * this.zoom < this.w && box[1] * this.zoom < this.h);
+        if (seen) this.quad(box, uv, colour);
+      });
+      return;
+    }
+    const tex = this.textureOf(cv);
+    if (!tex) return;
+    this.set({ ...state, tex });
+    this.quad(to, [f[0] / cv.width, f[1] / cv.height, f[2] / cv.width, f[3] / cv.height], colour);
   }
 
   /** Larger than the card can hold: the pen copies the part in view. */
@@ -506,10 +580,23 @@ export class Glass {
   slant(cv: HTMLCanvasElement, corners: Four, alpha = 1, from: readonly number[] | null = null): void {
     if (!this.fits(cv)) return;
     this.lay();
+    if (blanks.has(cv)) {
+      const a: Rgba = [alpha, alpha, alpha, alpha];
+      const [fx, fy, fw, fh] = from ?? [0, 0, cv.width, cv.height];
+      const at = (x: number, y: number): Point => {
+        const [u, v] = [(x - fx) / fw, (y - fy) / fh];
+        const [p, q, r, s] = corners;
+        const k = [(1 - u) * (1 - v), u * (1 - v), u * v, (1 - u) * v];
+        return [p[0] * k[0] + q[0] * k[1] + r[0] * k[2] + s[0] * k[3], p[1] * k[0] + q[1] * k[1] + r[1] * k[2] + s[1] * k[3]];
+      };
+      this.laySquares(cv, [fx, fy, fx + fw, fy + fh], { blend: 'over', disc: NONE, tint: false }, ([x0, y0, x1, y1], [u0, v0, u1, v1]) =>
+        this.corners([at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)], [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], [a, a, a, a]));
+      return;
+    }
     const tex = this.textureOf(cv);
     if (!tex) return;
     // Much smaller than it was painted, it would sparkle: the card makes smaller copies of it, once.
-    if (Math.hypot(corners[1][0] - corners[0][0], corners[1][1] - corners[0][1]) < (from?.[2] ?? cv.width) * 0.6 && !blanks.has(cv)) this.smaller(cv);
+    if (Math.hypot(corners[1][0] - corners[0][0], corners[1][1] - corners[0][1]) < (from?.[2] ?? cv.width) * 0.6) this.smaller(cv);
     this.set({ tex, blend: 'over', disc: NONE, tint: false });
     const one: Rgba = [alpha, alpha, alpha, alpha];
     const [x, y, w, h] = from ?? [0, 0, cv.width, cv.height];
