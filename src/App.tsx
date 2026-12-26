@@ -12,7 +12,7 @@ import { musicCueFor } from './game/audio/musicCues';
 import { folkAway } from './game/renderer/folk';
 import { densityFor, FINENESS, Fluidity, rememberedLevel, rememberLevel } from './game/fluidity';
 import { Glass } from './game/renderer/glass';
-import { doing, noteFrame } from './game/hitches';
+import { doing, noteFrame, watchStops } from './game/hitches';
 import { drawsWithoutCard, findCard, machine, screenPace } from './game/machine';
 import {
   KeyboardLayout,
@@ -653,6 +653,7 @@ export default function App() {
       }
     };
 
+    watchStops();
     const frame = (now: number) => {
       if (disposed) return;
       const rawDt = Number.isFinite(now) ? Math.max(0, Math.min(0.1, (now - lastNow) / 1000)) : 0;
