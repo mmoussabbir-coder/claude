@@ -49,7 +49,8 @@ export function shortCard(name: string): string {
 export function findCard(): string | null {
   if (machine.card !== undefined) return machine.card;
   try {
-    const gl = document.createElement('canvas').getContext('webgl');
+    // Asked for as the game asks for it (glass.ts): on a laptop with two cards, the browser may give the other one.
+    const gl = document.createElement('canvas').getContext('webgl2', { powerPreference: 'high-performance' }) ?? document.createElement('canvas').getContext('webgl', { powerPreference: 'high-performance' });
     // No card at all: a recent browser then says it cannot, rather than draw without.
     if (!gl) return (machine.card = 'software');
     const more = gl.getExtension('WEBGL_debug_renderer_info');
