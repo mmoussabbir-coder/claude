@@ -107,7 +107,7 @@ export function createShow(chalk: Chalk) {
         if (Math.abs(d.x - cam.x) > half + 2) continue;
         if (d.kind === 'box') { const lit = w.at.x === d.x && w.at.y === d.y; mailbox(pen, d.x, d.y, lit ? Math.min(1, (boxT.get(d.id) ?? 1) * 5) : 0, boxT.get(d.id) ?? 9); }
         else if (d.kind === 'flake') { const gone = w.flakes.get(d.id); flake(pen, d.x, d.y + 0.08 * Math.sin(t * 2 + d.x), t * 0.5, gone === undefined ? 1.05 : gone < 0.3 ? 1.05 * (1 - gone / 0.3) : 0.3); }
-        else { const g = got.get(d.id); if (w.taken.has(d.id) && !g) continue; if (!g || !w.carrying.includes(d.id) && !w.taken.has(d.id)) { if (g) got.delete(d.id); letter(pen, d.x, d.y + 0.12 * Math.sin(t * 2.4), 0.16 * Math.sin(t * 1.7)); continue; }
+        else if (d.kind === 'letter') { const g = got.get(d.id); if (w.taken.has(d.id) && !g) continue; if (!g || !w.carrying.includes(d.id) && !w.taken.has(d.id)) { if (g) got.delete(d.id); letter(pen, d.x, d.y + 0.12 * Math.sin(t * 2.4), 0.16 * Math.sin(t * 1.7)); continue; }
           // it follows him, then slips into the bag
           if (w.taken.has(d.id)) { const k = 1 - Math.exp(-13 * tick); g.x += (hare.b.x - g.x) * k; g.y += (hare.b.y - 0.5 - g.y) * k; const s = Math.hypot(g.x - hare.b.x, g.y - hare.b.y + 0.5); if (s < 0.2) { got.delete(d.id); for (let i = 0; i < 10; i++) { const a = i * 0.63; bit(g.x, g.y, Math.cos(a) * 4, Math.sin(a) * 4, 0.05, 0.35, C.paper, 0, 0.3); } continue; } } else { const k = 1 - Math.exp(-6.5 * tick); g.x += (hare.b.x - hare.b.face * 1.0 - g.x) * k; g.y += (hare.b.y - 1.6 + 0.1 * Math.sin(t * 4) - g.y) * k; } letter(pen, g.x, g.y, 0.2 * Math.sin(t * 5), 0.72); }
       }
