@@ -14,7 +14,7 @@ test('only the stops felt in play are written down, with what was being done', (
   noteFrame(700, 640, 'b', true);
   noteFrame(300, 3, 'c', true);
   assert.deepEqual(hitches().map((h) => [h.room, h.ms, h.own, h.doing]), [['c', 300, 3, ''], ['b', 700, 640, 'affiche']]);
-  assert.match(hitchText(), /700 ms \(jeu 640 ms, page 0 ms\) {2}b {2}affiche/);
+  assert.match(hitchText(), /700 ms \(jeu 640 ms, page 0 ms, pc 0 ms\) {2}b {2}affiche/);
   for (let i = 0; i < 40; i++) noteFrame(200, 1, 'd', true);
   assert.ok(hitches().length <= 14);
 });
@@ -46,9 +46,10 @@ test('the fineness found for a computer is kept from one game to the next', () =
 test('a stop is told apart from the work of the page, that is known a little later', () => {
   noteFrame(180, 4, 'e', true, 50_000);
   noteFrame(200, 4, 'f', true, 60_000);
-  noteBusy(59_900, 60_050, 'save');
-  noteBusy(49_000, 49_100, 'far');
-  assert.deepEqual(hitches().slice(0, 2).map((h) => [h.room, h.page, h.by]), [['f', 100, 'save'], ['e', 0, '']]);
+  noteBusy('page', 59_900, 60_050, 'save');
+  noteBusy('page', 49_000, 49_100, 'far');
+  noteBusy('pc', 49_850, 49_990);
+  assert.deepEqual(hitches().slice(0, 2).map((h) => [h.room, h.page, h.pc, h.by]), [['f', 100, 0, 'save'], ['e', 0, 140, '']]);
 });
 
 test('a picture is cut in squares that cover it once', () => {
