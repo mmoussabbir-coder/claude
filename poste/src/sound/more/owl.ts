@@ -1,3 +1,50 @@
+// Hortense, and what her wings do to the clearing. An owl in flight makes no noise; so what one hears is always something that is about to matter.
 import type { Noise } from '../bank.ts';
+import { Biquad, Mode, TAU, Wander, add, bell, between, ease, fades, type Rng } from '../dsp/core.ts';
 
-export const NOISES: Record<string, Noise> = {};
+const len = (sr: number, s: number) => new Float32Array(Math.round(s * sr));
+type Part = [Float32Array, number, number]; const mixed = (sr: number, s: number, parts: Part[]): Float32Array => { const a = len(sr, s); for (const [p, t, g] of parts) add(a, p, Math.round(t * sr), g); return a; };
+/** Her voice: a hollow chest, air that comes first, a pitch that settles and sags. Notes as [start, length, frequency, strength]. */
+function hoot(sr: number, r: Rng, s: number, notes: readonly (readonly [number, number, number, number])[], rough = 0): Float32Array {
+  const a = len(sr, s); for (const [at, l, f, g] of notes) { const n = len(sr, l + 0.12), chest = Biquad.band(f * 1.02, 5, sr), breath = Biquad.band(f * 2.1, 1.3, sr), w = new Wander(9, sr, r); let p = 0; for (let i = 0; i < n.length; i++) { const t = i / sr, e = ease(t / 0.07) * ease((l + 0.1 - t) / 0.16), fr = f * (1 + 0.035 * Math.exp(-t * 14) - 0.03 * (t / l) ** 2 + 0.006 * w.next()) * (1 + rough * 0.03 * Math.sin(TAU * 31 * t)); p += TAU * fr / sr; const air = bell(r); n[i] = e * (Math.sin(p) + 0.20 * Math.sin(2 * p + 0.4) + 0.06 * Math.sin(3 * p) + rough * 0.3 * Math.sin(p * 0.5) + 0.7 * chest.next(air) + 0.16 * breath.next(air) * (1 + 2 * Math.exp(-t * 25))); } add(a, fades(n, sr, 0.004, 0.03), Math.round(at * sr), g); } return a;
+}
+/** Two halves of a beak. */
+const clack = (sr: number, r: Rng, f = 1350): Float32Array => { const a = len(sr, 0.07), m = [[1, 0.016, 1], [1.83, 0.012, 0.7], [2.9, 0.007, 0.5]].map(([k, t, g]) => new Mode(f * k * between(r, 0.96, 1.04), t, g, sr)); for (let i = 0; i < a.length; i++) { const x = i < 24 ? bell(r) * (1 - i / 24) : 0; let y = 0; for (const q of m) y += q.next(x); a[i] = y; } return a; };
+/** Feathers against feathers: dry little brushes, close together where it starts. */
+function rustle(sr: number, r: Rng, s: number, n: number, lo = 1800): Float32Array { const a = len(sr, s + 0.06), h = Biquad.high(lo, 0.6, sr), b = Biquad.band(lo * 2.4, 0.7, sr); for (let k = 0; k < n; k++) { const at = Math.floor(r() ** 1.3 * s * sr), l = Math.floor(between(r, 0.006, 0.03) * sr), g = 0.25 + r() * r(); for (let i = 0; i < l && at + i < a.length; i++) a[at + i] += bell(r) * g * Math.sin((i / l) * Math.PI) ** 2; } for (let i = 0; i < a.length; i++) a[i] = h.next(a[i]) * 0.6 + b.next(a[i]) * 0.5; return fades(a, sr, 0.003, 0.04); }
+/** Air that is pushed: low, with the ribs of the feathers in it. `rib` how many times a second they pass. */
+function wing(sr: number, r: Rng, s: number, f0: number, f1: number, up: number, rib = 0): Float32Array { const a = len(sr, s), b = new Biquad(), c = new Biquad(), l = Biquad.low(170, 0.8, sr); for (let i = 0; i < a.length; i++) { const u = i / a.length; if (!(i & 31)) { const f = f0 * (f1 / f0) ** u; b.bandpass(f, 0.8, sr); c.bandpass(f * 3.1, 1.1, sr); } const e = u < up ? ease(u / up) ** 1.4 : (1 - (u - up) / (1 - up)) ** 2, x = bell(r), t = i / sr; a[i] = e * (b.next(x) + 0.35 * c.next(x) + 1.8 * l.next(x) * (1 - u)) * (rib ? 0.72 + 0.28 * Math.sin(TAU * rib * t * (1 - 0.4 * u)) : 1); } return fades(a, sr, 0.004, 0.04); }
+/** Dead wood that is struck. */
+function wood(sr: number, r: Rng, f: number, t: number): Float32Array { const a = len(sr, t + 0.12), m = [[1, 1, 1], [1.62, 0.7, 0.7], [2.63, 0.5, 0.55], [4.1, 0.28, 0.4], [5.7, 0.16, 0.3]].map(([k, d, g]) => new Mode(f * k * between(r, 0.98, 1.02), t * d, g, sr)); for (let i = 0; i < a.length; i++) { const x = i < 60 ? bell(r) * (1 - i / 60) : 0; let y = x * 0.2; for (const q of m) y += q.next(x); a[i] = y; } return fades(a, sr, 0.0005, 0.05); }
+/** The ground takes it. */
+function deep(sr: number, f0: number, f1: number, s: number): Float32Array { const a = len(sr, s); let p = 0; for (let i = 0; i < a.length; i++) { const u = i / a.length; p += TAU * (f1 + (f0 - f1) * Math.exp(-u * 8)) / sr; a[i] = (Math.sin(p) + 0.2 * Math.sin(2 * p)) * (1 - u) ** 2.2; } return fades(a, sr, 0.001, 0.02); }
+/** Snow that gives way in grains. */
+function grains(sr: number, r: Rng, s: number, n: number, f: number, late = 1.4): Float32Array { const a = len(sr, s + 0.05), b = Biquad.band(f, 0.8, sr), c = Biquad.band(f * 2.7, 0.9, sr); for (let k = 0; k < n; k++) { const t = r() ** late, at = Math.floor(t * s * sr), l = Math.floor(between(r, 6, 44)), g = (0.3 + r() * r()) * (1 - 0.7 * t); for (let i = 0; i < l && at + i < a.length; i++) a[at + i] += bell(r) * g * (1 - i / l); } for (let i = 0; i < a.length; i++) a[i] = b.next(a[i]) * 1.2 + c.next(a[i]) * 0.7; return fades(a, sr, 0.001, 0.04); }
+/** A quill let go: it sings while it shivers. */
+function quill(sr: number, r: Rng, f: number, s: number, shake: number): Float32Array { const a = len(sr, s), b = Biquad.band(f * 3, 2, sr); let p = 0; for (let i = 0; i < a.length; i++) { const t = i / sr, e = Math.exp(-t * 9 / s * 0.6); p += TAU * f * (1 + 0.05 * Math.sin(TAU * shake * t) * e) / sr; a[i] = e * (Math.sin(p) + 0.5 * Math.sin(2.76 * p) * Math.exp(-t * 16) + 0.25 * b.next(bell(r))) * (0.6 + 0.4 * Math.cos(TAU * shake * t)); } return fades(a, sr, 0.0008, 0.05); }
+
+export const NOISES: Record<string, Noise> = {
+  // what she says
+  'owl-call': { takes: 3, level: 0.20, make: (sr, r) => { const f = between(r, 300, 318); return mixed(sr, 0.75, [[hoot(sr, r, 0.7, [[0, 0.12, f * 0.93, 0.8], [0.20, 0.30, f, 1]], 0.6), 0, 1], [clack(sr, r), 0.005, 0.5]]); } },
+  'owl-listen': { takes: 2, level: 0.15, make: (sr, r) => mixed(sr, 0.5, [[clack(sr, r, 1250), 0, 1], [clack(sr, r, 1400), 0.09, 0.8], [rustle(sr, r, 0.25, 30), 0.05, 0.7]]) },
+  'owl-hoot': { takes: 2, level: 0.19, make: (sr, r) => { const f = between(r, 232, 240); return hoot(sr, r, 2.4, [[0, 0.30, f, 0.9], [0.52, 0.13, f * 0.94, 0.6], [0.75, 0.13, f * 0.94, 0.65], [1.0, 0.85, f, 1]], 0.15); } },
+  'owl-hush': { takes: 2, level: 0.20, make: (sr, r) => { const a = len(sr, 0.5), b = Biquad.band(2600, 0.9, sr), c = Biquad.band(5200, 1.4, sr); for (let i = 0; i < a.length; i++) { const u = i / a.length, x = bell(r); a[i] = (b.next(x) + 0.7 * c.next(x)) * ease(u * 7) * (1 - u) ** 0.9 * (0.75 + 0.25 * Math.sin(TAU * 47 * i / sr)); } return mixed(sr, 0.55, [[fades(a, sr, 0.004, 0.06), 0.03, 1], [clack(sr, r, 1500), 0, 1.4]]); } },
+  // what her wings do
+  'owl-rustle': { takes: 3, level: 0.13, make: (sr, r) => mixed(sr, 0.6, [[rustle(sr, r, 0.34, 70), 0, 1], [wing(sr, r, 0.4, 260, 520, 0.4), 0.05, 0.8]]) },
+  'owl-stoop': { takes: 3, level: 0.24, make: (sr, r) => mixed(sr, 0.5, [[wing(sr, r, 0.42, 420, 1900, 0.62, 62), 0, 1], [rustle(sr, r, 0.2, 24, 2600), 0, 0.4]]) },
+  'owl-brake': { takes: 2, level: 0.24, make: (sr, r) => mixed(sr, 0.45, [[wing(sr, r, 0.36, 520, 230, 0.12, 24), 0, 1], [rustle(sr, r, 0.2, 40), 0.02, 0.8]]) },
+  'owl-swell': { takes: 2, level: 0.19, make: (sr, r) => mixed(sr, 0.9, [[wing(sr, r, 0.8, 150, 620, 0.85), 0, 1], [rustle(sr, r, 0.7, 60), 0, 0.5], [hoot(sr, r, 0.8, [[0.05, 0.6, 118, 0.5]], 1), 0, 0.6]]) },
+  'owl-gust': { takes: 2, level: 0.38, make: (sr, r) => mixed(sr, 1.3, [[deep(sr, 120, 38, 0.36), 0, 0.9], [wing(sr, r, 1.15, 900, 240, 0.07), 0, 1.2], [grains(sr, r, 0.8, 520, 2400, 1), 0.06, 0.5]]) },
+  'owl-throw': { takes: 4, level: 0.20, make: (sr, r) => mixed(sr, 0.4, [[wing(sr, r, 0.24, 900, 3000, 0.3, 90), 0, 1], [quill(sr, r, between(r, 640, 720), 0.25, 34), 0, 0.35]]) },
+  'owl-plant': { takes: 4, level: 0.27, make: (sr, r) => mixed(sr, 0.6, [[wood(sr, r, between(r, 190, 230), 0.13), 0, 1], [quill(sr, r, between(r, 300, 350), 0.5, 21), 0.008, 0.55]]) },
+  'owl-miss': { takes: 3, level: 0.13, make: (sr, r) => mixed(sr, 0.3, [[wood(sr, r, between(r, 330, 420), 0.06), 0, 1], [rustle(sr, r, 0.14, 16), 0.01, 0.6]]) },
+  'owl-pull': { takes: 3, level: 0.14, make: (sr, r) => mixed(sr, 0.4, [[quill(sr, r, between(r, 420, 520), 0.22, 40), 0, 0.8], [wing(sr, r, 0.28, 700, 1500, 0.25), 0.02, 0.7]]) },
+  'owl-slap': { takes: 3, level: 0.25, make: (sr, r) => mixed(sr, 0.35, [[deep(sr, 210, 85, 0.13), 0, 0.8], [wing(sr, r, 0.26, 800, 300, 0.06), 0, 1], [rustle(sr, r, 0.12, 30), 0, 0.8]]) },
+  // what gives way
+  'owl-crash': { takes: 2, level: 0.36, make: (sr, r) => mixed(sr, 1.0, [[deep(sr, 170, 44, 0.4), 0, 1], [wood(sr, r, 118, 0.3), 0, 1.3], [wood(sr, r, 171, 0.2), 0.012, 0.8], [rustle(sr, r, 0.6, 90), 0.03, 0.8], [hoot(sr, r, 0.5, [[0.10, 0.16, 410, 0.5]], 1), 0, 0.5], [clack(sr, r), 0.33, 0.4]]) },
+  'owl-crust': { takes: 3, level: 0.27, make: (sr, r) => { const p: Part[] = [[wood(sr, r, 260, 0.05), 0, 1], [grains(sr, r, 0.3, 240, 2300), 0.01, 0.9]]; for (let i = 0; i < 9; i++) p.push([wood(sr, r, between(r, 900, 2600), 0.03), 0.02 + 0.3 * r() ** 1.5, between(r, 0.2, 0.6)]); return mixed(sr, 0.6, p); } },
+  'owl-skid': { takes: 2, level: 0.27, make: (sr, r) => { const a = len(sr, 0.6), b = Biquad.band(2700, 2.4, sr), c = Biquad.band(4300, 3, sr); let n = 0, g = 1; for (let i = 0; i < a.length; i++) { const u = i / a.length; if (--n <= 0) { n = Math.floor(between(r, 60, 260) * (1 + 2 * u)); g = 0.3 + r(); } const x = bell(r) * g * (n < 12 ? 2 : 0.7); a[i] = (b.next(x) + 0.8 * c.next(x)) * (1 - u) ** 1.2; } return mixed(sr, 0.65, [[fades(a, sr, 0.001, 0.05), 0.02, 1], [wood(sr, r, 340, 0.05), 0, 0.9]]); } },
+  'owl-load': { takes: 2, level: 0.37, make: (sr, r) => mixed(sr, 0.95, [[deep(sr, 130, 34, 0.5), 0, 1.1], [grains(sr, r, 0.5, 620, 900), 0, 1], [grains(sr, r, 0.7, 260, 2600, 0.9), 0.05, 0.4]]) },
+  'owl-free': { takes: 2, level: 0.24, make: (sr, r) => mixed(sr, 0.7, [[grains(sr, r, 0.32, 320, 1400), 0, 1], [wing(sr, r, 0.34, 240, 480, 0.2, 20), 0.04, 0.9], [wing(sr, r, 0.3, 260, 500, 0.2, 20), 0.3, 0.6]]) },
+  'owl-fall': { takes: 4, level: 0.12, make: (sr, r) => mixed(sr, 0.5, [[grains(sr, r, 0.3, 150, between(r, 1000, 1500)), 0, 1], [deep(sr, 95, 50, 0.16), 0, 0.5]]) },
+};
