@@ -2,6 +2,7 @@
 
 import type { GameSimulation } from '../../simulation';
 import type { Glass } from '../glass';
+import { discard, putBack } from '../cut';
 import { letGo } from '../memory';
 import { canvas } from './bake';
 import { onPainterLost, wallPainter } from './painter';
@@ -41,11 +42,11 @@ export function askChunk(sim: GameSimulation, cc: number, cr: number, behind: bo
       if (sim.level === level && wanted(sim, cc, cr, behind) === sum) getChunk(sim, cc, cr, behind, cv);
       else letGo(cv);
     };
-    const bits = d.face!;
-    if (glass?.holds(bits.width, bits.height)) return glass.receive('theatre', bits.width, bits.height, [{ bits, x: 0 }], false, keep);
-    const [cv, g] = canvas(bits.width, bits.height);
-    g.drawImage(bits, 0, 0);
-    bits.close();
+    const face = d.wall!;
+    if (glass?.holds(face.w, face.h)) return glass.receive('theatre', face, false, keep);
+    const [cv, g] = canvas(face.w, face.h);
+    face.squares.forEach((b, i) => putBack(g, face, i, b));
+    discard(face);
     keep(cv);
   });
   return true;

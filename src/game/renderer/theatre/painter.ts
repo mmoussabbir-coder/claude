@@ -1,9 +1,10 @@
-// Gives the painters' worker its orders (paintWorker.ts), and hangs what they send back: one band of a picture per image
+// Gives the painters' worker its orders (paintWorker.ts), and hangs what they send back: a few squares of a picture per image
 // of the game, so that taking it to the graphics card is never felt. Without a worker the page paints by itself, a board
 // at a time (stage.ts).
 
 import { canvas, getDensity } from './bake';
-import type { Delivery, Order, Picture } from './paintWorker';
+import type { Delivery, Order } from './paintWorker';
+import { discard, putBack, type Picture } from '../cut';
 import type { SetPicture } from './set';
 import type { Glass } from '../glass';
 
@@ -56,7 +57,7 @@ class Hand {
   }
 }
 function close(d: Delivery): void {
-  for (const p of [d.back, d.near, ...(d.pages ?? [])]) p?.strips.forEach((b) => b.close());
+  for (const p of [d.back, d.near, d.wall, ...(d.pages ?? [])]) discard(p);
   for (const m of d.movers ?? []) m.bits.close();
   d.face?.close();
 }
@@ -82,19 +83,18 @@ if (typeof window !== 'undefined' && typeof Worker !== 'undefined' && typeof Off
     .catch(() => {});
 }
 
-/** The bands still to be hung, and what to do once a picture is whole. */
-interface Hanging { pics: Array<{ from: Picture; g: CanvasRenderingContext2D; x: number }>; done: () => void }
+/** The squares still to be hung, and what to do once a picture is whole. */
+interface Hanging { pics: Array<{ from: Picture; g: CanvasRenderingContext2D; at: number }>; done: () => void }
 let hanging: Hanging[] = [];
 
 /** Straight to the card when it lays the pictures: here they would be kept a second time, for nothing. */
 export function receive(d: Delivery, glass: Glass | null, wanted: boolean, done: (s: SetPicture) => void): void {
   const [bw, bh, nw, nh] = d.size!;
   if (glass && [d.back!, d.near!].every((p) => glass.holds(p.w, p.h))) {
-    const bands = (p: Picture) => p.strips.map((bits, i) => ({ bits, x: i * p.strips[0].width }));
-    glass.receive('theatre', d.back!.w, d.back!.h, bands(d.back!), wanted, (back) => glass.receive('theatre', d.near!.w, d.near!.h, bands(d.near!), wanted, (near) => done({ back, near, bw, bh, nw, nh })));
+    glass.receive('theatre', d.back!, wanted, (back) => glass.receive('theatre', d.near!, wanted, (near) => done({ back, near, bw, bh, nw, nh })));
     return;
   }
-  const pics = [d.back!, d.near!].map((from) => ({ from, g: canvas(from.w, from.h)[1], x: 0 }));
+  const pics = [d.back!, d.near!].map((from) => ({ from, g: canvas(from.w, from.h)[1], at: 0 }));
   hanging.push({ pics, done: () => done({ back: pics[0].g.canvas, near: pics[1].g.canvas, bw, bh, nw, nh }) });
 }
 /** The pages of a delivery, once the card has them all. */
@@ -104,7 +104,7 @@ export function takeAll(by: string, d: Delivery, glass: Glass | null, wanted: bo
   // The card was taken away meanwhile: the page does it all again.
   if (!glass?.works) return close(d);
   for (const p of pages) {
-    glass.receive(by, p.w, p.h, p.strips.map((bits, i) => ({ bits, x: i * p.strips[0].width })), wanted, (cv) => {
+    glass.receive(by, p, wanted, (cv) => {
       cvs.push(cv);
       if (cvs.length === pages.length) done(cvs);
     });
@@ -125,20 +125,20 @@ export function sparse(from: number[][], c0: number, r0: number, cols: number, r
 export function hangOne(): void {
   const h = hanging[0];
   if (!h) return;
-  const p = h.pics.find((q) => q.from.strips.length);
-  if (p) {
-    const b = p.from.strips.shift()!;
-    p.g.drawImage(b, p.x, 0);
-    p.x += b.width;
+  for (let n = 0; n < 4; n++) {
+    const p = h.pics.find((q) => q.from.squares.length);
+    if (!p) break;
+    const b = p.from.squares.shift()!;
+    putBack(p.g, p.from, p.at++, b);
     b.close();
   }
-  if (h.pics.every((q) => !q.from.strips.length)) {
+  if (h.pics.every((q) => !q.from.squares.length)) {
     hanging.shift();
     h.done();
   }
 }
 export function dropHanging(glass: Glass | null): void {
-  for (const h of hanging) for (const p of h.pics) p.from.strips.forEach((b) => b.close());
+  for (const h of hanging) for (const p of h.pics) discard(p.from);
   hanging = [];
   glass?.refuse('theatre');
   setPainter.forget();

@@ -673,7 +673,7 @@ export default function App() {
       // The first images after an arrival, a pause or a scene paint what was not ready: written down as such.
       if (!live) sinceLive = 0;
       else if (++sinceLive < 20) doing('arrivee');
-      noteFrame(interval, spent, sim.currentRegionId ?? sim.level.id, live && ran && !document.hidden);
+      noteFrame(interval, spent, sim.currentRegionId ?? sim.level.id, live && ran && !document.hidden, now);
       ran = live;
       if (curMode === 'playing' || curMode === 'title') screenPace.note(interval);
       if (live && interval < 1000) {
