@@ -28,6 +28,8 @@ function under(pen: Pen, a: number, b: number, roll: number, v: number): void {
 /** Hook and buffers across a gap. */
 export function hook(pen: Pen, a: number, b: number, shake = 0): void { for (const y of [11.98]) { pen.line([[a, y], [(a + b) / 2, y + 0.18 + shake], [b, y]], 0.14, STEELE, 0.9, 3); } for (const [x, d] of [[a, 1], [b, -1]] as const) { pen.seg(x, 11.7, x + d * 0.42, 11.7, 0.13, STEEL, 0.95, x); pen.seg(x + d * 0.46, 11.45, x + d * 0.46, 11.95, 0.12, STEELE, 0.95, x + 1); } pen.lift(); }
 
+/** An iron plate from one wagon to the next. */
+export function plate(pen: Pen, a: number, b: number): void { solid(pen, rect(a - 0.15, 10.0, b + 0.15, 10.28), L(STEEL, STEELE, 0.9, { step: 0.09 })); }
 /** Planks up to 8, snow heaped between them: `tops` is the height of the snow in each column. */
 export function open(pen: Pen, a: number, b: number, tops: readonly number[], roll: number, v: number, s: number, dust = 0): void {
   under(pen, a, b, roll, v); solid(pen, rect(a + 0.1, 8.1, b - 0.1, 11.95), L(C.brown, C.brownEdge, 0.42, { rub: 0.12, step: 0.14, light: () => 0.5 }));
