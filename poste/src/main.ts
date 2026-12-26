@@ -4,7 +4,7 @@ import { createCamera } from './play/camera.ts';
 import { createPace } from './play/pace.ts';
 import { createShow } from './play/show.ts';
 import { keep, loadSave, newGame } from './play/save.ts';
-import { CHAPTERS, chapterOf, ROOMS, WORDS } from './rooms/index.ts';
+import { CHAPTERS, chapterOf, READY, ROOMS, WORDS } from './rooms/index.ts';
 import { createStage } from './play/stage.ts';
 import { count, lettersOf, TO } from './play/post.ts';
 import { porchOf } from './play/story.ts';
@@ -40,7 +40,7 @@ function hand(): Input {
 let world!: World, veil = 1, leaving = false, owed = 0, clock = 0, px = 0, py = 0, still = 0, waiting = false, freeze = 0;
 function open(id: string, at?: { x: number; y: number } | null, name = true): void { const R = ROOMS.find((r) => r.id === id) ?? ROOMS[0]; world = createWorld(R, at ?? R.start, save.taken); show.load(R); show.snap(world); eye.cut(world, chalk.wide); stage.load(); near = 0; if (!save.seen.includes(R.id)) save.seen.push(R.id); px = world.me.x; py = world.me.y; owed = 0; still = 0; waiting = true; leaving = false; if (name) panel.where(R.name[save.settings.lang === 'fr' ? 0 : 1]); sound.room(R); }
 function remember(): void { save.room = world.room.id; save.at = { ...world.at }; save.taken = [...world.taken]; keep(save); }
-function next(): void { const i = ROOMS.indexOf(world.room); world.taken.forEach((t) => { if (!save.taken.includes(t)) save.taken.push(t); }); if (i + 1 >= ROOMS.length) return last(); const n = ROOMS[i + 1], c = chapterOf(n.id); if (c !== chapterOf(world.room.id)) return card(c); open(n.id); remember(); }
+function next(): void { const i = ROOMS.indexOf(world.room); world.taken.forEach((t) => { if (!save.taken.includes(t)) save.taken.push(t); }); if (i + 1 >= ROOMS.length) return last(); const n = ROOMS[i + 1], c = chapterOf(n.id); if (c > READY && !q.has('all')) { mode = 'over'; overFor = 0; remember(); panel.over([panel.t('soon'), panel.t('soonMore')]); return; } if (c !== chapterOf(world.room.id)) return card(c); open(n.id); remember(); }
 /** Between two chapters. The next room is drawn while one looks at the letter. */
 let cardFor = 0, cardN = 1; function card(c: number): void { mode = 'card'; cardFor = 0; cardN = c; save.open = Math.max(save.open, c); open(CHAPTERS[c - 1].first, null, false); remember(); veil = 0; panel.hush(); panel.titled(false); panel.hide(); panel.card(`${panel.t('chapter')} ${c}`, CHAPTERS[c - 1].name[save.settings.lang === 'fr' ? 0 : 1]); sound.card(c); }
 /* people */

@@ -18,3 +18,5 @@ export const CHAPTERS: { name: [string, string]; first: string }[] = ALL.map((c,
 export const chapterOf = (id: string): number => Number(id.split('-')[0]);
 /** Place of a room inside its chapter, 0 to 1. */
 export const along = (id: string): number => { const l = ALL[chapterOf(id) - 1]?.ROOMS ?? [], i = l.findIndex((r) => r.id === id); return l.length > 1 && i > 0 ? i / (l.length - 1) : 0; };
+/** The last chapter that is really made. After it the game says that the rest is to come. */
+export const READY = 4;
